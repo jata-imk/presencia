@@ -453,8 +453,13 @@ export function GenerateImageModal({
         ...(values.style ? { style: values.style } : {}),
       });
       setShown(dto.batchId);
-      // Ya iba otra (de otra pestaña): se muestra esa, con lo que pidió.
-      if (dto.description !== description) setValues(valuesFrom(dto));
+      // Ya iba otra (de otra pestaña): se muestra esa, con lo que pidió. Sin
+      // estilo elegido, el que resolvió el servidor es el de la voz.
+      const same =
+        dto.description === description &&
+        dto.aspectRatio === values.aspectRatio &&
+        dto.style === (values.style ?? dto.style);
+      if (!same) setValues(valuesFrom(dto));
     } catch (error) {
       const quota = cuotaAgotadaDe(error);
       if (quota) onQuotaExhausted(quota);

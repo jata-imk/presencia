@@ -48,6 +48,12 @@ describe("nextGenerationState", () => {
     expect(nextGenerationState(settled, other)?.current).toBe(other);
   });
 
+  it("uno liquidado no vuelve a generando (el POST que llega tarde)", () => {
+    const done = following(gen("a", { status: "done", assetId: "img" }));
+    expect(nextGenerationState(done, gen("a"))).toBeNull();
+    expect(afterLoad(done, gen("a"))).toBeNull();
+  });
+
   it("no cambia de lote si el que seguimos sigue generando", () => {
     expect(nextGenerationState(following(gen("a")), gen("b"))).toBeNull();
   });

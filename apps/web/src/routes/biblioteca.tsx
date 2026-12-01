@@ -236,7 +236,7 @@ export function LibraryPage() {
   // Esc cierra el panel; si no hay panel, quita la selección. Con el diálogo
   // de eliminar abierto, Esc es de él.
   useEffect(() => {
-    if (deleting || modalOpen || (!openId && selection.size === 0)) return;
+    if (deleting || modalOpen || cuota || (!openId && selection.size === 0)) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (openId) setOpenId(null);
@@ -244,7 +244,7 @@ export function LibraryPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleting, modalOpen, openId, selection.size]);
+  }, [deleting, modalOpen, cuota, openId, selection.size]);
 
   // Lo que muestra el panel: el detalle si ya llegó (es más fresco); si no,
   // lo que trae el listado. Una versión que no está cargada espera al detalle.

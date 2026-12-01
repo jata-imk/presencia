@@ -34,6 +34,9 @@ export function nextGenerationState(
     // El mismo aviso dos veces (el POST y el stream traen el mismo estado):
     // nada que hacer, y así una llegada no se cuenta dos veces.
     if (dto.status === current.status) return null;
+    // Uno liquidado no vuelve a "generando": es la respuesta del POST que
+    // llegó después del `done` del stream (review del 10b).
+    if (dto.status === "generating") return null;
     if (dto.status === "done") {
       return {
         current: dto,
@@ -72,7 +75,9 @@ export function afterLoad(
 ): GenerationSnapshot | null {
   const { current } = state;
   if (generation && current?.batchId === generation.batchId) {
-    return current.status === generation.status ? null : { ...state, current: generation };
+    // `current` solo devuelve una en vuelo: si es la nuestra, o ya lo
+    // sabíamos o ya se liquidó y esa lectura salió antes. Nada que cambiar.
+    return null;
   }
   // La que seguíamos ya no va (salió, falló o vino otra después).
   const lost = current?.status === "generating";

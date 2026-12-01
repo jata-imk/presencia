@@ -50,7 +50,7 @@ let generation = 0;
  */
 function announce(dto: LibraryGenerationDto): void {
   if (dto.status === "done") {
-    const away = window.location.pathname !== "/biblioteca";
+    const away = !window.location.pathname.startsWith("/biblioteca");
     showToast({
       title: "Tu imagen ya está en tu Biblioteca",
       tone: "success",

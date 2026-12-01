@@ -334,4 +334,5 @@ La imagen generada en Biblioteca no tiene card (ADR-025, addendum F12 PR10a), as
 
 - `LiveCards` aplica `image-batch` a `library-generation-store`, y la revalidación (al abrir, al reconectar, con `resync` y al volver a la pestaña) incluye `GET current`. Biblioteca también lo pide al montarse, para no esperar a que abra el stream.
 - **El navegador sigue un lote** y el modal y la celda pintan solo ese (`lib/library/generation.ts`). Un `generating` de otro lote se adopta si no seguimos uno vivo (lo pidió otra pestaña). Un `done` de otro lote, como la suelta dada por muerta que termina después (hallazgo 5 de la review de 10a), solo refresca la cuadrícula.
-- `GET current` sin ninguna en vuelo mientras seguíamos una en `generating` = se liquidó sin que nos enteráramos: se suelta y la cuadrícula vuelve a pedir.
+- **Un lote liquidado no vuelve a `generating`.** El POST, el stream y `GET current` corren en paralelo: la respuesta del POST (todavía "generando") puede llegar después del `done` del stream.
+- `GET current` sin ninguna en vuelo mientras seguíamos una en `generating` = se liquidó sin que nos enteráramos: se suelta y la cuadrícula vuelve a pedir. Ese caso no lleva toast: sin un endpoint por lote no se sabe si salió o falló (la cuadrícula sí lo muestra).

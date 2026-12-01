@@ -83,6 +83,17 @@ describe("library-generation-store", () => {
     expect(store().current).toMatchObject({ batchId: "a", status: "done", assetId: "img" });
   });
 
+  it("si el stream ya adoptó el lote y avisó done, la respuesta del POST no lo regresa", async () => {
+    const post = deferred<LibraryGenerationDto>();
+    apiFetch.mockReturnValueOnce(post.promise);
+    const started = store().start({ description: "Una taza de café", aspectRatio: "4:5" });
+    store().apply(gen("a"));
+    store().apply(gen("a", { status: "done", assetId: "img" }));
+    post.resolve(gen("a"));
+    await started;
+    expect(store().current).toMatchObject({ batchId: "a", status: "done", assetId: "img" });
+  });
+
   it("una lectura de GET current que salió antes del POST no lo deshace", async () => {
     const vieja = deferred<{ generation: LibraryGenerationDto | null }>();
     apiFetch.mockReturnValueOnce(vieja.promise);
