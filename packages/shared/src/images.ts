@@ -215,6 +215,47 @@ export interface ImagesConfigDto {
  */
 export const IMAGES_PER_GENERATION = 1;
 
+// ── F12 PR10: la imagen suelta (sin card) ─────────────────────────────
+
+/**
+ * "Generar imagen" en Biblioteca: una imagen sin card ni borrador. No hay red
+ * que acote la proporción, así que valen las tres; el estilo, si no viene, es
+ * el de la Voz de marca. Sin generador alterno: el modal no lo ofrece.
+ */
+export const generateLibraryImageBodySchema = z.object({
+  description: z.string().trim().min(3).max(2000),
+  aspectRatio: imageAspectRatioSchema,
+  style: imageStyleSchema.optional(),
+});
+export type GenerateLibraryImageBody = z.infer<typeof generateLibraryImageBodySchema>;
+
+/**
+ * Cómo va una imagen suelta. No hay card que guarde el trabajo: el estado se
+ * deriva de su fila en `image_generations` (pendiente → generando; liquidada
+ * → lista, fallida o rechazada). Una pendiente más vieja que
+ * IMAGE_JOB_STALE_MS se da por fallida, igual que en una card.
+ */
+export type LibraryGenerationStatus = "generating" | "done" | "failed" | "blocked";
+
+export interface LibraryGenerationDto {
+  /** La fila de `image_generations` (también el `referenceId` del asiento). */
+  id: string;
+  batchId: string;
+  status: LibraryGenerationStatus;
+  /** Lo que escribió el creator, sin el estilo ni el encuadre que se le suman. */
+  description: string;
+  aspectRatio: ImageAspectRatio;
+  style: ImageStyle;
+  /** La imagen, cuando `status` es "done". */
+  assetId: string | null;
+  createdAt: string;
+}
+
+/** GET /api/library/generations/current: la que va en vuelo, si hay. */
+export interface CurrentLibraryGenerationDto {
+  generation: LibraryGenerationDto | null;
+}
+
 // ── F10 PR4: iterar la imagen ─────────────────────────────────────────
 
 /**

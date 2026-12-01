@@ -14,8 +14,10 @@ import { StreamRegistry } from "./stream-registry.service.js";
  * con la cookie de sesión, que `EventSource` manda por ser el mismo origen.
  *
  * Eventos: `card` (la card completa, PublicationCardDto), `card-deleted`
- * (`{ id }`), `resync` (se perdieron eventos: volver a pedir lo visible) y
- * `ping` (cada 20 s, ver HEARTBEAT_MS).
+ * (`{ id }`), `chat` (F10.8: el resumen del chat), `image-batch` (F12 PR10:
+ * la imagen suelta de Biblioteca, LibraryGenerationDto), `resync` (se
+ * perdieron eventos: volver a pedir lo visible) y `ping` (cada 20 s, ver
+ * HEARTBEAT_MS).
  */
 @Controller("stream")
 export class StreamController {

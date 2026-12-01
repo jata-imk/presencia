@@ -1,4 +1,5 @@
-// Contrato del puente NOTIFY/LISTEN de cards (F8.6, addendum de ADR-006).
+// Contrato del puente NOTIFY/LISTEN de cards (F8.6, addendum de ADR-006), y
+// desde F10.8 y F12 también de chats y de lotes de imagen suelta.
 //
 // Toda escritura de publication_cards (cards.repository.ts) hace
 // `pg_notify(CARD_CHANGED_CHANNEL, "<userId>:<cardId>")` dentro de su misma
@@ -58,4 +59,26 @@ export function encodeChatChanged({ userId, chatId }: ChatChanged): string {
 export function decodeChatChanged(payload: string | undefined): ChatChanged | null {
   const pair = decodeIdPair(payload);
   return pair ? { userId: pair[0], chatId: pair[1] } : null;
+}
+
+// F12 PR10: el mismo puente para la imagen suelta (la de Biblioteca, sin
+// card). Una card avisa de su imagen por su propio canal, porque el trabajo
+// vive en ella; la suelta no tiene dónde más vivir que sus filas de
+// `image_generations`, así que avisa por lote. Mismo formato de payload, otro
+// canal, y el mismo criterio de solo ids: el objeto que ve el navegador lo
+// arma una sola ruta (`toLibraryGeneration`).
+export const IMAGE_BATCH_CHANGED_CHANNEL = "image_batch_changed";
+
+export interface ImageBatchChanged {
+  userId: string;
+  batchId: string;
+}
+
+export function encodeImageBatchChanged({ userId, batchId }: ImageBatchChanged): string {
+  return `${userId}:${batchId}`;
+}
+
+export function decodeImageBatchChanged(payload: string | undefined): ImageBatchChanged | null {
+  const pair = decodeIdPair(payload);
+  return pair ? { userId: pair[0], batchId: pair[1] } : null;
 }

@@ -65,6 +65,8 @@ export interface LibraryRow extends Record<string, unknown> {
   /** La misma fecha con sus microsegundos, para el cursor: el ISO se queda en milisegundos. */
   cursor_at: string;
   gen_kind: "generate" | "edit" | null;
+  /** F12 PR10: dónde se pidió la generación (`card` | `library`); null si se subió. */
+  gen_origin: string | null;
   description: string | null;
   prompt: string | null;
   instruction: string | null;
@@ -155,14 +157,15 @@ const LIB = sql`
     select a.id, a.source, a.mime_type, a.size_bytes, a.metadata, a.created_at,
            to_char(a.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created_iso,
            a.created_at::text as cursor_at,
-           g.kind as gen_kind, g.description, g.prompt, g.instruction, g.parent_asset_id,
+           g.kind as gen_kind, g.origin as gen_origin, g.description, g.prompt, g.instruction,
+           g.parent_asset_id,
            ch.id as chat_id, ch.title as chat_title,
            oc.id as born_card_id, oc.chat_id as born_chat_id,
            oc.network as born_network, oc.status as born_status,
            coalesce(up.usos, '[]'::jsonb) as usos
     from assets a
     left join lateral (
-      select g.kind, g.description, g.prompt, g.instruction, g.parent_asset_id
+      select g.kind, g.origin, g.description, g.prompt, g.instruction, g.parent_asset_id
       from image_generations g
       where g.asset_id = a.id
       order by g.created_at desc

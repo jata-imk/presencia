@@ -43,7 +43,7 @@ export class AssetsService {
    */
   async storeImage(input: {
     userId: string;
-    /** Dónde nació. Null: se subió directo a Biblioteca (F12), sin card. */
+    /** Dónde nació. Null: se subió o se generó directo en Biblioteca (F12), sin card. */
     cardId: string | null;
     chatId: string | null;
     data: Uint8Array;

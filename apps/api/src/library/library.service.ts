@@ -110,6 +110,7 @@ export function toLibraryDto(row: LibraryRow): LibraryAssetDto {
     parentAssetId: row.gen_kind === "edit" ? row.parent_asset_id : null,
     chat: row.chat_id ? { id: row.chat_id, title: row.chat_title ?? "" } : null,
     bornInCard,
+    bornInLibrary: row.gen_origin === "library",
     uses: row.usos,
     state: stateOf(row),
   };

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FIRST_SLIDE_ID,
   IMAGE_STYLE_IDS,
@@ -780,6 +780,270 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       // n imágenes redondeadas UNA vez: 3 son 7.0%, no 3 × 2.3 = 6.9%.
       batchPercents: [2.3, 4.7, 7, 9.3, 11.7, 14, 16.3, 18.7, 21, 23.3],
       defaultStyle: "foto",
+    });
+  });
+
+  // ── F12 PR10: la imagen suelta (Biblioteca, sin card) ───────────────
+  describe("imagen suelta", () => {
+    /** Las sueltas del usuario de prueba. Una por lote. */
+    async function looseRows() {
+      return dbService.runWithTenant(userId, (tx) =>
+        tx.select().from(imageGenerations).where(eq(imageGenerations.origin, "library")),
+      );
+    }
+
+    /** Hace vieja una fila: pasó el corte de "generando". */
+    async function backdate(id: string) {
+      await dbService.runWithTenant(userId, (tx) =>
+        tx
+          .update(imageGenerations)
+          .set({ createdAt: new Date(Date.now() - 6 * 60_000) })
+          .where(eq(imageGenerations.id, id)),
+      );
+    }
+
+    // El candado es por usuario y el usuario es uno para todo el archivo:
+    // cada prueba arranca sin una suelta en vuelo.
+    beforeEach(async () => {
+      await dbService.runWithTenant(userId, (tx) =>
+        tx
+          .update(imageGenerations)
+          .set({ status: "failed", settledAt: new Date() })
+          .where(
+            and(eq(imageGenerations.origin, "library"), eq(imageGenerations.status, "pending")),
+          ),
+      );
+      enqueue.mockClear();
+    });
+
+    const BODY = {
+      description: "Una taza de café de olla sobre una mesa de madera",
+      aspectRatio: "4:5",
+      style: "ilus",
+    } as const;
+
+    it("pedir deja una fila suelta pendiente, sin card, y encola con cardId null", async () => {
+      const service = make(fake());
+      const credits = (service as unknown as { credits: { assertQuotaOr402: () => Promise<void> } })
+        .credits;
+      const gate = vi.spyOn(credits, "assertQuotaOr402");
+
+      const dto = await service.requestLoose(userId, BODY);
+
+      expect(dto).toMatchObject({
+        status: "generating",
+        description: BODY.description,
+        aspectRatio: "4:5",
+        style: "ilus",
+        assetId: null,
+      });
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({
+        id: dto.id,
+        origin: "library",
+        cardId: null,
+        slideId: null,
+        style: "ilus",
+        description: BODY.description,
+        status: "pending",
+      });
+      // El compuesto lleva el estilo elegido, no el de la voz.
+      expect(row!.prompt).toContain(imageStyleDef("ilus").prompt);
+      expect(gate).toHaveBeenCalledWith(userId, 700);
+      expect(enqueue).toHaveBeenCalledTimes(1);
+      expect(enqueue.mock.calls[0]![1]).toEqual({ userId, cardId: null, batchId: dto.batchId });
+      gate.mockRestore();
+    });
+
+    it("sin estilo, el de la Voz de marca", async () => {
+      const dto = await make(fake()).requestLoose(userId, {
+        description: BODY.description,
+        aspectRatio: "1:1",
+      });
+      expect(dto.style).toBe("foto");
+      expect((await batchRows(dto.batchId))[0]!.style).toBe("foto");
+    });
+
+    it("dos pedidos a la vez (doble click, dos pestañas): una fila, un job, la misma respuesta", async () => {
+      const service = make(fake());
+      const [a, b] = await Promise.all([
+        service.requestLoose(userId, BODY),
+        service.requestLoose(userId, { ...BODY, description: "Otra cosa distinta" }),
+      ]);
+      expect(a.batchId).toBe(b.batchId);
+      expect(enqueue).toHaveBeenCalledTimes(1);
+      expect((await looseRows()).filter((r) => r.status === "pending")).toHaveLength(1);
+    });
+
+    it("con una suelta en vuelo, otro pedido contesta esa y no cobra otra", async () => {
+      const service = make(fake());
+      const first = await service.requestLoose(userId, BODY);
+      const second = await service.requestLoose(userId, { ...BODY, aspectRatio: "16:9" });
+      expect(second).toMatchObject({ id: first.id, aspectRatio: "4:5" });
+      expect(enqueue).toHaveBeenCalledTimes(1);
+      expect(await service.currentLoose(userId)).toMatchObject({ id: first.id });
+    });
+
+    it("una suelta muerta no ocupa el candado: el siguiente pedido la da por fallida", async () => {
+      const service = make(fake());
+      const old = await service.requestLoose(userId, BODY);
+      await backdate(old.id);
+      // Vencida ya no va "en vuelo".
+      expect(await service.currentLoose(userId)).toBeNull();
+
+      const fresh = await service.requestLoose(userId, BODY);
+
+      expect(fresh.id).not.toBe(old.id);
+      const [oldRow] = await batchRows(old.batchId);
+      expect(oldRow).toMatchObject({ status: "failed", errorMessage: "se dio por muerta" });
+    });
+
+    it("correr el job guarda la imagen en Biblioteca, sin card ni chat, y la cobra una vez", async () => {
+      const service = make(fake());
+      const dto = await service.requestLoose(userId, BODY);
+
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({ status: "succeeded" });
+      const [asset] = await dbService.runWithTenant(userId, (tx) =>
+        tx.select().from(assets).where(eq(assets.id, row!.assetId!)),
+      );
+      expect(asset).toMatchObject({ cardId: null, chatId: null, source: "generated" });
+      expect((asset!.metadata as { alt?: string }).alt).toBe(BODY.description);
+      // 4:5 de verdad, recortado como en una card.
+      const meta = asset!.metadata as { width: number; height: number };
+      expect(meta.width / meta.height).toBeCloseTo(4 / 5, 1);
+      const ledger = await ledgerFor([row!.id]);
+      expect(ledger).toHaveLength(1);
+      expect(ledger[0]!.delta).toBe(-700);
+      // Ya no va en vuelo, y lo que ve el navegador dice "lista" con su imagen.
+      expect(await service.currentLoose(userId)).toBeNull();
+
+      // Correrlo otra vez (la cola lo entregó dos veces) no cobra de nuevo.
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+      expect(await ledgerFor([row!.id])).toHaveLength(1);
+    });
+
+    it("rechazada por el generador: blocked y sin cobro", async () => {
+      const service = make(fake());
+      const dto = await service.requestLoose(userId, {
+        ...BODY,
+        description: `Algo que no quiere ${FAKE_BLOCK_MARKER}`,
+      });
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+      const [row] = await batchRows(dto.batchId);
+      expect(row!.status).toBe("blocked");
+      expect(await ledgerFor([row!.id])).toHaveLength(0);
+    });
+
+    it("si el generador truena: failed y sin cobro", async () => {
+      class Broken extends FakeImageProvider {
+        override generate(): Promise<ImageResult> {
+          return Promise.reject(new Error("proveedor caído"));
+        }
+      }
+      const service = make({ generators: [new Broken()] });
+      const dto = await service.requestLoose(userId, BODY);
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+      const [row] = await batchRows(dto.batchId);
+      expect(row!.status).toBe("failed");
+      expect(await ledgerFor([row!.id])).toHaveLength(0);
+    });
+
+    it("un job que arranca ya pasado el corte no dibuja: el modal ya la mostró fallida", async () => {
+      const primary = new FakeImageProvider();
+      const service = make({ generators: [primary] });
+      const dto = await service.requestLoose(userId, BODY);
+      await backdate(dto.id);
+
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+
+      expect(primary.requests).toHaveLength(0);
+      const [row] = await batchRows(dto.batchId);
+      expect(row!.status).toBe("failed");
+      expect(await ledgerFor([row!.id])).toHaveLength(0);
+    });
+
+    it("si se da por muerta mientras dibuja, la imagen queda en Biblioteca pero no se cobra", async () => {
+      let rowId = "";
+      class DiesWhileDrawing extends FakeImageProvider {
+        override async generate(request: ImageRequest): Promise<ImageResult> {
+          await backdate(rowId);
+          return super.generate(request);
+        }
+      }
+      const service = make({ generators: [new DiesWhileDrawing()] });
+      const dto = await service.requestLoose(userId, BODY);
+      rowId = dto.id;
+
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({ status: "succeeded" });
+      expect(row!.assetId).toBeTruthy();
+      expect(await ledgerFor([row!.id])).toHaveLength(0);
+    });
+
+    it("si no se puede encolar, la fila no se queda ocupando el candado", async () => {
+      const service = make(fake());
+      enqueue.mockResolvedValueOnce(false);
+      await expect(service.requestLoose(userId, BODY)).rejects.toThrow(/en cola/);
+      expect((await looseRows()).filter((r) => r.status === "pending")).toHaveLength(0);
+      expect(await service.currentLoose(userId)).toBeNull();
+    });
+
+    it("sin cuota es un 402 y no deja fila", async () => {
+      const { HttpException } = await import("@nestjs/common");
+      const service = make(fake());
+      const credits = (service as unknown as { credits: { assertQuotaOr402: () => Promise<void> } })
+        .credits;
+      const gate = vi
+        .spyOn(credits, "assertQuotaOr402")
+        .mockRejectedValueOnce(new HttpException({ code: "quota_exhausted" }, 402));
+      const before = (await looseRows()).length;
+      await expect(service.requestLoose(userId, BODY)).rejects.toMatchObject({ status: 402 });
+      expect(await looseRows()).toHaveLength(before);
+      expect(enqueue).not.toHaveBeenCalled();
+      gate.mockRestore();
+    });
+
+    it("con una en vuelo y la cuota justa, el segundo click ve la que va, no un 402", async () => {
+      const { HttpException } = await import("@nestjs/common");
+      const service = make(fake());
+      const first = await service.requestLoose(userId, BODY);
+      const credits = (service as unknown as { credits: { assertQuotaOr402: () => Promise<void> } })
+        .credits;
+      const gate = vi
+        .spyOn(credits, "assertQuotaOr402")
+        .mockRejectedValue(new HttpException({ code: "quota_exhausted" }, 402));
+      await expect(service.requestLoose(userId, BODY)).resolves.toMatchObject({ id: first.id });
+      expect(gate).not.toHaveBeenCalled();
+      gate.mockRestore();
+    });
+
+    it("una proporción fuera de las tres es un 400", async () => {
+      await expect(
+        make(fake()).requestLoose(userId, { ...BODY, aspectRatio: "9:16" as "1:1" }),
+      ).rejects.toThrow(/proporción/);
+    });
+
+    it("una suelta en vuelo no frena la imagen de una card, ni al revés", async () => {
+      const service = make(fake());
+      const cardId = await createCard();
+      const cardDto = await service.request(userId, cardId, {
+        generator: 1,
+        prompt: VISUAL.imagePrompt!,
+        aspectRatio: "4:5",
+      });
+      const loose = await service.requestLoose(userId, BODY);
+      expect(cardDto.imageJob?.status).toBe("generating");
+      expect(loose.status).toBe("generating");
+      expect(enqueue).toHaveBeenCalledTimes(2);
+      // Y la de la card sigue su camino: termina en la card, no como suelta.
+      await service.run({ userId, cardId, batchId: cardDto.imageJob!.id });
+      expect(((await card(cardId)).imageJob as CardImageJob).status).toBe("done");
+      expect((await batchRows(cardDto.imageJob!.id))[0]!.origin).toBe("card");
     });
   });
 });

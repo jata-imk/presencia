@@ -607,6 +607,11 @@ export const publicationCards = pgTable(
 //  - `parent_asset_id` es el linaje: una edición sale de otra imagen.
 //
 // Se escribe al pedir (`pending`) y se liquida al volver del proveedor.
+//
+// F12 PR10: no toda imagen nace en una card. La "imagen suelta" se pide desde
+// Biblioteca (`origin = 'library'`, sin card): ahí no hay `image_job` de card
+// que haga de candado ni de estado, así que las filas del lote SON el estado
+// (pendiente, liquidada) y el índice parcial de abajo es el candado.
 export const imageGenerations = pgTable(
   "image_generations",
   {
@@ -640,13 +645,25 @@ export const imageGenerations = pgTable(
     }),
     aspectRatio: text("aspect_ratio").notNull(),
     // F10.6: el slide del carrusel al que va esta imagen (content.slides[].id).
-    // Sin FK: los slides viven en el JSONB de la card. La imagen suelta usa
-    // FIRST_SLIDE_ID; null solo en filas anteriores a F10.6.
+    // Sin FK: los slides viven en el JSONB de la card. La imagen sola de una
+    // card que no es carrusel usa FIRST_SLIDE_ID. Null en filas anteriores a
+    // F10.6 y en las de Biblioteca (`origin = 'library'`, F12 PR10: sin card
+    // no hay slide).
     // Un lote puede traer varios slides a la vez ("generar los que faltan").
     slideId: uuid("slide_id"),
     status: imageGenerationStatus("status").notNull().default("pending"),
     assetId: uuid("asset_id").references((): AnyPgColumn => assets.id, { onDelete: "set null" }),
     errorMessage: text("error_message"),
+    // F12 PR10: dónde se pidió. `card` (todas las de antes) o `library` (la
+    // imagen suelta). Es lo único que sobrevive a los borrados: `card_id` y el
+    // `chat_id` del asset son SET NULL, y sin esto una suelta no se distingue
+    // de una cuya card y cuyo chat se borraron. Texto con check y no enum:
+    // ampliarlo (el chat, PR 11) es cambiar el check, no ALTER TYPE.
+    origin: text("origin").notNull().default("card"),
+    // F12 PR10: el estilo con que se pidió (id de IMAGE_STYLES). En una card
+    // también vive en su `image_job`; la suelta no tiene dónde más guardarlo.
+    // Null en las ediciones y en filas de antes.
+    style: text("style"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     settledAt: timestamp("settled_at", { withTimezone: true }),
   },
@@ -656,6 +673,14 @@ export const imageGenerations = pgTable(
     // F12: el listado de Biblioteca trae, por asset, la generación que lo
     // dibujó (prompt, instrucción, linaje).
     index("image_generations_asset").on(t.assetId),
+    check("image_generations_origin", sql`${t.origin} IN ('card', 'library')`),
+    // F12 PR10: una imagen suelta en vuelo por usuario. Es el candado contra
+    // el doble click y la segunda pestaña (decisión con Jose): en la base y no
+    // en un `if`, como `trend_refreshes_en_vuelo`, porque dos requests
+    // simultáneos chocan contra el índice y el índice no pierde la carrera.
+    uniqueIndex("image_generations_suelta_en_vuelo")
+      .on(t.userId)
+      .where(sql`${t.origin} = 'library' and ${t.status} = 'pending'`),
   ],
 );
 

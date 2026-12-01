@@ -92,6 +92,11 @@ export interface LibraryAssetDto {
   chat: { id: string; title: string } | null;
   /** La card donde nació. Null si se subió a Biblioteca o si la card se borró. */
   bornInCard: LibraryCardRef | null;
+  /**
+   * F12 PR10: se generó en Biblioteca ("Generar imagen"), sin card. Es lo que
+   * la distingue de una generada en una card que después se borró.
+   */
+  bornInLibrary: boolean;
   /** Las cards que hoy la tienen puesta (ella o un recorte suyo). */
   uses: LibraryCardRef[];
   state: LibraryState;

@@ -297,14 +297,15 @@ export function networkLabel(asset: LibraryAssetDto, match?: CardMatch): string 
 }
 
 /**
- * El renglón principal de la celda: el chat donde nació. Sin chat ni card de
- * origen, una subida es "Subida a Biblioteca". Lo demás sin chat es algo cuyo
- * chat se eliminó: una subida hecha desde una card, o una generada (la
- * generación suelta desde Biblioteca todavía no existe; llega con el modal
- * "Generar imagen", y hasta entonces "Generada en Biblioteca" sería falso).
+ * El renglón principal de la celda: el chat donde nació. Sin chat, lo que
+ * nació en Biblioteca lo dice: "Generada en Biblioteca" (F12 PR10, "Generar
+ * imagen") o "Subida a Biblioteca" (una subida sin card de origen). Lo demás
+ * sin chat es algo cuyo chat se eliminó: una subida hecha desde una card, o
+ * una generada en una card.
  */
 export function chatLabel(asset: LibraryAssetDto): string {
   if (asset.chat) return asset.chat.title;
+  if (asset.bornInLibrary) return "Generada en Biblioteca";
   return asset.origin === "uploaded" && !asset.bornInCard
     ? "Subida a Biblioteca"
     : "Sin chat de origen";

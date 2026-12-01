@@ -161,3 +161,9 @@ Decisión de Jose:
 ## Addendum (2026-11-07, F12.5 PR3) — `voice_distill`: destilar la voz se cobra por tokens
 
 Destilar la voz desde las publicaciones del creator (`POST /api/brand-voice/destilar`, onboarding) se cobra con `charge()` por tokens, tarea `voice_distill` (tier ADAPT, `ADAPT_RATE`) y motivo nuevo `voice_distill` (migración 0066). Es acción del creator: pegó sus publicaciones y siguió. Sin referencia ni deduplicación, como `voice_preview`: devuelve una propuesta que no se guarda en el servidor. Una salida que no pasa el schema se cobra igual (el usage viene en el error), como `card_rewrite`. Desde el mismo PR, `voice_preview` guarda el último ejemplo en la voz (`last_voice_example`) en la misma transacción que su cobro: lo que se cobró es lo que la pantalla muestra al volver.
+
+## Addendum (2026-11-30, F12 PR10a) — la imagen suelta se cobra igual
+
+La imagen generada en Biblioteca, sin card (ADR-025, addendum F12 PR10a), no tiene tarifa ni asiento propios: `image_generation`, 700 unidades, `referenceId` = su fila de `image_generations`, cobrada con `spend(..., allowOverdraft: true)` en la misma transacción que el asset, y solo si se entrega. El gate de `assertQuotaOr402` corre antes de escribir la fila, así que sin cuota es un 402 sin rastro.
+
+Lo único que cambia es **la puerta del cobro**. En una card es su `image_job` vivo; en la suelta es la propia fila, bloqueada, todavía `pending` y de menos de 5 minutos. Si el siguiente pedido ya la dio por muerta (y el modal dijo "no se cobró"), la imagen se guarda en Biblioteca sin cobrar: lo que se anunció como no cobrado se cumple, igual que en la card. El doble click y la segunda pestaña no cobran dos veces porque nunca hay dos filas: una suelta en vuelo por usuario, por índice único parcial.
