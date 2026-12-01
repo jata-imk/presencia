@@ -17,7 +17,7 @@ import {
  *
  * `retryLimit` implícito en 0, como el resto de las colas: un reintento acá
  * no es gratis — vuelve a pagarle al generador. Una imagen que falla se
- * reintenta a mano, desde la card.
+ * reintenta a mano, desde la card o desde Biblioteca.
  */
 @Injectable()
 export class ImagesJobs implements OnApplicationBootstrap {

@@ -32,7 +32,8 @@ sola en el navegador cuando el worker la marca publicada o fallida, sin recargar
 **Endpoint.** `GET /api/stream` (`realtime/stream.controller.ts`), abierto mientras la app esté abierta.
 Escrito a mano y no con el AI SDK: `EventSource` solo hace `GET` y no acepta headers, y esto es un canal,
 no una respuesta que termina. La autenticación es la cookie de sesión que el guard global ya resuelve.
-Eventos: `card` (el `PublicationCardDto` completo), `card-deleted` (`{ id }`) y `resync`.
+Eventos: `card` (el `PublicationCardDto` completo), `card-deleted` (`{ id }`) y `resync`. Después se sumaron
+`chat` (F10.8) e `image-batch` (F12 PR10a, ver su addendum).
 
 **El puente entre procesos: `NOTIFY`/`LISTEN`.** El worker corre en otro contenedor (ADR-020), así que un
 `Map` de conexiones en la API no ve lo que él escribe.
@@ -319,3 +320,12 @@ Hasta aquí la voz llegaba como etiquetas: `Registro: casual.` y `Mercado: MX / 
 - **F12.5 PR5 — «Recordar entre chats» apagable.** `users.memory_enabled` (0067). Cómo lo resuelven otros (regla dura #8): ChatGPT ("Consultar historial de chats") y Claude ("Buscar y consultar chats") apagan la búsqueda en otras conversaciones con un interruptor, sin tocar la conversación en curso. Aquí, apagada: `buscar_en_memoria` **sigue registrada** (el prompt base y la nota del historial la nombran; quitarla los dejaría hablando de una herramienta inexistente), pero contesta vacío sin buscar ni pagar el embedding, su descripción le dice al modelo que no tiene memoria y que pida lo que le falte, y `memory.index` no guarda nada nuevo. Apagada es apagada: tampoco la parte vieja del mismo chat, que se queda con su resumen. Indexar el propio chat mientras está apagada habría hecho buscable lo dicho con la memoria apagada al volver a prenderla (revisión del PR5). `isEnabled` se lee en paralelo al armar el turno y **falla cerrado**: una lectura fallida cuenta como apagada, porque es un interruptor de privacidad. `DELETE /api/memoria` borra los fragmentos (RLS) y sella `users.memory_forgotten_at` (0068), para que un `memory.index` que ya estaba en cola no devuelva un intercambio de antes del borrado. **Revisión de la fase:** el sello y el borrado van en una sola transacción, y `memory.index` relee las preferencias con la fila del usuario bloqueada (`FOR SHARE`) justo antes de insertar, porque el embedding tarda y un «Borrar todo» que llegaba mientras tanto ganaba la carrera. Lo dicho con la memoria apagada se marca en el mensaje (`messages.memory_skipped`, 0070) cuando el job de `memory.index` lo encuentra así, y `memoria:reindexar` lo salta. Se descartó sellar el usuario al volver a prenderla: un reindexado por cambio de modelo borra los fragmentos viejos y habría perdido también lo de antes de la pausa (revisión del PR7).
 - **Orden del prompt, por capas:** base → voz del usuario (bloque de datos con «Así escribe», datos fijos, guía de registro y región, ejemplos) → [instrucciones de la carpeta, fase "Carpetas con contexto" después de F12] → canal → fecha. Todo lo nuevo es estático por usuario: no rompe el caché del proveedor.
 - **La suite** suma tres voces de cafetería (Mérida casual, CDMX neutra, Monterrey profesional) con el caso `tool-cafe-temporada`, que no menciona región ni tono, y mide el voseo en todos los casos, no solo en Telegram. Reporte: `docs/reference/suite-cultural/2026-11-07-reporte-voces-regionales.md`.
+
+## Addendum (F12 PR10a, 2026-11-30): `image-batch`, la imagen suelta en el stream
+
+La imagen generada en Biblioteca no tiene card (ADR-025, addendum F12 PR10a), así que el evento `card` no la lleva. Tercer canal del mismo puente:
+
+- `pg_notify('image_batch_changed', '<userId>:<batchId>')` dentro de cada transacción que cambia una suelta: el pedido, la liquidación (con o sin imagen) y darla por muerta. Solo con `COMMIT`, como las cards.
+- `CardListener` escucha el canal con la misma conexión y la misma cola en serie, relee el lote con el RLS del dueño (`ImageGenerationsRepository`, no el servicio de imágenes: el listener lee una fila, no arrastra al generador) y manda `event: image-batch` con `LibraryGenerationDto`. Un payload inventado con el lote de otro usuario no lee nada y no manda nada.
+- Solo ids en el payload, por la misma razón que en cards: el objeto lo arma una sola función (`toLibraryGeneration`).
+- **Lo perdido se recupera igual:** con `resync` o al reconectar, el navegador pide `GET /api/library/generations/current`.

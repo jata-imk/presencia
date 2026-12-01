@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import {
   IMAGE_ASPECT_OPTIONS,
+  IMAGE_ASPECT_RATIOS,
   IMAGE_JOB_STALE_MS,
   IMAGES_PER_GENERATION,
   NETWORK_MAX_IMAGES,
@@ -21,9 +22,11 @@ import {
   type CardImageJob,
   type EditCardImageBody,
   type GenerateCardImageBody,
+  type GenerateLibraryImageBody,
   type ImageAspectRatio,
   type ImageStyle,
   type ImagesConfigDto,
+  type LibraryGenerationDto,
   type PublicationCardDto,
   jobGenerator,
   legacyGenerator,
@@ -46,13 +49,15 @@ import {
   flatActionsPercentOfQuota,
   quoteFlatAction,
 } from "../credits/rate-card.js";
-import { DbService } from "../db/db.service.js";
+import { DbService, type Tx } from "../db/db.service.js";
 import { BossService } from "../jobs/boss.service.js";
 import { fitToAspect, nearestAspect } from "./image-fit.js";
 import {
   ImageGenerationsRepository,
+  LIBRARY_ORIGIN,
   type ImageGenerationRow,
 } from "./image-generations.repository.js";
+import { isStale, toLibraryGeneration } from "./library-generation.js";
 import { composeEditPrompt, composeImagePrompt } from "./image-prompt.js";
 import {
   IMAGE_PROVIDERS,
@@ -61,13 +66,23 @@ import {
   type ReferenceImage,
 } from "./image-provider.js";
 
-// Generar la imagen de una card (F10 PR3, ADR-025).
+// Generar la imagen de una card (F10 PR3, ADR-025), y desde F12 PR10 también
+// la imagen suelta de Biblioteca, sin card.
 //
 // El request no dibuja: una imagen tarda de 10 a 60 segundos, y un request
 // abierto ese rato queda a merced del timeout del nginx de enfrente. El POST
-// valida, anuncia el cobro, deja la card en "generando" y encola; el worker
-// dibuja, guarda, cobra y cierra el trabajo en la card. La card avisa al
-// stream (F8.6) en las dos puntas, así que el navegador ve el cambio solo.
+// valida, anuncia el cobro, deja el trabajo "generando" y encola; el worker
+// dibuja, guarda, cobra y cierra el trabajo. Las dos puntas avisan al stream
+// (F8.6), así que el navegador ve el cambio solo.
+//
+// Lo que cambia entre las dos es dónde vive el trabajo:
+//  - En una card, en su `image_job`: es el candado contra el doble click, el
+//    estado que ve el panel y la puerta del cobro (`isImageJobCurrent`).
+//  - En la suelta no hay card. El trabajo son sus filas de `image_generations`
+//    (`origin = 'library'`): el índice `image_generations_suelta_en_vuelo` es
+//    el candado, la fila pendiente y viva es la puerta del cobro, y el aviso
+//    sale por lote (`image-batch`).
+// Lo que dibuja y cobra (`generateOne`) es el mismo para las dos.
 
 const REASON = "image_generation" as const;
 
@@ -92,13 +107,42 @@ export const IMAGE_JOB_EXPIRE_SECONDS = 4 * 60;
  */
 export interface ImageGenerationJob {
   userId: string;
-  cardId: string;
+  /**
+   * Null en la imagen suelta (F12 PR10). El worker no se guía por esto sino
+   * por el `origin` de las filas del lote; va igual para leer la cola a ojo.
+   */
+  cardId: string | null;
   batchId: string;
+}
+
+/**
+ * A dónde va una imagen que se dibuja: lo que `generateOne` necesita saber de
+ * la card, o de su ausencia. Así el dibujo y el cobro son una sola ruta para
+ * la card y la suelta.
+ */
+interface ImageTarget {
+  /** Dónde nace el asset; null en la suelta. */
+  cardId: string | null;
+  chatId: string | null;
+  /** La proporción ya resuelta (la del carrusel ahora, o la que se pidió). */
+  aspectRatio: ImageAspectRatio;
+  /** El texto alternativo con que nace el asset. */
+  alt: string | undefined;
+  /**
+   * La puerta del cobro, dentro de la transacción del asset: si este trabajo
+   * sigue siendo el que el usuario espera. Si no (se dio por muerto mientras
+   * dibujaba), la imagen se guarda pero no se cobra.
+   */
+  isCurrent(tx: Tx, row: ImageGenerationRow): Promise<boolean>;
 }
 
 type ImageOutcome = { status: "succeeded"; assetId: string } | { status: "failed" | "blocked" };
 
-/** Una imagen que sale del lote y a dónde va: un slide, o la imagen suelta (null). */
+/**
+ * Una imagen que sale del lote de una card y a dónde va: un slide, o la
+ * imagen sola de una card que no es carrusel (null). No confundir con la
+ * imagen suelta de Biblioteca (F12 PR10), que no tiene card ni slide.
+ */
 export interface ImagePlacement {
   assetId: string;
   slideId: string | null;
@@ -313,6 +357,109 @@ export class ImageGenerationService {
     });
   }
 
+  /**
+   * F12 PR10: "Generar imagen" en Biblioteca. Una imagen sin card, que se
+   * cobra igual que la de una card (mismo asiento, solo si se entrega).
+   *
+   * Una en vuelo por usuario (decisión con Jose): si ya hay una, se contesta
+   * esa y no un error — el doble click, la segunda pestaña y la recarga ven
+   * la que ya va, sin segundo cobro.
+   */
+  async requestLoose(
+    userId: string,
+    body: GenerateLibraryImageBody,
+  ): Promise<LibraryGenerationDto> {
+    const generator = 1;
+    const provider = this.requireProvider(generator);
+    // Sin red no hay qué acote la proporción: valen las tres. El schema ya lo
+    // valida; esto cubre a quien llame al servicio sin pasar por el schema.
+    if (!(IMAGE_ASPECT_RATIOS as readonly string[]).includes(body.aspectRatio)) {
+      throw new BadRequestException("Esa proporción no está disponible.");
+    }
+    const voice = await this.dbService.runWithTenant(userId, (tx) =>
+      this.brandVoice.findDefault(tx),
+    );
+    const style = body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id;
+    const description = body.description.trim();
+    const prompt = composeImagePrompt(description, voice ?? null, style);
+
+    // Si ya va una, se contesta esa ANTES del gate de cuota: el segundo click
+    // de alguien que quedó justo de cuota debe ver su imagen en camino, no un
+    // 402 (review del PR 10a). La carrera entre dos que llegan a la vez la
+    // resuelve el índice, más abajo.
+    const inFlight = await this.currentLoose(userId);
+    if (inFlight) return inFlight;
+
+    // El gate ANTES de escribir nada, como en la card: contesta 402 sin dejar
+    // fila. Si al final gana otro request, no se cobró nada de más: `spend`
+    // corre solo al entregar.
+    await this.credits.assertQuotaOr402(userId, quoteFlatAction(REASON) * IMAGES_PER_GENERATION);
+
+    const batchId = randomUUID();
+    const started = await this.dbService.runWithTenant(userId, async (tx) => {
+      // Una pendiente muerta (el worker se reinició a la mitad) ocuparía el
+      // candado para siempre: se da por fallida antes de intentar la nueva.
+      const expired = await this.generations.expireStaleLoose(
+        tx,
+        new Date(Date.now() - IMAGE_JOB_STALE_MS),
+      );
+      for (const row of expired) await this.generations.notifyBatch(tx, userId, row.batchId);
+      const row = await this.generations.insertLoose(tx, {
+        userId,
+        batchId,
+        kind: "generate",
+        providerSlot: String(generator),
+        provider: provider.provider,
+        model: provider.modelName,
+        prompt,
+        description,
+        style,
+        slideId: null,
+        instruction: null,
+        parentAssetId: null,
+        aspectRatio: body.aspectRatio,
+      });
+      if (row) await this.generations.notifyBatch(tx, userId, batchId);
+      return row;
+    });
+
+    if (!started) {
+      // Otro request ganó el candado: se contesta la que ya va. Si entre el
+      // choque y esta lectura ya terminó (ya no hay pendiente), no hay cuál
+      // contestar: 409, y el siguiente click pide una nueva.
+      const current = await this.dbService.runWithTenant(userId, (tx) =>
+        this.generations.findLoosePending(tx),
+      );
+      if (current) return toLibraryGeneration(current);
+      throw new ConflictException("Tu imagen anterior acaba de terminar. Inténtalo de nuevo.");
+    }
+
+    const payload: ImageGenerationJob = { userId, cardId: null, batchId };
+    const encolado = await this.boss.enqueue(IMAGE_QUEUE, payload, {
+      singletonKey: batchId,
+      expireInSeconds: IMAGE_JOB_EXPIRE_SECONDS,
+    });
+    if (!encolado) {
+      // Sin cola no va a pasar nada, y la fila pendiente ocuparía el candado
+      // hasta darse por muerta.
+      await this.settleBatch(userId, batchId, "no se pudo encolar", { notify: true });
+      throw new ServiceUnavailableException(
+        "No pudimos poner tu imagen en cola. Inténtalo en un momento.",
+      );
+    }
+    return toLibraryGeneration(started);
+  }
+
+  /** F12 PR10: la imagen suelta que va en vuelo, para la recarga y la otra pestaña. */
+  async currentLoose(userId: string): Promise<LibraryGenerationDto | null> {
+    const row = await this.dbService.runWithTenant(userId, (tx) =>
+      this.generations.findLoosePending(tx),
+    );
+    // Una pendiente ya vencida no va "en vuelo": la liquida el siguiente
+    // pedido o el worker; aquí solo deja de mostrarse como generando.
+    return row && !isStale(row, Date.now()) ? toLibraryGeneration(row) : null;
+  }
+
   private requireProvider(generator: number): ImageProvider {
     const provider = this.providerFor(generator);
     if (!provider) throw new BadRequestException("Ese generador no está configurado.");
@@ -431,19 +578,30 @@ export class ImageGenerationService {
     return toDto(started);
   }
 
-  /** El handler del worker: dibuja las imágenes del lote, cobra lo que salió y cierra el trabajo. */
+  /**
+   * El handler del worker: dibuja las imágenes del lote, cobra lo que salió y
+   * cierra el trabajo. El camino lo deciden las filas (`origin`), no el
+   * payload: las filas son la verdad de dónde se pidió.
+   */
   async run(job: ImageGenerationJob): Promise<void> {
-    const { userId, cardId, batchId } = job;
-    const [card, rows] = await this.dbService.runWithTenant(
-      userId,
-      async (tx) =>
-        [
-          await this.cards.findById(tx, cardId),
-          await this.generations.listBatch(tx, batchId),
-        ] as const,
+    const { userId, batchId } = job;
+    const rows = await this.dbService.runWithTenant(userId, (tx) =>
+      this.generations.listBatch(tx, batchId),
     );
     const pending = rows.filter((row) => row.status === "pending");
-    if (!card || pending.length === 0) return;
+    if (pending.length === 0) return;
+    if (pending[0]!.origin === LIBRARY_ORIGIN) {
+      await this.runLoose(userId, batchId, pending);
+      return;
+    }
+
+    const cardId = pending[0]!.cardId;
+    const card = cardId
+      ? await this.dbService.runWithTenant(userId, (tx) => this.cards.findById(tx, cardId))
+      : null;
+    // Sin card (se borró mientras esperaba en la cola) no hay a dónde
+    // ponerla: las filas quedan pendientes y nadie las ve.
+    if (!card) return;
 
     // El trabajo de la card ya no es este: la cola se atrasó más que el corte
     // de "generando" y el usuario, que lo vio fallido, pidió otro. Dibujarlo
@@ -458,7 +616,7 @@ export class ImageGenerationService {
 
     const provider = this.providerFor(generatorOfSlot(pending[0]!.providerSlot));
     const outcomes = await Promise.all(
-      pending.map((row) => this.generateOne(userId, card, row, provider)),
+      pending.map((row) => this.generateOne(userId, row, provider, this.cardTarget(card, row))),
     );
 
     const assetIds = outcomes.flatMap((o) => (o.status === "succeeded" ? [o.assetId] : []));
@@ -482,7 +640,7 @@ export class ImageGenerationService {
     const previous = card.imageJob as CardImageJob | null;
     await this.close(
       userId,
-      cardId,
+      card.id,
       {
         id: batchId,
         status,
@@ -501,19 +659,28 @@ export class ImageGenerationService {
   }
 
   /**
-   * Una imagen del lote. Nunca lanza: una imagen que falla no se lleva a
-   * las otras, y el lote siempre termina cerrando el trabajo en la card.
+   * F12 PR10: el lote de una imagen suelta. Sin card que cerrar: cada fila se
+   * liquida (y avisa al stream) en `generateOne`, y eso es todo el cierre.
    */
-  private async generateOne(
+  private async runLoose(
     userId: string,
-    card: CardRow,
-    row: ImageGenerationRow,
-    provider: ImageProvider | null,
-  ): Promise<ImageOutcome> {
-    if (!provider) {
-      await this.settle(userId, row.id, { status: "failed", errorMessage: "sin generador" });
-      return { status: "failed" };
+    batchId: string,
+    pending: ImageGenerationRow[],
+  ): Promise<void> {
+    // La cola se atrasó más que el corte: el modal ya la mostró fallida ("no
+    // se cobró"). Dibujarla ahora cobraría una imagen que dimos por perdida.
+    if (pending.some((row) => isStale(row, Date.now()))) {
+      await this.settleBatch(userId, batchId, "se dio por muerta", { notify: true });
+      return;
     }
+    const provider = this.providerFor(generatorOfSlot(pending[0]!.providerSlot));
+    await Promise.all(
+      pending.map((row) => this.generateOne(userId, row, provider, this.looseTarget(row))),
+    );
+  }
+
+  /** El destino de una imagen de card: la proporción, el alt y la puerta del cobro salen de ella. */
+  private cardTarget(card: CardRow, row: ImageGenerationRow): ImageTarget {
     // F10.6: un slide sale en la proporción que el carrusel tenga AHORA, no la
     // de cuando se pidió: el recorte pudo cambiar entre el pedido y el worker.
     const content = card.content as CardContent;
@@ -521,6 +688,56 @@ export class ImageGenerationService {
       row.slideId && slidesIn(content)
         ? carouselAspect(content, card.network)
         : (row.aspectRatio as ImageAspectRatio);
+    return {
+      cardId: card.id,
+      chatId: card.chatId,
+      aspectRatio,
+      alt: altFor(row, card),
+      // Se vuelve a preguntar AQUÍ, con la card bloqueada, y no solo al
+      // arrancar el job: una imagen puede tardar hasta que la card lo dé por
+      // muerto y le diga al usuario "no se cobró". Va primero en la
+      // transacción: el lock de la card antes que el del insert del asset, el
+      // mismo orden en todas las imágenes del lote.
+      isCurrent: (tx, r) => this.cards.isImageJobCurrent(tx, card.id, r.batchId),
+    };
+  }
+
+  /** F12 PR10: el destino de una imagen suelta. Sin card: todo sale de su fila. */
+  private looseTarget(row: ImageGenerationRow): ImageTarget {
+    return {
+      cardId: null,
+      chatId: null,
+      aspectRatio: row.aspectRatio as ImageAspectRatio,
+      // Lo que pidió el creator, igual que en una card.
+      alt: row.description ?? undefined,
+      // La fila bloqueada, todavía pendiente y viva: si el siguiente pedido ya
+      // la dio por muerta (y el modal dijo "no se cobró"), no se cobra.
+      isCurrent: async (tx, r) => {
+        const locked = await this.generations.lockForCharge(tx, r.id);
+        return locked?.status === "pending" && !isStale(locked, Date.now());
+      },
+    };
+  }
+
+  /**
+   * Una imagen del lote. Nunca lanza: una imagen que falla no se lleva a
+   * las otras, y el lote siempre termina cerrando el trabajo. En la suelta,
+   * cada liquidación avisa al stream (en la card avisa la card al cerrar).
+   */
+  private async generateOne(
+    userId: string,
+    row: ImageGenerationRow,
+    provider: ImageProvider | null,
+    target: ImageTarget,
+  ): Promise<ImageOutcome> {
+    const loose = row.origin === LIBRARY_ORIGIN;
+    const settleRow = (result: Parameters<ImageGenerationService["settle"]>[2]) =>
+      this.settle(userId, row.id, result, loose ? row.batchId : null);
+    if (!provider) {
+      await settleRow({ status: "failed", errorMessage: "sin generador" });
+      return { status: "failed" };
+    }
+    const { aspectRatio } = target;
     const task = row.kind === "edit" ? "image_edit" : "image_generate";
 
     // Una edición manda la imagen de partida. Sin ella no hay edición posible,
@@ -537,7 +754,7 @@ export class ImageGenerationService {
         parentAlt = (parent.metadata as AssetMetadata).alt;
       } catch (error) {
         console.error(`[images] no se pudo leer la imagen de referencia de ${row.id}:`, error);
-        await this.settle(userId, row.id, { status: "failed", errorMessage: messageOf(error) });
+        await settleRow({ status: "failed", errorMessage: messageOf(error) });
         return { status: "failed" };
       }
     }
@@ -548,7 +765,7 @@ export class ImageGenerationService {
       result = await provider.generate({ prompt: row.prompt, aspectRatio, reference });
     } catch (error) {
       console.error(`[images] ${provider.provider} falló en ${row.id}:`, error);
-      await this.settle(userId, row.id, { status: "failed", errorMessage: messageOf(error) });
+      await settleRow({ status: "failed", errorMessage: messageOf(error) });
       return { status: "failed" };
     }
 
@@ -568,7 +785,7 @@ export class ImageGenerationService {
       // Se registra aunque no haya imagen: Gemini cobra la entrada igual.
       await this.aiUsage.registrar({
         userId,
-        chatId: card.chatId,
+        chatId: target.chatId,
         task,
         modelo,
         usage: result.usage ?? {
@@ -581,13 +798,13 @@ export class ImageGenerationService {
         imagesCount: 0,
         providerRaw: result.providerRaw,
       });
-      await this.settle(userId, row.id, { status: "blocked", ran });
+      await settleRow({ status: "blocked", ran });
       return { status: "blocked" };
     }
 
     await this.aiUsage.registrar({
       userId,
-      chatId: card.chatId,
+      chatId: target.chatId,
       task,
       modelo,
       usage: result.usage,
@@ -599,31 +816,36 @@ export class ImageGenerationService {
 
     try {
       const data = await fitToAspect(result.data, aspectRatio);
+      // El texto alternativo nace de lo que se pidió: la descripción al
+      // generar; al editar, el de la imagen de partida, que la edición no
+      // cambia de tema.
+      const alt = row.kind === "edit" ? (parentAlt ?? target.alt) : target.alt;
       const stored = await this.assets.storeImage({
         userId,
-        cardId: card.id,
-        chatId: card.chatId,
+        cardId: target.cardId,
+        chatId: target.chatId,
         data,
         source: "generated",
-        // El texto alternativo nace de lo que se pidió: la descripción de la
-        // card al generar; al editar, el de la imagen de partida, que la
-        // edición no cambia de tema.
-        metadata: altFor(row, card, parentAlt),
+        metadata: alt ? { alt: alt.slice(0, 500) } : {},
         slideId: row.slideId,
       });
       // Asset, liquidación y cobro juntos: o la imagen existe y está cobrada,
       // o ninguna de las dos. Sobregiro permitido: el proveedor ya cobró, y
       // negarse solo tiraría la imagen sin devolver ese dinero (ADR-012).
       await this.dbService.runWithTenant(userId, async (tx) => {
-        // Se vuelve a preguntar AQUÍ, con la card bloqueada, y no solo al
-        // arrancar el job: una imagen puede tardar hasta que la card lo dé
-        // por muerto y le diga al usuario "no se cobró". Si pasó eso, la
-        // imagen se guarda (queda en sus versiones) pero no se cobra. Va
-        // primero en la transacción: el lock de la card antes que el del
-        // insert del asset, el mismo orden en todas las imágenes del lote.
-        const current = await this.cards.isImageJobCurrent(tx, card.id, row.batchId);
+        // La puerta del cobro, primero en la transacción (ver ImageTarget).
+        // Si el trabajo se dio por muerto mientras dibujaba, la imagen se
+        // guarda (queda en sus versiones, o en Biblioteca) pero no se cobra.
+        // La fila pasa a `succeeded` aunque ya dijera `failed`: Biblioteca
+        // lee el prompt y el origen por `asset_id`, y sin él la imagen
+        // quedaría sin descripción ni "Generada en Biblioteca". En la suelta
+        // eso avisa `done` de un lote que el modal ya dio por fallido: el
+        // navegador solo aplica el lote que sigue, y los demás solo refrescan
+        // la cuadrícula (PR 10b).
+        const current = await target.isCurrent(tx, row);
         await this.assets.record(tx, stored);
         await this.generations.settle(tx, row.id, { status: "succeeded", assetId: stored.id, ran });
+        if (loose) await this.generations.notifyBatch(tx, userId, row.batchId);
         if (current) {
           await this.credits.spend(tx, {
             userId,
@@ -640,11 +862,7 @@ export class ImageGenerationService {
       // cobra. El gasto queda en ai_usage_events.
       console.error(`[images] no se pudo guardar la imagen de ${row.id}:`, error);
       // Ya se dibujó: aunque no se pudo guardar, la fila dice quién lo hizo.
-      await this.settle(userId, row.id, {
-        status: "failed",
-        errorMessage: messageOf(error),
-        ran,
-      });
+      await settleRow({ status: "failed", errorMessage: messageOf(error), ran });
       return { status: "failed" };
     }
   }
@@ -654,7 +872,10 @@ export class ImageGenerationService {
     return this.providers.generators[generator - 1] ?? null;
   }
 
-  /** Liquida una fila sin imagen. Nunca lanza: el lote tiene que poder cerrar. */
+  /**
+   * Liquida una fila sin imagen. Nunca lanza: el lote tiene que poder cerrar.
+   * Con `notifyBatchId` (la suelta) avisa al stream en la misma transacción.
+   */
   private async settle(
     userId: string,
     id: string,
@@ -663,22 +884,35 @@ export class ImageGenerationService {
       errorMessage?: string;
       ran?: { provider: string; model: string };
     },
+    notifyBatchId: string | null = null,
   ): Promise<void> {
     try {
-      await this.dbService.runWithTenant(userId, (tx) => this.generations.settle(tx, id, result));
+      await this.dbService.runWithTenant(userId, async (tx) => {
+        await this.generations.settle(tx, id, result);
+        if (notifyBatchId) await this.generations.notifyBatch(tx, userId, notifyBatchId);
+      });
     } catch (error) {
       console.error(`[images] no se pudo liquidar ${id}:`, error);
     }
   }
 
-  /** Liquida como fallidas las filas que sigan pendientes de un lote. Nunca lanza. */
-  private async settleBatch(userId: string, batchId: string, errorMessage: string): Promise<void> {
+  /**
+   * Liquida como fallidas las filas que sigan pendientes de un lote. Nunca
+   * lanza. `notify`: la suelta avisa por lote (la card avisa al cerrarse).
+   */
+  private async settleBatch(
+    userId: string,
+    batchId: string,
+    errorMessage: string,
+    { notify = false }: { notify?: boolean } = {},
+  ): Promise<void> {
     try {
       await this.dbService.runWithTenant(userId, async (tx) => {
         const rows = await this.generations.listBatch(tx, batchId);
         for (const row of rows.filter((r) => r.status === "pending")) {
           await this.generations.settle(tx, row.id, { status: "failed", errorMessage });
         }
+        if (notify) await this.generations.notifyBatch(tx, userId, batchId);
       });
     } catch (error) {
       console.error(`[images] no se pudo liquidar el lote ${batchId}:`, error);
@@ -704,19 +938,14 @@ export class ImageGenerationService {
   }
 }
 
-function altFor(
-  row: ImageGenerationRow,
-  card: CardRow,
-  parentAlt: string | undefined,
-): { alt?: string } {
+/** Lo que la card dice que lleva la imagen: el alt con que nace (la edición lo hereda de su padre). */
+function altFor(row: ImageGenerationRow, card: CardRow): string | undefined {
   const content = card.content as CardContent;
   // F10.6: la imagen de un slide se describe con el prompt de ESE slide.
   const slide = row.slideId ? slidesIn(content)?.find((s) => s.id === row.slideId) : undefined;
-  const description = slide
+  return slide
     ? slide.imagePrompt
     : (content as CardContent & { imagePrompt?: string }).imagePrompt;
-  const alt = row.kind === "edit" ? (parentAlt ?? description) : description;
-  return alt ? { alt: alt.slice(0, 500) } : {};
 }
 
 function messageOf(error: unknown): string {

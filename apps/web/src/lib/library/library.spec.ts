@@ -56,6 +56,7 @@ const asset = (over: Partial<LibraryAssetDto> = {}): LibraryAssetDto => ({
   parentAssetId: null,
   chat: { id: "chat-1", title: "Café de especialidad" },
   bornInCard: card(),
+  bornInLibrary: false,
   uses: [],
   state: "discarded",
   ...over,
@@ -174,6 +175,10 @@ describe("cómo se llama cada imagen", () => {
     // Subida desde una card cuyo chat se eliminó: no nació en Biblioteca.
     expect(chatLabel(asset({ chat: null, origin: "uploaded" }))).toBe("Sin chat de origen");
     expect(chatLabel(asset({ chat: null }))).toBe("Sin chat de origen");
+    // F12 PR10: generada desde "Generar imagen", sin card ni chat.
+    expect(chatLabel(asset({ chat: null, bornInCard: null, bornInLibrary: true }))).toBe(
+      "Generada en Biblioteca",
+    );
   });
 
   it("el nombre es el del archivo, lo que se pidió o un genérico", () => {

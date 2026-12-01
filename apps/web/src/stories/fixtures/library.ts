@@ -40,6 +40,7 @@ const base = (n: number, over: Partial<LibraryAssetDto>): LibraryAssetDto => ({
   parentAssetId: null,
   chat: null,
   bornInCard: null,
+  bornInLibrary: false,
   uses: [],
   state: "unused",
   ...over,
@@ -109,6 +110,7 @@ export const LIBRARY_ASSETS: LibraryAssetDto[] = [
     prompt: "Ilustración plana de un calendario con notas adhesivas, colores pastel.",
     chat: null,
     bornInCard: null,
+    bornInLibrary: false,
   }),
   base(7, {
     createdAt: ago(24 * 40),
@@ -122,13 +124,24 @@ export const LIBRARY_ASSETS: LibraryAssetDto[] = [
     uses: [card("x", "published", 3)],
     state: "chosen",
   }),
+  // F12 PR10: generada con "Generar imagen", sin card ni chat. La celda dice
+  // "Generada en Biblioteca" (la 6 es la que perdió su chat).
+  base(8, {
+    createdAt: ago(3),
+    width: 1080,
+    height: 1080,
+    sizeBytes: 1_100_000,
+    prompt: "Fondo suave en tonos durazno con hojas de henequén, para una frase.",
+    alt: "Fondo ilustrado en tonos durazno con hojas de henequén.",
+    bornInLibrary: true,
+  }),
 ];
 
 export const LIBRARY_PAGE: LibraryPageDto = { items: LIBRARY_ASSETS, nextCursor: null };
 
 export const LIBRARY_SUMMARY: LibrarySummaryDto = {
   total: LIBRARY_ASSETS.length,
-  generatedThisWeek: { count: 5, assetIds: [id(1), id(2), id(3), id(5), id(6)] },
+  generatedThisWeek: { count: 6, assetIds: [id(8), id(1), id(2), id(3), id(5), id(6)] },
   readyToPublish: { count: 1, assetIds: [id(1)] },
   uploaded: { count: 2, assetIds: [id(4), id(7)] },
   published: { count: 2, assetIds: [id(5), id(7)] },

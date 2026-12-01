@@ -8,7 +8,12 @@ import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { CardsRepository as CardsRepositoryType } from "../cards/cards.repository.js";
 import type { CardsService as CardsServiceType } from "../cards/cards.service.js";
 import type { CardListener as CardListenerType } from "./card-listener.service.js";
-import { decodeCardChanged, encodeCardChanged } from "./card-events.js";
+import {
+  decodeCardChanged,
+  decodeImageBatchChanged,
+  encodeCardChanged,
+  encodeImageBatchChanged,
+} from "./card-events.js";
 import { HEARTBEAT_MS, StreamRegistry, type StreamClient } from "./stream-registry.service.js";
 
 // F8.6: el puente NOTIFY/LISTEN contra Postgres real. Lo que se prueba es
@@ -72,6 +77,13 @@ async function until(check: () => boolean, timeoutMs = 15_000): Promise<void> {
 }
 
 describe("card-events", () => {
+  it("F12 PR10: el lote de imagen suelta va y vuelve por su propio contrato", () => {
+    const event = { userId: randomUUID(), batchId: randomUUID() };
+    expect(decodeImageBatchChanged(encodeImageBatchChanged(event))).toEqual(event);
+    expect(decodeImageBatchChanged("hola")).toBeNull();
+    expect(decodeImageBatchChanged(`${event.userId}:${event.batchId}:extra`)).toBeNull();
+  });
+
   it("ida y vuelta, y rechaza lo que no es del contrato", () => {
     const event = { userId: randomUUID(), cardId: randomUUID() };
     expect(decodeCardChanged(encodeCardChanged(event))).toEqual(event);
@@ -134,6 +146,9 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
   let registry: StreamRegistry;
   let listener: CardListenerType;
   let chatRepo: InstanceType<typeof import("../chat/chat.repository.js").ChatRepository>;
+  let generations: InstanceType<
+    typeof import("../images/image-generations.repository.js").ImageGenerationsRepository
+  >;
   let userA: string;
   let userB: string;
   let chatA: string;
@@ -150,6 +165,8 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
     const { CardsService } = await import("../cards/cards.service.js");
     const { CardListener } = await import("./card-listener.service.js");
     const { ChatRepository } = await import("../chat/chat.repository.js");
+    const { ImageGenerationsRepository } =
+      await import("../images/image-generations.repository.js");
 
     dbService = new DbService();
     cardsRepo = new CardsRepository();
@@ -163,7 +180,8 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
     );
     registry = new StreamRegistry();
     chatRepo = new ChatRepository();
-    listener = new CardListener(registry, service, dbService, chatRepo);
+    generations = new ImageGenerationsRepository();
+    listener = new CardListener(registry, service, dbService, chatRepo, generations);
     await listener.onModuleInit();
 
     const [a, b] = await dbService.db
@@ -391,5 +409,49 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
     await listener.handle(encodeCardChanged({ userId: userB, cardId: card.id }));
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it("F12 PR10: el lote de una imagen suelta llega como image-batch, solo a su dueño", async () => {
+    const tabA = connect(userA);
+    const tabB = connect(userB);
+    const batchId = randomUUID();
+    await dbService.runWithTenant(userA, async (tx) => {
+      await generations.insertLoose(tx, {
+        userId: userA,
+        batchId,
+        kind: "generate",
+        providerSlot: "1",
+        provider: "fake",
+        model: "fake",
+        prompt: "compuesto",
+        description: "Una taza de café",
+        style: "foto",
+        aspectRatio: "4:5",
+      });
+      await generations.notifyBatch(tx, userA, batchId);
+    });
+    // Solo los `image-batch`: una card de una prueba anterior puede llegar
+    // tarde a esta pestaña, y no es lo que se prueba aquí.
+    const lotes = (tab: FakeClient) => tab.events().filter((e) => e.event === "image-batch");
+    await until(() => lotes(tabA).length > 0);
+    expect(lotes(tabA)).toEqual([
+      {
+        event: "image-batch",
+        data: expect.objectContaining({
+          batchId,
+          status: "generating",
+          description: "Una taza de café",
+          aspectRatio: "4:5",
+          style: "foto",
+          assetId: null,
+        }) as unknown,
+      },
+    ]);
+    // Un payload (a mano) que dice que el lote de A es de B: el RLS de B no
+    // lo ve, y B no recibe nada.
+    await listener.handleImageBatch(encodeImageBatchChanged({ userId: userB, batchId }));
+    expect(lotes(tabB)).toEqual([]);
+    registry.remove(userA, tabA);
+    registry.remove(userB, tabB);
   });
 });

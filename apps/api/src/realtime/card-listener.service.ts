@@ -5,13 +5,18 @@ import { ChatRepository } from "../chat/chat.repository.js";
 import { toChatSummary } from "../chat/chat-summary.js";
 import { DbService } from "../db/db.service.js";
 import { env } from "../env.js";
+import { ImageGenerationsRepository } from "../images/image-generations.repository.js";
+import { toLibraryGeneration } from "../images/library-generation.js";
 import {
   CARD_CHANGED_CHANNEL,
   CHAT_CHANGED_CHANNEL,
+  IMAGE_BATCH_CHANGED_CHANNEL,
   decodeCardChanged,
   decodeChatChanged,
+  decodeImageBatchChanged,
   type CardChanged,
   type ChatChanged,
+  type ImageBatchChanged,
 } from "./card-events.js";
 import { StreamRegistry } from "./stream-registry.service.js";
 
@@ -30,8 +35,9 @@ const PROBE_MS = 60_000;
  * El lado LISTEN del puente de cards (F8.6, addendum de ADR-006). Escucha el
  * canal que llenan las escrituras de cards.repository.ts —las de la API y las
  * del worker, que corre en otro contenedor— y empuja la card a las conexiones
- * SSE de su dueño. Desde F10.8 escucha también el de chats (el título), con
- * la misma conexión y la misma cola.
+ * SSE de su dueño. Desde F10.8 escucha también el de chats (el título), y
+ * desde F12 PR10 el de lotes de imagen suelta, con la misma conexión y la
+ * misma cola.
  *
  * Una conexión DEDICADA y no una del pool: `LISTEN` vale mientras viva la
  * sesión, y el pool devuelve y reparte conexiones.
@@ -60,6 +66,7 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
     @Inject(CardsService) private readonly cards: CardsService,
     @Inject(DbService) private readonly db: DbService,
     @Inject(ChatRepository) private readonly chats: ChatRepository,
+    @Inject(ImageGenerationsRepository) private readonly generations: ImageGenerationsRepository,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -110,6 +117,33 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
     return this.queue;
   }
 
+  /** Atiende una notificación de un lote de imagen suelta (F12 PR10). Público para los tests. */
+  handleImageBatch(payload: string | undefined): Promise<void> {
+    const event = decodeImageBatchChanged(payload);
+    if (!event) {
+      console.warn(
+        `[realtime] notificación ignorada en ${IMAGE_BATCH_CHANGED_CHANNEL}: ${String(payload)}`,
+      );
+      return this.queue;
+    }
+    this.queue = this.queue
+      .then(() => this.dispatchImageBatch(event))
+      .catch((error: unknown) => {
+        console.error(`[realtime] no se pudo despachar el lote ${event.batchId}:`, error);
+      });
+    return this.queue;
+  }
+
+  private async dispatchImageBatch({ userId, batchId }: ImageBatchChanged): Promise<void> {
+    if (!this.registry.has(userId)) return;
+    // Con el RLS del usuario, y armado por la misma función que el POST y el
+    // GET (`toLibraryGeneration`). Un lote de la suelta es una sola imagen.
+    const [row] = await this.db.runWithTenant(userId, (tx) =>
+      this.generations.listBatch(tx, batchId),
+    );
+    if (row) this.registry.send(userId, "image-batch", toLibraryGeneration(row));
+  }
+
   private async dispatchChat({ userId, chatId }: ChatChanged): Promise<void> {
     if (!this.registry.has(userId)) return;
     // Con el RLS del usuario, y traducido igual que GET /api/chats. F11: más el
@@ -150,6 +184,9 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
     client.on("notification", (message) => {
       if (message.channel === CARD_CHANGED_CHANNEL) void this.handle(message.payload);
       if (message.channel === CHAT_CHANGED_CHANNEL) void this.handleChat(message.payload);
+      if (message.channel === IMAGE_BATCH_CHANGED_CHANNEL) {
+        void this.handleImageBatch(message.payload);
+      }
     });
     client.on("error", (error) => {
       console.error("[realtime] se cayó la conexión del listener:", error.message);
@@ -161,6 +198,7 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
       await client.connect();
       await client.query(`LISTEN ${CARD_CHANGED_CHANNEL}`);
       await client.query(`LISTEN ${CHAT_CHANGED_CHANNEL}`);
+      await client.query(`LISTEN ${IMAGE_BATCH_CHANGED_CHANNEL}`);
     } catch (error) {
       console.error(
         "[realtime] no se pudo escuchar cambios de cards y chats:",

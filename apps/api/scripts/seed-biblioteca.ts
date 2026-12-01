@@ -17,6 +17,9 @@ import { solidPng } from "../src/images/fake-image.provider.js";
 // una publicación de LinkedIn ya publicada, una imagen generada hace semanas
 // y dos subidas directo a Biblioteca, sin card ni chat. Tres proporciones.
 //
+// F12 PR10: una generada en Biblioteca ("Generar imagen"), sin card ni chat:
+// su celda dice "Generada en Biblioteca" y no "Sin chat de origen".
+//
 // F12 PR5 ("Usar de Biblioteca"): un borrador de LinkedIn con la foto del
 // taller (subida suelta) puesta por pick, y en su tira también la acuarela,
 // que trajo antes y reemplazó; y otro borrador de Instagram con la imagen
@@ -65,6 +68,8 @@ interface Imagen {
   descripcion?: string;
   /** Si es una edición: qué se pidió y sobre cuál (su llave en IMAGENES). */
   edicion?: { instruccion: string; de: string };
+  /** F12 PR10: generada desde "Generar imagen" en Biblioteca, con este estilo. */
+  enBiblioteca?: { estilo: string };
 }
 
 const IMAGENES: Record<string, Imagen> = {
@@ -107,6 +112,15 @@ const IMAGENES: Record<string, Imagen> = {
     haceDias: 20,
     alt: "Fondo de acuarela en lila y azul cielo.",
     descripcion: "Fondo de acuarela lila y azul cielo para una cita, estilo acuarela",
+  },
+  fondoCita: {
+    ancho: 320,
+    alto: 180,
+    color: [250, 214, 165],
+    haceDias: 1,
+    alt: "Fondo ilustrado en tonos durazno con hojas de henequén.",
+    descripcion: "Un fondo suave en tonos durazno con hojas de henequén, para una frase",
+    enBiblioteca: { estilo: "ilus" },
   },
   fotoTaller: {
     ancho: 240,
@@ -240,6 +254,8 @@ export async function seedBiblioteca(
       description: imagen.descripcion ?? null,
       instruction: imagen.edicion?.instruccion ?? null,
       parentAssetId: padre ?? null,
+      origin: imagen.enBiblioteca ? "library" : "card",
+      style: imagen.enBiblioteca?.estilo ?? null,
       aspectRatio:
         imagen.ancho === imagen.alto ? "1:1" : imagen.ancho > imagen.alto ? "16:9" : "4:5",
       status: "succeeded",

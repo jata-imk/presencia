@@ -1,0 +1,57 @@
+import {
+  IMAGE_JOB_STALE_MS,
+  imageStyleDef,
+  type ImageAspectRatio,
+  type ImageStyle,
+  type LibraryGenerationDto,
+  type LibraryGenerationStatus,
+} from "@presencia/shared";
+import type { ImageGenerationRow } from "./image-generations.repository.js";
+
+// F12 PR10: la imagen suelta vista por el navegador. Una sola ruta arma el
+// objeto (la usan el controller y el listener del stream), así el POST, el
+// GET y el evento `image-batch` nunca se desalinean.
+//
+// Sin card no hay `image_job`: el estado ES la fila. Una pendiente más vieja
+// que IMAGE_JOB_STALE_MS se da por fallida aunque nadie la haya liquidado
+// todavía, la misma regla que la card: el worker se pudo reiniciar a la
+// mitad, y el modal no puede quedarse "generando" para siempre.
+
+/** Si una fila pendiente ya se dio por muerta. */
+export function isStale(row: Pick<ImageGenerationRow, "createdAt">, now: number): boolean {
+  return now - row.createdAt.getTime() > IMAGE_JOB_STALE_MS;
+}
+
+function statusOf(row: ImageGenerationRow, now: number): LibraryGenerationStatus {
+  switch (row.status) {
+    case "pending":
+      return isStale(row, now) ? "failed" : "generating";
+    case "succeeded":
+      // Liquidada con éxito pero sin asset: el asset se borró de Biblioteca
+      // después. Para el modal, que ya no la puede mostrar, es una falla.
+      return row.assetId ? "done" : "failed";
+    case "blocked":
+      return "blocked";
+    case "failed":
+      return "failed";
+  }
+}
+
+export function toLibraryGeneration(
+  row: ImageGenerationRow,
+  now: number = Date.now(),
+): LibraryGenerationDto {
+  const status = statusOf(row, now);
+  return {
+    id: row.id,
+    batchId: row.batchId,
+    status,
+    // La suelta siempre guarda lo que pidió el creator; el compuesto es el
+    // último recurso para no mandar una descripción vacía.
+    description: row.description ?? row.prompt,
+    aspectRatio: row.aspectRatio as ImageAspectRatio,
+    style: imageStyleDef(row.style as ImageStyle | null).id,
+    assetId: status === "done" ? row.assetId : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}

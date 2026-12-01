@@ -108,6 +108,7 @@ async function createGeneration(
     instruction?: string | null;
     parentAssetId?: string | null;
     status?: "pending" | "succeeded";
+    origin?: "card" | "library";
     createdAt?: Date;
   } = {},
 ): Promise<void> {
@@ -125,6 +126,7 @@ async function createGeneration(
       parentAssetId: input.parentAssetId ?? null,
       aspectRatio: "4:5",
       status: input.status ?? "succeeded",
+      origin: input.origin ?? "card",
       assetId: input.status === "pending" ? null : assetId,
       ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     }),
@@ -483,6 +485,38 @@ describe("LibraryService", { timeout: 30_000 }, () => {
     }
   });
 
+  it("F12 PR10: distingue la generada en Biblioteca de la que perdió su card y su chat", async () => {
+    const owner = await freshUser();
+    try {
+      const enBiblioteca = await createAsset(owner, { createdAt: at(2) });
+      await createGeneration(owner, enBiblioteca, {
+        description: "Fondo para una cita",
+        origin: "library",
+      });
+      // Nació en una card que después se borró (con su chat): los SET NULL la
+      // dejan igual de huérfana, pero no se generó en Biblioteca.
+      const huerfana = await createAsset(owner, { createdAt: at(1) });
+      await createGeneration(owner, huerfana, { description: "Taza de café" });
+
+      const { items } = await library.list(owner, {});
+
+      expect(items[0]).toMatchObject({
+        id: enBiblioteca,
+        bornInLibrary: true,
+        bornInCard: null,
+        chat: null,
+        prompt: "Fondo para una cita",
+        state: "unused",
+      });
+      expect(items[1]).toMatchObject({ id: huerfana, bornInLibrary: false, chat: null });
+      expect(await library.detail(owner, enBiblioteca)).toMatchObject({
+        bornInLibrary: true,
+      });
+    } finally {
+      await dropUser(owner);
+    }
+  });
+
   it("pagina sin repetir ni saltarse imágenes creadas en el mismo instante", async () => {
     const owner = await freshUser();
     try {
@@ -607,6 +641,7 @@ describe("LibraryService", { timeout: 30_000 }, () => {
         prompt: null,
         chat: null,
         bornInCard: null,
+        bornInLibrary: false,
         uses: [],
         state: "unused",
       });
