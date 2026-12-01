@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import type { ChatSummary, PublicationCardDto } from "@presencia/shared";
+import type { ChatSummary, LibraryGenerationDto, PublicationCardDto } from "@presencia/shared";
 import { useCardsStore } from "../../stores/cards-store.js";
 import { useChatsStore } from "../../stores/chats-store.js";
+import { useLibraryGenerationStore } from "../../stores/library-generation-store.js";
 
 const RECONNECT_MIN_MS = 3_000;
 const RECONNECT_MAX_MS = 60_000;
@@ -33,6 +34,10 @@ const STALE_MS = 50_000;
  * cargadas. Al volver a la pestaña, solo las cards: con la pestaña oculta el
  * stream sigue abierto y los eventos de chat llegan, y si la laptop se durmió
  * el watchdog reconecta, que ya revalida todo.
+ *
+ * F12 PR10b: también trae `image-batch`, la imagen suelta de Biblioteca
+ * (`library-generation-store`). Revalidar incluye preguntar por la que va en
+ * vuelo: un `done` perdido en el corte dejaría la celda "Generando…" colgada.
  */
 export function LiveCards(): null {
   const apply = useCardsStore((s) => s.apply);
@@ -49,6 +54,7 @@ export function LiveCards(): null {
       const { chats, archivedChats } = useChatsStore.getState();
       return Promise.all([
         revalidateCards(),
+        useLibraryGenerationStore.getState().load(),
         withChats && chats ? refreshChats() : Promise.resolve(),
         withChats && archivedChats ? refreshArchived() : Promise.resolve(),
       ]);
@@ -118,6 +124,12 @@ export function LiveCards(): null {
       es.addEventListener("chat", (event) => {
         seen();
         applyChat(JSON.parse((event as MessageEvent<string>).data) as ChatSummary);
+      });
+      es.addEventListener("image-batch", (event) => {
+        seen();
+        useLibraryGenerationStore
+          .getState()
+          .apply(JSON.parse((event as MessageEvent<string>).data) as LibraryGenerationDto);
       });
       es.addEventListener("resync", () => {
         seen();

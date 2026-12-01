@@ -1,4 +1,4 @@
-import { Loader2, Upload } from "lucide-react";
+import { Loader2, Sparkles, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -7,13 +7,17 @@ import {
   type LibraryAssetDto,
   type LibraryCardRef,
   type LibraryDeleteResultDto,
+  type QuotaStatusDto,
 } from "@presencia/shared";
+import { QuotaExhaustedModal } from "../components/QuotaExhaustedModal.js";
+import { GenerateImageModal } from "../components/library/GenerateImageModal.js";
 import { LibraryBento } from "../components/library/LibraryBento.js";
 import { LibraryDetail } from "../components/library/LibraryDetail.js";
 import {
   LibraryGrid,
   LibraryList,
   type LibrarySelection,
+  type PendingGeneration,
 } from "../components/library/LibraryItems.js";
 import {
   LibraryDeleteDialog,
@@ -52,6 +56,8 @@ import {
   useLibraryUploads,
   useLoadMore,
 } from "../lib/library/use-library.js";
+import { fetchLibraryAsset } from "../lib/library/library-api.js";
+import { useLibraryGenerationStore } from "../stores/library-generation-store.js";
 import { usePublicationPanelStore } from "../stores/publication-panel-store.js";
 import { showToast } from "../stores/toast-store.js";
 
@@ -69,7 +75,9 @@ import { showToast } from "../stores/toast-store.js";
 // En escritorio el panel empuja la columna, y la cuadrícula y la barra de
 // herramientas se acomodan al ancho que les queda, no al de la pantalla.
 //
-// "Generar imagen" llega con su backend (PR 10).
+// "Generar imagen" (PR 10b): el modal y la celda "Generando…" leen el lote de
+// `library-generation-store`, que el stream mantiene al día. Cuando llega una
+// imagen (`doneSeq`), la pantalla la pone arriba como una subida.
 
 /** Relleno de tipo para `now` antes de la primera respuesta; nunca se pinta. */
 const EPOCH = new Date(0);
@@ -154,6 +162,41 @@ export function LibraryPage() {
   });
   const fileInput = useRef<HTMLInputElement>(null);
   const pickFiles = () => fileInput.current?.click();
+
+  const generating = useLibraryGenerationStore((s) =>
+    s.current?.status === "generating" ? s.current : null,
+  );
+  const modalOpen = useLibraryGenerationStore((s) => s.modalOpen);
+  const openModal = useLibraryGenerationStore((s) => s.openModal);
+  const closeModal = useLibraryGenerationStore((s) => s.closeModal);
+  const doneSeq = useLibraryGenerationStore((s) => s.doneSeq);
+  const [cuota, setCuota] = useState<QuotaStatusDto | null>(null);
+
+  // Fuera de Biblioteca el modal no está abierto para nadie: si la imagen
+  // termina, el toast lo tiene que decir.
+  // Al entrar se pregunta por la que va en vuelo sin esperar a que el stream
+  // abra (tras una recarga la celda tardaba segundos en aparecer).
+  useEffect(() => {
+    void useLibraryGenerationStore.getState().load();
+    return () => useLibraryGenerationStore.getState().closeModal();
+  }, []);
+
+  // Llegó una imagen generada. La del lote que seguimos, sin filtros, va
+  // arriba como una subida; cualquier otra (de un lote que ya no seguíamos,
+  // o una liquidada mientras el stream estaba cortado) se vuelve a pedir.
+  const seenDone = useRef(doneSeq);
+  useEffect(() => {
+    if (doneSeq === seenDone.current) return;
+    seenDone.current = doneSeq;
+    const arrival = useLibraryGenerationStore.getState().lastDone;
+    reloadSummary();
+    if (arrival?.followed && arrival.assetId && search === "") {
+      fetchLibraryAsset(arrival.assetId).then(
+        (asset) => prepend([asset]),
+        () => reloadItems(),
+      );
+    } else reloadItems();
+  }, [doneSeq, search, reloadSummary, reloadItems, prepend]);
   const { drag, handlers } = useFileDrop({ onFiles: uploads.add, judge: libraryDropVerdict });
 
   // "Ahora" es el momento en que llegó la consulta: los grupos de fecha no
@@ -193,7 +236,7 @@ export function LibraryPage() {
   // Esc cierra el panel; si no hay panel, quita la selección. Con el diálogo
   // de eliminar abierto, Esc es de él.
   useEffect(() => {
-    if (deleting || (!openId && selection.size === 0)) return;
+    if (deleting || modalOpen || (!openId && selection.size === 0)) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (openId) setOpenId(null);
@@ -201,7 +244,7 @@ export function LibraryPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleting, openId, selection.size]);
+  }, [deleting, modalOpen, openId, selection.size]);
 
   // Lo que muestra el panel: el detalle si ya llegó (es más fresco); si no,
   // lo que trae el listado. Una versión que no está cargada espera al detalle.
@@ -253,9 +296,19 @@ export function LibraryPage() {
   const error = summaryError ?? list.error;
   const searching = query !== "";
   const narrowed = searching || hasFilters(filters);
+  // La celda "Generando…": solo en la cuadrícula y sin filtros ni búsqueda,
+  // la misma regla que `prepend`: con filtros no se sabe si la nueva los cumple.
+  const pending = useMemo<PendingGeneration | undefined>(
+    () =>
+      generating && !narrowed && view === "grid"
+        ? { aspectRatio: generating.aspectRatio, onOpen: openModal }
+        : undefined,
+    [generating, narrowed, view, openModal],
+  );
   // Vacía es "sin filtros ni búsqueda, no hay nada". Mientras llega la
-  // respuesta de haberlos quitado (`stale`) todavía no se sabe.
-  const empty = !narrowed && !list.stale && items?.length === 0;
+  // respuesta de haberlos quitado (`stale`) todavía no se sabe. Con una en
+  // camino ya no está vacía: se ve su celda.
+  const empty = !narrowed && !list.stale && items?.length === 0 && !pending;
   const { network, cardStatus } = filters;
   const match = useMemo(() => ({ network, cardStatus }), [network, cardStatus]);
   const itemProps = {
@@ -301,14 +354,28 @@ export function LibraryPage() {
               Todo lo que generas y subes se guarda aquí, con su chat y su card de origen.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={pickFiles}
-            className="flex h-11 shrink-0 items-center gap-2 rounded-md bg-primary px-3.5 font-display text-sm font-semibold text-primary-fg transition-colors hover:bg-primary-hover @lg:h-9"
-          >
-            <Upload size={15} aria-hidden />
-            Subir
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* En angosto "Subir" queda en ícono: el primario es generar. */}
+            <button
+              type="button"
+              onClick={pickFiles}
+              aria-label="Subir"
+              className="flex size-11 items-center justify-center gap-2 rounded-md border border-line bg-card font-display text-sm font-semibold text-brand transition-colors hover:bg-secondary @lg:h-9 @lg:w-auto @lg:px-3.5"
+            >
+              <Upload size={15} aria-hidden />
+              <span aria-hidden className="hidden @lg:inline">
+                Subir
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={openModal}
+              className="flex h-11 items-center gap-1.5 rounded-md bg-primary px-3.5 font-display text-sm font-semibold text-primary-fg transition-colors hover:bg-primary-hover @lg:h-9 @lg:gap-2"
+            >
+              <Sparkles size={15} aria-hidden />
+              Generar imagen
+            </button>
+          </div>
         </header>
 
         {/* Vacía no hay nada que filtrar: la barra no aparece. Con error sí se
@@ -339,19 +406,19 @@ export function LibraryPage() {
           ) : !summary || !items ? (
             <LibrarySkeleton />
           ) : empty ? (
-            <LibraryEmpty onUpload={pickFiles} />
+            <LibraryEmpty onUpload={pickFiles} onGenerate={openModal} />
           ) : (
             <>
               {/* Los atajos se esconden mientras se busca, para no competir con
-                los resultados. */}
-              {!searching && (
+                los resultados. Con solo la celda "Generando…" no hay qué contar. */}
+              {!searching && summary.total > 0 && (
                 <LibraryBento
                   summary={summary}
                   active={activeShortcut(filters)}
                   onToggle={toggleShortcut}
                 />
               )}
-              {items.length === 0 ? (
+              {items.length === 0 && !pending ? (
                 <LibraryNoResults query={query} onClear={clearAll} />
               ) : (
                 <div
@@ -368,7 +435,7 @@ export function LibraryPage() {
                     </p>
                   )}
                   {view === "grid" ? (
-                    <LibraryGrid {...itemProps} />
+                    <LibraryGrid {...itemProps} pending={pending} />
                   ) : (
                     <LibraryList {...itemProps} />
                   )}
@@ -445,6 +512,19 @@ export function LibraryPage() {
           onDeleted={afterDelete}
         />
       )}
+
+      {modalOpen && (
+        <GenerateImageModal
+          onClose={closeModal}
+          onQuotaExhausted={(quota) => {
+            // Sin cuota no es un estado del modal: se abre el de toda la app
+            // (decisión de Jose, F12 PR10b).
+            closeModal();
+            setCuota(quota);
+          }}
+        />
+      )}
+      {cuota && <QuotaExhaustedModal quota={cuota} onDismiss={() => setCuota(null)} />}
     </div>
   );
 }

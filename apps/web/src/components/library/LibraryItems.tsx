@@ -1,6 +1,6 @@
-import { Check, Copy, Download, Maximize2, Sparkles, Upload } from "lucide-react";
+import { Check, Copy, Download, Loader2, Maximize2, Sparkles, Upload } from "lucide-react";
 import { memo } from "react";
-import { assetContentUrl, type LibraryAssetDto } from "@presencia/shared";
+import { assetContentUrl, type ImageAspectRatio, type LibraryAssetDto } from "@presencia/shared";
 import { Tooltip } from "../ui/Tooltip.js";
 import { formatSize } from "../../lib/attachments/attachments.js";
 import {
@@ -285,13 +285,79 @@ function Tile({
   );
 }
 
-function GroupHeading({ group, counted }: { group: LibraryGroup; counted: boolean }) {
+function GroupHeading({
+  group,
+  counted,
+  extra = 0,
+}: {
+  group: LibraryGroup;
+  counted: boolean;
+  /** Celdas que no son imágenes todavía (la que se está generando). */
+  extra?: number;
+}) {
   return (
     <div className="mb-3.5 flex items-baseline gap-2">
       <h2 className="font-display text-[15px] font-semibold text-brand">{group.label}</h2>
-      {counted && <span className="text-xs text-fg-muted">{group.items.length}</span>}
+      {counted && <span className="text-xs text-fg-muted">{group.items.length + extra}</span>}
     </div>
   );
+}
+
+/** La imagen que se está generando en Biblioteca (F12 PR10b): su celda. */
+export interface PendingGeneration {
+  aspectRatio: ImageAspectRatio;
+  /** Reabre el modal en "Generando". */
+  onOpen: () => void;
+}
+
+const PENDING_ASPECT: Record<ImageAspectRatio, string> = {
+  "1:1": "aspect-square h-full",
+  "4:5": "aspect-[4/5] h-full",
+  "16:9": "aspect-video w-full",
+};
+
+/**
+ * La celda "Generando…": el hueco con la proporción pedida, sin selección ni
+ * acciones (todavía no hay imagen). Tocarla reabre el modal.
+ */
+function PendingTile({ pending }: { pending: PendingGeneration }) {
+  return (
+    <li className="flex min-w-0 flex-col gap-2">
+      <button
+        type="button"
+        onClick={pending.onOpen}
+        aria-label="Imagen generándose. Ver el progreso"
+        className="relative block aspect-square w-full rounded-lg bg-lib-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus"
+      >
+        <span className="absolute inset-2 flex items-center justify-center @lg:inset-3">
+          <span
+            className={`flex max-h-full max-w-full items-center justify-center rounded-[6px] border border-dashed border-accent bg-secondary ${PENDING_ASPECT[pending.aspectRatio]}`}
+          >
+            <Loader2 size={20} className="animate-spin text-accent" aria-hidden />
+          </span>
+        </span>
+      </button>
+      <div className="flex min-w-0 flex-col gap-0.5 px-0.5">
+        <div className="truncate text-sm font-medium text-fg">Generando…</div>
+        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-fg-secondary">
+          <Sparkles
+            size={13}
+            strokeWidth={1.75}
+            className="shrink-0 text-accent"
+            role="img"
+            aria-label={ORIGIN_LABELS.generated}
+          />
+          <span>Sin card</span>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** "Hoy" con la celda pendiente al frente; si no hay "Hoy", se crea. */
+function withPending(groups: LibraryGroup[], pending: PendingGeneration | undefined) {
+  if (!pending || groups[0]?.key === "today") return groups;
+  return [{ key: "today", label: "Hoy", items: [] }, ...groups];
 }
 
 export const GRID_CLASS =
@@ -304,15 +370,25 @@ export const LibraryGrid = memo(function LibraryGrid({
   hasMore,
   match,
   selection,
+  pending,
   ...actions
-}: Omit<ItemsProps, "timeZone" | "now">) {
+}: Omit<ItemsProps, "timeZone" | "now"> & {
+  /** La que se está generando: va primera en "Hoy". Solo la cuadrícula la pinta. */
+  pending?: PendingGeneration;
+}) {
   const selecting = selection.size > 0;
+  const shown = withPending(groups, pending);
   return (
     <>
-      {groups.map((group, index) => (
+      {shown.map((group, index) => (
         <section key={group.key} className="mb-8" aria-label={group.label}>
-          <GroupHeading group={group} counted={!hasMore || index < groups.length - 1} />
+          <GroupHeading
+            group={group}
+            counted={!hasMore || index < shown.length - 1}
+            extra={pending && index === 0 ? 1 : 0}
+          />
           <ul className={GRID_CLASS}>
+            {pending && index === 0 && <PendingTile pending={pending} />}
             {group.items.map((asset) => (
               <Tile
                 key={asset.id}

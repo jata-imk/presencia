@@ -26,10 +26,16 @@ function StateTitle({ children, big = false }: { children: ReactNode; big?: bool
 }
 
 /**
- * Biblioteca sin ninguna imagen. Las salidas son dos: ir a crear al Chat o
- * subir. La tercera del diseño ("Generar imagen") llega con su modal.
+ * Biblioteca sin ninguna imagen. Tres salidas: ir a crear al Chat, generar
+ * una aquí (F12 PR10b) o subir.
  */
-export function LibraryEmpty({ onUpload }: { onUpload: () => void }) {
+export function LibraryEmpty({
+  onUpload,
+  onGenerate,
+}: {
+  onUpload: () => void;
+  onGenerate: () => void;
+}) {
   return (
     <div className="mx-auto mt-8 flex max-w-[520px] flex-col items-center gap-3 text-center @lg:mt-16">
       <div className="flex size-16 items-center justify-center rounded-[18px] bg-tint-plum text-accent">
@@ -45,6 +51,10 @@ export function LibraryEmpty({ onUpload }: { onUpload: () => void }) {
           <MessageSquare size={15} aria-hidden />
           Ir a Chats
         </Link>
+        <button type="button" onClick={onGenerate} className={`${SECONDARY} h-10`}>
+          <Sparkles size={15} aria-hidden />
+          Generar imagen
+        </button>
         <button type="button" onClick={onUpload} className={`${SECONDARY} h-10`}>
           <Upload size={15} aria-hidden />
           Subir imágenes

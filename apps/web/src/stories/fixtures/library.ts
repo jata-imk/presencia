@@ -2,9 +2,11 @@ import type {
   LibraryAssetDetailDto,
   LibraryAssetDto,
   LibraryCardRef,
+  LibraryGenerationDto,
   LibraryPageDto,
   LibrarySummaryDto,
   LibraryVersionDto,
+  QuotaStatusDto,
 } from "@presencia/shared";
 
 // Datos de ejemplo de Biblioteca (F12). Los ids son los de las imágenes de
@@ -187,3 +189,34 @@ export const LIBRARY_DETAILS: Record<string, LibraryAssetDetailDto> = Object.fro
 export const LIBRARY_DETAIL_ROUTES = Object.fromEntries(
   Object.values(LIBRARY_DETAILS).map((detail) => [`/api/library/${detail.id}`, { body: detail }]),
 );
+
+/**
+ * F12 PR10b: una imagen suelta en camino ("Generar imagen" en Biblioteca).
+ * Con `over` se arma cada estado del modal; `assetId` de "lista" es la 8, que
+ * sí tiene archivo en `fixtures/assets/`.
+ */
+export const libraryGeneration = (
+  over: Partial<LibraryGenerationDto> = {},
+): LibraryGenerationDto => ({
+  id: "gen-0001",
+  batchId: "lote-0001",
+  status: "generating",
+  description:
+    "Manos sosteniendo una taza de cerámica artesanal junto a una ventana, luz suave de la tarde, fondo limpio y mucho aire alrededor.",
+  aspectRatio: "4:5",
+  style: "mini",
+  assetId: null,
+  createdAt: ago(0.01),
+  ...over,
+});
+
+export const LIBRARY_GENERATED_ASSET_ID = id(8);
+
+/** El 402 de "Generar" sin cuota: lo que recibe el modal de cuota. */
+export const QUOTA_EXHAUSTED: QuotaStatusDto = {
+  tier: "creator",
+  percentRemaining: 0,
+  publicationsRemaining: 0,
+  renewsAt: new Date(Date.now() + 9 * 24 * HOUR).toISOString(),
+  state: "exhausted",
+};

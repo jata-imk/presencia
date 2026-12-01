@@ -2,6 +2,7 @@ import type { PublicationCardDto } from "@presencia/shared";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { useCardSelectionStore } from "../src/stores/card-selection-store.js";
 import { useCardsStore } from "../src/stores/cards-store.js";
+import { resetLibraryGenerationStore } from "../src/stores/library-generation-store.js";
 import { usePublicationPanelStore } from "../src/stores/publication-panel-store.js";
 import { resetTelegramLinkStore } from "../src/stores/telegram-link-store.js";
 import { useToastStore } from "../src/stores/toast-store.js";
@@ -81,6 +82,7 @@ const preview: Preview = {
     useCardSelectionStore.setState(useCardSelectionStore.getInitialState(), true);
     useToastStore.setState(useToastStore.getInitialState(), true);
     resetTelegramLinkStore();
+    resetLibraryGenerationStore();
     const cards = (parameters.cards ?? []) as PublicationCardDto[];
     const chatIds: Record<string, string[]> = {};
     for (const c of cards) if (c.chatId) (chatIds[c.chatId] ??= []).push(c.id);

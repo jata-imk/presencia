@@ -1,18 +1,29 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import type { LibraryAssetDto } from "@presencia/shared";
+import { QuotaExhaustedContent } from "../QuotaExhaustedModal.js";
+import {
+  EMPTY_GENERATE_VALUES,
+  GenerateImagePanel,
+  valuesFrom,
+  type GenerateImageValues,
+} from "./GenerateImageModal.js";
 import { LibraryBento } from "./LibraryBento.js";
 import { LibraryDetail } from "./LibraryDetail.js";
 import { LibraryGrid, LibraryList } from "./LibraryItems.js";
 import { LibraryDeleteDialog, LibrarySelectionBar } from "./LibrarySelection.js";
 import { LibraryNoResults, LibrarySkeleton } from "./LibraryStates.js";
 import { LibraryDropOverlay, UploadPanel } from "./LibraryUpload.js";
+import type { GenerationStage } from "../../lib/library/generation.js";
 import { groupByDate, type LibraryUpload } from "../../lib/library/library.js";
 import {
   LIBRARY_ASSETS,
   LIBRARY_DETAILS,
+  LIBRARY_GENERATED_ASSET_ID,
   LIBRARY_SUMMARY,
+  QUOTA_EXHAUSTED,
+  libraryGeneration,
 } from "../../stories/fixtures/library.js";
 
 // Los estados de Biblioteca que en la app solo se ven un momento o después de
@@ -20,6 +31,10 @@ import {
 // panel de subida en cada etapa y el velo de arrastre. Del PR 4: el panel de
 // detalle, la selección múltiple y cada versión del diálogo de eliminar. La
 // pantalla entera, vacía y con error está en "Biblioteca/Pantalla".
+//
+// PR 10b: "Generar imagen" en cada estado y la celda "Generando…". El modal se
+// pinta en línea, sin portal, para que "Lado a lado" le ponga el tema oscuro
+// (a un portal no se lo pone). "Sin cuota" es el modal de cuota de la app.
 
 /** El mismo marco que la pantalla: fondo, `@container` y sus márgenes. */
 function Frame({ children, tall = false }: { children: ReactNode; tall?: boolean }) {
@@ -420,4 +435,151 @@ export const EliminarProgramada: Story = {
 export const EliminarVarias: Story = {
   name: "Eliminar · varias, una programada",
   render: () => <DeleteStory assets={[asset(1), asset(3), asset(5), asset(6)]} />,
+};
+
+// ── Generar imagen (PR 10b) ──────────────────────────────────────────────
+
+/** La caja del modal, en línea: 560 de ancho; en móvil, toda la pantalla. */
+function ModalFrame({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
+  return (
+    <div className="flex justify-center bg-overlay sm:p-8">
+      <div
+        role="dialog"
+        aria-label="Generar imagen"
+        className={`flex max-h-[860px] w-full flex-col overflow-hidden bg-card shadow-lg sm:rounded-2xl sm:border sm:border-line ${
+          narrow ? "max-w-sm rounded-2xl border border-line p-6" : "sm:max-w-[560px]"
+        }`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function GenerateStory({
+  stage = "idle",
+  initial = EMPTY_GENERATE_VALUES,
+  busy = false,
+  assetId = null,
+}: {
+  stage?: GenerationStage;
+  initial?: GenerateImageValues;
+  busy?: boolean;
+  assetId?: string | null;
+}) {
+  const [values, setValues] = useState(initial);
+  return (
+    <ModalFrame>
+      <GenerateImagePanel
+        titleId="generar-imagen"
+        stage={stage}
+        values={values}
+        onValues={setValues}
+        defaultStyle="foto"
+        percent={4.7}
+        busy={busy}
+        assetId={assetId}
+        onGenerate={noop}
+        onAnother={noop}
+        onClose={noop}
+      />
+    </ModalFrame>
+  );
+}
+
+const PEDIDA = valuesFrom(libraryGeneration());
+
+export const GenerarReposo: Story = {
+  name: "Generar · reposo",
+  render: () => <GenerateStory />,
+};
+
+export const GenerarConTexto: Story = {
+  name: "Generar · con descripción y otro estilo",
+  render: () => <GenerateStory initial={PEDIDA} />,
+};
+
+export const GenerarTextoLargo: Story = {
+  name: "Generar · cerca del tope (contador)",
+  render: () => (
+    <GenerateStory
+      initial={{ ...PEDIDA, description: `${PEDIDA.description} `.repeat(16).slice(0, 1950) }}
+    />
+  ),
+};
+
+export const GenerarEnviando: Story = {
+  name: "Generar · enviando",
+  render: () => <GenerateStory initial={PEDIDA} busy />,
+};
+
+export const GenerarGenerando: Story = {
+  name: "Generar · generando",
+  render: () => <GenerateStory stage="generating" initial={PEDIDA} />,
+};
+
+export const GenerarLista: Story = {
+  name: "Generar · lista",
+  render: () => (
+    <GenerateStory
+      stage="done"
+      initial={{ ...PEDIDA, aspectRatio: "1:1" }}
+      assetId={LIBRARY_GENERATED_ASSET_ID}
+    />
+  ),
+};
+
+export const GenerarFallo: Story = {
+  name: "Generar · falló",
+  render: () => <GenerateStory stage="failed" initial={PEDIDA} />,
+};
+
+export const GenerarRechazada: Story = {
+  name: "Generar · rechazada",
+  render: () => (
+    <GenerateStory
+      stage="blocked"
+      initial={{
+        description:
+          "Una taza con el logo de una cadena famosa de café, como anuncio oficial de la marca.",
+        aspectRatio: "1:1",
+        style: null,
+      }}
+    />
+  ),
+};
+
+export const GenerarSinCuota: Story = {
+  name: "Generar · sin cuota (modal de cuota)",
+  render: () => (
+    <MemoryRouter>
+      <ModalFrame narrow>
+        <QuotaExhaustedContent quota={QUOTA_EXHAUSTED} onDismiss={noop} />
+      </ModalFrame>
+    </MemoryRouter>
+  ),
+};
+
+const PENDING = { aspectRatio: "4:5" as const, onOpen: noop };
+
+export const CeldaGenerando: Story = {
+  name: "Celda · generándose, primera de Hoy",
+  render: () => (
+    <Frame>
+      <LibraryGrid {...ITEMS} pending={PENDING} />
+    </Frame>
+  ),
+};
+
+export const CeldaGenerandoSinHoy: Story = {
+  name: "Celda · generándose, sin nada de hoy",
+  render: () => (
+    <Frame>
+      <LibraryGrid
+        {...ITEMS}
+        groups={GROUPS.filter((group) => group.key !== "today")}
+        pending={{ ...PENDING, aspectRatio: "16:9" }}
+      />
+    </Frame>
+  ),
 };

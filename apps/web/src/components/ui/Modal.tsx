@@ -16,6 +16,7 @@ export function Modal({
   align = "center",
   initialFocus,
   panelClassName = "p-6",
+  fullScreenOnMobile = false,
   children,
 }: {
   onClose: () => void;
@@ -36,6 +37,11 @@ export function Modal({
    * pie propios (el detalle de Estilo visual) pasa el suyo sin relleno.
    */
   panelClassName?: string;
+  /**
+   * Debajo de `sm` ocupa toda la pantalla, sin borde ni radio (F12 PR10b,
+   * "Generar imagen": un formulario largo no cabe en una tarjeta flotante).
+   */
+  fullScreenOnMobile?: boolean;
   children: ReactNode;
 }) {
   const { refs, context } = useDialog({ onClose });
@@ -44,9 +50,9 @@ export function Modal({
     <FloatingPortal>
       <FloatingOverlay
         lockScroll
-        className={`fixed inset-0 z-50 flex justify-center bg-overlay p-4 ${
-          align === "top" ? "items-start pt-[12vh]" : "items-center"
-        }`}
+        className={`fixed inset-0 z-50 flex justify-center bg-overlay ${
+          fullScreenOnMobile ? "p-0 sm:p-4" : "p-4"
+        } ${align === "top" ? "items-start pt-[12vh]" : "items-center"}`}
       >
         <FloatingFocusManager context={context} initialFocus={initialFocus}>
           <div
@@ -55,7 +61,11 @@ export function Modal({
             aria-modal="true"
             aria-labelledby={labelledBy}
             tabIndex={-1}
-            className={`w-full ${maxWidth} rounded-2xl border border-line bg-card ${panelClassName} shadow-lg outline-none`}
+            className={`w-full ${maxWidth} bg-card ${panelClassName} shadow-lg outline-none ${
+              fullScreenOnMobile
+                ? "h-full sm:h-auto sm:rounded-2xl sm:border sm:border-line"
+                : "rounded-2xl border border-line"
+            }`}
           >
             {children}
           </div>

@@ -265,6 +265,15 @@ Igual que la imagen de una card: mismo asiento en el ledger, mismo costo, y
 solo cuando la imagen se entrega. Si falla o el proveedor la rechaza, no se
 cobra. El botón muestra el porcentaje de cuota, nunca créditos.
 
+### Cómo quedó en Biblioteca (F12 PR10b)
+
+- **Encabezado:** "Generar imagen" es el primario y "Subir" pasa a secundario (en móvil, solo el ícono). El estado vacío suma la tercera salida.
+- **Una en vuelo por creator.** Si ya va una (otra pestaña, una recarga), "Generar" muestra esa en vez de pedir otra, sin segundo cobro.
+- **Se puede cerrar el modal.** Mientras genera, la cuadrícula muestra una celda "Generando…" primera en "Hoy" (solo en la vista de cuadrícula y sin filtros ni búsqueda: con filtros no se sabe si la nueva los cumple). Tocarla reabre el modal. Al llegar, la imagen ocupa su lugar.
+- **Con el modal cerrado, un toast dice cómo terminó:** "Tu imagen ya está en tu Biblioteca" (con "Ver" si estás en otra sección), o que falló o se rechazó, sin cobro.
+- **Lista:** "Generar otra" limpia la descripción y conserva proporción y estilo.
+- **Sin cuota:** el mismo modal de cuota del resto de la app, no un aviso dentro del modal como dibujó el diseño (decisión de Jose, 2026-11-30). Lo que se escribió se pierde.
+
 ### Solo imagen
 
 - **Video con IA** sigue fuera (overview §8): caro, lento y de calidad dudosa.
