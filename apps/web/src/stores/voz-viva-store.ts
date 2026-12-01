@@ -1,15 +1,26 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { PropuestaDeVozDto, PropuestasDeVozDto } from "@presencia/shared";
+import {
+  normalizeExpression,
+  rasgoDice,
+  type AnaliticasPropuestasDeVozDto,
+  type PropuestaDeVozDto,
+  type PropuestasDeVozDto,
+} from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
+import { ladoDeLlave, ladoOpuesto } from "../lib/voz/agregar-rasgo.js";
 
 // «Aprender de mis ediciones» (F12.5). Lo comparten la sección de Voz de marca
 // y el punto del sub-nav de Configuración: aceptar o descartar la última
 // propuesta apaga el punto sin volver a preguntar al servidor.
 //
-// Las propuestas de «Revisar mis ediciones» (origen "ia") viven solo aquí:
-// son efímeras (se pierden al recargar), y una revisión nueva reemplaza a la
-// anterior.
+// Las propuestas vienen de tres lados:
+// - las reglas de voz viva (`/api/brand-voice/propuestas`);
+// - los hallazgos de voz de Analíticas (`/api/analiticas/propuestas-de-voz`,
+//   F12 PR 9b), origen "metricas". Si esa lectura falla, se siguen viendo
+//   las de las reglas;
+// - «Revisar mis ediciones» (origen "ia"), que viven solo aquí: son efímeras
+//   (se pierden al recargar), y una revisión nueva reemplaza a la anterior.
 
 interface VozVivaState {
   datos: PropuestasDeVozDto | null;
@@ -20,8 +31,10 @@ interface VozVivaState {
   ponerRevision: (propuestas: PropuestaDeVozDto[]) => void;
 }
 
-// Una sola lectura en vuelo: el layout y la sección la piden al montar.
-let enVuelo: Promise<void> | null = null;
+// Una sola lectura en vuelo por generación: el layout y la sección la piden al
+// montar. Si hubo una escritura desde que salió, su resultado se va a tirar, y
+// quien pide otra (prender el interruptor) necesita una nueva (review 9b).
+let enVuelo: { generacion: number; promesa: Promise<void> } | null = null;
 // Cuántas veces se escribió el store desde la pantalla. Una lectura que salió
 // antes de una escritura (prender o apagar, "Agregar", una revisión) trae datos
 // viejos y no la pisa (revisión del PR6).
@@ -32,11 +45,66 @@ let escrituras = 0;
 // no debe tirarlas (revisión del PR6). Apagado, solo no se muestran.
 let revisionPagada: PropuestaDeVozDto[] = [];
 
-/** Lo que dice el servidor, más la revisión pagada si sigue aprendiendo. */
-function conRevision(nuevos: PropuestasDeVozDto): PropuestasDeVozDto {
-  return nuevos.aprender
-    ? { ...nuevos, propuestas: [...nuevos.propuestas, ...revisionPagada] }
-    : nuevos;
+// Las de Analíticas, de la última lectura. Aparte por lo mismo: prender o
+// apagar (`poner`) solo trae las de las reglas. Si esa lectura falla quedan
+// vacías: una copia vieja podría revivir lo que ya se decidió en Analíticas,
+// que escribe directo al servidor (review 9b).
+let deMetricas: PropuestaDeVozDto[] = [];
+
+/**
+ * Una tarjeta por rasgo (voz de marca §14):
+ * - si un hallazgo de Analíticas propone lo mismo que una regla («Casi sin
+ *   emojis» de tus ediciones y de tus métricas), queda la de la regla, que trae
+ *   evidencia, y la llave del hallazgo pasa a sus `otrosIds` para que un "No"
+ *   las anote todas;
+ * - si propone lo contrario (la regla dice «Casi sin emojis», TikTok dice «Usa
+ *   emojis»), el hallazgo no se muestra: dos tarjetas con "Agregar" de lados
+ *   opuestos dejarían «Así escribes» contradiciéndose. Gana la regla, porque
+ *   sale de lo que el creator corrigió a mano; el hallazgo es una correlación
+ *   y sigue visible en Analíticas.
+ *
+ * El servidor ya juntó y filtró las redes entre sí; aquí solo se cruza con las
+ * reglas.
+ */
+export function juntarPropuestas(
+  deReglas: readonly PropuestaDeVozDto[],
+  metricas: readonly PropuestaDeVozDto[],
+): PropuestaDeVozDto[] {
+  const juntas = [...deReglas];
+  const porRasgo = new Map(juntas.map((p, i) => [normalizeExpression(p.rasgo), i]));
+  for (const propuesta of metricas) {
+    const lado = ladoDeLlave(propuesta.id);
+    if (lado) {
+      const contrario = ladoOpuesto(lado);
+      const choca = deReglas.some((r) => rasgoDice(r.rasgo, contrario.rasgo, contrario.direccion));
+      if (choca) continue;
+    }
+    const rasgo = normalizeExpression(propuesta.rasgo);
+    const i = porRasgo.get(rasgo);
+    if (i === undefined) {
+      porRasgo.set(rasgo, juntas.length);
+      juntas.push(propuesta);
+      continue;
+    }
+    const destino = juntas[i]!;
+    juntas[i] = {
+      ...destino,
+      otrosIds: [...(destino.otrosIds ?? []), propuesta.id, ...(propuesta.otrosIds ?? [])],
+    };
+  }
+  return juntas;
+}
+
+/** Lo que dice el servidor, más Analíticas y la revisión pagada si sigue aprendiendo. */
+function componer(
+  nuevos: PropuestasDeVozDto,
+  metricas: readonly PropuestaDeVozDto[] = deMetricas,
+): PropuestasDeVozDto {
+  if (!nuevos.aprender) return nuevos;
+  return {
+    ...nuevos,
+    propuestas: [...juntarPropuestas(nuevos.propuestas, metricas), ...revisionPagada],
+  };
 }
 
 export const useVozVivaStore = create<VozVivaState>()(
@@ -44,30 +112,52 @@ export const useVozVivaStore = create<VozVivaState>()(
     (set, get) => ({
       datos: null,
       error: false,
+      // En dos tiempos: las de las reglas (y el punto) en cuanto llegan; las de
+      // Analíticas, que corren el análisis de 90 días, se suman después
+      // (review 9b).
       cargar: () => {
         const mia = escrituras;
-        enVuelo ??= apiFetch<PropuestasDeVozDto>("/api/brand-voice/propuestas")
-          .then((datos) => {
+        if (enVuelo?.generacion === mia) return enVuelo.promesa;
+        const reglas = apiFetch<PropuestasDeVozDto>("/api/brand-voice/propuestas");
+        const metricas = apiFetch<AnaliticasPropuestasDeVozDto>(
+          "/api/analiticas/propuestas-de-voz",
+        ).then(
+          (r) => r.propuestas,
+          () => [],
+        );
+        const promesa = (async () => {
+          try {
+            const datos = await reglas;
             if (escrituras !== mia) return;
-            set({ datos: conRevision(datos), error: false }, false, "vozViva/cargar");
-          })
-          .catch(() => {
+            set({ datos: componer(datos, []), error: false }, false, "vozViva/cargar");
+            const deAnaliticas = await metricas;
+            if (escrituras !== mia) return;
+            deMetricas = deAnaliticas;
+            set({ datos: componer(datos), error: false }, false, "vozViva/metricas");
+          } catch {
             if (escrituras === mia) set({ error: true }, false, "vozViva/error");
-          })
-          .finally(() => {
-            enVuelo = null;
-          });
-        return enVuelo;
+          } finally {
+            // Solo la suya: una de otra generación pudo salir mientras tanto.
+            if (enVuelo?.generacion === mia) enVuelo = null;
+          }
+        })();
+        enVuelo = { generacion: mia, promesa };
+        return promesa;
       },
       // Prender o apagar: la revisión ya pagada se queda si sigue aprendiendo.
       poner: (datos) => {
         escrituras++;
-        set({ datos: conRevision(datos), error: false }, false, "vozViva/poner");
+        set({ datos: componer(datos), error: false }, false, "vozViva/poner");
       },
+      // Decidida: sale, y con ella las llaves que juntaba (si no, `poner` las
+      // volvería a componer).
       quitar: (id) => {
         escrituras++;
-        revisionPagada = revisionPagada.filter((p) => p.id !== id);
         const datos = get().datos;
+        const tarjeta = datos?.propuestas.find((p) => p.id === id);
+        const llaves = new Set([id, ...(tarjeta?.otrosIds ?? [])]);
+        revisionPagada = revisionPagada.filter((p) => !llaves.has(p.id));
+        deMetricas = deMetricas.filter((p) => !llaves.has(p.id));
         if (!datos) return;
         set(
           { datos: { ...datos, propuestas: datos.propuestas.filter((p) => p.id !== id) } },
@@ -85,7 +175,7 @@ export const useVozVivaStore = create<VozVivaState>()(
           {
             datos: {
               ...datos,
-              propuestas: [...datos.propuestas.filter((p) => p.origen === "regla"), ...propuestas],
+              propuestas: [...datos.propuestas.filter((p) => p.origen !== "ia"), ...propuestas],
             },
           },
           false,
@@ -100,6 +190,7 @@ export const useVozVivaStore = create<VozVivaState>()(
 /** Para historias y tests: el store y su estado de módulo vuelven a cero. */
 export function resetVozVivaStore(): void {
   revisionPagada = [];
+  deMetricas = [];
   escrituras++;
   useVozVivaStore.setState({ datos: null, error: false });
 }

@@ -1,5 +1,6 @@
 import { Bookmark, ChevronDown, Folder, SlidersHorizontal, Target } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import {
   BUSINESS_FACTS_MAX_LENGTH,
   formalityZoneLabel,
@@ -7,7 +8,6 @@ import {
   MODO_ESTRATEGIA_META,
   MODOS_ESTRATEGIA,
   normalizeExpression,
-  STYLE_NOTES_MAX,
   resolveMacroRegion,
   verticalDeNicho,
   verticalLabel,
@@ -28,10 +28,8 @@ import {
   Seccion,
   SkeletonDePagina,
 } from "../../components/configuracion/primitivas.js";
-import {
-  AprenderDeEdiciones,
-  type ResultadoDeAgregar,
-} from "../../components/configuracion/AprenderDeEdiciones.js";
+import { AprenderDeEdiciones } from "../../components/configuracion/AprenderDeEdiciones.js";
+import { decidirAgregar, type ResultadoDeAgregar } from "../../lib/voz/agregar-rasgo.js";
 import { AsiEscribes } from "../../components/configuracion/AsiEscribes.js";
 import { MemoriaSeccion } from "../../components/configuracion/MemoriaSeccion.js";
 import { RanuraEjemplo } from "../../components/configuracion/RanuraEjemplo.js";
@@ -239,16 +237,26 @@ export function VozDeMarcaPage() {
   // «Agregar» de «Aprender de mis ediciones»: mismo autoguardado que editar a
   // mano, y ESPERA a que el servidor lo confirme. Si no, la decisión se anotaba
   // aunque el rasgo nunca se guardara (revisión del PR6).
+  // La decisión es la misma que la del hallazgo de voz de Analíticas
+  // (lib/voz/agregar-rasgo.ts); aquí se escribe con el autoguardado.
   async function agregarRasgo(rasgo: string): Promise<ResultadoDeAgregar> {
-    if (styleNotes.some((nota) => normalizeExpression(nota) === normalizeExpression(rasgo))) {
-      return "ok";
-    }
-    if (styleNotes.length >= STYLE_NOTES_MAX) return "lleno";
-    const siguientes = [...styleNotes, rasgo];
-    setStyleNotes(siguientes);
-    guardar("styleNotes", siguientes, true);
+    const decision = decidirAgregar(styleNotes, rasgo);
+    if (decision.tipo === "ya_esta") return "ok";
+    if (decision.tipo === "lleno") return "lleno";
+    setStyleNotes(decision.siguientes);
+    guardar("styleNotes", decision.siguientes, true);
     return (await auto.vaciar()) ? "ok" : "error";
   }
+
+  // `#asi-escribes` ("Ver mi voz" / "Revisar mi voz" de Analíticas): la
+  // sección existe hasta que llega la voz, así que se busca al cargar.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!voice || hash !== "#asi-escribes") return;
+    const destino = document.getElementById("asi-escribes");
+    destino?.scrollIntoView({ behavior: "smooth", block: "start" });
+    destino?.focus({ preventScroll: true });
+  }, [voice, hash]);
 
   if (loadError) return <p className="text-sm text-error-fg">{loadError}</p>;
   if (!voice) return <SkeletonDePagina />;

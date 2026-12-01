@@ -50,9 +50,39 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// Las de Analíticas (F12 PR 9b) llegan por otra ruta; vacía salvo donde importa.
+const SIN_METRICAS = { "/api/analiticas/propuestas-de-voz": { body: { propuestas: [] } } };
+
 export const ConPropuestas: Story = {
   name: "Punto en Voz de marca (hay propuestas)",
-  parameters: { api: { "/api/brand-voice/propuestas": { body: CON_PROPUESTA } } },
+  parameters: {
+    api: { "/api/brand-voice/propuestas": { body: CON_PROPUESTA }, ...SIN_METRICAS },
+  },
+};
+
+/** Sin ediciones que proponer, pero con un hallazgo de voz en Analíticas. */
+export const ConPropuestaDeAnaliticas: Story = {
+  name: "Punto en Voz de marca (propuesta de Analíticas)",
+  parameters: {
+    api: {
+      "/api/brand-voice/propuestas": {
+        body: { ...CON_PROPUESTA, propuestas: [] } satisfies PropuestasDeVozDto,
+      },
+      "/api/analiticas/propuestas-de-voz": {
+        body: {
+          propuestas: [
+            {
+              id: "m-largo-con-facebook",
+              origen: "metricas",
+              mensaje: "En Facebook, tus textos largos tuvieron 80% más interacción.",
+              rasgo: "Textos largos y desarrollados",
+              evidencia: [],
+            },
+          ],
+        },
+      },
+    },
+  },
 };
 
 export const SinPropuestas: Story = {
@@ -62,6 +92,7 @@ export const SinPropuestas: Story = {
       "/api/brand-voice/propuestas": {
         body: { ...CON_PROPUESTA, propuestas: [] } satisfies PropuestasDeVozDto,
       },
+      ...SIN_METRICAS,
     },
   },
 };

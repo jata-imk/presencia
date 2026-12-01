@@ -2,7 +2,6 @@ import { LoaderCircle, PenLine, ScanSearch, Sparkles } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import {
   REVISAR_EDICIONES_MINIMO,
-  STYLE_NOTES_MAX,
   type PropuestaDeVozDto,
   type QuotaStatusDto,
   type RevisionDeEdicionesDto,
@@ -10,6 +9,11 @@ import {
 } from "@presencia/shared";
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { cuotaAgotadaDe } from "../../lib/cuota-agotada.js";
+import {
+  decidirPropuesta,
+  errorDeAgregar,
+  type ResultadoDeAgregar,
+} from "../../lib/voz/agregar-rasgo.js";
 import { useVozVivaStore } from "../../stores/voz-viva-store.js";
 import { QuotaExhaustedModal } from "../QuotaExhaustedModal.js";
 import { Toggle } from "../ui/Toggle.js";
@@ -24,9 +28,10 @@ import { Aviso, Seccion } from "./primitivas.js";
 //   → autoguardado de la página): un solo escritor de `style_notes`.
 // - «Revisar mis ediciones» llama al modelo y se cobra; sin precio en el botón
 //   (addendum ADR-012). El diseño traía "≈3 créditos" y no va.
-
-/** Cómo terminó sumar un rasgo a «Así escribes». */
-export type ResultadoDeAgregar = "ok" | "lleno" | "error";
+// - F12 PR 9b: también llegan los hallazgos de voz de Analíticas (origen
+//   "metricas"), sin "Ver evidencia": su evidencia es el hallazgo. Si uno
+//   propone el mismo rasgo que una regla, el store los junta en una tarjeta
+//   (`juntarPropuestas`) y la decisión se anota en todas sus llaves.
 
 interface AprenderDeEdicionesProps {
   /** Suma el rasgo a «Así escribes» y espera a que se guarde. */
@@ -56,6 +61,9 @@ export function AprenderDeEdiciones({ onAgregar }: AprenderDeEdicionesProps) {
           body: { aprender },
         }),
       );
+      // El PUT solo trae las de las reglas; las de Analíticas que estaban
+      // calladas por el interruptor llegan con una lectura completa.
+      if (aprender) void cargar();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No pudimos guardar el cambio.");
     } finally {
@@ -196,14 +204,16 @@ function Propuesta({ propuesta, onAgregar, onListo }: PropuestaProps) {
   const [error, setError] = useState<string | null>(null);
   const idEvidencia = useId();
 
-  // Las de las reglas anotan la decisión: un "No" no se vuelve a preguntar
-  // con la misma evidencia. Las de la IA son efímeras y no anotan nada.
+  // Las de las reglas y las de métricas anotan la decisión: un "No" no se
+  // vuelve a preguntar con la misma evidencia. Las de la IA son efímeras y no
+  // anotan nada. Una tarjeta que juntó varias llaves (la regla y las redes que
+  // proponen lo mismo) las anota todas: si no, la que faltó volvería a salir
+  // sola al recargar.
   async function decidir(decision: "aceptada" | "descartada") {
     if (propuesta.origen === "ia") return;
-    await apiFetch(`/api/brand-voice/propuestas/${propuesta.id}/decision`, {
-      method: "POST",
-      body: { decision },
-    });
+    for (const id of [propuesta.id, ...(propuesta.otrosIds ?? [])]) {
+      await decidirPropuesta(id, decision);
+    }
   }
 
   async function agregar() {
@@ -211,11 +221,7 @@ function Propuesta({ propuesta, onAgregar, onListo }: PropuestaProps) {
     setError(null);
     const resultado = await onAgregar(propuesta.rasgo);
     if (resultado !== "ok") {
-      setError(
-        resultado === "lleno"
-          ? `Ya tienes ${String(STYLE_NOTES_MAX)} rasgos. Quita uno en «Así escribes» para agregar este.`
-          : "No pudimos guardar el rasgo. Revisa «Así escribes» y vuelve a intentarlo.",
-      );
+      setError(errorDeAgregar(resultado));
       setEnviando(false);
       return;
     }

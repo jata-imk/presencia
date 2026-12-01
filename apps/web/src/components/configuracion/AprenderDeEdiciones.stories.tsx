@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import type { PropuestasDeVozDto } from "@presencia/shared";
+import type { PropuestaDeVozDto, PropuestasDeVozDto } from "@presencia/shared";
 import { resetVozVivaStore } from "../../stores/voz-viva-store.js";
 import { AprenderDeEdiciones } from "./AprenderDeEdiciones.js";
 
@@ -58,12 +58,40 @@ const CON_PROPUESTAS: PropuestasDeVozDto = {
   ],
 };
 
-const api = (datos: PropuestasDeVozDto, extra: Record<string, unknown> = {}) => ({
+const api = (
+  datos: PropuestasDeVozDto,
+  extra: Record<string, unknown> = {},
+  deMetricas: PropuestaDeVozDto[] = [],
+) => ({
   "/api/brand-voice/propuestas": { body: datos },
+  "/api/analiticas/propuestas-de-voz": { body: { propuestas: deMetricas } },
   "/api/brand-voice/propuestas/emojis/decision": { body: {} },
   "/api/brand-voice/propuestas/largo/decision": { body: {} },
+  "/api/brand-voice/propuestas/m-emojis-sin-tiktok/decision": { body: {} },
+  "/api/brand-voice/propuestas/m-largo-con-facebook/decision": { body: {} },
   ...extra,
 });
+
+// Hallazgos de voz de Analíticas (F12 PR 9b): sin evidencia, su mensaje es la
+// frase del hallazgo.
+const DE_METRICAS: PropuestaDeVozDto[] = [
+  {
+    id: "m-largo-con-facebook",
+    origen: "metricas",
+    mensaje:
+      "En Facebook, tus publicaciones de 180 caracteres o más tuvieron 80% más interacción que las más cortas.",
+    rasgo: "Textos largos y desarrollados",
+    evidencia: [],
+  },
+  {
+    id: "m-emojis-sin-tiktok",
+    origen: "metricas",
+    mensaje:
+      "En TikTok, tus publicaciones sin emojis tuvieron 31% más interacción que las que sí llevan.",
+    rasgo: "Casi sin emojis",
+    evidencia: [],
+  },
+];
 
 const agregar = { onAgregar: fn(() => Promise.resolve("ok" as const)) };
 
@@ -81,6 +109,29 @@ export const ConEvidencia: Story = {
     const [primera] = await canvas.findAllByRole("button", { name: "Ver evidencia" });
     if (primera) await userEvent.click(primera);
   },
+};
+
+/** Solo de Analíticas: sin "Ver evidencia". */
+export const ConPropuestaDeMetricas: Story = {
+  name: "Con propuesta de Analíticas",
+  render: () => <AprenderDeEdiciones {...agregar} />,
+  parameters: {
+    api: api(
+      { aprender: true, edicionesParaRevisar: 3, propuestas: [] },
+      {},
+      DE_METRICAS.slice(0, 1),
+    ),
+  },
+};
+
+/**
+ * La regla de emojis y el hallazgo de TikTok proponen lo mismo: una sola
+ * tarjeta, la de la regla con su evidencia. Su "No" anota las dos llaves.
+ */
+export const ReglaYMetricaJuntas: Story = {
+  name: "Regla y Analíticas con el mismo rasgo",
+  render: () => <AprenderDeEdiciones {...agregar} />,
+  parameters: { api: api(CON_PROPUESTAS, {}, DE_METRICAS) },
 };
 
 export const SinPatron: Story = {

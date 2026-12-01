@@ -639,7 +639,14 @@ algo de su voz. Nada cambia sin que diga que sí.
   hallazgo. Los contadores y el texto de cada rasgo son los mismos que los de
   las reglas (`packages/shared/src/rasgos-de-texto.ts`), así que "Casi sin
   emojis" es un solo rasgo venga de donde venga. Su "No" se anota en la misma
-  columna que las reglas, con la llave `m-<rasgo>-<lado>-<red>`. Con el
+  columna que las reglas, con la llave `m-<rasgo>-<lado>-<red>`. Si una regla
+  y un hallazgo proponen el mismo rasgo, queda una tarjeta (la de la regla,
+  con su evidencia), y su "Agregar" o su "No" se anota en todas las llaves que
+  juntó; si no, la que faltó volvería sola. Si un hallazgo propone lo
+  contrario de una regla (la regla «Casi sin emojis», TikTok «Usa emojis»), el
+  hallazgo no sale aquí: gana la regla, que viene de lo que corregiste a mano,
+  y el hallazgo sigue en Analíticas. Si Analíticas no responde, las de las
+  reglas se ven igual. Con el
   interruptor apagado no salen aquí, pero sí en Analíticas. El detalle vive
   en el lore doc de Analíticas §5 y en ADR-022 (addendum F12, regla 15).
 

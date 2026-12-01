@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HallazgoDiaDto, HallazgoFormatoDto } from "@presencia/shared";
+import { HALLAZGO_VOZ_LARGO, HALLAZGO_VOZ_PROPONE } from "../../stories/fixtures/analiticas.js";
 import {
   NOMBRE_FORMATO,
   baseDeHallazgo,
@@ -236,6 +237,14 @@ describe("fraseDeHallazgo", () => {
     expect(frase(dia("entre_semana"))).toBe(
       "En Facebook, lo que publicaste entre semana tuvo [52% más interacción] que lo del fin de semana.",
     );
+  });
+  // Las frases de voz viven en shared (las usa también el servidor); aquí
+  // solo que la tarjeta las tome de ahí.
+  it("voz: la de shared", () => {
+    expect(frase(HALLAZGO_VOZ_PROPONE)).toBe(
+      "En Instagram, tus publicaciones sin emojis tuvieron [31% más interacción] que las que sí llevan.",
+    );
+    expect(frase(HALLAZGO_VOZ_LARGO)).toMatch(/180 caracteres/);
   });
 });
 

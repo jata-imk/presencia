@@ -10,7 +10,12 @@ vi.mock("../lib/api.js", () => ({
   apiFetch: (path: string, init?: unknown) => apiFetch(path, init),
 }));
 
-const { useVozVivaStore, resetVozVivaStore } = await import("./voz-viva-store.js");
+const { useVozVivaStore, resetVozVivaStore, juntarPropuestas } =
+  await import("./voz-viva-store.js");
+
+// Lo que responde Analíticas en cada prueba. Los `…Once` del mock los toma la
+// primera llamada de `cargar`, la de las reglas; esta va después.
+let deAnaliticas: () => Promise<unknown> = () => Promise.resolve({ propuestas: [] });
 
 const regla: PropuestaDeVozDto = {
   id: "emojis",
@@ -37,6 +42,10 @@ const ids = () => useVozVivaStore.getState().datos?.propuestas.map((p) => p.id);
 
 beforeEach(() => {
   apiFetch.mockReset();
+  deAnaliticas = () => Promise.resolve({ propuestas: [] });
+  apiFetch.mockImplementation((path) =>
+    path === "/api/analiticas/propuestas-de-voz" ? deAnaliticas() : Promise.resolve(prendido()),
+  );
   resetVozVivaStore();
 });
 
@@ -82,5 +91,112 @@ describe("voz-viva-store", () => {
     useVozVivaStore.getState().poner(apagado);
     useVozVivaStore.getState().ponerRevision([ia]);
     expect(ids()).toEqual([]);
+  });
+});
+
+// F12 PR 9b: los hallazgos de voz de Analíticas en la misma lista.
+const metrica = (id: string, rasgo: string, otrosIds?: string[]): PropuestaDeVozDto => ({
+  id,
+  origen: "metricas",
+  mensaje: "En TikTok, tus publicaciones sin emojis tuvieron 31% más interacción.",
+  rasgo,
+  evidencia: [],
+  ...(otrosIds ? { otrosIds } : {}),
+});
+
+describe("juntarPropuestas", () => {
+  it("la de métricas con el rasgo de una regla se junta en la tarjeta de la regla", () => {
+    const juntas = juntarPropuestas(
+      [regla],
+      [metrica("m-emojis-sin-tiktok", "casi sin EMOJIS", ["m-emojis-sin-facebook"])],
+    );
+    expect(juntas).toHaveLength(1);
+    expect(juntas[0]).toMatchObject({
+      id: "emojis",
+      origen: "regla",
+      otrosIds: ["m-emojis-sin-tiktok", "m-emojis-sin-facebook"],
+    });
+    expect(juntas[0]!.evidencia).toBe(regla.evidencia);
+  });
+
+  it("la que no choca pasa al final, tal cual", () => {
+    const largo = metrica("m-largo-con-facebook", "Textos largos y desarrollados");
+    expect(juntarPropuestas([regla], [largo])).toEqual([regla, largo]);
+  });
+
+  // Review 9b: dos "Agregar" de lados opuestos dejarían la voz contradiciéndose.
+  it("la de métricas que dice lo contrario de una regla no sale", () => {
+    expect(juntarPropuestas([regla], [metrica("m-emojis-con-tiktok", "Usa emojis")])).toEqual([
+      regla,
+    ]);
+  });
+});
+
+describe("voz-viva-store con Analíticas", () => {
+  it("si Analíticas falla, las de las reglas se ven igual y no revive una copia vieja", async () => {
+    deAnaliticas = () =>
+      Promise.resolve({ propuestas: [metrica("m-largo-con-facebook", "Textos largos")] });
+    await useVozVivaStore.getState().cargar();
+    expect(ids()).toEqual(["emojis", "m-largo-con-facebook"]);
+
+    // Mientras, se le dijo "No" desde Analíticas, y esta lectura falla.
+    deAnaliticas = () => Promise.reject(new Error("503"));
+    await useVozVivaStore.getState().cargar();
+    expect(useVozVivaStore.getState().error).toBe(false);
+    expect(ids()).toEqual(["emojis"]);
+  });
+
+  it("las reglas no esperan a Analíticas", async () => {
+    const lenta = deferred<unknown>();
+    deAnaliticas = () => lenta.promise;
+    const lectura = useVozVivaStore.getState().cargar();
+    await vi.waitFor(() => expect(ids()).toEqual(["emojis"]));
+    lenta.resolve({ propuestas: [metrica("m-largo-con-facebook", "Textos largos")] });
+    await lectura;
+    expect(ids()).toEqual(["emojis", "m-largo-con-facebook"]);
+  });
+
+  // Review 9b: prender el interruptor con la lectura del montaje en vuelo
+  // reusaba esa promesa, cuyo resultado se tira por la escritura.
+  it("después de una escritura, cargar no reusa la lectura que ya se va a tirar", async () => {
+    const vieja = deferred<PropuestasDeVozDto>();
+    apiFetch.mockReturnValueOnce(vieja.promise);
+    const primera = useVozVivaStore.getState().cargar();
+
+    useVozVivaStore.getState().poner(prendido([]));
+    deAnaliticas = () =>
+      Promise.resolve({ propuestas: [metrica("m-largo-con-facebook", "Textos largos")] });
+    await useVozVivaStore.getState().cargar();
+    expect(ids()).toEqual(["emojis", "m-largo-con-facebook"]);
+
+    vieja.resolve(prendido([]));
+    await primera;
+    expect(ids()).toEqual(["emojis", "m-largo-con-facebook"]);
+  });
+
+  it("juntas en la carga; decidir la tarjeta se lleva las llaves que juntó", async () => {
+    deAnaliticas = () =>
+      Promise.resolve({
+        propuestas: [
+          metrica("m-emojis-sin-tiktok", "Casi sin emojis"),
+          metrica("m-largo-con-facebook", "Textos largos y desarrollados"),
+        ],
+      });
+    await useVozVivaStore.getState().cargar();
+    expect(ids()).toEqual(["emojis", "m-largo-con-facebook"]);
+
+    useVozVivaStore.getState().quitar("emojis");
+    // Prender otra vez compone con lo que quedó: la de TikTok no revive.
+    useVozVivaStore.getState().poner(prendido());
+    expect(ids()).toEqual(["emojis", "m-largo-con-facebook"]);
+    expect(useVozVivaStore.getState().datos?.propuestas[0]?.otrosIds).toBeUndefined();
+  });
+
+  it("una revisión con IA no se lleva las de métricas", async () => {
+    deAnaliticas = () =>
+      Promise.resolve({ propuestas: [metrica("m-largo-con-facebook", "Textos largos")] });
+    await useVozVivaStore.getState().cargar();
+    useVozVivaStore.getState().ponerRevision([ia]);
+    expect(ids()).toEqual(["emojis", "m-largo-con-facebook", "ia-1"]);
   });
 });
