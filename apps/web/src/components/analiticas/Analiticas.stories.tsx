@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
+import { fn } from "storybook/test";
 import { AnaliticasError, LenteSkeleton, ResumenSkeleton } from "./AnaliticasStates.js";
-import { Hallazgos, HallazgosSkeleton } from "./Hallazgos.js";
+import { Hallazgos, HallazgosSkeleton, type AccionesDeVozProps } from "./Hallazgos.js";
 import { LentePorConcepto } from "./LentePorConcepto.js";
 import { LentePorPublicacion } from "./LentePorPublicacion.js";
 import { TarjetaRed } from "./LentePorRed.js";
@@ -10,7 +11,14 @@ import { MejoresPublicaciones, MejoresSkeleton } from "./MejoresPublicaciones.js
 import { ResumenKpis } from "./ResumenKpis.js";
 import {
   CONCEPTOS,
+  HALLAZGO_VOZ_CONTRADICE,
+  HALLAZGO_VOZ_LARGO,
+  HALLAZGO_VOZ_LLENO,
+  HALLAZGO_VOZ_PROPONE,
+  HALLAZGO_VOZ_YA_LO_DICE,
   HALLAZGOS_COMPLETO,
+  HALLAZGOS_CON_VOZ,
+  hallazgosDeVoz,
   HALLAZGOS_SIN_DIFERENCIA,
   HALLAZGOS_SIN_MUESTRA,
   MEJORES,
@@ -181,8 +189,14 @@ export const MejoresSinPositivos: Story = {
   render: () => <Frame>{mejores(PUBLICACIONES_SIN_POSITIVOS)}</Frame>,
 };
 
-const hallazgos = (dto: typeof HALLAZGOS_COMPLETO) => (
-  <Hallazgos hallazgos={dto} onCrearEnChat={noop} onVerEnRitmo={noop} />
+const accionesDeVoz: AccionesDeVozProps = {
+  onAgregarRasgo: fn(() => Promise.resolve("ok" as const)),
+  onDescartar: fn(() => Promise.resolve()),
+  onVerMiVoz: fn(),
+};
+
+const hallazgos = (dto: typeof HALLAZGOS_COMPLETO, voz = accionesDeVoz) => (
+  <Hallazgos hallazgos={dto} onCrearEnChat={noop} onVerEnRitmo={noop} {...voz} />
 );
 
 export const HallazgosCompletos: Story = {
@@ -198,6 +212,78 @@ export const HallazgosSinMuestra: Story = {
 export const HallazgosSinDiferencia: Story = {
   name: "Hallazgos · ninguna diferencia se sostiene",
   render: () => <Frame>{hallazgos(HALLAZGOS_SIN_DIFERENCIA)}</Frame>,
+};
+
+// El hallazgo de voz (PR 9b): 5d–5h de AnaliticasAjustes. Contradice y lleno
+// solo se ven aquí: el seed no los planta.
+
+export const HallazgosConVoz: Story = {
+  name: "Hallazgos · formato, voz y día",
+  render: () => <Frame>{hallazgos(HALLAZGOS_CON_VOZ)}</Frame>,
+};
+
+export const HallazgoVozPropone: Story = {
+  name: "Hallazgo de voz · propone (5d)",
+  render: () => (
+    <Frame>{hallazgos(hallazgosDeVoz(HALLAZGO_VOZ_PROPONE, HALLAZGO_VOZ_LARGO))}</Frame>
+  ),
+};
+
+export const HallazgoVozAgregado: Story = {
+  name: "Hallazgo de voz · agregado (5e)",
+  render: () => <Frame>{hallazgos(hallazgosDeVoz(HALLAZGO_VOZ_PROPONE))}</Frame>,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Agregar a «Así escribes»" }));
+    await canvas.findByText("Agregado a tu voz");
+  },
+};
+
+export const HallazgoVozLlenoAlAgregar: Story = {
+  name: "Hallazgo de voz · se llenó mientras tanto",
+  render: () => (
+    <Frame>
+      {hallazgos(hallazgosDeVoz(HALLAZGO_VOZ_PROPONE), {
+        ...accionesDeVoz,
+        onAgregarRasgo: fn(() => Promise.resolve("lleno" as const)),
+      })}
+    </Frame>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Agregar a «Así escribes»" }));
+    await canvas.findByRole("alert");
+  },
+};
+
+export const HallazgoVozYaLoDice: Story = {
+  name: "Hallazgo de voz · tu voz ya lo dice (5f)",
+  render: () => <Frame>{hallazgos(hallazgosDeVoz(HALLAZGO_VOZ_YA_LO_DICE))}</Frame>,
+};
+
+export const HallazgoVozContradice: Story = {
+  name: "Hallazgo de voz · contradice tu voz (5g)",
+  render: () => <Frame>{hallazgos(hallazgosDeVoz(HALLAZGO_VOZ_CONTRADICE))}</Frame>,
+};
+
+export const HallazgoVozLleno: Story = {
+  name: "Hallazgo de voz · voz llena (5h)",
+  render: () => <Frame>{hallazgos(hallazgosDeVoz(HALLAZGO_VOZ_LLENO))}</Frame>,
+};
+
+/** Las cuatro respuestas del servidor una junto a otra, para comparar. */
+export const HallazgoVozTodos: Story = {
+  name: "Hallazgo de voz · los cuatro estados",
+  render: () => (
+    <Frame>
+      {hallazgos(
+        hallazgosDeVoz(
+          HALLAZGO_VOZ_PROPONE,
+          { ...HALLAZGO_VOZ_YA_LO_DICE, network: "tiktok" },
+          { ...HALLAZGO_VOZ_CONTRADICE, network: "facebook" },
+          { ...HALLAZGO_VOZ_LLENO, network: "linkedin" },
+        ),
+      )}
+    </Frame>
+  ),
 };
 
 const MUESTRA = new Map([

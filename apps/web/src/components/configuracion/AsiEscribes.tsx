@@ -51,11 +51,20 @@ export function AsiEscribes({ rasgos, onCambiar, estado }: AsiEscribesProps) {
   const filas = editando === rasgos.length ? [...rasgos, ""] : rasgos;
 
   return (
-    <section className="mb-4 rounded-xl border-[1.5px] border-line-focus bg-card p-4 shadow-sm md:p-5">
+    // `#asi-escribes`: "Ver mi voz" y "Revisar mi voz" del hallazgo de voz de
+    // Analíticas llegan aquí (voz-de-marca.tsx le da el foco).
+    <section
+      id="asi-escribes"
+      tabIndex={-1}
+      aria-labelledby="asi-escribes-titulo"
+      className="mb-4 scroll-mt-4 rounded-xl border-[1.5px] border-line-focus bg-card p-4 shadow-sm outline-none md:p-5"
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="font-display text-lg font-bold text-fg">Así escribes</h2>
+            <h2 id="asi-escribes-titulo" className="font-display text-lg font-bold text-fg">
+              Así escribes
+            </h2>
             <MarcaDeGuardado estado={estado} />
           </div>
           <p className="mt-0.5 text-[12.5px] text-fg-secondary">

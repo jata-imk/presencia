@@ -8,6 +8,7 @@ import type {
   AnaliticasRedDto,
   AnaliticasRedesDto,
   AnaliticasResumenDto,
+  HallazgoVozDto,
 } from "@presencia/shared";
 import { IMAGEN_DEMO } from "./cards.js";
 
@@ -418,6 +419,61 @@ export const HALLAZGOS_SIN_MUESTRA: AnaliticasHallazgosDto = {
 export const HALLAZGOS_SIN_DIFERENCIA: AnaliticasHallazgosDto = {
   ...HALLAZGOS_SIN_MUESTRA,
   hayMuestra: true,
+};
+
+// El hallazgo de voz (PR 9b), en cada estado contra «Así escribes» (5d–5h).
+// Los números son los del diseño (AnaliticasAjustes).
+
+const vozSinEmojis = (voz: HallazgoVozDto["propuesta"]["voz"]): HallazgoVozDto => ({
+  tipo: "voz",
+  network: "instagram",
+  rasgo: "emojis",
+  ganador: "sin",
+  corte: null,
+  diferenciaPct: 31,
+  nGanador: 6,
+  nPerdedor: 8,
+  propuesta: { id: "m-emojis-sin-instagram", rasgo: "Casi sin emojis", voz },
+});
+
+export const HALLAZGO_VOZ_PROPONE = vozSinEmojis({ estado: "propone" });
+export const HALLAZGO_VOZ_YA_LO_DICE = vozSinEmojis({ estado: "ya_lo_dice", rasgo: "Sin emojis" });
+export const HALLAZGO_VOZ_CONTRADICE = vozSinEmojis({
+  estado: "contradice",
+  rasgo: "Usa muchos emojis",
+});
+export const HALLAZGO_VOZ_LLENO = vozSinEmojis({ estado: "lleno" });
+
+/** Largo: la frase dice el corte de la red. Como lo da el seed en Facebook. */
+export const HALLAZGO_VOZ_LARGO: HallazgoVozDto = {
+  tipo: "voz",
+  network: "facebook",
+  rasgo: "largo",
+  ganador: "con",
+  corte: 180,
+  diferenciaPct: 80,
+  nGanador: 9,
+  nPerdedor: 9,
+  propuesta: {
+    id: "m-largo-con-facebook",
+    rasgo: "Textos largos y desarrollados",
+    voz: { estado: "propone" },
+  },
+};
+
+/** Un hallazgo de voz suelto, en la misma sección. */
+export function hallazgosDeVoz(...hallazgos: HallazgoVozDto[]): AnaliticasHallazgosDto {
+  return { ventanaDias: 90, red: null, hayMuestra: true, hallazgos };
+}
+
+/** Los tres tipos juntos: compiten por el mismo tope de 3. */
+export const HALLAZGOS_CON_VOZ: AnaliticasHallazgosDto = {
+  ...HALLAZGOS_COMPLETO,
+  hallazgos: [
+    HALLAZGOS_COMPLETO.hallazgos[0]!,
+    HALLAZGO_VOZ_LARGO,
+    HALLAZGOS_COMPLETO.hallazgos[1]!,
+  ],
 };
 
 // ---------------------------------------------------------------------------

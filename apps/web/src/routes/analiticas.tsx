@@ -4,6 +4,7 @@ import {
   socialNetworkSchema,
   type AnaliticasPublicacionDetalleDto,
   type HallazgoFormatoDto,
+  type HallazgoVozDto,
   type MuestraDeRed,
   type PeriodoAnaliticas,
   type SocialNetwork,
@@ -32,6 +33,11 @@ import {
 } from "../components/analiticas/AnaliticasStates.js";
 import { textoAdaptar } from "../lib/adaptar.js";
 import { propuestaDeHallazgo } from "../lib/analiticas/formato.js";
+import {
+  agregarRasgoAlServidor,
+  decidirPropuesta,
+  type ResultadoDeAgregar,
+} from "../lib/voz/agregar-rasgo.js";
 import { useTimezone } from "../lib/calendar/use-timezone.js";
 import { useMediaQuery } from "../lib/use-media-query.js";
 import { usePublicationPanelStore } from "../stores/publication-panel-store.js";
@@ -249,6 +255,30 @@ export function AnaliticasPage() {
     void navigate(`/ritmo?red=${redDelHallazgo}`);
   }
 
+  // El hallazgo de voz (lore doc §5, voz de marca §14). "Agregar" escribe por
+  // el mismo PATCH que «Así escribes» y luego anota la decisión; si anotarla
+  // falla no pasa nada: con el rasgo puesto, el servidor ya lo ve como "Tu voz
+  // ya lo dice". El punto de Configuración no se toca desde aquí: su layout
+  // vuelve a leer las propuestas al montar.
+  async function agregarRasgo(hallazgo: HallazgoVozDto): Promise<ResultadoDeAgregar> {
+    const resultado = await agregarRasgoAlServidor(hallazgo.propuesta.rasgo, {
+      rasgo: hallazgo.rasgo,
+      direccion: hallazgo.ganador,
+    });
+    if (resultado === "ok") {
+      await decidirPropuesta(hallazgo.propuesta.id, "aceptada").catch(() => undefined);
+    }
+    return resultado;
+  }
+
+  async function descartarHallazgo(hallazgo: HallazgoVozDto): Promise<void> {
+    await decidirPropuesta(hallazgo.propuesta.id, "descartada");
+  }
+
+  function verMiVoz() {
+    void navigate("/configuracion/voz-de-marca#asi-escribes");
+  }
+
   function reintentarTodo() {
     resumen.reintentar();
     redes.reintentar();
@@ -308,6 +338,9 @@ export function AnaliticasPage() {
                     hallazgos={hallazgos.datos}
                     onCrearEnChat={crearEnChat}
                     onVerEnRitmo={verEnRitmo}
+                    onAgregarRasgo={agregarRasgo}
+                    onDescartar={descartarHallazgo}
+                    onVerMiVoz={verMiVoz}
                   />
                 )}
 

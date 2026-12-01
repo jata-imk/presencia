@@ -381,12 +381,20 @@ tu voz. Funciona igual que «Aprender de mis ediciones»
 allá, lo que tú corriges; aquí, cómo le fue.
 
 - **"Agregar a «Así escribes»"** suma el rasgo ("Casi sin emojis") a tu Voz de
-  marca. Desde ahí, lo que Presencia escriba por ti lo respeta.
+  marca. Desde ahí, lo que Presencia escriba por ti lo respeta. La tarjeta
+  confirma ahí mismo ("Agregado a tu voz" + "Ver mi voz"); la próxima vez que
+  entres ya se ve como "Tu voz ya lo dice". Al dar clic se vuelve a mirar tu
+  voz de ese momento: si mientras tanto llenaste los 8 rasgos, o agregaste el
+  lado contrario (desde otra red de la misma sección), lo dice y no agrega
+  nada.
 - **"No"** se anota: ese hallazgo no vuelve a preguntar con la misma
   evidencia, solo con publicaciones posteriores. En concreto, vuelve cuando esa
   red tiene cinco publicaciones medidas nuevas y el hallazgo se sigue
   sosteniendo con los 90 días completos. Mientras, su lugar en la sección lo
-  toma el siguiente.
+  toma el siguiente. La tarjeta sale de la vista al decir "No"; el hueco se
+  llena la próxima vez que cargue la pantalla.
+- **"Ver mi voz" y "Revisar mi voz"** llevan a Configuración › Voz de marca,
+  directo a «Así escribes».
 - **Si tu voz ya lo dice** ("Sin emojis"), el hallazgo se muestra sin botón:
   confirma lo que ya haces.
 - **Si tu voz dice lo contrario** ("Usa muchos emojis"), no hay "Agregar". El
