@@ -421,6 +421,32 @@ export class ImageGenerationService {
     return rows.map((row) => toLibraryGeneration(row, now));
   }
 
+  /**
+   * F12 PR11a-2b: lo mismo que `chatGenerations`, por propuesta, para lo que
+   * ve el modelo en cada turno (chat/image-context.ts). Sin chequeo de dueño:
+   * el turno ya es del dueño del chat, y el RLS filtra. Nunca lanza: si la
+   * lectura falla, `null`, y el modelo sabe que no conoce el estado.
+   */
+  async forChatContext(
+    userId: string,
+    chatId: string,
+  ): Promise<Map<string, LibraryGenerationDto> | null> {
+    try {
+      const rows = await this.dbService.runWithTenant(userId, (tx) =>
+        this.generations.latestForChat(tx, chatId),
+      );
+      const now = Date.now();
+      return new Map(
+        rows.flatMap((row) =>
+          row.requestId ? [[row.requestId, toLibraryGeneration(row, now)]] : [],
+        ),
+      );
+    } catch (error) {
+      console.warn("[images] No se pudieron leer las imágenes del chat para el contexto:", error);
+      return null;
+    }
+  }
+
   private async assertChatOwned(userId: string, chatId: string): Promise<void> {
     const owned = await this.dbService.runWithTenant(userId, (tx) =>
       this.generations.chatIsOwned(tx, chatId),

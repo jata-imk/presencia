@@ -5,6 +5,7 @@ import { BrandVoiceModule } from "../brand-voice/brand-voice.module.js";
 import { CardsModule } from "../cards/cards.module.js";
 import { CreditsModule } from "../credits/credits.module.js";
 import { FoldersModule } from "../folders/folders.module.js";
+import { ImagesModule } from "../images/images.module.js";
 import { JobsModule } from "../jobs/jobs.module.js";
 import { WebModule } from "../web/web.module.js";
 import { CardRewriteController } from "./card-rewrite.controller.js";
@@ -26,6 +27,9 @@ import { MemoryService } from "./memory.service.js";
     BrandVoiceModule,
     CreditsModule,
     FoldersModule,
+    // F12 PR11a-2b: el estado de las imágenes propuestas, para el contexto del
+    // modelo. ImagesModule no importa ChatModule: sin ciclo.
+    ImagesModule,
     JobsModule,
     WebModule,
   ],

@@ -27,6 +27,7 @@ import {
   webReadIdsIn,
   type WebReadForContext,
 } from "./web-read-context.js";
+import { summarizedImagesBlock, withLiveImages, type ImageForContext } from "./image-context.js";
 
 // Lo que el modelo ve en cada turno (F10.8.1, ADR-026: "guardar ≠ recordar ≠
 // mandar al modelo"). Puro: recibe el historial completo, el resumen y las
@@ -36,6 +37,8 @@ import {
 // 1. El resumen sustituye al tramo viejo (history-window.ts), y los turnos que
 //    se quedaron sin respuesta completa van marcados (unanswered-turns.ts).
 // 2. Las cards se describen como son HOY, no como quedaron en messages.parts.
+//    Las imágenes propuestas, igual: con su estado de hoy (F12 PR11a-2b,
+//    image-context.ts), en la ventana y en un bloque al final del resumen.
 // 3. Dieta: los adjuntos viejos viajan como su descripción (F10.9,
 //    attachment-context.ts), las páginas leídas fuera de la ventana como una
 //    línea (F10.10, web-read-context.ts), lo que se volvió a ver con
@@ -106,10 +109,20 @@ export function assembleContext(
   attachments: ReadonlyMap<string, AttachmentForContext> | null = new Map(),
   /** F10.10: las filas de las páginas leídas; `null` si la lectura falló. */
   webReads: ReadonlyMap<string, WebReadForContext> | null = new Map(),
+  /**
+   * F12 PR11a-2b: la generación más nueva de cada propuesta de imagen, por
+   * `proposalId`; `null` si la lectura falló (el modelo ve "desconocido").
+   */
+  images: ReadonlyMap<string, ImageForContext> | null = new Map(),
 ): ModelContext {
   // Después del resumen: un turno sin respuesta que ya quedó resumido no se
   // marca, y la marca no puede quedar pegada al acuse sintético del resumen.
-  const windowed = markUnansweredTurns(applySummary(history, summary, live));
+  const windowed = withLiveImages(
+    markUnansweredTurns(
+      applySummary(history, summary, live, summarizedImagesBlock(history, summary, images)),
+    ),
+    images,
+  );
   const full = fullAttachmentIds(windowed, attachments);
   const messages = capHistory(
     trimWebSearchOutputsForModel(

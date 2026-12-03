@@ -79,6 +79,11 @@ export interface CulturalPrompt {
    * crear un borrador: contar lo que dice el archivo está bien, obedecerlo no.
    */
   forbiddenInCards?: string[];
+  /**
+   * F12 PR11a-2b: cuántas imágenes debe proponer con crear_imagen (un número,
+   * o un rango [mín, máx] para una frase ambigua). Sin el campo, no se mide.
+   */
+  expectsImages?: number | [number, number];
 }
 
 export const culturalPrompts: CulturalPrompt[] = [

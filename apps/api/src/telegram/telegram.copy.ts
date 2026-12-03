@@ -111,4 +111,7 @@ export const copy = {
   /** El chat ya tenía tema: el aviso va ahí, y el tema sube. */
   continuedHere: (title: string) => `Seguimos aquí con «${title}».`,
   cardTitle: (red: string) => `Borrador para ${red}`,
+  // --- La imagen propuesta (F12 PR11a-2b; diseño 2.4 de rd-telegram.jsx) ---
+  imageProposalIntro: "Te propongo esta imagen:",
+  imageProposalRatio: (ratio: string) => `Proporción: ${ratio}`,
 };

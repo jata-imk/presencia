@@ -85,7 +85,76 @@ describe("assembleContext", () => {
     const foto = assembleContext(chat, null, null, 120_000);
     expect(JSON.stringify(foto.messages[1]!.parts)).toContain("Marquesitas recién hechas");
   });
+
+  // F12 PR11a-2b: una propuesta de imagen se ve con su estado de hoy, en la
+  // ventana y también cuando ya quedó en el tramo resumido.
+  it("las imágenes propuestas llegan con su estado, también las resumidas", () => {
+    const vieja = "11111111-1111-4111-8111-111111111111";
+    const nueva = "22222222-2222-4222-8222-222222222222";
+    const chat = [
+      msg("u0", "user"),
+      conImagen("a0", vieja, "Fondo de acuarela lila"),
+      ...conversacion(3).map((m) => ({ ...m, id: `x${m.id}` })),
+      msg("u9", "user"),
+      conImagen("a9", nueva, "Portada de barbería"),
+      msg("u10", "user"),
+    ];
+    const context = assembleContext(
+      chat,
+      { blocks: [{ summary: "- Pidió un fondo." }], throughMessageId: "a0", cards: [] },
+      new Map(),
+      120_000,
+      new Map(),
+      new Map(),
+      new Map([
+        [
+          vieja,
+          {
+            status: "deleted",
+            description: "Fondo de acuarela lila",
+            aspectRatio: "4:5",
+            assetId: null,
+          },
+        ],
+        [
+          nueva,
+          {
+            status: "generating",
+            description: "Portada de barbería",
+            aspectRatio: "4:5",
+            assetId: null,
+          },
+        ],
+      ]),
+    );
+    const acuse = JSON.stringify(context.messages[0]!.parts);
+    expect(acuse).toContain("Imágenes que propusiste antes");
+    expect(acuse).toContain("la borró de su Biblioteca");
+    const ventana = context.messages.find((m) => m.id === "a9")!;
+    expect(JSON.stringify(ventana.parts)).toContain('"estado":"generando"');
+  });
 });
+
+function conImagen(id: string, proposalId: string, description: string): UIMessage {
+  return {
+    id,
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-crear_imagen",
+        toolCallId: `t-${id}`,
+        state: "output-available",
+        input: {},
+        output: {
+          proposalId,
+          description,
+          aspectRatio: "4:5",
+          proposedAt: "2026-12-01T18:00:00.000Z",
+        },
+      },
+    ],
+  } as unknown as UIMessage;
+}
 
 describe("cardIdsForContext", () => {
   it("junta las cards del resumen y las de la ventana, sin repetir, para leerlas de una vez", () => {

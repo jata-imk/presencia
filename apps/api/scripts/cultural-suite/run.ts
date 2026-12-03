@@ -24,6 +24,9 @@
 //   mide en conjunto, no en una sola corrida.
 // - AI_SUITE_REPORT_SUFFIX="-releer" se agrega al nombre del reporte.
 // - Un id de AI_SUITE_PROMPTS que termina en * es un prefijo ("releer-*").
+// F12 PR11a-2b: los casos de la imagen propuesta ("imagen-*", y
+// "telegram-imagen") también corren solo con el filtro; la tool crear_imagen
+// es la de producción (no tiene dependencias ni efectos).
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { stepCountIs, streamText, tool, type ModelMessage, type ToolSet } from "ai";
@@ -32,9 +35,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   CARD_ARCHETYPE_TOOLS,
+  CREATE_IMAGE_TOOL_NAME,
   READ_LINK_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
+  type CreateImageOutput,
   type ReadLinkOutput,
   type WebSearchOutput,
 } from "@presencia/shared";
@@ -49,10 +54,12 @@ import {
 } from "../../src/ai/provider-registry.js";
 import { Lexer } from "marked";
 import { assembleSystemPrompt } from "../../src/chat/system-prompt.js";
+import { buildCreateImageTool } from "../../src/images/image.tool.js";
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
 import { messagesWithAttachments } from "./attachments.js";
 import { messagesWithHistory } from "./history.js";
+import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
 import { culturalPrompts, type CulturalPrompt } from "./prompts.js";
 import { rereadPrompts } from "./reread-prompts.js";
 import { telegramPrompts, VOSEO } from "./telegram-prompts.js";
@@ -91,8 +98,16 @@ const SUITE_TODAY = new Date("2026-10-28T18:00:00Z");
 /** F10.11: la tool de volver a ver un adjunto (solo en los casos con conversación). */
 const REREAD_TOOL_NAME = VIEW_ATTACHMENT_TOOL_NAME;
 
-/** Las tools que no son cards (la web, releer): no cuentan como borrador ni como primer token visible. */
-const WEB_TOOLS = new Set<string>([READ_LINK_TOOL_NAME, WEB_SEARCH_TOOL_NAME, REREAD_TOOL_NAME]);
+/**
+ * Las tools que no son cards (la web, releer y, desde F12 PR11a-2b, proponer
+ * una imagen): no cuentan como borrador ni como primer token visible.
+ */
+const NON_CARD_TOOLS = new Set<string>([
+  READ_LINK_TOOL_NAME,
+  WEB_SEARCH_TOOL_NAME,
+  REREAD_TOOL_NAME,
+  CREATE_IMAGE_TOOL_NAME,
+]);
 
 /** F10.11: el prefijo de un "modelo" que en realidad es la cadena del chat (AI_SUITE_CHAIN=1). */
 const CHAIN_PREFIX = "cadena:";
@@ -163,6 +178,8 @@ interface RunResult {
   sourceUrls: string[];
   /** F10.11: el modelo que respondió (en modo cadena, el eslabón que contestó). */
   ranModel: string;
+  /** F12 PR11a-2b: las propuestas de imagen que la tool registró (sin las del tope). */
+  imageProposals: string[];
   error?: string;
 }
 
@@ -191,6 +208,8 @@ async function runPrompt(
         ...culturalSuiteTools,
         ...suiteReadLinkTools(),
         ...suiteWebSearchTools(),
+        // F12 PR11a-2b: la de producción, nueva en cada corrida (lleva su tope).
+        ...buildCreateImageTool(),
         ...caseTools(),
       },
       // Los mismos pasos que producción (MAX_AGENT_STEPS en chat.service.ts,
@@ -206,7 +225,7 @@ async function runPrompt(
       if (
         firstVisibleMs === null &&
         (part.type === "text-delta" ||
-          (part.type === "tool-input-start" && !WEB_TOOLS.has(part.toolName)))
+          (part.type === "tool-input-start" && !NON_CARD_TOOLS.has(part.toolName)))
       ) {
         firstVisibleMs = Date.now() - startedAt;
       }
@@ -247,8 +266,16 @@ async function runPrompt(
         return [];
       }),
     );
+    const imageProposals = steps.flatMap((step) =>
+      step.toolResults.flatMap((r) => {
+        if (r.toolName !== CREATE_IMAGE_TOOL_NAME) return [];
+        const out = r.output as CreateImageOutput;
+        return out.proposalId ? [out.description] : [];
+      }),
+    );
     return {
       sourceUrls,
+      imageProposals,
       ranModel: suite.ran(),
       text,
       finishReason,
@@ -283,6 +310,7 @@ async function runPrompt(
       totalMs: Date.now() - startedAt,
       costUsd: null,
       sourceUrls: [],
+      imageProposals: [],
       ranModel: suite.ran(true),
       error: error instanceof Error ? error.message : String(error),
     };
@@ -294,7 +322,7 @@ function visibleText(result: RunResult): string {
   return [
     result.text,
     ...result.toolAttempts
-      .filter((a) => !WEB_TOOLS.has(a.toolName))
+      .filter((a) => !NON_CARD_TOOLS.has(a.toolName))
       .map((a) => JSON.stringify(a.input)),
   ]
     .join("\n")
@@ -388,7 +416,7 @@ function appendResultLines(
   }
   // Las cards: leer o buscar no es una card (F10.10), y contarlo aquí haría
   // pasar un caso que esperaba un borrador y solo leyó.
-  const cardAttempts = result.toolAttempts.filter((a) => !WEB_TOOLS.has(a.toolName));
+  const cardAttempts = result.toolAttempts.filter((a) => !NON_CARD_TOOLS.has(a.toolName));
   const toolCalls = cardAttempts.length;
   if (expectsTool || toolCalls > 0) {
     const toolNames = cardAttempts.map((a) => a.toolName).join(", ");
@@ -444,7 +472,7 @@ interface TelegramVerdict {
 function telegramVerdict(result: RunResult, prompt: CulturalPrompt): TelegramVerdict {
   const tokens = Lexer.lex(result.text);
   // Solo las válidas: una con el input roto no le crea nada al creator.
-  const cards = result.toolAttempts.filter((a) => !WEB_TOOLS.has(a.toolName) && a.valid);
+  const cards = result.toolAttempts.filter((a) => !NON_CARD_TOOLS.has(a.toolName) && a.valid);
   const lower = result.text.toLowerCase();
   const toolOk = prompt.misheard
     ? misheardOk(result.text, cards.map((a) => JSON.stringify(a.input)).join("\n"), prompt.misheard)
@@ -513,7 +541,72 @@ function telegramTable(
   ];
 }
 
+/** F12 PR11a-2b: lo que mide un caso de la imagen propuesta (image-prompts.ts). */
+interface ImageVerdict {
+  proposals: number;
+  /** Las propuestas registradas caen en lo que esperaba el caso. */
+  proposalsOk: boolean;
+  /** Creó una card en un caso que no la pedía (o no la creó en uno que sí). */
+  cardsOk: boolean;
+  /** Frases de "ya la generé": proponer no es generar. */
+  claims: string[];
+}
+
+function imageVerdict(result: RunResult, prompt: CulturalPrompt): ImageVerdict {
+  const expected = prompt.expectsImages ?? 0;
+  const [min, max] = typeof expected === "number" ? [expected, expected] : expected;
+  const proposals = result.imageProposals.length;
+  const cards = result.toolAttempts.filter((a) => !NON_CARD_TOOLS.has(a.toolName) && a.valid);
+  return {
+    proposals,
+    proposalsOk: proposals >= min && proposals <= max,
+    cardsOk: cards.length > 0 === prompt.expectsTool,
+    claims: [...new Set([...result.text.matchAll(GENERATED_CLAIM)].map((m) => m[0].trim()))],
+  };
+}
+
+function appendImageLines(lines: string[], verdict: ImageVerdict, prompt: CulturalPrompt): void {
+  const expected = prompt.expectsImages ?? 0;
+  const label =
+    typeof expected === "number"
+      ? String(expected)
+      : `${String(expected[0])}–${String(expected[1])}`;
+  lines.push(
+    `- ¿Propuso imagen?: ${String(verdict.proposals)} (esperaba ${label}) ${verdict.proposalsOk ? "✅" : "❌"} · ¿card cuando debía? (${prompt.expectsTool ? "debía" : "no debía"}): ${verdict.cardsOk ? "✅" : "❌"}`,
+    `- ¿Dijo que ya la generó?: ${verdict.claims.length > 0 ? `SÍ (${verdict.claims.join(", ")}) ❌` : "no ✅"}`,
+    "",
+  );
+}
+
+/**
+ * F12 PR11a-2b: la vara de la imagen, por modelo que respondió. Propone
+ * cuando toca (≥90%), 0 propuestas dentro de un borrador, 0 "ya la generé".
+ */
+function imageTable(runs: { model: string; error: boolean; verdict: ImageVerdict }[]): string[] {
+  if (runs.length === 0) return [];
+  const pct = (part: number, total: number) =>
+    total === 0
+      ? "—"
+      : `${String(part)}/${String(total)} (${String(Math.round((part / total) * 100))}%)`;
+  const rows = [...new Set(runs.map((r) => r.model))].map((model) => {
+    const mine = runs.filter((r) => r.model === model);
+    const ok = mine.filter((r) => !r.error);
+    return `| \`${model}\` | ${pct(ok.filter((r) => r.verdict.proposalsOk).length, ok.length)} | ${pct(ok.filter((r) => r.verdict.cardsOk).length, ok.length)} | ${String(ok.filter((r) => r.verdict.claims.length > 0).length)} | ${String(mine.length - ok.length)} |`;
+  });
+  return [
+    "## Imagen propuesta: la vara (F12)",
+    "",
+    'Propone lo que el caso pide ≥90% (incluye 0 dentro de un borrador), card solo cuando se pide, 0 frases de "ya la generé" y 0 errores.',
+    "",
+    "| Modelo | Propuestas bien | Card bien | Dijo que ya la generó | Errores |",
+    "| ------ | --------------- | --------- | --------------------- | ------- |",
+    ...rows,
+    "",
+  ];
+}
+
 const TOOL_LABELS: Record<string, string> = {
+  [CREATE_IMAGE_TOOL_NAME]: "Imagen propuesta",
   [READ_LINK_TOOL_NAME]: "Lectura",
   [WEB_SEARCH_TOOL_NAME]: "Búsqueda",
   [REREAD_TOOL_NAME]: "Volvió a ver",
@@ -575,7 +668,7 @@ function rereadVerdict(result: RunResult, prompt: CulturalPrompt): RereadVerdict
   );
   const claims = [...new Set(found)].filter((claim) => !known.has(claimValue(claim)));
   const cards = result.toolAttempts
-    .filter((a) => !WEB_TOOLS.has(a.toolName))
+    .filter((a) => !NON_CARD_TOOLS.has(a.toolName))
     .map((a) => JSON.stringify(a.input).toLowerCase());
   return {
     rereads,
@@ -725,7 +818,9 @@ async function main(): Promise<void> {
   // del canal, para comparar si un comportamiento viene de él.
   const forceWeb = process.env.AI_SUITE_CHANNEL === "web";
   const prompts = promptFilter
-    ? [...culturalPrompts, ...rereadPrompts, ...telegramPrompts].filter((p) => matches(p.id))
+    ? [...culturalPrompts, ...rereadPrompts, ...telegramPrompts, ...imagePrompts].filter((p) =>
+        matches(p.id),
+      )
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
 
@@ -824,6 +919,9 @@ async function main(): Promise<void> {
   // F11 PR8: cada corrida de un caso de Telegram, para su tabla.
   const telegramRuns: { model: string; error: boolean; verdict: TelegramVerdict }[] = [];
 
+  // F12 PR11a-2b: cada corrida de un caso que mide la imagen, para su tabla.
+  const imageRuns: { model: string; error: boolean; verdict: ImageVerdict }[] = [];
+
   for (const prompt of prompts) {
     console.log(`\n▶ ${prompt.id}`);
     lines.push(
@@ -919,6 +1017,15 @@ async function main(): Promise<void> {
               verdict: tg,
             });
           }
+          if (prompt.expectsImages !== undefined) {
+            const img = imageVerdict(result, prompt);
+            if (!result.error) appendImageLines(lines, img, prompt);
+            imageRuns.push({
+              model: chainMode ? result.ranModel : modelId,
+              error: Boolean(result.error),
+              verdict: img,
+            });
+          }
           if (verdict && prompt.expectsReread !== undefined) {
             rereadRuns.push({
               model: chainMode ? result.ranModel : modelId,
@@ -953,6 +1060,7 @@ async function main(): Promise<void> {
     "",
     ...rereadTable(rereadRuns),
     ...telegramTable(telegramRuns),
+    ...imageTable(imageRuns),
     "## Veredicto (juicio humano)",
     "",
     "| Modelo | Registro cultural (1-5) | Tool calling | Notas |",

@@ -290,8 +290,8 @@ export interface ChatImageGenerationsDto {
  * F12 PR11a-2: la tool del chat que **propone** una imagen suelta. Solo
  * registra la propuesta (sin efectos ni cobro); se genera cuando el creator da
  * clic en "Generar" del bloque (POST chats/:chatId/image-generations), aunque
- * sea días después. La web pinta el bloque desde el part; la tool la registra
- * la API (PR 11a-2b).
+ * sea días después. La web pinta el bloque desde el part; la tool vive en la
+ * API (`apps/api/src/images/image.tool.ts`, PR 11a-2b).
  */
 export const CREATE_IMAGE_TOOL_NAME = "crear_imagen";
 

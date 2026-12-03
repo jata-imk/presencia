@@ -262,6 +262,76 @@ describe("TelegramSink", () => {
     }
   });
 
+  // F12 PR11a-2b (diseño 2.4 de rd-telegram.jsx): la imagen propuesta llega
+  // como texto con "Abrir en Presencia"; la que pasó el tope no se manda.
+  it("una imagen propuesta: texto plano con la proporción y el botón al chat", async () => {
+    const imagen = (id: string, output: unknown): UIMessageChunk[] => [
+      { type: "tool-input-start", toolCallId: id, toolName: "crear_imagen" },
+      { type: "tool-output-available", toolCallId: id, output },
+    ];
+    for (const [webUrl, conBoton] of [
+      ["http://localhost:5173", false],
+      ["https://presencia.josetejero.com", true],
+    ] as const) {
+      const api = apiFalsa();
+      const s = sink(api, webUrl);
+      const { stream, push, end } = streamControlado();
+      const entrega = s.deliver(stream, {});
+      for (const c of texto("t1", "Va una idea para tu fondo.")) push(c);
+      for (const c of imagen("i1", {
+        proposalId: "11111111-1111-4111-8111-111111111111",
+        description: "Acuarela lila & azul <suave>",
+        aspectRatio: "4:5",
+        proposedAt: "2026-12-02T18:00:00.000Z",
+      }))
+        push(c);
+      for (const c of imagen("i2", { proposalId: null, limite: true })) push(c);
+      end();
+      await entrega;
+      const mandados = enviados(api);
+      expect(mandados).toHaveLength(2);
+      expect(mandados[1]).toBe(
+        [
+          "Te propongo esta imagen:",
+          "Acuarela lila &amp; azul &lt;suave&gt;",
+          "Proporción: 4:5",
+          ...(conBoton ? [] : [`Ábrelo en Presencia: ${webUrl}/chats/chat-1`]),
+        ].join("\n\n"),
+      );
+      const opciones = api.sendMessage.mock.calls[1]?.[2] as { reply_markup?: unknown };
+      expect(opciones.reply_markup).toEqual(
+        conBoton
+          ? { inline_keyboard: [[{ text: "Abrir en Presencia", url: `${webUrl}/chats/chat-1` }]] }
+          : undefined,
+      );
+    }
+  });
+
+  it("una respuesta que solo trae la imagen no es una respuesta vacía", async () => {
+    const api = apiFalsa();
+    const s = sink(api);
+    const { stream, push, end } = streamControlado();
+    const entrega = s.deliver(stream, {});
+    push({ type: "tool-input-start", toolCallId: "i1", toolName: "crear_imagen" });
+    push({
+      type: "tool-output-available",
+      toolCallId: "i1",
+      output: {
+        proposalId: "11111111-1111-4111-8111-111111111111",
+        description: "Fondo lila",
+        aspectRatio: "1:1",
+        proposedAt: "2026-12-02T18:00:00.000Z",
+      },
+    });
+    push({ type: "finish", finishReason: "stop" });
+    end();
+    await entrega;
+    const mandados = enviados(api);
+    expect(mandados).toHaveLength(1);
+    expect(mandados[0]).toContain("Te propongo esta imagen:");
+    expect(mandados).not.toContain(copy.emptyReply);
+  });
+
   it("si Telegram no acepta el HTML, el mismo texto llega sin formato", async () => {
     const api = apiFalsa();
     api.sendMessage.mockRejectedValueOnce(new Error("Bad Request: can't parse entities: x"));
