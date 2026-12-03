@@ -329,3 +329,10 @@ La imagen generada en Biblioteca no tiene card (ADR-025, addendum F12 PR10a), as
 - `CardListener` escucha el canal con la misma conexión y la misma cola en serie, relee el lote con el RLS del dueño (`ImageGenerationsRepository`, no el servicio de imágenes: el listener lee una fila, no arrastra al generador) y manda `event: image-batch` con `LibraryGenerationDto`. Un payload inventado con el lote de otro usuario no lee nada y no manda nada.
 - Solo ids en el payload, por la misma razón que en cards: el objeto lo arma una sola función (`toLibraryGeneration`).
 - **Lo perdido se recupera igual:** con `resync` o al reconectar, el navegador pide `GET /api/library/generations/current`.
+
+### El cliente (F12 PR10b)
+
+- `LiveCards` aplica `image-batch` a `library-generation-store`, y la revalidación (al abrir, al reconectar, con `resync` y al volver a la pestaña) incluye `GET current`. Biblioteca también lo pide al montarse, para no esperar a que abra el stream.
+- **El navegador sigue un lote** y el modal y la celda pintan solo ese (`lib/library/generation.ts`). Un `generating` de otro lote se adopta si no seguimos uno vivo (lo pidió otra pestaña). Un `done` de otro lote, como la suelta dada por muerta que termina después (hallazgo 5 de la review de 10a), solo refresca la cuadrícula.
+- **Un lote liquidado no vuelve a `generating`.** El POST, el stream y `GET current` corren en paralelo: la respuesta del POST (todavía "generando") puede llegar después del `done` del stream.
+- `GET current` sin ninguna en vuelo mientras seguíamos una en `generating` = se liquidó sin que nos enteráramos: se suelta y la cuadrícula vuelve a pedir. Ese caso no lleva toast: sin un endpoint por lote no se sabe si salió o falló (la cuadrícula sí lo muestra).

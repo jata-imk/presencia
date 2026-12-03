@@ -1,7 +1,10 @@
 import type {
+  CurrentLibraryGenerationDto,
+  GenerateLibraryImageBody,
   LibraryAssetDetailDto,
   LibraryAssetDto,
   LibraryDeleteResultDto,
+  LibraryGenerationDto,
   LibraryPageDto,
   LibrarySummaryDto,
 } from "@presencia/shared";
@@ -62,4 +65,19 @@ export function uploadToLibrary(
   onProgress: (percent: number) => void,
 ): Upload<LibraryAssetDto> {
   return uploadRaw<LibraryAssetDto>("/api/library", file, onProgress);
+}
+
+/**
+ * F12 PR10: "Generar imagen" en Biblioteca. Si ya va una, el servidor
+ * contesta esa (una en vuelo por usuario). 402 sin cuota.
+ */
+export function requestLibraryGeneration(
+  body: GenerateLibraryImageBody,
+): Promise<LibraryGenerationDto> {
+  return apiFetch<LibraryGenerationDto>("/api/library/generations", { method: "POST", body });
+}
+
+/** La que va en vuelo, si hay: para la recarga, otra pestaña y la reconexión. */
+export function fetchCurrentLibraryGeneration(): Promise<CurrentLibraryGenerationDto> {
+  return apiFetch<CurrentLibraryGenerationDto>("/api/library/generations/current");
 }

@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router";
 import { LibraryPage } from "./biblioteca.js";
+import { useLibraryGenerationStore } from "../stores/library-generation-store.js";
 import {
   LIBRARY_DETAIL_ROUTES,
   LIBRARY_PAGE,
   LIBRARY_SUMMARY,
   LIBRARY_SUMMARY_EMPTY,
+  libraryGeneration,
 } from "../stories/fixtures/library.js";
 
 // La pantalla de Biblioteca entera (F12), con la API de ejemplo. Aquí se
@@ -67,5 +69,25 @@ export const ErrorAlCargar: Story = {
         body: { message: "No pudimos cargar tu Biblioteca." },
       },
     },
+  },
+};
+
+/**
+ * PR 10b: una imagen generándose. La celda va primera en "Hoy"; tocarla
+ * reabre el modal en "Generando". Sin stream en Storybook, se queda así.
+ */
+export const Generando: Story = {
+  name: "Generando una imagen",
+  parameters: ConImagenes.parameters,
+  beforeEach: () => {
+    useLibraryGenerationStore.setState({ current: libraryGeneration() });
+  },
+};
+
+export const VaciaGenerando: Story = {
+  name: "Vacía, con la primera generándose",
+  parameters: Vacia.parameters,
+  beforeEach: () => {
+    useLibraryGenerationStore.setState({ current: libraryGeneration({ aspectRatio: "1:1" }) });
   },
 };
