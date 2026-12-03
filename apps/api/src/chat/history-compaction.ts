@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import { ATTACHMENT_DESCRIPTION_CHARS } from "../attachments/attachment-digest.js";
 import { attachmentIdsIn, attachmentLines } from "./attachment-context.js";
 import { webReadLines } from "./web-read-context.js";
+import { imageProposalLines } from "./image-context.js";
 import { z } from "zod";
 import { cardSummariesIn, type CompressedCardOutput } from "./context-diet.js";
 import { estimateTextTokens } from "./text-tokens.js";
@@ -100,10 +101,11 @@ export function textOf(message: UIMessage): string {
 
 /**
  * El tramo a resumir como texto: quién dijo qué, y las publicaciones, los
- * adjuntos (con su descripción, si la hay: F10.11) y las páginas leídas
- * (F10.10) como una línea cada uno (no el JSON de la tool ni el texto de la
- * página). Sin razonamiento: es del modelo, no de
- * la conversación. La memoria entre chats indexa lo mismo (memory.ts).
+ * adjuntos (con su descripción, si la hay: F10.11), las páginas leídas
+ * (F10.10) y las imágenes propuestas (F12 PR11a-2b) como una línea cada uno
+ * (no el JSON de la tool ni el texto de la página). Sin razonamiento: es del
+ * modelo, no de la conversación. La memoria entre chats indexa lo mismo
+ * (memory.ts).
  */
 export function transcriptForSummary(
   messages: UIMessage[],
@@ -117,6 +119,8 @@ export function transcriptForSummary(
       if (text) lines.push(`${message.role === "user" ? "Creator" : "Presencia"}: ${text}`);
       lines.push(...attachmentLines(message, descriptions));
       lines.push(...webReadLines(message));
+      // F12 PR11a-2b: las imágenes que propuso, sin su estado (lo agrega la dieta).
+      lines.push(...imageProposalLines(message));
       for (const card of cardSummariesIn([message])) {
         lines.push(
           `[Presencia creó o actualizó una publicación de ${card.network}: ${card.resumen}]`,

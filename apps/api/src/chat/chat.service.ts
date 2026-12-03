@@ -30,6 +30,8 @@ import { DbService, type Tx } from "../db/db.service.js";
 import { isUniqueViolation } from "../db/pg-error.js";
 import { env } from "../env.js";
 import { FoldersService } from "../folders/folders.service.js";
+import { ImageGenerationService } from "../images/image-generation.service.js";
+import { buildCreateImageTool } from "../images/image.tool.js";
 import { ChatEvents } from "./chat-events.js";
 import { ChatTitleService } from "./chat-title.service.js";
 import { toChatSummary, toUIMessage } from "./chat-summary.js";
@@ -39,6 +41,7 @@ import { MemoryService } from "./memory.service.js";
 import { applySummary, pendingAfterSummary, type HistorySummary } from "./history-window.js";
 import { markUnansweredTurns } from "./unanswered-turns.js";
 import { webReadIdsToDescribe } from "./web-read-context.js";
+import { imageProposalIdsIn } from "./image-context.js";
 import { attachmentIdsToDescribe } from "./attachment-context.js";
 import {
   assembleContext,
@@ -123,6 +126,7 @@ export class ChatService {
     @Inject(WebReadsService) private readonly webReads: WebReadsService,
     @Inject(WebReadDigestService) private readonly webReadDigests: WebReadDigestService,
     @Inject(WebSearchService) private readonly webSearch: WebSearchService,
+    @Inject(ImageGenerationService) private readonly images: ImageGenerationService,
     @Inject(ChatEvents) private readonly events: ChatEvents,
   ) {}
 
@@ -662,12 +666,18 @@ export class ChatService {
     // del resumen y las de la ventana se leen de una sola vez. `history` no
     // se toca: la UI y lo que se persiste siguen siendo la conversación
     // completa.
-    const [liveCards, attachmentRows, webReadRows] = await Promise.all([
+    const [liveCards, attachmentRows, webReadRows, imageGenerations] = await Promise.all([
       this.loadLiveCardsByIds(userId, cardIdsForContext(history, summary)),
       // F10.9: las filas de los adjuntos de la ventana (sin bytes todavía).
       this.attachments.forContext(userId, attachmentIdsForContext(history, summary)),
       // F10.10: las de las páginas leídas, de una sola vez.
       this.webReads.forContext(userId, webReadIdsForContext(history, summary)),
+      // F12 PR11a-2b: el estado de hoy de las imágenes propuestas (también las
+      // del tramo resumido). Solo si el chat tiene alguna: los demás no pagan
+      // la lectura.
+      imageProposalIdsIn(history).length > 0
+        ? this.images.forChatContext(userId, chatId)
+        : Promise.resolve(new Map()),
     ]);
     const context = assembleContext(
       history,
@@ -676,6 +686,7 @@ export class ChatService {
       env.CHAT_HISTORY_CAP_TOKENS,
       attachmentRows,
       webReadRows,
+      imageGenerations,
     );
     // F10.9: la descripción de los adjuntos de la ventana que no la tienen, en
     // segundo plano (el mensaje ya está guardado). Para cuando un adjunto deje
@@ -765,6 +776,9 @@ export class ChatService {
       ...buildReadLinkTool({ userId, chatId, service: this.webReads }),
       // F10.10: buscar en la web. Se cobra por búsqueda (flat.web_search).
       ...buildWebSearchTool({ userId, chatId, runId: trace.runId, service: this.webSearch }),
+      // F12 PR11a-2b (ADR-026): proponer una imagen suelta. No genera ni
+      // cobra: el creator la genera con "Generar" del bloque, fuera del loop.
+      ...buildCreateImageTool(),
       // F10.11 (ADR-029): volver a ver un adjunto que ya no viaja completo.
       // Solo si hay alguno: un chat sin adjuntos viejos no paga su definición
       // ni tienta al modelo. Sin fee propio: los bytes se cobran como tokens

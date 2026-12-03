@@ -21,8 +21,9 @@ import { solidPng } from "../src/images/fake-image.provider.js";
 // Son 3 sin generar, y la eliminada se puede generar otra vez: con
 // `IMAGE_FAKE_DELAY_MS` alto, la cuarta seguida da el tope de 3 en vuelo (409).
 //
-// Hasta el PR 11a-2b la tool no está en el set del turno: no conversar en
-// este chat (el modelo vería llamadas a una tool que no conoce).
+// Desde el PR 11a-2b se puede conversar en él: preguntarle al asistente por
+// sus imágenes prueba la dieta (chat/image-context.ts), que le dice el estado
+// de hoy de cada propuesta (lista, falló, rechazada, eliminada, sin generar).
 //
 // Se recrea en cada corrida, como los demás chats de ejemplo.
 

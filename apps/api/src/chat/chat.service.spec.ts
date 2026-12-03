@@ -220,6 +220,8 @@ describe("ChatService · el turno por un TurnSink", () => {
         { forContext: () => Promise.resolve(new Map()) } as never,
         { enqueue: noop } as never,
         {} as never,
+        // F12 PR11a-2b: el estado de las imágenes propuestas.
+        { forChatContext: () => Promise.resolve(new Map()) } as never,
         new ChatEvents(),
       );
     };

@@ -97,11 +97,16 @@ function syntheticPair(id: string, text: string): UIMessage[] {
  * card programada, editada o publicada después de compactar se describe como
  * es ahora, y una borrada sale de la lista. `null` si no se pudo leer: queda
  * la foto del resumen, peor contexto pero no un turno caído.
+ *
+ * `extra` (F12 PR11a-2b): lo vivo que el tramo resumido ya no trae en sus
+ * partes y no es una card (hoy, las imágenes propuestas con su estado:
+ * image-context.ts `summarizedImagesBlock`). Va al final, después de las cards.
  */
 export function applySummary(
   history: UIMessage[],
   summary: HistorySummary | null,
   live: ReadonlyMap<string, LiveCard> | null = null,
+  extra = "",
 ): UIMessage[] {
   if (!summary) return history;
   const through = history.findIndex((m) => m.id === summary.throughMessageId);
@@ -118,12 +123,12 @@ export function applySummary(
     current.length > 0
       ? `\n\nPublicaciones que ya se crearon en esta conversación (usa su id si el creator se refiere a una):\n${current.map(cardLine).join("\n")}`
       : "";
-  // Los bloques en orden y las cards al final: un bloque nuevo entra antes de
-  // la lista, así que el texto de los bloques viejos no cambia y su prefijo
-  // sigue en la caché del proveedor. La fecha ayuda a ubicar "lo de la otra
-  // semana" y a saber qué dato es el más reciente.
+  // Los bloques en orden y las cards (y lo vivo de `extra`) al final: un
+  // bloque nuevo entra antes de la lista, así que el texto de los bloques
+  // viejos no cambia y su prefijo sigue en la caché del proveedor. La fecha
+  // ayuda a ubicar "lo de la otra semana" y a saber qué dato es el más reciente.
   const partes = renderBlocks(summary.blocks);
-  const text = `[Contexto: resumen de la parte anterior de esta conversación, que ya no ves completa. Va por partes, en orden; si una parte posterior cambia algo, vale la posterior.]\n\n${partes}${cards}`;
+  const text = `[Contexto: resumen de la parte anterior de esta conversación, que ya no ves completa. Va por partes, en orden; si una parte posterior cambia algo, vale la posterior.]\n\n${partes}${cards}${extra ? `\n\n${extra}` : ""}`;
   return [...syntheticPair("resumen", text), ...history.slice(through + 1)];
 }
 

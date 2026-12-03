@@ -1,6 +1,7 @@
 import type { UIMessageChunk } from "ai";
 import {
   CARD_ARCHETYPE_TOOLS,
+  CREATE_IMAGE_TOOL_NAME,
   MEMORY_TOOL_NAME,
   NETWORK_LABELS,
   READ_LINK_TOOL_NAME,
@@ -9,6 +10,8 @@ import {
   domainOfUrl,
   normalizeAttachmentRef,
   type CardContent,
+  type CreateImageOutput,
+  type ImageAspectRatio,
   type SocialNetwork,
   type WebSourcePart,
 } from "@presencia/shared";
@@ -36,6 +39,12 @@ export interface TurnCard {
   cardId: string;
   network: SocialNetwork;
   content: CardContent;
+}
+
+/** F12 PR11a-2b: una imagen que el turno propuso (crear_imagen). Se genera en la web. */
+export interface TurnImage {
+  description: string;
+  aspectRatio: ImageAspectRatio;
 }
 
 // El modelo pide un adjunto por su id: eso no se le enseña al creator.
@@ -163,6 +172,18 @@ export class TurnProgress {
       return out.cardId && out.network && out.content
         ? [{ cardId: out.cardId, network: out.network, content: out.content }]
         : [];
+    });
+  }
+
+  /**
+   * F12 PR11a-2b: las imágenes que el turno propuso, en orden. Pasado el tope
+   * del turno la tool no registra nada (`proposalId: null`): esa no se manda.
+   */
+  get images(): TurnImage[] {
+    return [...this.tools.values()].flatMap((t) => {
+      if (t.name !== CREATE_IMAGE_TOOL_NAME || !t.done || t.failed || !t.output) return [];
+      const out = t.output as CreateImageOutput;
+      return out.proposalId ? [{ description: out.description, aspectRatio: out.aspectRatio }] : [];
     });
   }
 

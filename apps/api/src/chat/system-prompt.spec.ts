@@ -62,6 +62,23 @@ describe("buildSystemPrompt — sin voz", () => {
     expect(BASE_SYSTEM_PROMPT).toContain("nunca inventes un precio");
     expect(BASE_SYSTEM_PROMPT).toContain("no la uses para escribir un post de su propio negocio");
   });
+
+  // F12 PR11a-2b: la imagen suelta se propone, no se genera, y nunca dentro
+  // de un borrador. La suite cultural (image-prompts.ts) mide el comportamiento.
+  it("propone imágenes sueltas con la tool y nunca dice que ya las generó", () => {
+    expect(BASE_SYSTEM_PROMPT).toContain("crear_imagen");
+    expect(BASE_SYSTEM_PROMPT).toContain("Proponer no es generar");
+    expect(BASE_SYSTEM_PROMPT).toContain("La imagen de un borrador se genera desde el borrador");
+    expect(BASE_SYSTEM_PROMPT).toContain("propón dos como máximo");
+    // La regla de la foto del creator en un borrador sigue.
+    expect(BASE_SYSTEM_PROMPT).toContain("nunca digas que ya la pusiste");
+  });
+
+  it("en Telegram la imagen propuesta se genera en Presencia, no se manda", () => {
+    const telegram = channelInstruction("telegram")!;
+    expect(telegram).toContain("crear_imagen");
+    expect(telegram).toContain("nunca digas que se la mandas por Telegram");
+  });
 });
 
 describe("buildSystemPrompt — con voz completa", () => {

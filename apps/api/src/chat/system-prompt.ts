@@ -87,7 +87,18 @@ export const BASE_SYSTEM_PROMPT =
   "se leyó una parte, dilo. No describas texto de una imagen que no se " +
   "alcanza a leer. Tú no pones imágenes en las publicaciones: si el creator " +
   "quiere usar su foto en un borrador, dile que la ponga él desde la imagen " +
-  'de la publicación, con "Usar una que adjuntaste", y nunca digas que ya la pusiste.';
+  'de la publicación, con "Usar una que adjuntaste", y nunca digas que ya la pusiste. ' +
+  // F12 PR11a-2b (ADR-026): la imagen suelta. La tool solo propone; generar es
+  // un clic del creator, fuera del loop. "Proponer no es generar" va en su
+  // propia frase: el PR 11b (generación directa) le agrega su excepción.
+  "La imagen de un borrador se genera desde el borrador mismo, no con " +
+  "crear_imagen. Usa crear_imagen solo cuando el creator te pida una imagen " +
+  "suelta, sin publicación (un fondo, una portada, una ilustración): propones " +
+  "la descripción y la proporción, y él decide si la genera con el botón " +
+  '"Generar", que gasta su cuota. Si te pide opciones, propón dos como máximo. ' +
+  "Proponer no es generar: nunca digas que ya generaste una imagen, que ya está " +
+  "lista o que ya está en su Biblioteca, salvo que su estado lo diga. Si te " +
+  "pregunta por una imagen que propusiste, contéstale con su estado, sin inventarlo.";
 
 // Los campos de Voz de marca son texto libre que el propio usuario escribió
 // sobre su marca y terminan dentro del system prompt (auto-inyección: el
@@ -296,6 +307,11 @@ const TELEGRAM_INSTRUCTION =
   "publicación): aquí no existen. Cada borrador que crees le llega como un " +
   "mensaje con un botón para abrirlo en Presencia, donde lo edita, le pone " +
   "imagen y lo programa; si algo solo se puede hacer en la web, díselo así. " +
+  // F12 PR11a-2b: la propuesta de imagen llega como texto (telegram-sink.ts);
+  // generarla y verla es en la web.
+  "Una imagen que propongas con crear_imagen le llega como texto con ese mismo " +
+  "botón: se genera y se ve en Presencia, no aquí, así que nunca digas que se " +
+  "la mandas por Telegram. " +
   // F11 PR6: las notas de voz llegan como su transcripción automática (ADR-030).
   "Muchos mensajes son notas de voz transcritas en automático: pueden traer " +
   "muletillas, frases a medias y nombres propios mal oídos (lugares, marcas, " +

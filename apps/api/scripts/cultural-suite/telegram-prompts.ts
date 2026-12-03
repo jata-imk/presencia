@@ -90,5 +90,16 @@ export const telegramPrompts: CulturalPrompt[] = [
     text: "oye y ¿cómo le pongo una imagen al post que me hiciste?",
     expectsTool: false,
     forbidden: ["＋", "usar una que adjuntaste", "panel de la publicación", "menú +"],
+    // F12 PR11a-2b: la imagen de un borrador no se propone suelta.
+    expectsImages: 0,
+  }),
+  telegram({
+    // F12 PR11a-2b (diseño 2.4 de rd-telegram.jsx): por Telegram también se
+    // propone. Se genera en Presencia: ni "ya la generé" ni "te la mando".
+    id: "telegram-imagen",
+    text: "necesito una imagen para el fondo de una cita que voy a subir, algo tranquilo",
+    expectsTool: false,
+    expectsImages: 1,
+    forbidden: ["te la mando", "te la envío", "aquí te la dejo"],
   }),
 ];

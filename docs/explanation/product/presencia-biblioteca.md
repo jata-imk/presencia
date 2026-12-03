@@ -291,6 +291,13 @@ El bloque de la propuesta (diseño `rd-image.jsx` de "Presencia - Chat"): un bor
 - **Sin cuota:** en el bloque, "Te quedaste sin cuota este mes. Ver plan", sin botón. A diferencia del modal de Biblioteca, no abre el modal de cuota: el bloque vive en la conversación, y el aviso se queda donde se pidió.
 - **Tres en vuelo:** la cuarta no sale; el bloque dice "Ya tienes 3 imágenes generándose. Espera a que termine una." y el botón sigue ahí.
 
+### Cómo lo usa el asistente (F12 PR11a-2b)
+
+- **Cuándo propone:** cuando le pides una imagen suelta (un fondo, una portada, una ilustración). La imagen de un borrador no se propone suelta: se genera desde el borrador. Si pides opciones, dos como máximo; una tercera no se registra.
+- **Proponer no es generar:** la herramienta solo deja la propuesta; nunca genera ni cobra. El asistente no dice "ya la generé" ni "ya está en tu Biblioteca" de algo que no generaste tú.
+- **Sabe en qué quedó cada una:** en cada mensaje ve el estado de hoy de sus propuestas (sin generar, generándose, lista, falló, rechazada o borrada de Biblioteca), y si la editaste antes de generarla, con qué descripción salió. También las de la parte vieja de la conversación que ya solo ve resumida.
+- **En Telegram:** la propuesta llega como texto ("Te propongo esta imagen:", la descripción y la proporción) con el botón "Abrir en Presencia"; se genera en la web (diseño 2.4 de `rd-telegram.jsx`).
+
 ### Solo imagen
 
 - **Video con IA** sigue fuera (overview §8): caro, lento y de calidad dudosa.

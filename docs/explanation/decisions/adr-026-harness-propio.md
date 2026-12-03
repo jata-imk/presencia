@@ -74,3 +74,28 @@ Este ADR se reemplaza (no se edita) si aparece alguno de estos casos:
 - [CliffCompaction (arXiv 2609.26779)](https://arxiv.org/abs/2609.26779).
 - [Chroma: Context Rot](https://research.trychroma.com/context-rot).
 - [Mem0: cómo funciona](https://docs.mem0.ai/core-concepts/how-it-works) y [LongMemEval (arXiv 2410.10813)](https://arxiv.org/abs/2410.10813).
+
+## Addendum (F12 PR11a-2b, 2026-12-02): proponer no es ejecutar
+
+**Qué cambió:** el chat tiene su primera tool cuya acción le cuesta al creator y no la decide el modelo: `crear_imagen` (`apps/api/src/images/image.tool.ts`). El modelo **propone** una imagen suelta (descripción y proporción) y el creator la genera con un clic, aunque sea días después (ADR-025, addendum F12 PR11a-1). La pregunta de harness era dónde vive esa espera.
+
+**Decisión:** una tool sin efectos más una acción aparte, fuera del loop del modelo.
+
+- `execute` solo arma la propuesta: una llave nueva (`proposalId`, que es el `requestId` del POST), la descripción, la proporción y la fecha. No recibe dependencias, así que no puede tocar la base, cobrar ni encolar. Tope de 2 por turno con un contador en el closure, como `leer_enlace`.
+- La parte del mensaje guarda esa propuesta, y la web la pinta como un bloque con "Generar". El clic es un POST normal (`/api/chats/:chatId/image-generations`) que genera y cobra sin turno del modelo.
+- `toModelOutput` le da al modelo una línea de estado en lugar del JSON. En el turno de la propuesta dice que todavía no existe y que no diga que ya la generó; en los siguientes, el estado de hoy, que pega la dieta (ADR-006, addendum F12 PR11a-2b).
+- Es el patrón de `leer_enlace` (ADR-028): la parte guarda una referencia, el estado vive en su tabla y `toModelOutput` le da forma.
+
+**Por qué no la aprobación del AI SDK.** `needsApproval` en la tool está deprecado y se reemplaza por `toolApproval` en `streamText` (`ai@7.0.127`; `@ai-sdk/provider-utils@5.0.53` `dist/index.d.ts` L2131-2135; `ai` L3753). Sus partes pasan por `approval-requested` → `approval-responded` → `output-denied` o la ejecución. Leído en el runtime (`ai/dist/index.js` L10571): `convertToModelMessages` **descarta las partes en `approval-requested` anteriores al último mensaje del usuario**. Una propuesta sin clic desaparecería para el modelo en cuanto el creator escribe otra cosa, y aprobar ejecutaría la tool dentro de un turno nuevo del modelo. La propuesta tiene que vivir días y generarse sin turno: no cabe ahí.
+
+**Arte previo leído (2026-12-02):**
+
+- **AI SDK `toModelOutput`** (`@ai-sdk/provider-utils@5.0.53` `dist/index.d.ts` L2156-2175; [Tools and tool calling, "Multi-modal Tool Results"](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling); [referencia de `tool`](https://ai-sdk.dev/docs/reference/ai-sdk-core/tool)). El output completo se guarda en la parte; el modelo ve lo que devuelve `toModelOutput`, que corre en `convertToModelMessages` en cada turno. Por eso a `convertToModelMessages` se le pasan las mismas tools (`chat.service.ts`). Es la pieza que se adopta.
+- **AI SDK aprobación** ([Tool Execution Approval](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling), [Chatbot tool usage](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-tool-usage)). Descartada por lo de arriba.
+- **OpenAI `image_generation`** ([guía](https://developers.openai.com/api/docs/guides/tools-image-generation)). El modelo decide y genera en el acto, sin paso de propuesta. Se toma la idea de un item con id estable y su prompt revisado para referirlo después sin reenviar bytes (aquí, `proposalId` y la descripción). No se toma que genere sin clic: nada se cobra sin que el creator lo pida (`presencia-biblioteca.md` §4). La generación directa con guarda determinista es el PR 11b.
+- **Mastra** ([Agent approval](https://mastra.ai/docs/agents/agent-approval)): `requireApproval`, y `suspend()` / `resumeStream()` sobre un snapshot por `runId`. El run queda bloqueado hasta reanudarlo.
+- **OpenAI Agents SDK JS** ([Human in the loop](https://openai.github.io/openai-agents-js/guides/human-in-the-loop/)): `interruptions` y `RunState` serializado. El mismo modelo de run pausado.
+
+Los tres frameworks resuelven "el agente espera a un humano" pausando el run. Aquí el run no espera: termina, y el clic es otra acción. Eso no es el caso de "flujos durables con aprobación humana" de "Cuándo reevaluar": no hay un plan que siga después del clic. Si mañana un agente necesita retomar su propio trabajo después de aprobar, ese sí es el caso.
+
+**Lugar para el 11b (generación directa):** el input queda `{ descripcion, proporcion }`, y el 11b le suma su bandera con una guarda en el servidor; la línea de estado ya sabe decir "generando". Su tope va junto al de las propuestas, en el closure.

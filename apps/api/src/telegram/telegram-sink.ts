@@ -14,7 +14,7 @@ import {
   TELEGRAM_MESSAGE_LIMIT,
 } from "./telegram-html.js";
 import type { TelegramPlace } from "./telegram-threads.repository.js";
-import { TurnProgress, type TurnCard } from "./telegram-turn.js";
+import { TurnProgress, type TurnCard, type TurnImage } from "./telegram-turn.js";
 
 // El turno del chat entregado en Telegram (F11 PR4, ADR-030): el `TurnSink`
 // del canal (chat/turn-sink.ts). Lee el mismo stream que la web
@@ -25,7 +25,8 @@ import { TurnProgress, type TurnCard } from "./telegram-turn.js";
 //   (`can_stop`). Uno por segundo como mucho, y nunca con una etiqueta
 //   abierta (telegram-html.ts arma el HTML desde tokens);
 // - al terminar: la respuesta en mensajes HTML (un draft desaparece solo), las
-//   fuentes, un mensaje por card con el botón para abrirla en Presencia, y si
+//   fuentes, un mensaje por card con el botón para abrirla en Presencia, uno
+//   por imagen propuesta (F12 PR11a-2b: como texto; se genera en la web), y si
 //   se detuvo o falló, una nota con "Reintentar".
 //
 // Detener: el botón del draft manda el update `stopped_message_generation`, y
@@ -230,13 +231,15 @@ export class TelegramSink implements TurnSink {
 
     for (const html of messages) await this.send(html);
     for (const card of progress.cards) await this.sendCard(card);
+    const images = progress.images;
+    for (const image of images) await this.sendImageProposal(image);
 
     // Detenida o fallida: la nota, con "Reintentar" (como en la web).
     const note = stopped
       ? `<i>${copy.stoppedNote}</i>`
       : failed
         ? copy.turnFailed
-        : messages.length === 0 && progress.cards.length === 0
+        : messages.length === 0 && progress.cards.length === 0 && images.length === 0
           ? copy.emptyReply
           : null;
     if (note) await this.send(note, this.retryKeyboard());
@@ -251,8 +254,6 @@ export class TelegramSink implements TurnSink {
   }
 
   private async sendCard(card: TurnCard): Promise<void> {
-    const { webUrl, chatId } = this.options;
-    const url = `${webUrl}/chats/${chatId}`;
     const red = NETWORK_LABELS[card.network];
     const hook = card.content.archetype === "video_script" ? card.content.hook.trim() : "";
     let text = buildPostText(card.content).trim();
@@ -264,6 +265,25 @@ export class TelegramSink implements TurnSink {
       hook ? `<i>${escapeHtml(hook)}</i>` : null,
       text ? escapeHtml(text) : null,
     ].filter((l): l is string => l !== null);
+    await this.sendWithOpenButton(lines);
+  }
+
+  /**
+   * F12 PR11a-2b (diseño 2.4 de rd-telegram.jsx): la propuesta como texto
+   * plano, con el botón al chat. En Telegram no hay bloque con "Generar": se
+   * genera en la web. Mandar la foto aquí queda en el backlog.
+   */
+  private async sendImageProposal(image: TurnImage): Promise<void> {
+    await this.sendWithOpenButton([
+      escapeHtml(copy.imageProposalIntro),
+      escapeHtml(image.description),
+      escapeHtml(copy.imageProposalRatio(image.aspectRatio)),
+    ]);
+  }
+
+  /** Párrafos (HTML ya escapado) con "Abrir en Presencia", que abre el chat en la web. */
+  private async sendWithOpenButton(lines: string[]): Promise<void> {
+    const url = `${this.options.webUrl}/chats/${this.options.chatId}`;
     if (buttonUrlAllowed(url)) {
       await this.send(lines.join("\n\n"), {
         inline_keyboard: [[{ text: copy.openButton, url }]],
