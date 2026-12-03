@@ -201,6 +201,9 @@ export const libraryGeneration = (
   id: "gen-0001",
   batchId: "lote-0001",
   status: "generating",
+  origin: "library",
+  chatId: null,
+  requestId: null,
   description:
     "Manos sosteniendo una taza de cerámica artesanal junto a una ventana, luz suave de la tarde, fondo limpio y mucho aire alrededor.",
   aspectRatio: "4:5",

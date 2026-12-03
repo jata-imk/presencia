@@ -74,7 +74,10 @@ export const useLibraryGenerationStore = create<LibraryGenerationState>()(
         const state = get();
         const next = nextGenerationState(state, dto);
         if (!next) return;
-        generation += 1;
+        // El guard de `load` solo protege a `current`: una llegada que no lo
+        // toca (la imagen del chat que terminó, F12 PR11) no debe tirar la
+        // respuesta de un GET en vuelo, o Biblioteca perdería la suya.
+        if (next.current !== state.current) generation += 1;
         set(next);
         const ours = next.current?.batchId === dto.batchId && next.current !== state.current;
         if (ours && dto.status !== "generating" && !state.modalOpen) announce(dto);

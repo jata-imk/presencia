@@ -10,6 +10,9 @@ const gen = (batchId: string, over: Partial<LibraryGenerationDto> = {}): Library
   id: `row-${batchId}`,
   batchId,
   status: "generating",
+  origin: "library",
+  chatId: null,
+  requestId: null,
   description: "Una taza de café",
   aspectRatio: "4:5",
   style: "foto",
@@ -72,6 +75,37 @@ describe("nextGenerationState", () => {
   it("un fallo de otro lote se ignora", () => {
     expect(nextGenerationState(following(gen("a")), gen("b", { status: "failed" }))).toBeNull();
   });
+
+  // F12 PR11: el chat también avisa por `image-batch`. Su candado es por
+  // propuesta, así que Biblioteca nunca lo sigue: ni la celda ni el modal.
+  const delChat = (batchId: string, over: Partial<LibraryGenerationDto> = {}) =>
+    gen(batchId, { origin: "chat", chatId: "chat-1", requestId: `prop-${batchId}`, ...over });
+
+  it("una del chat que empieza no se adopta, aunque no sigamos ninguna", () => {
+    expect(nextGenerationState(EMPTY, delChat("c"))).toBeNull();
+    const settled = following(gen("a", { status: "done", assetId: "img-1" }));
+    expect(nextGenerationState(settled, delChat("c"))).toBeNull();
+  });
+
+  it("una del chat que termina refresca la cuadrícula sin tocar la que seguimos", () => {
+    const ours = following(gen("a"));
+    expect(nextGenerationState(ours, delChat("c", { status: "done", assetId: "img-9" }))).toEqual({
+      current: ours.current,
+      lastDone: { batchId: "c", assetId: "img-9", followed: false },
+      doneSeq: 1,
+    });
+    expect(nextGenerationState(ours, delChat("c", { status: "failed" }))).toBeNull();
+  });
+
+  it("el mismo done dos veces (de cualquier lote ajeno) cuenta una sola llegada", () => {
+    const once = nextGenerationState(EMPTY, delChat("c", { status: "done", assetId: "img-9" }));
+    expect(once?.doneSeq).toBe(1);
+    expect(
+      nextGenerationState(once!, delChat("c", { status: "done", assetId: "img-9" })),
+    ).toBeNull();
+    const lib = nextGenerationState(EMPTY, gen("b", { status: "done", assetId: "img-2" }));
+    expect(nextGenerationState(lib!, gen("b", { status: "done", assetId: "img-2" }))).toBeNull();
+  });
 });
 
 describe("afterLoad", () => {
@@ -109,5 +143,7 @@ describe("stageOf", () => {
     expect(stageOf(gen("a"), "b")).toBe("idle");
     expect(stageOf(gen("a"), "a")).toBe("generating");
     expect(stageOf(gen("a", { status: "blocked" }), "a")).toBe("blocked");
+    // F12 PR11: eliminada no tiene imagen que mostrar: el formulario.
+    expect(stageOf(gen("a", { status: "deleted" }), "a")).toBe("idle");
   });
 });

@@ -30,6 +30,10 @@ export function nextGenerationState(
   dto: LibraryGenerationDto,
 ): GenerationSnapshot | null {
   const { current } = state;
+  // F12 PR11: una del chat nunca es la que sigue Biblioteca (ni su celda
+  // "Generando…" ni su modal): su candado es otro, uno por propuesta. Solo si
+  // terminó cuenta como llegada, para que la cuadrícula la muestre.
+  if (dto.origin !== "library") return dto.status === "done" ? arrivedElsewhere(state, dto) : null;
   if (current && dto.batchId === current.batchId) {
     // El mismo aviso dos veces (el POST y el stream traen el mismo estado):
     // nada que hacer, y así una llegada no se cuenta dos veces.
@@ -54,14 +58,26 @@ export function nextGenerationState(
   }
   // Una que terminó y no es la nuestra: su imagen existe, la cuadrícula la
   // tiene que mostrar.
-  if (dto.status === "done") {
-    return {
-      ...state,
-      lastDone: { batchId: dto.batchId, assetId: dto.assetId, followed: false },
-      doneSeq: state.doneSeq + 1,
-    };
-  }
+  if (dto.status === "done") return arrivedElsewhere(state, dto);
   return null;
+}
+
+/**
+ * Llegó una imagen de un lote que no seguimos: la cuadrícula la tiene que
+ * mostrar. El mismo `done` dos veces (el aviso al entregar y otro después, o
+ * un resync) se cuenta una sola: si no, la cuadrícula recarga dos veces
+ * (review del 11a-1).
+ */
+function arrivedElsewhere(
+  state: GenerationSnapshot,
+  dto: LibraryGenerationDto,
+): GenerationSnapshot | null {
+  if (state.lastDone?.batchId === dto.batchId) return null;
+  return {
+    ...state,
+    lastDone: { batchId: dto.batchId, assetId: dto.assetId, followed: false },
+    doneSeq: state.doneSeq + 1,
+  };
 }
 
 /**
@@ -100,5 +116,9 @@ export function stageOf(
   shownBatchId: string | null,
 ): GenerationStage {
   if (!current || !shownBatchId || current.batchId !== shownBatchId) return "idle";
+  // `deleted` (F12 PR11) no llega aquí: Biblioteca solo sigue pendientes, y
+  // borrar no avisa por el stream. Si llegara, el modal ya no tiene imagen
+  // que mostrar: el formulario en reposo.
+  if (current.status === "deleted") return "idle";
   return current.status;
 }

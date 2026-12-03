@@ -38,6 +38,9 @@ import type {
   ImageGenerationService as ServiceType,
 } from "./image-generation.service.js";
 
+/** El tope del servicio; se lee en `beforeAll`, que es donde se importa (env). */
+let MAX_CHAT_IN_FLIGHT: number;
+
 // Generar la imagen de una card (F10 PR3) contra Postgres real y el generador
 // de mentira. Lo que se prueba es el contrato de dinero y de estado: se cobra
 // por imagen entregada y nada más, el doble click no duplica, y la card
@@ -125,7 +128,9 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const { AiUsageService } = await import("../ai/ai-usage.service.js");
     const { BrandVoiceRepository } = await import("../brand-voice/brand-voice.repository.js");
     const { ImageGenerationsRepository } = await import("./image-generations.repository.js");
-    const { ImageGenerationService } = await import("./image-generation.service.js");
+    const imageModule = await import("./image-generation.service.js");
+    const { ImageGenerationService } = imageModule;
+    MAX_CHAT_IN_FLIGHT = imageModule.MAX_CHAT_IN_FLIGHT;
 
     storageDir = await mkdtemp(path.join(tmpdir(), "presencia-images-"));
     dbService = new DbService();
@@ -1044,6 +1049,314 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       await service.run({ userId, cardId, batchId: cardDto.imageJob!.id });
       expect(((await card(cardId)).imageJob as CardImageJob).status).toBe("done");
       expect((await batchRows(cardDto.imageJob!.id))[0]!.origin).toBe("card");
+    });
+  });
+
+  // ── F12 PR11: la imagen de una propuesta del chat ───────────────────
+  describe("imagen del chat", () => {
+    const body = (requestId: string = randomUUID()) => ({
+      requestId,
+      description: "Fondo de acuarela en lila y azul cielo, con espacio para el texto",
+      aspectRatio: "4:5" as const,
+    });
+
+    /** Las del chat de prueba, en cualquier estado. */
+    async function chatRows() {
+      return dbService.runWithTenant(userId, (tx) =>
+        tx.select().from(imageGenerations).where(eq(imageGenerations.origin, "chat")),
+      );
+    }
+
+    async function settleRow(id: string, status: "failed" | "succeeded", assetId?: string) {
+      await dbService.runWithTenant(userId, (tx) =>
+        tx
+          .update(imageGenerations)
+          .set({ status, assetId: assetId ?? null, settledAt: new Date() })
+          .where(eq(imageGenerations.id, id)),
+      );
+    }
+
+    // Cada prueba arranca sin nada en vuelo: ni del chat ni de Biblioteca.
+    beforeEach(async () => {
+      await dbService.runWithTenant(userId, (tx) =>
+        tx
+          .update(imageGenerations)
+          .set({ status: "failed", settledAt: new Date() })
+          .where(
+            and(
+              inArray(imageGenerations.origin, ["chat", "library"]),
+              eq(imageGenerations.status, "pending"),
+            ),
+          ),
+      );
+      enqueue.mockClear();
+    });
+
+    it("pedir deja una fila del chat, con su chat y su propuesta, y el estilo de la voz", async () => {
+      const service = make(fake());
+      const b = body();
+      const dto = await service.requestFromChat(userId, chatId, b);
+
+      expect(dto).toMatchObject({
+        status: "generating",
+        origin: "chat",
+        chatId,
+        requestId: b.requestId,
+        description: b.description,
+        aspectRatio: "4:5",
+        style: "foto",
+      });
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({
+        origin: "chat",
+        chatId,
+        requestId: b.requestId,
+        cardId: null,
+        status: "pending",
+      });
+      expect(enqueue.mock.calls[0]![1]).toEqual({ userId, cardId: null, batchId: dto.batchId });
+    });
+
+    it("la misma propuesta dos veces a la vez: una fila, un job, la misma respuesta", async () => {
+      const service = make(fake());
+      const b = body();
+      const [x, y] = await Promise.all([
+        service.requestFromChat(userId, chatId, b),
+        service.requestFromChat(userId, chatId, { ...b, aspectRatio: "16:9" }),
+      ]);
+      expect(x.batchId).toBe(y.batchId);
+      expect(enqueue).toHaveBeenCalledTimes(1);
+      const pending = (await chatRows()).filter((r) => r.requestId === b.requestId);
+      expect(pending).toHaveLength(1);
+    });
+
+    it("dos propuestas del mismo chat van en vuelo a la vez", async () => {
+      const service = make(fake());
+      const x = await service.requestFromChat(userId, chatId, body());
+      const y = await service.requestFromChat(userId, chatId, body());
+      expect(x.batchId).not.toBe(y.batchId);
+      expect(enqueue).toHaveBeenCalledTimes(2);
+    });
+
+    it("una del chat en vuelo no ocupa el candado de Biblioteca, ni al revés", async () => {
+      const service = make(fake());
+      const fromChat = await service.requestFromChat(userId, chatId, body());
+      const fromLibrary = await service.requestLoose(userId, {
+        description: "Una taza de café",
+        aspectRatio: "1:1",
+      });
+      expect(fromLibrary.batchId).not.toBe(fromChat.batchId);
+      expect(fromLibrary.origin).toBe("library");
+      // Biblioteca solo sigue la suya.
+      expect(await service.currentLoose(userId)).toMatchObject({ id: fromLibrary.id });
+      const again = await service.requestFromChat(userId, chatId, body());
+      expect(again.batchId).not.toBe(fromLibrary.batchId);
+    });
+
+    it("reintentar después de una falla es otra fila con la misma propuesta; el GET da la más nueva", async () => {
+      const service = make(fake());
+      const b = body();
+      const first = await service.requestFromChat(userId, chatId, b);
+      await settleRow(first.id, "failed");
+
+      const retry = await service.requestFromChat(userId, chatId, b);
+
+      expect(retry.id).not.toBe(first.id);
+      const mine = (await service.chatGenerations(userId, chatId)).filter(
+        (g) => g.requestId === b.requestId,
+      );
+      expect(mine).toEqual([expect.objectContaining({ id: retry.id, status: "generating" })]);
+    });
+
+    it("el GET trae una por propuesta, en el orden en que se pidieron", async () => {
+      const service = make(fake());
+      const otherChat = await dbService.runWithTenant(userId, async (tx) => {
+        const [chat] = await tx.insert(chats).values({ userId }).returning({ id: chats.id });
+        return chat!.id;
+      });
+      const a = await service.requestFromChat(userId, otherChat, body());
+      const b = await service.requestFromChat(userId, otherChat, body());
+      const list = await service.chatGenerations(userId, otherChat);
+      expect(list.map((g) => g.id)).toEqual([a.id, b.id]);
+    });
+
+    it("un chat ajeno es un 404: ni pedir ni leer, y no deja fila", async () => {
+      const service = make(fake());
+      const [other] = await dbService.db
+        .insert(users)
+        .values({ name: "Otra", email: `images-other-${randomUUID()}@test.local` })
+        .returning({ id: users.id });
+      try {
+        const foreignChat = await dbService.runWithTenant(other!.id, async (tx) => {
+          const [chat] = await tx
+            .insert(chats)
+            .values({ userId: other!.id })
+            .returning({ id: chats.id });
+          return chat!.id;
+        });
+        const before = (await chatRows()).length;
+        await expect(service.requestFromChat(userId, foreignChat, body())).rejects.toMatchObject({
+          status: 404,
+        });
+        await expect(service.chatGenerations(userId, foreignChat)).rejects.toMatchObject({
+          status: 404,
+        });
+        expect(await chatRows()).toHaveLength(before);
+        expect(enqueue).not.toHaveBeenCalled();
+      } finally {
+        await dbService.db.delete(users).where(eq(users.id, other!.id));
+      }
+    });
+
+    it("sin cuota es un 402 sin fila; con esa propuesta en vuelo, el segundo click la ve", async () => {
+      const { HttpException } = await import("@nestjs/common");
+      const service = make(fake());
+      const credits = (service as unknown as { credits: { assertQuotaOr402: () => Promise<void> } })
+        .credits;
+      const b = body();
+      const first = await service.requestFromChat(userId, chatId, b);
+      const gate = vi
+        .spyOn(credits, "assertQuotaOr402")
+        .mockRejectedValue(new HttpException({ code: "quota_exhausted" }, 402));
+      const before = (await chatRows()).length;
+
+      await expect(service.requestFromChat(userId, chatId, b)).resolves.toMatchObject({
+        id: first.id,
+      });
+      await expect(service.requestFromChat(userId, chatId, body())).rejects.toMatchObject({
+        status: 402,
+      });
+      expect(await chatRows()).toHaveLength(before);
+      gate.mockRestore();
+    });
+
+    it("correr el job guarda la imagen con su chat, la cobra una vez y avisa lista", async () => {
+      const service = make(fake());
+      const b = body();
+      const dto = await service.requestFromChat(userId, chatId, b);
+
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({ status: "succeeded" });
+      const [asset] = await dbService.runWithTenant(userId, (tx) =>
+        tx.select().from(assets).where(eq(assets.id, row!.assetId!)),
+      );
+      // Nace con su chat: Biblioteca la muestra con el título y "Abrir en el chat".
+      expect(asset).toMatchObject({ cardId: null, chatId, source: "generated" });
+      expect(await ledgerFor([row!.id])).toHaveLength(1);
+      const events = await dbService.runWithTenant(userId, (tx) =>
+        tx.select().from(aiUsageEvents).where(eq(aiUsageEvents.chatId, chatId)),
+      );
+      expect(events.length).toBeGreaterThan(0);
+      const mine = (await service.chatGenerations(userId, chatId)).find(
+        (g) => g.requestId === b.requestId,
+      );
+      expect(mine).toMatchObject({ status: "done", assetId: row!.assetId });
+
+      // Borrada de Biblioteca después: eliminada, no fallida (sí se cobró).
+      await dbService.runWithTenant(userId, (tx) =>
+        tx.delete(assets).where(eq(assets.id, row!.assetId!)),
+      );
+      const after = (await service.chatGenerations(userId, chatId)).find(
+        (g) => g.requestId === b.requestId,
+      );
+      expect(after).toMatchObject({ status: "deleted", assetId: null });
+    });
+
+    it("una del chat muerta no ocupa su candado: el siguiente click la da por fallida", async () => {
+      const service = make(fake());
+      const b = body();
+      const old = await service.requestFromChat(userId, chatId, b);
+      await dbService.runWithTenant(userId, (tx) =>
+        tx
+          .update(imageGenerations)
+          .set({ createdAt: new Date(Date.now() - 6 * 60_000) })
+          .where(eq(imageGenerations.id, old.id)),
+      );
+      const fresh = await service.requestFromChat(userId, chatId, b);
+      expect(fresh.id).not.toBe(old.id);
+      expect((await batchRows(old.batchId))[0]).toMatchObject({
+        status: "failed",
+        errorMessage: "se dio por muerta",
+      });
+    });
+
+    it("tope por usuario: con tres del chat en vuelo, la cuarta propuesta es un 409 sin fila", async () => {
+      const service = make(fake());
+      for (let i = 0; i < MAX_CHAT_IN_FLIGHT; i++) {
+        await service.requestFromChat(userId, chatId, body());
+      }
+      const before = (await chatRows()).length;
+      await expect(service.requestFromChat(userId, chatId, body())).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(await chatRows()).toHaveLength(before);
+      expect(enqueue).toHaveBeenCalledTimes(MAX_CHAT_IN_FLIGHT);
+      // Biblioteca no cuenta en ese tope.
+      await expect(
+        service.requestLoose(userId, { description: "Una taza de café", aspectRatio: "1:1" }),
+      ).resolves.toMatchObject({ origin: "library", status: "generating" });
+    });
+
+    it("la misma propuesta mandada a otro chat no contesta la del primero", async () => {
+      const service = make(fake());
+      const otherChat = await dbService.runWithTenant(userId, async (tx) => {
+        const [chat] = await tx.insert(chats).values({ userId }).returning({ id: chats.id });
+        return chat!.id;
+      });
+      const b = body();
+      const first = await service.requestFromChat(userId, chatId, b);
+      // La llave ya está en vuelo en el primer chat: el índice la rechaza, y
+      // el segundo chat no recibe la generación ajena.
+      await expect(service.requestFromChat(userId, otherChat, b)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect((await service.chatGenerations(userId, otherChat)).map((g) => g.id)).not.toContain(
+        first.id,
+      );
+    });
+
+    it("si el chat se borra mientras se dibuja, la imagen se guarda sin chat y se cobra", async () => {
+      let doomed = "";
+      class DeletesChatWhileDrawing extends FakeImageProvider {
+        override async generate(request: ImageRequest): Promise<ImageResult> {
+          await dbService.runWithTenant(userId, (tx) =>
+            tx.delete(chats).where(eq(chats.id, doomed)),
+          );
+          return super.generate(request);
+        }
+      }
+      doomed = await dbService.runWithTenant(userId, async (tx) => {
+        const [chat] = await tx.insert(chats).values({ userId }).returning({ id: chats.id });
+        return chat!.id;
+      });
+      const service = make({ generators: [new DeletesChatWhileDrawing()] });
+      const dto = await service.requestFromChat(userId, doomed, body());
+
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({ status: "succeeded", chatId: null });
+      const [asset] = await dbService.runWithTenant(userId, (tx) =>
+        tx.select().from(assets).where(eq(assets.id, row!.assetId!)),
+      );
+      expect(asset).toMatchObject({ chatId: null, cardId: null });
+      expect(await ledgerFor([row!.id])).toHaveLength(1);
+    });
+
+    it("borrar el chat deja la imagen y su fila (SET NULL), sin romper el check", async () => {
+      const service = make(fake());
+      const doomed = await dbService.runWithTenant(userId, async (tx) => {
+        const [chat] = await tx.insert(chats).values({ userId }).returning({ id: chats.id });
+        return chat!.id;
+      });
+      const dto = await service.requestFromChat(userId, doomed, body());
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+      await dbService.runWithTenant(userId, (tx) => tx.delete(chats).where(eq(chats.id, doomed)));
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({ origin: "chat", chatId: null, status: "succeeded" });
+      expect(row!.requestId).toBe(dto.requestId);
     });
   });
 });

@@ -248,6 +248,12 @@ imagen directa por mensaje.
 En Telegram siempre es propuesta, y llega como texto con el botón "Abrir en
 Presencia". Mandar la foto al chat de Telegram queda en el backlog.
 
+En el chat, cada propuesta se genera por su cuenta: si el asistente te dio
+dos opciones, puedes generar las dos a la vez, y ninguna frena a la de
+Biblioteca. Dos clics sobre la misma propuesta (o dos pestañas) generan una
+sola imagen y se cobran una vez. La imagen queda en Biblioteca con su chat
+(F12 PR11).
+
 ### Qué se puede elegir
 
 - **Proporción:** 1:1, 4:5 o 16:9, las mismas tres de las cards. Sin card no

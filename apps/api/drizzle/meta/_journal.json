@@ -519,6 +519,13 @@
       "when": 1796091226037,
       "tag": "0073_imagen_suelta",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796261667763,
+      "tag": "0074_imagen_en_chat",
+      "breakpoints": true
     }
   ]
 }

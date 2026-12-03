@@ -28,6 +28,8 @@ function row(overrides: Partial<ImageGenerationRow> = {}): ImageGenerationRow {
     assetId: null,
     errorMessage: null,
     origin: "library",
+    chatId: null,
+    requestId: null,
     style: "ilus",
     createdAt: new Date(NOW - 30_000),
     settledAt: null,
@@ -41,6 +43,9 @@ describe("toLibraryGeneration", () => {
       id: row().id,
       batchId: row().batchId,
       status: "generating",
+      origin: "library",
+      chatId: null,
+      requestId: null,
       description: "Una taza de café",
       aspectRatio: "4:5",
       style: "ilus",
@@ -67,11 +72,26 @@ describe("toLibraryGeneration", () => {
     expect(toLibraryGeneration(row({ status: "failed" }), NOW).status).toBe("failed");
   });
 
-  it("lista pero con la imagen ya borrada de Biblioteca: no hay qué mostrar", () => {
+  it("lista pero con la imagen ya borrada de Biblioteca: eliminada, no fallida (sí se cobró)", () => {
     expect(toLibraryGeneration(row({ status: "succeeded", assetId: null }), NOW)).toMatchObject({
-      status: "failed",
+      status: "deleted",
       assetId: null,
     });
+  });
+
+  it("F12 PR11: la del chat dice su origen, su chat y su propuesta", () => {
+    const chatId = "55555555-5555-4555-8555-555555555555";
+    const requestId = "66666666-6666-4666-8666-666666666666";
+    expect(toLibraryGeneration(row({ origin: "chat", chatId, requestId }), NOW)).toMatchObject({
+      origin: "chat",
+      chatId,
+      requestId,
+      status: "generating",
+    });
+    // Con el chat borrado (SET NULL) sigue siendo del chat.
+    expect(
+      toLibraryGeneration(row({ origin: "chat", chatId: null, requestId }), NOW),
+    ).toMatchObject({ origin: "chat", chatId: null, requestId });
   });
 
   it("sin estilo guardado cae al Fotográfico; sin descripción, al compuesto", () => {

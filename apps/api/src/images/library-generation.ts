@@ -7,6 +7,7 @@ import {
   type LibraryGenerationStatus,
 } from "@presencia/shared";
 import type { ImageGenerationRow } from "./image-generations.repository.js";
+import { CHAT_ORIGIN } from "./origins.js";
 
 // F12 PR10: la imagen suelta vista por el navegador. Una sola ruta arma el
 // objeto (la usan el controller y el listener del stream), así el POST, el
@@ -28,8 +29,9 @@ function statusOf(row: ImageGenerationRow, now: number): LibraryGenerationStatus
       return isStale(row, now) ? "failed" : "generating";
     case "succeeded":
       // Liquidada con éxito pero sin asset: el asset se borró de Biblioteca
-      // después. Para el modal, que ya no la puede mostrar, es una falla.
-      return row.assetId ? "done" : "failed";
+      // después. Se cobró, así que no es una falla (F12 PR11: el bloque del
+      // chat diría "no se cobró").
+      return row.assetId ? "done" : "deleted";
     case "blocked":
       return "blocked";
     case "failed":
@@ -46,6 +48,9 @@ export function toLibraryGeneration(
     id: row.id,
     batchId: row.batchId,
     status,
+    origin: row.origin === CHAT_ORIGIN ? "chat" : "library",
+    chatId: row.chatId,
+    requestId: row.requestId,
     // La suelta siempre guarda lo que pidió el creator; el compuesto es el
     // último recurso para no mandar una descripción vacía.
     description: row.description ?? row.prompt,
