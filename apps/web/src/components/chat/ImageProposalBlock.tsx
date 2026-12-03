@@ -1,0 +1,418 @@
+import {
+  CircleAlert,
+  Download,
+  Gauge,
+  Hourglass,
+  ImageIcon,
+  Library,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import { assetContentUrl, type ImageAspectRatio } from "@presencia/shared";
+import {
+  imageBlockStage,
+  initialValues,
+  isEditableStage,
+  isValidDescription,
+  type ImageBlockOutcome,
+  type ImageBlockStage,
+  type ImageBlockValues,
+  type ImageProposal,
+} from "../../lib/chat-image/block.js";
+import { useTimezone } from "../../lib/calendar/use-timezone.js";
+import { GENERATION_NOT_DONE_COPY } from "../../lib/library/generation.js";
+import { dayMonthLabel } from "../../lib/library/library.js";
+import { generateButtonLabel, useImagesConfig } from "../../lib/use-images-config.js";
+import { useChatImageStore } from "../../stores/chat-image-store.js";
+import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
+import { ImageViewer } from "../ui/ImageViewer.js";
+
+// La imagen que el asistente propone en el chat (F12 PR11a-2; Claude Design
+// "Presencia - Chat", `rd-image.jsx`). Más ligera que una card: un borde, sin
+// red ni estado de publicación ni panel. Nada se cobra sin clic: el precio va
+// en el botón, y una propuesta nunca caduca (se genera días después).
+//
+// Cada estado se entiende quieto (sobrevive a recargar): el GET del chat y
+// `image-batch` lo llenan en `chat-image-store`.
+
+/** El ancho de la imagen en escritorio, por proporción (en móvil, todo el bloque). */
+const FRAME: Record<ImageAspectRatio, string> = {
+  "1:1": "aspect-square sm:w-[300px]",
+  "4:5": "aspect-[4/5] sm:w-[272px]",
+  "16:9": "aspect-video sm:w-[420px]",
+};
+
+const BUTTON =
+  "flex items-center justify-center gap-2 rounded-md font-display text-sm font-semibold whitespace-nowrap transition-colors";
+const PRIMARY = `${BUTTON} h-10 w-full px-4 sm:h-9 sm:w-auto`;
+const GHOST = `${BUTTON} h-8 shrink-0 px-2 text-xs text-fg-secondary hover:bg-secondary hover:text-brand`;
+
+export interface ImageProposalViewProps {
+  stage: ImageBlockStage;
+  values: ImageBlockValues;
+  onValues: (values: ImageBlockValues) => void;
+  editing: boolean;
+  onEditing: (editing: boolean) => void;
+  /** El precio de una imagen; null mientras llega el config. */
+  percent: number | null;
+  /** El POST va en vuelo. */
+  busy: boolean;
+  outcome: ImageBlockOutcome | null;
+  /** "9 de nov" si la propuesta no es de hoy. */
+  dateLabel: string | null;
+  /** La imagen, cuando está lista. */
+  assetId: string | null;
+  onGenerate: () => void;
+}
+
+/** La vista, sin store: las historias la pintan en cada estado. */
+export function ImageProposalView({
+  stage,
+  values,
+  onValues,
+  editing,
+  onEditing,
+  percent,
+  busy,
+  outcome,
+  dateLabel,
+  assetId,
+  onGenerate,
+}: ImageProposalViewProps) {
+  const [viewing, setViewing] = useState(false);
+  const editable = isEditableStage(stage);
+  const quota = outcome?.kind === "quota";
+  const ready = isValidDescription(values.description) && !busy;
+
+  const generateButton = (
+    <button
+      type="button"
+      onClick={onGenerate}
+      disabled={!ready}
+      aria-busy={busy}
+      className={`${PRIMARY} ${
+        ready
+          ? "bg-primary text-primary-fg hover:bg-primary-hover"
+          : "cursor-not-allowed bg-secondary text-fg-muted"
+      }`}
+    >
+      {busy ? (
+        <Loader2 size={15} className="motion-safe:animate-spin" aria-hidden />
+      ) : (
+        <Sparkles size={15} aria-hidden />
+      )}
+      {generateButtonLabel(percent)}
+    </button>
+  );
+
+  const controls = (
+    // Mientras se edita, un clic aquí no le quita el foco al área de texto:
+    // si se encogiera en el mousedown, "Generar" se movería antes del mouseup
+    // y el clic caería fuera (el clic sí llega, y "Generar" cierra la edición).
+    <div
+      className="flex flex-wrap items-center gap-2"
+      onMouseDown={(event) => {
+        if (editing) event.preventDefault();
+      }}
+    >
+      <AspectRatioPicker
+        size="sm"
+        label="Proporción"
+        value={values.aspectRatio}
+        onChange={(aspectRatio) => onValues({ ...values, aspectRatio })}
+        disabled={busy}
+      />
+      <span className="hidden flex-1 sm:block" />
+      {!quota && generateButton}
+    </div>
+  );
+
+  let body: ReactNode;
+  if (stage === "generando") {
+    body = (
+      <>
+        <div
+          aria-busy="true"
+          className={`flex w-full max-w-full flex-col items-center justify-center gap-2.5 rounded-[10px] border border-line bg-secondary text-sm text-fg-secondary ${FRAME[values.aspectRatio]}`}
+        >
+          <Loader2 size={18} className="text-accent motion-safe:animate-spin" aria-hidden />
+          <span role="status">Generando tu imagen…</span>
+        </div>
+        <Description text={values.description} />
+      </>
+    );
+  } else if (stage === "lista" && assetId) {
+    body = (
+      <>
+        <button
+          type="button"
+          aria-label="Abrir imagen"
+          onClick={() => setViewing(true)}
+          className={`relative block w-full max-w-full cursor-zoom-in overflow-hidden rounded-[10px] border border-line bg-secondary ${FRAME[values.aspectRatio]}`}
+        >
+          {/* Absoluta: el tamaño natural del archivo no empuja el ancho del
+              bloque (lo manda el marco en su proporción). */}
+          <img
+            src={assetContentUrl(assetId)}
+            alt={values.description}
+            className="absolute inset-0 size-full object-cover"
+          />
+        </button>
+        <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+          <p className="w-full min-w-0 truncate text-[13px] leading-normal text-fg-secondary sm:w-auto sm:flex-1">
+            {values.description}
+          </p>
+          <Link to={`/biblioteca?imagen=${encodeURIComponent(assetId)}`} className={GHOST}>
+            <Library size={14} aria-hidden />
+            Ver en Biblioteca
+          </Link>
+          <a href={`${assetContentUrl(assetId)}?download=1`} className={GHOST}>
+            <Download size={14} aria-hidden />
+            Descargar
+          </a>
+        </div>
+        {viewing && (
+          <ImageViewer
+            items={[{ assetId, alt: values.description }]}
+            onClose={() => setViewing(false)}
+            downloadable
+          />
+        )}
+      </>
+    );
+  } else if (stage === "fallo") {
+    body = (
+      <>
+        <Description text={values.description} />
+        <Notice kind="error">{GENERATION_NOT_DONE_COPY.failed}</Notice>
+        {!quota && (
+          <div>
+            <button
+              type="button"
+              onClick={onGenerate}
+              disabled={busy}
+              aria-busy={busy}
+              className={`${BUTTON} h-10 border border-line bg-card px-4 text-brand hover:bg-secondary sm:h-9`}
+            >
+              {busy ? (
+                <Loader2 size={15} className="motion-safe:animate-spin" aria-hidden />
+              ) : (
+                <RefreshCw size={15} aria-hidden />
+              )}
+              Reintentar
+            </button>
+          </div>
+        )}
+      </>
+    );
+  } else {
+    // Propuesta, rechazada y eliminada: se edita y se genera.
+    body = (
+      <>
+        {stage === "rechazada" && (
+          <Notice kind="blocked">{GENERATION_NOT_DONE_COPY.blocked}</Notice>
+        )}
+        {stage === "eliminada" && (
+          <Notice kind="deleted">La eliminaste de tu Biblioteca. Puedes generarla otra vez.</Notice>
+        )}
+        <Description
+          text={values.description}
+          editable={editable && !busy}
+          editing={editing}
+          onEditing={onEditing}
+          onChange={(description) => onValues({ ...values, description })}
+        />
+        {controls}
+      </>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Imagen propuesta"
+      className="flex w-full max-w-[460px] flex-col gap-2.5 rounded-xl border border-line bg-card p-3"
+    >
+      <div className="flex items-center gap-1.5 font-display text-xs font-semibold text-fg-muted">
+        <ImageIcon size={13} aria-hidden />
+        Imagen
+        <span className="flex-1" />
+        {dateLabel && <span className="font-medium">Propuesta del {dateLabel}</span>}
+        {(stage === "generando" || stage === "lista") && (
+          <span className="font-medium">{values.aspectRatio}</span>
+        )}
+      </div>
+      {body}
+      {outcome?.kind === "quota" && (
+        <Notice kind="quota">
+          Te quedaste sin cuota este mes.{" "}
+          <Link
+            to="/configuracion/plan"
+            className="font-semibold text-accent underline underline-offset-[3px]"
+          >
+            Ver plan
+          </Link>
+        </Notice>
+      )}
+      {outcome?.kind === "conflict" && <Notice kind="conflict">{outcome.message}</Notice>}
+    </section>
+  );
+}
+
+const NOTICE_ICON = {
+  error: { Icon: CircleAlert, tone: "text-error-fg" },
+  blocked: { Icon: ShieldAlert, tone: "text-warning-fg" },
+  quota: { Icon: Gauge, tone: "text-warning-fg" },
+  conflict: { Icon: Hourglass, tone: "text-fg-secondary" },
+  deleted: { Icon: Trash2, tone: "text-fg-secondary" },
+} as const;
+
+function Notice({ kind, children }: { kind: keyof typeof NOTICE_ICON; children: ReactNode }) {
+  const { Icon, tone } = NOTICE_ICON[kind];
+  return (
+    <div
+      role={kind === "error" ? "alert" : "status"}
+      className="flex items-start gap-2 text-[13px] leading-normal text-fg-secondary"
+    >
+      <Icon size={14} aria-hidden className={`mt-0.5 shrink-0 ${tone}`} />
+      <span className="flex-1 text-pretty">{children}</span>
+    </div>
+  );
+}
+
+/**
+ * La descripción. Editable: un botón con lápiz que se vuelve área de texto
+ * (Esc deshace lo de esta edición; salir del campo la conserva).
+ */
+function Description({
+  text,
+  editable = false,
+  editing = false,
+  onEditing,
+  onChange,
+}: {
+  text: string;
+  editable?: boolean;
+  editing?: boolean;
+  onEditing?: (editing: boolean) => void;
+  onChange?: (text: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const before = useRef(text);
+
+  useEffect(() => {
+    const area = ref.current;
+    if (!editing || !area) return;
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+  }, [editing]);
+
+  // El área crece con el texto: una descripción no se lee con scroll.
+  useEffect(() => {
+    const area = ref.current;
+    if (!area) return;
+    area.style.height = "auto";
+    area.style.height = `${area.scrollHeight}px`;
+  }, [text, editing]);
+
+  if (editable && editing) {
+    return (
+      <textarea
+        ref={ref}
+        aria-label="Descripción de la imagen"
+        value={text}
+        maxLength={2000}
+        rows={2}
+        onChange={(event) => onChange?.(event.target.value)}
+        onBlur={() => onEditing?.(false)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          onChange?.(before.current);
+          onEditing?.(false);
+        }}
+        className="w-full resize-none overflow-hidden rounded-[9px] border border-accent bg-card px-2.5 py-2 text-sm leading-[1.55] text-fg ring-3 ring-accent/20 outline-none"
+      />
+    );
+  }
+  if (editable) {
+    return (
+      <button
+        type="button"
+        title="Toca para editar"
+        aria-label={`Editar la descripción: ${text}`}
+        onClick={() => {
+          before.current = text;
+          onEditing?.(true);
+        }}
+        className="cursor-text text-left text-sm leading-[1.55] text-pretty text-fg"
+      >
+        {text}
+        <Pencil size={12} aria-hidden className="ml-1.5 inline align-[-1px] text-fg-muted" />
+      </button>
+    );
+  }
+  return <p className="text-sm leading-[1.55] text-pretty text-fg">{text}</p>;
+}
+
+/** El bloque conectado: la propuesta del part y cómo va en `chat-image-store`. */
+export function ImageProposalBlock({
+  chatId,
+  proposal,
+}: {
+  chatId: string;
+  proposal: ImageProposal;
+}) {
+  const key = proposal.proposalId;
+  const generation = useChatImageStore((s) => s.byRequest[key]);
+  const outcome = useChatImageStore((s) => s.outcome[key]) ?? null;
+  const busy = useChatImageStore((s) => s.sending[key] === true);
+  const generate = useChatImageStore((s) => s.generate);
+  const percent = useImagesConfig()?.generatePercent ?? null;
+  const timeZone = useTimezone();
+
+  const [values, setValues] = useState(() => initialValues(proposal, generation));
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  // Cuando llega otra generación (el GET después de montar, un reintento),
+  // el bloque muestra lo que se pidió en ella. Solo con un lote nuevo (un
+  // aviso del mismo lote no cambia nada), y nunca a media edición.
+  const batchId = generation?.batchId;
+  useEffect(() => {
+    if (batchId && !editingRef.current) setValues(initialValues(proposal, generation));
+  }, [batchId]);
+
+  const dateLabel = useMemo(
+    () => dayMonthLabel(proposal.proposedAt, timeZone, new Date()),
+    [proposal.proposedAt, timeZone],
+  );
+
+  return (
+    <ImageProposalView
+      stage={imageBlockStage(generation)}
+      values={values}
+      onValues={setValues}
+      editing={editing}
+      onEditing={setEditing}
+      percent={percent}
+      busy={busy}
+      outcome={outcome}
+      dateLabel={dateLabel}
+      assetId={generation?.assetId ?? null}
+      onGenerate={() => {
+        setEditing(false);
+        void generate(chatId, key, {
+          description: values.description.trim(),
+          aspectRatio: values.aspectRatio,
+        });
+      }}
+    />
+  );
+}

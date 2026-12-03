@@ -241,6 +241,28 @@ export function shortDate(iso: string, timeZone: string, now: Date): string {
   return sameYear ? dayMonth : `${dayMonth} ${part("year")}`;
 }
 
+/**
+ * "9 de nov" (o "9 de nov de 2025" si es de otro año), y null si es de hoy en
+ * la zona del creator: la "Propuesta del 9 de nov" de una imagen del chat
+ * (F12 PR11a-2). Con "de", como se lee en una frase; la lista usa `shortDate`.
+ */
+export function dayMonthLabel(iso: string, timeZone: string, now: Date): string | null {
+  const date = new Date(iso);
+  // `<= 0`, como `shortDate`: con el reloj del navegador atrasado, una recién
+  // propuesta puede caer "mañana", y eso también es hoy.
+  if (daysAgo(date, now, timeZone) <= 0) return null;
+  const sameYear = dayParts(date, timeZone).year === dayParts(now, timeZone).year;
+  const parts = formatter(sameYear ? "short" : "short-year", "es-MX", timeZone, {
+    day: "numeric",
+    month: "short",
+    ...(!sameYear && { year: "numeric" }),
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  const dayMonth = `${part("day")} de ${part("month").replace(/\.$/, "")}`;
+  return sameYear ? dayMonth : `${dayMonth} de ${part("year")}`;
+}
+
 // ── Cómo se llama cada cosa ───────────────────────────────────────────────
 
 export type LibraryStatusKind = LibraryCardStatus;

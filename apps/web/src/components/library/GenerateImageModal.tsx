@@ -11,7 +11,6 @@ import {
 import { useId, useRef, useState, type RefObject } from "react";
 import {
   DEFAULT_IMAGE_STYLE_ID,
-  IMAGE_ASPECT_RATIOS,
   IMAGE_STYLES,
   assetContentUrl,
   imageStyleDef,
@@ -20,11 +19,16 @@ import {
   type LibraryGenerationDto,
   type QuotaStatusDto,
 } from "@presencia/shared";
+import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
 import { Modal } from "../ui/Modal.js";
 import { ApiError } from "../../lib/api.js";
 import { cuotaAgotadaDe } from "../../lib/cuota-agotada.js";
-import { stageOf, type GenerationStage } from "../../lib/library/generation.js";
-import { useImagesConfig } from "../../lib/use-images-config.js";
+import {
+  GENERATION_NOT_DONE_COPY,
+  stageOf,
+  type GenerationStage,
+} from "../../lib/library/generation.js";
+import { generateButtonLabel, useImagesConfig } from "../../lib/use-images-config.js";
 import { useLibraryGenerationStore } from "../../stores/library-generation-store.js";
 import { showToast } from "../../stores/toast-store.js";
 
@@ -72,13 +76,6 @@ const FILL: Record<ImageAspectRatio, string> = {
   "16:9": "aspect-video w-full",
 };
 
-/** La silueta de cada proporción en el selector (14×14, 12×15, 20×12). */
-const SILHOUETTE: Record<ImageAspectRatio, string> = {
-  "1:1": "size-3.5",
-  "4:5": "h-[15px] w-3",
-  "16:9": "h-3 w-5",
-};
-
 const BUTTON =
   "flex h-11 items-center justify-center gap-2 rounded-md px-4 font-display text-sm font-semibold transition-colors sm:h-[38px]";
 const PRIMARY = `${BUTTON} bg-primary text-primary-fg hover:bg-primary-hover`;
@@ -86,10 +83,6 @@ const SECONDARY = `${BUTTON} border border-line bg-card text-brand hover:bg-seco
 /** En móvil los dos botones del pie se reparten el ancho; el principal, más. */
 const SECONDARY_SLOT = "flex-1 sm:flex-none";
 const PRIMARY_SLOT = "flex-[1.7] sm:flex-none";
-
-function percentLabel(percent: number): string {
-  return `${percent.toLocaleString("es-MX", { maximumFractionDigits: 1 })}%`;
-}
 
 export function valuesFrom(dto: LibraryGenerationDto): GenerateImageValues {
   return { description: dto.description, aspectRatio: dto.aspectRatio, style: dto.style };
@@ -105,13 +98,13 @@ const NOTICES: Partial<
     tone: "bg-error-bg",
     iconTone: "text-error-fg",
     Icon: CircleAlert,
-    text: "No pudimos generar la imagen. No se cobró.",
+    text: GENERATION_NOT_DONE_COPY.failed,
   },
   blocked: {
     tone: "bg-warning-bg",
     iconTone: "text-warning-fg",
     Icon: ShieldAlert,
-    text: "No pudimos generar eso. Prueba describirla de otra forma. No se cobró.",
+    text: GENERATION_NOT_DONE_COPY.blocked,
   },
 };
 
@@ -256,33 +249,11 @@ export function GenerateImagePanel({
               >
                 Proporción
               </span>
-              <div
-                role="radiogroup"
-                aria-labelledby={`${promptId}-ratio`}
-                className="grid grid-cols-3 gap-[3px] rounded-[10px] border border-line bg-secondary p-[3px]"
-              >
-                {IMAGE_ASPECT_RATIOS.map((ratio) => {
-                  const on = ratio === values.aspectRatio;
-                  return (
-                    <button
-                      key={ratio}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => onValues({ ...values, aspectRatio: ratio })}
-                      className={`flex h-11 items-center justify-center gap-2 rounded-[7px] font-display text-sm font-semibold transition-colors sm:h-[38px] ${
-                        on ? "bg-card text-brand shadow-sm" : "text-fg-secondary hover:text-brand"
-                      }`}
-                    >
-                      <span
-                        aria-hidden
-                        className={`rounded-[2px] border-[1.5px] border-current ${SILHOUETTE[ratio]}`}
-                      />
-                      {ratio}
-                    </button>
-                  );
-                })}
-              </div>
+              <AspectRatioPicker
+                value={values.aspectRatio}
+                onChange={(aspectRatio) => onValues({ ...values, aspectRatio })}
+                labelledBy={`${promptId}-ratio`}
+              />
             </div>
 
             <div className="flex flex-col gap-2">
@@ -402,11 +373,7 @@ export function GenerateImagePanel({
             ) : (
               <Sparkles size={15} aria-hidden />
             )}
-            {stage === "failed"
-              ? "Reintentar"
-              : percent === null
-                ? "Generar"
-                : `Generar · ${percentLabel(percent)} de tu cuota`}
+            {stage === "failed" ? "Reintentar" : generateButtonLabel(percent)}
           </button>
         </div>
       )}

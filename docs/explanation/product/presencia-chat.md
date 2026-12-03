@@ -1351,6 +1351,17 @@ peguen el texto. El link que va dentro del post se usa tal
 cual, no se lee. Leer no tiene cobro propio; cada búsqueda sí
 (ADR-012). El detalle técnico vive en ADR-028.
 
+### La imagen que propone el asistente (F12)
+
+Cuando el creator pide una imagen que no es para un borrador,
+el asistente la **propone** en un bloque propio dentro de su
+respuesta: descripción y proporción editables, y "Generar ·
+X% de tu cuota". Nada se cobra sin clic, la propuesta no
+caduca y sobrevive a recargar; la imagen queda en Biblioteca
+con su chat. No es un paso de la línea de pasos: el bloque ya
+dice qué pasó. Estados, tope y por qué, en
+`presencia-biblioteca.md` §4.
+
 ### El indicador de canales en chats recientes
 
 **Qué es:** Un ícono pequeño al lado del título de los chats

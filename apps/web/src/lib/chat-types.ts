@@ -2,6 +2,9 @@ import { isStaticToolUIPart, type FileUIPart, type ToolUIPart, type UIMessage } 
 import {
   CARD_ARCHETYPE_TOOLS,
   type ChatMessageMetadata,
+  CREATE_IMAGE_TOOL_NAME,
+  type CreateImageInput,
+  type CreateImageOutput,
   MEMORY_TOOL_NAME,
   type CardArchetypeToolName,
   type CardToolOutput,
@@ -48,16 +51,25 @@ export type AttachmentUITools = {
   [VIEW_ATTACHMENT_TOOL_NAME]: { input: ViewAttachmentInput; output: ViewAttachmentOutput };
 };
 
+/**
+ * F12 PR11a-2: la imagen que el asistente propone. Su output es la propuesta
+ * (descripción y proporción); cómo va la generación vive en chat-image-store.
+ */
+export type ImageUITools = {
+  [CREATE_IMAGE_TOOL_NAME]: { input: CreateImageInput; output: CreateImageOutput };
+};
+
 // F10.8.2: `metadata.status` marca una respuesta que se cortó o falló.
 export type ChatUIMessage = UIMessage<
   ChatMessageMetadata,
   never,
-  CardArchetypeUITools & MemoryUITools & WebUITools & AttachmentUITools
+  CardArchetypeUITools & MemoryUITools & WebUITools & AttachmentUITools & ImageUITools
 >;
 export type CardToolPart = ToolUIPart<CardArchetypeUITools>;
 export type MemoryToolPart = ToolUIPart<MemoryUITools>;
 export type WebToolPart = ToolUIPart<WebUITools>;
 export type ViewToolPart = ToolUIPart<AttachmentUITools>;
+export type ImageToolPart = ToolUIPart<ImageUITools>;
 
 type ChatPart = ChatUIMessage["parts"][number];
 
@@ -105,4 +117,20 @@ export function isWebToolPart(part: ChatPart): part is WebToolPart {
   return (
     part.type === `tool-${READ_LINK_TOOL_NAME}` || part.type === `tool-${WEB_SEARCH_TOOL_NAME}`
   );
+}
+
+/** F12 PR11a-2: una propuesta de imagen del asistente (su bloque propio, no un paso). */
+export function isImageToolPart(part: ChatPart): part is ImageToolPart {
+  return part.type === `tool-${CREATE_IMAGE_TOOL_NAME}`;
+}
+
+/**
+ * La propuesta que el bloque pinta: solo con el output ya guardado y una
+ * propuesta de verdad (pasado el tope del turno no hay `proposalId`).
+ */
+export function imageProposalOf(
+  part: ImageToolPart,
+): Extract<CreateImageOutput, { proposalId: string }> | null {
+  if (part.state !== "output-available" || part.output.proposalId === null) return null;
+  return part.output;
 }
