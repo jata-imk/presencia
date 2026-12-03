@@ -654,12 +654,21 @@ export const imageGenerations = pgTable(
     status: imageGenerationStatus("status").notNull().default("pending"),
     assetId: uuid("asset_id").references((): AnyPgColumn => assets.id, { onDelete: "set null" }),
     errorMessage: text("error_message"),
-    // F12 PR10: dónde se pidió. `card` (todas las de antes) o `library` (la
-    // imagen suelta). Es lo único que sobrevive a los borrados: `card_id` y el
-    // `chat_id` del asset son SET NULL, y sin esto una suelta no se distingue
-    // de una cuya card y cuyo chat se borraron. Texto con check y no enum:
-    // ampliarlo (el chat, PR 11) es cambiar el check, no ALTER TYPE.
+    // F12 PR10: dónde se pidió. `card` (todas las de antes), `library` (la
+    // imagen suelta de Biblioteca) o `chat` (F12 PR11: la suelta que propuso
+    // el asistente). Es lo único que sobrevive a los borrados: `card_id` y los
+    // `chat_id` son SET NULL, y sin esto una suelta no se distingue de una
+    // cuya card y cuyo chat se borraron. Texto con check y no enum: ampliarlo
+    // es cambiar el check, no ALTER TYPE.
     origin: text("origin").notNull().default("card"),
+    // F12 PR11: el chat de una suelta que se pidió desde una propuesta del
+    // asistente. SET NULL: borrar el chat deja la imagen en Biblioteca, y el
+    // ledger apunta a esta fila, no al chat. Null en `card` y `library`.
+    chatId: uuid("chat_id").references(() => chats.id, { onDelete: "set null" }),
+    // F12 PR11: la propuesta del chat de la que salió (el `proposalId` que
+    // devuelve la tool). Es la llave del bloque del chat: el bloque busca sus
+    // generaciones por ella, y reintentar es otra fila con la misma.
+    requestId: uuid("request_id"),
     // F12 PR10: el estilo con que se pidió (id de IMAGE_STYLES). En una card
     // también vive en su `image_job`; la suelta no tiene dónde más guardarlo.
     // Null en las ediciones y en filas de antes.
@@ -673,14 +682,32 @@ export const imageGenerations = pgTable(
     // F12: el listado de Biblioteca trae, por asset, la generación que lo
     // dibujó (prompt, instrucción, linaje).
     index("image_generations_asset").on(t.assetId),
-    check("image_generations_origin", sql`${t.origin} IN ('card', 'library')`),
-    // F12 PR10: una imagen suelta en vuelo por usuario. Es el candado contra
-    // el doble click y la segunda pestaña (decisión con Jose): en la base y no
-    // en un `if`, como `trend_refreshes_en_vuelo`, porque dos requests
-    // simultáneos chocan contra el índice y el índice no pierde la carrera.
+    check("image_generations_origin", sql`${t.origin} IN ('card', 'library', 'chat')`),
+    // F12 PR11: la del chat siempre sabe de qué propuesta salió. No exige
+    // `chat_id`: el SET NULL al borrar el chat lo vacía, y un check que lo
+    // pidiera haría fallar el borrado. Que nazca con chat lo cuida el servicio.
+    check(
+      "image_generations_chat_request",
+      sql`${t.origin} <> 'chat' or ${t.requestId} is not null`,
+    ),
+    // F12 PR10: una imagen suelta de Biblioteca en vuelo por usuario. Es el
+    // candado contra el doble click y la segunda pestaña (decisión con Jose):
+    // en la base y no en un `if`, como `trend_refreshes_en_vuelo`, porque dos
+    // requests simultáneos chocan contra el índice y el índice no pierde la
+    // carrera. Las del chat no lo ocupan.
     uniqueIndex("image_generations_suelta_en_vuelo")
       .on(t.userId)
       .where(sql`${t.origin} = 'library' and ${t.status} = 'pending'`),
+    // F12 PR11: en el chat el candado es por propuesta, no por usuario: el
+    // asistente puede dar dos opciones y el creator generar las dos a la vez.
+    // El doble click y la otra pestaña sobre la MISMA propuesta chocan aquí.
+    uniqueIndex("image_generations_propuesta_en_vuelo")
+      .on(t.userId, t.requestId)
+      .where(sql`${t.origin} = 'chat' and ${t.status} = 'pending'`),
+    // F12 PR11: las generaciones de un chat, la más nueva por propuesta.
+    index("image_generations_chat")
+      .on(t.chatId, t.requestId, t.createdAt)
+      .where(sql`${t.chatId} is not null`),
   ],
 );
 

@@ -1,9 +1,12 @@
 import { BadRequestException, Body, Controller, Get, Inject, Param, Post } from "@nestjs/common";
 import {
   cardIdParamSchema,
+  chatIdParamSchema,
   editCardImageBodySchema,
   generateCardImageBodySchema,
+  generateChatImageBodySchema,
   generateLibraryImageBodySchema,
+  type ChatImageGenerationsDto,
   type CurrentLibraryGenerationDto,
   type ImagesConfigDto,
   type LibraryGenerationDto,
@@ -17,7 +20,9 @@ import { ImageGenerationService } from "./image-generation.service.js";
 // es de la app (`/images/config`), igual que CardsController, y la imagen
 // suelta (F12 PR10) cuelga de Biblioteca (`/library/generations`). Esa vive
 // aquí y no en LibraryController porque la lógica es de este servicio, y sin
-// "images" en la ruta: Biblioteca guardará más que imágenes (F12.7).
+// "images" en la ruta: Biblioteca guardará más que imágenes (F12.7). La que
+// se pide desde una propuesta del chat (F12 PR11) cuelga del chat
+// (`/chats/:chatId/image-generations`), por la misma razón: es este servicio.
 @Controller()
 export class ImagesController {
   constructor(@Inject(ImageGenerationService) private readonly service: ImageGenerationService) {}
@@ -78,5 +83,38 @@ export class ImagesController {
   @Get("library/generations/current")
   async currentLoose(@CurrentUser() user: SessionUser): Promise<CurrentLibraryGenerationDto> {
     return { generation: await this.service.currentLoose(user.id) };
+  }
+
+  /**
+   * F12 PR11: "Generar" en una propuesta de imagen del asistente. Encola y
+   * devuelve la imagen en "generando"; si esa propuesta ya iba en vuelo,
+   * devuelve esa.
+   */
+  @Post("chats/:chatId/image-generations")
+  generateFromChat(
+    @CurrentUser() user: SessionUser,
+    @Param("chatId") chatId: string,
+    @Body() body: unknown,
+  ): Promise<LibraryGenerationDto> {
+    const chat = chatIdParamSchema.safeParse({ id: chatId });
+    if (!chat.success) throw new BadRequestException("El id del chat no es válido.");
+    const parsed = generateChatImageBodySchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        "Describe la imagen que quieres (de 3 a 2,000 caracteres) y elige una proporción.",
+      );
+    }
+    return this.service.requestFromChat(user.id, chat.data.id, parsed.data);
+  }
+
+  /** F12 PR11: cómo va cada propuesta de imagen del chat (al abrirlo y en el resync). */
+  @Get("chats/:chatId/image-generations")
+  async chatGenerations(
+    @CurrentUser() user: SessionUser,
+    @Param("chatId") chatId: string,
+  ): Promise<ChatImageGenerationsDto> {
+    const chat = chatIdParamSchema.safeParse({ id: chatId });
+    if (!chat.success) throw new BadRequestException("El id del chat no es válido.");
+    return { generations: await this.service.chatGenerations(user.id, chat.data.id) };
   }
 }

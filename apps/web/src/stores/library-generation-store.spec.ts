@@ -24,6 +24,9 @@ const gen = (batchId: string, over: Partial<LibraryGenerationDto> = {}): Library
   id: `row-${batchId}`,
   batchId,
   status: "generating",
+  origin: "library",
+  chatId: null,
+  requestId: null,
   description: "Una taza de café",
   aspectRatio: "4:5",
   style: "foto",
@@ -69,6 +72,36 @@ describe("library-generation-store", () => {
     store().apply(gen("a"));
     store().apply(gen("viejo", { status: "done", assetId: "img" }));
     expect(showToast).not.toHaveBeenCalled();
+    expect(store().current?.batchId).toBe("a");
+    expect(store().doneSeq).toBe(1);
+  });
+
+  it("F12 PR11: una del chat no se vuelve la celda ni dispara el toast de Biblioteca", () => {
+    const chat = { origin: "chat" as const, chatId: "chat-1", requestId: "prop-1" };
+    store().apply(gen("c", chat));
+    expect(store().current).toBeNull();
+    store().apply(gen("c", { ...chat, status: "done", assetId: "img" }));
+    expect(store().current).toBeNull();
+    expect(showToast).not.toHaveBeenCalled();
+    // Pero cuenta como llegada: la cuadrícula la muestra.
+    expect(store().doneSeq).toBe(1);
+  });
+
+  it("F12 PR11: una del chat que termina durante el GET current no le tira la respuesta", async () => {
+    const lectura = deferred<{ generation: LibraryGenerationDto | null }>();
+    apiFetch.mockReturnValueOnce(lectura.promise);
+    const loading = store().load();
+    store().apply(
+      gen("c", {
+        origin: "chat",
+        chatId: "chat-1",
+        requestId: "prop-1",
+        status: "done",
+        assetId: "img",
+      }),
+    );
+    lectura.resolve({ generation: gen("a") });
+    await loading;
     expect(store().current?.batchId).toBe("a");
     expect(store().doneSeq).toBe(1);
   });

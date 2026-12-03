@@ -336,3 +336,11 @@ La imagen generada en Biblioteca no tiene card (ADR-025, addendum F12 PR10a), as
 - **El navegador sigue un lote** y el modal y la celda pintan solo ese (`lib/library/generation.ts`). Un `generating` de otro lote se adopta si no seguimos uno vivo (lo pidió otra pestaña). Un `done` de otro lote, como la suelta dada por muerta que termina después (hallazgo 5 de la review de 10a), solo refresca la cuadrícula.
 - **Un lote liquidado no vuelve a `generating`.** El POST, el stream y `GET current` corren en paralelo: la respuesta del POST (todavía "generando") puede llegar después del `done` del stream.
 - `GET current` sin ninguna en vuelo mientras seguíamos una en `generating` = se liquidó sin que nos enteráramos: se suelta y la cuadrícula vuelve a pedir. Ese caso no lleva toast: sin un endpoint por lote no se sabe si salió o falló (la cuadrícula sí lo muestra).
+
+### El origen en el evento (F12 PR11a-1, 2026-12-02)
+
+Desde el PR 11 también es una suelta la imagen que se pide desde una propuesta del asistente en el chat (ADR-025, addendum F12 PR11a-1). Avisa por el mismo canal y con el mismo DTO, que ahora dice de dónde viene: `origin` (`library` | `chat`), `chatId` y `requestId` (la propuesta).
+
+- **El store de Biblioteca solo sigue `origin = 'library'`.** Su regla de "adoptar el lote que empezó otra pestaña" se apoya en que el servidor permite una sola en vuelo por usuario, y eso solo vale para Biblioteca: en el chat el candado es por propuesta. Sin el filtro, un lote del chat se habría vuelto la celda "Generando…" de Biblioteca. Un `done` del chat sí cuenta como llegada no seguida: la imagen existe, y la cuadrícula la tiene que mostrar.
+- **Lo perdido en el chat** se recupera con `GET /api/chats/:chatId/image-generations` (la más nueva por propuesta), no con `GET current`. Lo cablea el bloque del chat en el PR 11a-2, junto con la parte de `image-batch` que le toca.
+- Un estado nuevo en el DTO, `deleted` (la imagen salió y se borró de Biblioteca después), que el stream nunca manda: borrar un asset no avisa por `image-batch`. Solo aparece en el GET del chat.

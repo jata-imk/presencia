@@ -22,6 +22,7 @@ import {
   type CardImageJob,
   type EditCardImageBody,
   type GenerateCardImageBody,
+  type GenerateChatImageBody,
   type GenerateLibraryImageBody,
   type ImageAspectRatio,
   type ImageStyle,
@@ -54,10 +55,11 @@ import { BossService } from "../jobs/boss.service.js";
 import { fitToAspect, nearestAspect } from "./image-fit.js";
 import {
   ImageGenerationsRepository,
-  LIBRARY_ORIGIN,
   type ImageGenerationRow,
+  type LooseOrigin,
 } from "./image-generations.repository.js";
 import { isStale, toLibraryGeneration } from "./library-generation.js";
+import { CHAT_ORIGIN, LIBRARY_ORIGIN, isLooseOrigin } from "./origins.js";
 import { composeEditPrompt, composeImagePrompt } from "./image-prompt.js";
 import {
   IMAGE_PROVIDERS,
@@ -66,8 +68,9 @@ import {
   type ReferenceImage,
 } from "./image-provider.js";
 
-// Generar la imagen de una card (F10 PR3, ADR-025), y desde F12 PR10 también
-// la imagen suelta de Biblioteca, sin card.
+// Generar la imagen de una card (F10 PR3, ADR-025), y desde F12 la imagen
+// suelta, sin card: la de Biblioteca (PR 10) y la que se pide desde una
+// propuesta del asistente en el chat (PR 11).
 //
 // El request no dibuja: una imagen tarda de 10 a 60 segundos, y un request
 // abierto ese rato queda a merced del timeout del nginx de enfrente. El POST
@@ -79,15 +82,22 @@ import {
 //  - En una card, en su `image_job`: es el candado contra el doble click, el
 //    estado que ve el panel y la puerta del cobro (`isImageJobCurrent`).
 //  - En la suelta no hay card. El trabajo son sus filas de `image_generations`
-//    (`origin = 'library'`): el índice `image_generations_suelta_en_vuelo` es
-//    el candado, la fila pendiente y viva es la puerta del cobro, y el aviso
-//    sale por lote (`image-batch`).
+//    (`origin` 'library' o 'chat'): un índice parcial es el candado (uno por
+//    usuario en Biblioteca, uno por propuesta en el chat), la fila pendiente
+//    y viva es la puerta del cobro, y el aviso sale por lote (`image-batch`).
 // Lo que dibuja y cobra (`generateOne`) es el mismo para las dos.
 
 const REASON = "image_generation" as const;
 
 /** El tope más alto de imágenes de un trabajo: el carrusel más largo de las redes. */
 const MAX_BATCH_IMAGES = Math.max(...Object.values(NETWORK_MAX_IMAGES));
+
+/**
+ * F12 PR11: cuántas imágenes del chat puede tener un usuario en vuelo a la
+ * vez. El diseño trae dos opciones por respuesta ("genera las dos"); uno más
+ * de holgura. Biblioteca no cuenta aquí: tiene su propio candado de una.
+ */
+export const MAX_CHAT_IN_FLIGHT = 3;
 
 /** La cola. La registra ImagesJobs (worker o WORKER_INLINE); la API solo encola. */
 export const IMAGE_QUEUE = "images.generate";
@@ -124,6 +134,14 @@ interface ImageTarget {
   /** Dónde nace el asset; null en la suelta. */
   cardId: string | null;
   chatId: string | null;
+  /**
+   * F12 PR11: el chat con que nace el asset, resuelto dentro de su
+   * transacción y antes de la puerta del cobro: bloquea el chat para que no
+   * se borre mientras se guarda, y da null si ya se borró (la imagen se
+   * queda sin chat en vez de tronar contra la FK). Solo la suelta del chat;
+   * sin esto se usa `chatId` tal cual.
+   */
+  lockChat?(tx: Tx): Promise<string | null>;
   /** La proporción ya resuelta (la del carrusel ahora, o la que se pidió). */
   aspectRatio: ImageAspectRatio;
   /** El texto alternativo con que nace el asset. */
@@ -369,6 +387,57 @@ export class ImageGenerationService {
     userId: string,
     body: GenerateLibraryImageBody,
   ): Promise<LibraryGenerationDto> {
+    return this.startLoose(userId, body, { kind: LIBRARY_ORIGIN });
+  }
+
+  /**
+   * F12 PR11: "Generar" en una propuesta de imagen del asistente. La misma
+   * suelta que la de Biblioteca (mismo asiento, solo si se entrega), con su
+   * chat y su propuesta. El candado es por propuesta: el doble click y la
+   * otra pestaña reciben la que ya va; otra propuesta del mismo chat (o la de
+   * Biblioteca) puede ir a la vez.
+   */
+  async requestFromChat(
+    userId: string,
+    chatId: string,
+    body: GenerateChatImageBody,
+  ): Promise<LibraryGenerationDto> {
+    await this.assertChatOwned(userId, chatId);
+    // Sin estilo: en el chat no hay selector, va el de la voz (spec §4).
+    return this.startLoose(
+      userId,
+      { description: body.description, aspectRatio: body.aspectRatio },
+      { kind: CHAT_ORIGIN, chatId, requestId: body.requestId },
+    );
+  }
+
+  /** F12 PR11: lo que pinta el bloque de cada propuesta del chat al cargar (o al resync). */
+  async chatGenerations(userId: string, chatId: string): Promise<LibraryGenerationDto[]> {
+    await this.assertChatOwned(userId, chatId);
+    const rows = await this.dbService.runWithTenant(userId, (tx) =>
+      this.generations.latestForChat(tx, chatId),
+    );
+    const now = Date.now();
+    return rows.map((row) => toLibraryGeneration(row, now));
+  }
+
+  private async assertChatOwned(userId: string, chatId: string): Promise<void> {
+    const owned = await this.dbService.runWithTenant(userId, (tx) =>
+      this.generations.chatIsOwned(tx, chatId),
+    );
+    if (!owned) throw new NotFoundException("No encontramos ese chat.");
+  }
+
+  /**
+   * Lo común de las dos sueltas: componer el prompt, contestar la que ya va,
+   * el gate de cuota, la fila con su candado y el encolado. Lo único que
+   * cambia por origen es qué candado aplica (`LooseOrigin`).
+   */
+  private async startLoose(
+    userId: string,
+    body: GenerateLibraryImageBody,
+    origin: LooseOrigin,
+  ): Promise<LibraryGenerationDto> {
     const generator = 1;
     const provider = this.requireProvider(generator);
     // Sin red no hay qué acote la proporción: valen las tres. El schema ya lo
@@ -382,13 +451,17 @@ export class ImageGenerationService {
     const style = body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id;
     const description = body.description.trim();
     const prompt = composeImagePrompt(description, voice ?? null, style);
+    const findPending = (tx: Tx) =>
+      origin.kind === CHAT_ORIGIN
+        ? this.generations.findChatPending(tx, origin.chatId, origin.requestId)
+        : this.generations.findLoosePending(tx);
 
     // Si ya va una, se contesta esa ANTES del gate de cuota: el segundo click
     // de alguien que quedó justo de cuota debe ver su imagen en camino, no un
     // 402 (review del PR 10a). La carrera entre dos que llegan a la vez la
     // resuelve el índice, más abajo.
-    const inFlight = await this.currentLoose(userId);
-    if (inFlight) return inFlight;
+    const pending = await this.dbService.runWithTenant(userId, findPending);
+    if (pending && !isStale(pending, Date.now())) return toLibraryGeneration(pending);
 
     // El gate ANTES de escribir nada, como en la card: contesta 402 sin dejar
     // fila. Si al final gana otro request, no se cobró nada de más: `spend`
@@ -404,32 +477,47 @@ export class ImageGenerationService {
         new Date(Date.now() - IMAGE_JOB_STALE_MS),
       );
       for (const row of expired) await this.generations.notifyBatch(tx, userId, row.batchId);
-      const row = await this.generations.insertLoose(tx, {
-        userId,
-        batchId,
-        kind: "generate",
-        providerSlot: String(generator),
-        provider: provider.provider,
-        model: provider.modelName,
-        prompt,
-        description,
-        style,
-        slideId: null,
-        instruction: null,
-        parentAssetId: null,
-        aspectRatio: body.aspectRatio,
-      });
+      // El candado del chat es por propuesta, y la llave la manda el
+      // navegador: sin un tope por usuario, un cliente podría pedir decenas a
+      // la vez y pasarse de su cuota (el gate no cuenta las que van en vuelo
+      // y el cobro sobregira al entregar). Review del 11a-1.
+      if (origin.kind === CHAT_ORIGIN) {
+        const inFlight = await this.generations.lockAndCountChatInFlight(tx, userId);
+        if (inFlight >= MAX_CHAT_IN_FLIGHT) return "full" as const;
+      }
+      const row = await this.generations.insertLoose(
+        tx,
+        {
+          userId,
+          batchId,
+          kind: "generate",
+          providerSlot: String(generator),
+          provider: provider.provider,
+          model: provider.modelName,
+          prompt,
+          description,
+          style,
+          slideId: null,
+          instruction: null,
+          parentAssetId: null,
+          aspectRatio: body.aspectRatio,
+        },
+        origin,
+      );
       if (row) await this.generations.notifyBatch(tx, userId, batchId);
       return row;
     });
 
+    if (started === "full") {
+      throw new ConflictException(
+        `Ya tienes ${MAX_CHAT_IN_FLIGHT} imágenes generándose. Espera a que termine una.`,
+      );
+    }
     if (!started) {
       // Otro request ganó el candado: se contesta la que ya va. Si entre el
       // choque y esta lectura ya terminó (ya no hay pendiente), no hay cuál
       // contestar: 409, y el siguiente click pide una nueva.
-      const current = await this.dbService.runWithTenant(userId, (tx) =>
-        this.generations.findLoosePending(tx),
-      );
+      const current = await this.dbService.runWithTenant(userId, findPending);
       if (current) return toLibraryGeneration(current);
       throw new ConflictException("Tu imagen anterior acaba de terminar. Inténtalo de nuevo.");
     }
@@ -450,7 +538,7 @@ export class ImageGenerationService {
     return toLibraryGeneration(started);
   }
 
-  /** F12 PR10: la imagen suelta que va en vuelo, para la recarga y la otra pestaña. */
+  /** F12 PR10: la imagen suelta de Biblioteca que va en vuelo, para la recarga y la otra pestaña. */
   async currentLoose(userId: string): Promise<LibraryGenerationDto | null> {
     const row = await this.dbService.runWithTenant(userId, (tx) =>
       this.generations.findLoosePending(tx),
@@ -590,7 +678,7 @@ export class ImageGenerationService {
     );
     const pending = rows.filter((row) => row.status === "pending");
     if (pending.length === 0) return;
-    if (pending[0]!.origin === LIBRARY_ORIGIN) {
+    if (isLooseOrigin(pending[0]!.origin)) {
       await this.runLoose(userId, batchId, pending);
       return;
     }
@@ -702,11 +790,22 @@ export class ImageGenerationService {
     };
   }
 
-  /** F12 PR10: el destino de una imagen suelta. Sin card: todo sale de su fila. */
+  /**
+   * F12 PR10: el destino de una imagen suelta. Sin card: todo sale de su
+   * fila. La del chat (PR 11) nace con su chat: Biblioteca la muestra con el
+   * título del chat y "Abrir en el chat", y el uso queda atribuido a él.
+   */
   private looseTarget(row: ImageGenerationRow): ImageTarget {
+    const { chatId } = row;
     return {
       cardId: null,
-      chatId: null,
+      chatId,
+      ...(chatId
+        ? {
+            lockChat: async (tx: Tx) =>
+              (await this.generations.lockChat(tx, chatId)) ? chatId : null,
+          }
+        : {}),
       aspectRatio: row.aspectRatio as ImageAspectRatio,
       // Lo que pidió el creator, igual que en una card.
       alt: row.description ?? undefined,
@@ -730,7 +829,7 @@ export class ImageGenerationService {
     provider: ImageProvider | null,
     target: ImageTarget,
   ): Promise<ImageOutcome> {
-    const loose = row.origin === LIBRARY_ORIGIN;
+    const loose = isLooseOrigin(row.origin);
     const settleRow = (result: Parameters<ImageGenerationService["settle"]>[2]) =>
       this.settle(userId, row.id, result, loose ? row.batchId : null);
     if (!provider) {
@@ -842,8 +941,12 @@ export class ImageGenerationService {
         // eso avisa `done` de un lote que el modal ya dio por fallido: el
         // navegador solo aplica el lote que sigue, y los demás solo refrescan
         // la cuadrícula (PR 10b).
+        // La suelta del chat bloquea antes su chat (el mismo orden que el
+        // borrado del chat: chat, luego la fila), y si ya no existe la imagen
+        // nace sin chat (review del 11a-1).
+        const chatId = target.lockChat ? await target.lockChat(tx) : stored.chatId;
         const current = await target.isCurrent(tx, row);
-        await this.assets.record(tx, stored);
+        await this.assets.record(tx, { ...stored, chatId });
         await this.generations.settle(tx, row.id, { status: "succeeded", assetId: stored.id, ran });
         if (loose) await this.generations.notifyBatch(tx, userId, row.batchId);
         if (current) {

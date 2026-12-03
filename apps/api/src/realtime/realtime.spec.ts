@@ -416,18 +416,22 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
     const tabB = connect(userB);
     const batchId = randomUUID();
     await dbService.runWithTenant(userA, async (tx) => {
-      await generations.insertLoose(tx, {
-        userId: userA,
-        batchId,
-        kind: "generate",
-        providerSlot: "1",
-        provider: "fake",
-        model: "fake",
-        prompt: "compuesto",
-        description: "Una taza de café",
-        style: "foto",
-        aspectRatio: "4:5",
-      });
+      await generations.insertLoose(
+        tx,
+        {
+          userId: userA,
+          batchId,
+          kind: "generate",
+          providerSlot: "1",
+          provider: "fake",
+          model: "fake",
+          prompt: "compuesto",
+          description: "Una taza de café",
+          style: "foto",
+          aspectRatio: "4:5",
+        },
+        { kind: "library" },
+      );
       await generations.notifyBatch(tx, userA, batchId);
     });
     // Solo los `image-batch`: una card de una prueba anterior puede llegar

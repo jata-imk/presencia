@@ -230,18 +230,48 @@ export const generateLibraryImageBodySchema = z.object({
 export type GenerateLibraryImageBody = z.infer<typeof generateLibraryImageBodySchema>;
 
 /**
+ * F12 PR11: "Generar" en una propuesta de imagen del asistente. Como la de
+ * Biblioteca, pero sin estilo (en el chat no hay selector: usa el de la voz)
+ * y con la propuesta de la que sale (`proposalId` de la tool del chat).
+ */
+export const generateChatImageBodySchema = z.object({
+  requestId: z.uuid(),
+  description: z.string().trim().min(3).max(2000),
+  aspectRatio: imageAspectRatioSchema,
+});
+export type GenerateChatImageBody = z.infer<typeof generateChatImageBodySchema>;
+
+/**
  * Cómo va una imagen suelta. No hay card que guarde el trabajo: el estado se
  * deriva de su fila en `image_generations` (pendiente → generando; liquidada
  * → lista, fallida o rechazada). Una pendiente más vieja que
  * IMAGE_JOB_STALE_MS se da por fallida, igual que en una card.
+ *
+ * `deleted` (F12 PR11): salió y se cobró, pero el creator la borró de
+ * Biblioteca después. No es `failed`: el bloque del chat, que vive para
+ * siempre, diría "no se cobró" de algo que sí se cobró. Biblioteca no lo ve
+ * nunca: su `current` solo trae pendientes y borrar no avisa por el stream.
  */
-export type LibraryGenerationStatus = "generating" | "done" | "failed" | "blocked";
+export type LibraryGenerationStatus = "generating" | "done" | "failed" | "blocked" | "deleted";
 
+/** F12 PR11: dónde se pidió la suelta (la columna `origin`, sin `card`). */
+export type LooseGenerationOrigin = "library" | "chat";
+
+/**
+ * Una imagen suelta. El nombre es de cuando solo existía la de Biblioteca
+ * (PR 10); desde el PR 11 también es la que se pide desde una propuesta del
+ * chat, y `origin` dice cuál.
+ */
 export interface LibraryGenerationDto {
   /** La fila de `image_generations` (también el `referenceId` del asiento). */
   id: string;
   batchId: string;
   status: LibraryGenerationStatus;
+  origin: LooseGenerationOrigin;
+  /** El chat de la propuesta (solo `chat`; null si el chat se borró). */
+  chatId: string | null;
+  /** La propuesta de la que salió (solo `chat`). */
+  requestId: string | null;
   /** Lo que escribió el creator, sin el estilo ni el encuadre que se le suman. */
   description: string;
   aspectRatio: ImageAspectRatio;
@@ -249,6 +279,11 @@ export interface LibraryGenerationDto {
   /** La imagen, cuando `status` es "done". */
   assetId: string | null;
   createdAt: string;
+}
+
+/** F12 PR11: GET /api/chats/:chatId/image-generations, la más nueva por propuesta. */
+export interface ChatImageGenerationsDto {
+  generations: LibraryGenerationDto[];
 }
 
 /** GET /api/library/generations/current: la que va en vuelo, si hay. */

@@ -11,6 +11,7 @@ import {
   chatSummaries,
   chats,
   folders,
+  imageGenerations,
   memoryChunks,
   messageAttachments,
   messages,
@@ -674,6 +675,92 @@ describe("RLS tenant_isolation", () => {
       },
     );
   });
+  // F12 PR11: la imagen que se pide desde una propuesta del chat. Su fila
+  // lleva `chat_id`, y el bloque del chat la lee por ese chat: otro tenant no
+  // la ve aunque conozca el id. Igual que `social_account_id` arriba, la FK no
+  // pasa por RLS; la defensa contra colgarla de un chat ajeno es del servicio
+  // (`ImageGenerationService.requestFromChat` → 404, en su spec).
+  describe("image_generations · chat", () => {
+    let requestId: string;
+
+    beforeAll(async () => {
+      requestId = randomUUID();
+      await dbService.runWithTenant(userA, (tx) =>
+        tx.insert(imageGenerations).values({
+          userId: userA,
+          batchId: randomUUID(),
+          kind: "generate",
+          providerSlot: "1",
+          provider: "fake",
+          model: "fake",
+          prompt: "compuesto",
+          description: "Fondo de acuarela",
+          aspectRatio: "4:5",
+          origin: "chat",
+          chatId: chatA,
+          requestId,
+        }),
+      );
+    }, 15_000);
+
+    it("el dueño la lee por su chat y otro tenant no", { timeout: 15_000 }, async () => {
+      const byChat = (user: string) =>
+        dbService.runWithTenant(user, (tx) =>
+          tx.select().from(imageGenerations).where(eq(imageGenerations.chatId, chatA)),
+        );
+      expect((await byChat(userA)).map((r) => r.requestId)).toContain(requestId);
+      expect(await byChat(userB)).toHaveLength(0);
+    });
+
+    it("otro tenant no puede insertarla a nombre ajeno", { timeout: 15_000 }, async () => {
+      const error: unknown = await dbService
+        .runWithTenant(userB, (tx) =>
+          tx.insert(imageGenerations).values({
+            userId: userA,
+            batchId: randomUUID(),
+            kind: "generate",
+            providerSlot: "1",
+            provider: "fake",
+            model: "fake",
+            prompt: "intruso",
+            aspectRatio: "1:1",
+            origin: "chat",
+            chatId: chatA,
+            requestId: randomUUID(),
+          }),
+        )
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect(error).toBeInstanceOf(Error);
+      expect(String((error as Error).cause)).toMatch(/row-level security/);
+    });
+
+    it("una del chat sin propuesta la rechaza el check", { timeout: 15_000 }, async () => {
+      const error: unknown = await dbService
+        .runWithTenant(userA, (tx) =>
+          tx.insert(imageGenerations).values({
+            userId: userA,
+            batchId: randomUUID(),
+            kind: "generate",
+            providerSlot: "1",
+            provider: "fake",
+            model: "fake",
+            prompt: "sin llave",
+            aspectRatio: "1:1",
+            origin: "chat",
+            chatId: chatA,
+          }),
+        )
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect(String((error as Error).cause)).toMatch(/image_generations_chat_request/);
+    });
+  });
+
   // F11 (ADR-030): los vínculos de Telegram. El bot lee sin tenant para saber
   // de quién es un update (policy worker_scan de 0059): solo pendientes y
   // activos, nunca revocados, y solo lectura.
