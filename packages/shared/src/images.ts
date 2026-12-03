@@ -286,6 +286,40 @@ export interface ChatImageGenerationsDto {
   generations: LibraryGenerationDto[];
 }
 
+/**
+ * F12 PR11a-2: la tool del chat que **propone** una imagen suelta. Solo
+ * registra la propuesta (sin efectos ni cobro); se genera cuando el creator da
+ * clic en "Generar" del bloque (POST chats/:chatId/image-generations), aunque
+ * sea días después. La web pinta el bloque desde el part; la tool la registra
+ * la API (PR 11a-2b).
+ */
+export const CREATE_IMAGE_TOOL_NAME = "crear_imagen";
+
+/** Propuestas por turno: "dos opciones" sí; un lote, no (Presencia no es Midjourney). */
+export const IMAGE_PROPOSALS_PER_TURN = 2;
+
+export const createImageInputSchema = z.object({
+  descripcion: z.string().trim().min(3).max(2000),
+  proporcion: imageAspectRatioSchema,
+});
+export type CreateImageInput = z.infer<typeof createImageInputSchema>;
+
+/**
+ * Lo que guarda el part. `proposalId` es la llave del bloque y el `requestId`
+ * del POST (no el `toolCallId`, que pone el proveedor). `proposedAt` le da al
+ * bloque su "Propuesta del 9 de nov": el mensaje no guarda su fecha en el part.
+ * Pasado el tope del turno no hay propuesta (`proposalId: null`) y la web no
+ * pinta nada.
+ */
+export type CreateImageOutput =
+  | {
+      proposalId: string;
+      description: string;
+      aspectRatio: ImageAspectRatio;
+      proposedAt: string;
+    }
+  | { proposalId: null; limite: true };
+
 /** GET /api/library/generations/current: la que va en vuelo, si hay. */
 export interface CurrentLibraryGenerationDto {
   generation: LibraryGenerationDto | null;

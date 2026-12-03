@@ -1,7 +1,9 @@
 import { Copy, History, Layers, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  imageProposalOf,
   isCardToolPart,
+  isImageToolPart,
   isMemoryToolPart,
   isViewToolPart,
   isWebToolPart,
@@ -18,9 +20,11 @@ import { webSources } from "../../lib/web-sources.js";
 import { useMediaQuery } from "../../lib/use-media-query.js";
 import { useCardSelectionStore, useSelectedIds } from "../../stores/card-selection-store.js";
 import { useCardsByIds } from "../../stores/cards-store.js";
+import type { ImageProposal } from "../../lib/chat-image/block.js";
 import { usePublicationPanelStore } from "../../stores/publication-panel-store.js";
 import { CompactCard } from "../cards/CompactCard.js";
 import { GlowFrame } from "../cards/GlowFrame.js";
+import { ImageProposalBlock } from "./ImageProposalBlock.js";
 import { MessageAI } from "./MessageAI.js";
 import { Steps } from "./Steps.js";
 import { WebSources } from "./WebSources.js";
@@ -36,7 +40,8 @@ import { WebSources } from "./WebSources.js";
 
 type Block =
   | { kind: "text"; index: number; text: string; streaming: boolean }
-  | { kind: "cards"; index: number; parts: CardToolPart[] };
+  | { kind: "cards"; index: number; parts: CardToolPart[] }
+  | { kind: "image"; index: number; proposal: ImageProposal };
 
 export function AssistantMessage({
   message,
@@ -87,6 +92,13 @@ export function AssistantMessage({
       stepParts.push(part);
       return;
     }
+    // F12 PR11a-2: la imagen que propone el asistente es su propio bloque, en
+    // el orden en que llegó, y no un paso (el bloque ya dice qué pasó).
+    if (isImageToolPart(part)) {
+      const proposal = imageProposalOf(part);
+      if (proposal) blocks.push({ kind: "image", index: i, proposal });
+      return;
+    }
     if (isCardToolPart(part)) {
       // Un intento fallido que el modelo corrigió después en el turno no se
       // pinta: ni paso con error ni fila roja (lib/card-attempts.ts). Pero
@@ -135,6 +147,8 @@ export function AssistantMessage({
       {blocks.map((block) =>
         block.kind === "text" ? (
           <MessageAI key={block.index} text={block.text} streaming={block.streaming} />
+        ) : block.kind === "image" ? (
+          <ImageProposalBlock key={block.index} chatId={chatId} proposal={block.proposal} />
         ) : (
           <CardBlock
             key={block.index}

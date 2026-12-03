@@ -4,6 +4,7 @@ import { LibraryPage } from "./biblioteca.js";
 import { useLibraryGenerationStore } from "../stores/library-generation-store.js";
 import {
   LIBRARY_DETAIL_ROUTES,
+  LIBRARY_DETAILS,
   LIBRARY_PAGE,
   LIBRARY_SUMMARY,
   LIBRARY_SUMMARY_EMPTY,
@@ -25,8 +26,8 @@ const meta = {
   component: LibraryPage,
   parameters: { layout: "fullscreen" },
   decorators: [
-    (Story) => (
-      <MemoryRouter initialEntries={["/biblioteca"]}>
+    (Story, { parameters }) => (
+      <MemoryRouter initialEntries={[(parameters.ruta as string | undefined) ?? "/biblioteca"]}>
         <div className="h-[900px]">
           <Story />
         </div>
@@ -41,6 +42,19 @@ type Story = StoryObj<typeof meta>;
 export const ConImagenes: Story = {
   name: "Con imágenes",
   parameters: {
+    api: {
+      "/api/library": { body: LIBRARY_PAGE },
+      "/api/library/summary": { body: LIBRARY_SUMMARY },
+      ...LIBRARY_DETAIL_ROUTES,
+    },
+  },
+};
+
+/** F12 PR11a-2: "Ver en Biblioteca" desde una imagen del chat abre su detalle. */
+export const DesdeElChat: Story = {
+  name: "Abierta desde el chat",
+  parameters: {
+    ruta: `/biblioteca?imagen=${Object.keys(LIBRARY_DETAILS)[0] ?? ""}`,
     api: {
       "/api/library": { body: LIBRARY_PAGE },
       "/api/library/summary": { body: LIBRARY_SUMMARY },

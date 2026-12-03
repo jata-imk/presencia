@@ -30,6 +30,7 @@ import { turnNotices, type TurnNotice, type TurnStatus } from "../lib/turn-statu
 import { useQuota } from "../lib/use-quota.js";
 import { uuid } from "../lib/uuid.js";
 import { useCardsStore } from "../stores/cards-store.js";
+import { useChatImageStore } from "../stores/chat-image-store.js";
 import { useChatsStore } from "../stores/chats-store.js";
 import { useToastStore } from "../stores/toast-store.js";
 import { ChatLoading } from "../components/chat/ChatLoading.js";
@@ -248,9 +249,14 @@ function ChatView({
   // cards del chat sin que nada de ellas hubiera cambiado.
   useEffect(() => {
     void loadChatCards(chatId);
+    // F12 PR11a-2: cómo van las imágenes que el asistente propuso aquí.
+    void useChatImageStore.getState().load(chatId);
     // `revalidate` solo recarga el chat en pantalla, no todos los visitados.
     setOpenChat(chatId);
-    return () => setOpenChat(null);
+    return () => {
+      setOpenChat(null);
+      useChatImageStore.getState().unload(chatId);
+    };
   }, [chatId, loadChatCards, setOpenChat]);
   useEffect(() => {
     if (!chats) void refreshChats();
@@ -259,6 +265,7 @@ function ChatView({
     if (status === "ready") {
       refreshQuota();
       void loadChatCards(chatId);
+      void useChatImageStore.getState().load(chatId);
     }
   }, [status, chatId, refreshQuota, loadChatCards]);
   // El contenido crece por muchos lados (texto en streaming, cards que

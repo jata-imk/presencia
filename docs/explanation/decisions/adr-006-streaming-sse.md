@@ -342,5 +342,13 @@ La imagen generada en Biblioteca no tiene card (ADR-025, addendum F12 PR10a), as
 Desde el PR 11 también es una suelta la imagen que se pide desde una propuesta del asistente en el chat (ADR-025, addendum F12 PR11a-1). Avisa por el mismo canal y con el mismo DTO, que ahora dice de dónde viene: `origin` (`library` | `chat`), `chatId` y `requestId` (la propuesta).
 
 - **El store de Biblioteca solo sigue `origin = 'library'`.** Su regla de "adoptar el lote que empezó otra pestaña" se apoya en que el servidor permite una sola en vuelo por usuario, y eso solo vale para Biblioteca: en el chat el candado es por propuesta. Sin el filtro, un lote del chat se habría vuelto la celda "Generando…" de Biblioteca. Un `done` del chat sí cuenta como llegada no seguida: la imagen existe, y la cuadrícula la tiene que mostrar.
-- **Lo perdido en el chat** se recupera con `GET /api/chats/:chatId/image-generations` (la más nueva por propuesta), no con `GET current`. Lo cablea el bloque del chat en el PR 11a-2, junto con la parte de `image-batch` que le toca.
+- **Lo perdido en el chat** se recupera con `GET /api/chats/:chatId/image-generations` (la más nueva por propuesta), no con `GET current`. Lo cablea el bloque del chat en el PR 11a-2a (abajo).
 - Un estado nuevo en el DTO, `deleted` (la imagen salió y se borró de Biblioteca después), que el stream nunca manda: borrar un asset no avisa por `image-batch`. Solo aparece en el GET del chat.
+
+### El cliente del chat (F12 PR11a-2a, 2026-12-02)
+
+El bloque de la imagen que propone el asistente vive en `chat-image-store`, por propuesta (`requestId`), aparte de `library-generation-store`: allá se sigue UNA suelta; aquí van varias a la vez.
+
+- **Reparto por `origin`.** `LiveCards` manda cada `image-batch` a `library-generation-store` (que de las del chat solo usa el `done`, para recargar la cuadrícula) y, si es `chat`, también a `chat-image-store`.
+- **Resync.** `chat-image-store` recuerda el chat abierto y la revalidación de `LiveCards` (al abrir el stream, al reconectar, con `resync` y al volver a la pestaña) le pide su `GET /api/chats/:chatId/image-generations`. La pantalla del chat lo pide también al abrirse y al terminar cada turno.
+- **Sin contador de lecturas viejas.** Las noticias de una propuesta llegan por tres caminos (el POST, el stream y el GET) en cualquier orden, y una regla pura decide cuál se queda (`pickNewer`, `lib/chat-image/block.ts`): del mismo lote gana la más avanzada (`generating` < terminal < `deleted`), y de lotes distintos, la más nueva (reintentar es otra fila con la misma propuesta). Un GET lento nunca regresa a "generando" lo que el stream ya dio por lista, y `deleted`, que el stream no manda, entra por el GET.

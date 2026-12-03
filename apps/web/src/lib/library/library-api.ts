@@ -1,5 +1,7 @@
 import type {
+  ChatImageGenerationsDto,
   CurrentLibraryGenerationDto,
+  GenerateChatImageBody,
   GenerateLibraryImageBody,
   LibraryAssetDetailDto,
   LibraryAssetDto,
@@ -80,4 +82,26 @@ export function requestLibraryGeneration(
 /** La que va en vuelo, si hay: para la recarga, otra pestaña y la reconexión. */
 export function fetchCurrentLibraryGeneration(): Promise<CurrentLibraryGenerationDto> {
   return apiFetch<CurrentLibraryGenerationDto>("/api/library/generations/current");
+}
+
+/**
+ * F12 PR11a-2: "Generar" en una propuesta del chat. Si esa propuesta ya va en
+ * vuelo, el servidor contesta esa. 402 sin cuota; 409 con el tope de 3 en
+ * vuelo o si la anterior acaba de terminar.
+ */
+export function requestChatImage(
+  chatId: string,
+  body: GenerateChatImageBody,
+): Promise<LibraryGenerationDto> {
+  return apiFetch<LibraryGenerationDto>(
+    `/api/chats/${encodeURIComponent(chatId)}/image-generations`,
+    { method: "POST", body },
+  );
+}
+
+/** La más nueva por propuesta del chat: al abrirlo, al terminar el turno y al reconectar. */
+export function fetchChatImages(chatId: string): Promise<ChatImageGenerationsDto> {
+  return apiFetch<ChatImageGenerationsDto>(
+    `/api/chats/${encodeURIComponent(chatId)}/image-generations`,
+  );
 }

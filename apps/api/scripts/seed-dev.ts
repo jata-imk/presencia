@@ -38,6 +38,7 @@ import {
 import type { CardContent, SocialNetwork } from "@presencia/shared";
 import { seedAnaliticas } from "./seed-analiticas.js";
 import { seedBiblioteca, type BibliotecaSembrada } from "./seed-biblioteca.js";
+import { seedImagenChat, type ImagenChatSembrada } from "./seed-imagen-chat.js";
 import { seedTurnStates } from "./seed-estados.js";
 import { seedRitmo } from "./seed-ritmo.js";
 import { seedVozViva } from "./seed-voz-viva.js";
@@ -96,6 +97,12 @@ async function seed(): Promise<void> {
     logBiblioteca(
       await dbService.runWithTenant(yaExiste.id, (tx) =>
         seedBiblioteca(tx, yaExiste.id, buildAssetStorage()),
+      ),
+    );
+    // F12 PR11a-2: las propuestas de imagen del chat vuelven a su estado.
+    logImagenChat(
+      await dbService.runWithTenant(yaExiste.id, (tx) =>
+        seedImagenChat(tx, yaExiste.id, buildAssetStorage()),
       ),
     );
     // F12: Analíticas se ancla a "ahora"; sembrarla otra vez la mantiene fresca.
@@ -195,13 +202,15 @@ async function seed(): Promise<void> {
     const estados = await seedTurnStates(tx, user.id);
     const vozViva = await seedVozViva(tx, user.id);
     const biblioteca = await seedBiblioteca(tx, user.id, buildAssetStorage());
+    const imagenChat = await seedImagenChat(tx, user.id, buildAssetStorage());
     const analiticas = await seedAnaliticas(tx, user.id);
 
-    return { rows, ritmo, estados, vozViva, biblioteca, analiticas };
+    return { rows, ritmo, estados, vozViva, biblioteca, imagenChat, analiticas };
   });
   logTurnStates(creados.estados);
   logVozViva(creados.vozViva);
   logBiblioteca(creados.biblioteca);
+  logImagenChat(creados.imagenChat);
   logAnaliticas(creados.analiticas);
 
   console.log(
@@ -505,6 +514,14 @@ function logVozViva(count: number): void {
   console.log(
     `· Voz viva: ${String(count)} publicaciones sin emojis en "Voz viva: ediciones de ejemplo" ` +
       "(propuesta en Configuración › Voz de marca).",
+  );
+}
+
+function logImagenChat(sembrada: ImagenChatSembrada): void {
+  console.log(
+    `· Imagen en el chat: ${String(sembrada.propuestas)} propuestas en ` +
+      `"Imagen en el chat: propuestas de ejemplo" (${String(sembrada.sinGenerar)} sin generar, ` +
+      "una de hace 9 días; lista, falló, rechazada y eliminada).",
   );
 }
 

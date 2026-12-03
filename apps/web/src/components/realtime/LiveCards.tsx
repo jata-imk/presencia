@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { ChatSummary, LibraryGenerationDto, PublicationCardDto } from "@presencia/shared";
 import { useCardsStore } from "../../stores/cards-store.js";
+import { useChatImageStore } from "../../stores/chat-image-store.js";
 import { useChatsStore } from "../../stores/chats-store.js";
 import { useLibraryGenerationStore } from "../../stores/library-generation-store.js";
 
@@ -38,6 +39,10 @@ const STALE_MS = 50_000;
  * F12 PR10b: también trae `image-batch`, la imagen suelta de Biblioteca
  * (`library-generation-store`). Revalidar incluye preguntar por la que va en
  * vuelo: un `done` perdido en el corte dejaría la celda "Generando…" colgada.
+ *
+ * F12 PR11a-2: las del chat (`origin: "chat"`) van además a
+ * `chat-image-store`, por propuesta, y revalidar vuelve a pedir las del chat
+ * abierto: un `done` perdido dejaría su bloque en "Generando tu imagen…".
  */
 export function LiveCards(): null {
   const apply = useCardsStore((s) => s.apply);
@@ -55,6 +60,7 @@ export function LiveCards(): null {
       return Promise.all([
         revalidateCards(),
         useLibraryGenerationStore.getState().load(),
+        useChatImageStore.getState().revalidate(),
         withChats && chats ? refreshChats() : Promise.resolve(),
         withChats && archivedChats ? refreshArchived() : Promise.resolve(),
       ]);
@@ -127,9 +133,11 @@ export function LiveCards(): null {
       });
       es.addEventListener("image-batch", (event) => {
         seen();
-        useLibraryGenerationStore
-          .getState()
-          .apply(JSON.parse((event as MessageEvent<string>).data) as LibraryGenerationDto);
+        const dto = JSON.parse((event as MessageEvent<string>).data) as LibraryGenerationDto;
+        // Biblioteca recibe todas: de las del chat solo cuenta el `done`, para
+        // recargar su cuadrícula (lib/library/generation.ts).
+        useLibraryGenerationStore.getState().apply(dto);
+        if (dto.origin === "chat") useChatImageStore.getState().apply(dto);
       });
       es.addEventListener("resync", () => {
         seen();

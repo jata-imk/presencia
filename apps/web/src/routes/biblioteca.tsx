@@ -1,6 +1,6 @@
 import { Loader2, Sparkles, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   ASSET_UPLOAD_MIME_TYPES,
   assetContentUrl,
@@ -135,10 +135,25 @@ export function LibraryPage() {
   const [filters, setFilters] = useState(NO_FILTERS);
   const [text, setText] = useState("");
   const [view, setView] = useState<LibraryView>("grid");
-  const [openId, setOpenId] = useState<string | null>(null);
+  // F12 PR11a-2: "Ver en Biblioteca" desde el chat llega con `?imagen=<id>`
+  // y abre su detalle. En cuanto el detalle cambia (se cierra, se abre otra,
+  // otra versión), el parámetro se va: recargar no reabre la de antes.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [openId, setOpenId] = useState<string | null>(() => searchParams.get("imagen"));
   const [selection, setSelection] = useState<LibrarySelection>(NO_SELECTION);
   const [deleting, setDeleting] = useState<LibraryAssetDto[] | null>(null);
   const navigate = useNavigate();
+  useEffect(() => {
+    const param = searchParams.get("imagen");
+    if (param === null || param === openId) return;
+    setSearchParams(
+      (params) => {
+        params.delete("imagen");
+        return params;
+      },
+      { replace: true },
+    );
+  }, [openId, searchParams, setSearchParams]);
 
   const query = useDebouncedValue(text.trim(), SEARCH_DELAY_MS);
   const search = useMemo(() => queryString(toQuery(filters, query)), [filters, query]);

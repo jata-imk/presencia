@@ -280,6 +280,17 @@ cobra. El botón muestra el porcentaje de cuota, nunca créditos.
 - **Lista:** "Generar otra" limpia la descripción y conserva proporción y estilo.
 - **Sin cuota:** el mismo modal de cuota del resto de la app, no un aviso dentro del modal como dibujó el diseño (decisión de Jose, 2026-11-30). Lo que se escribió se pierde.
 
+### Cómo quedó en el chat (F12 PR11a-2a)
+
+El bloque de la propuesta (diseño `rd-image.jsx` de "Presencia - Chat"): un borde, "Imagen" arriba y nada de card, red ni panel.
+
+- **Propuesta:** la descripción (se toca para editarla) y la proporción, con "Generar · X% de tu cuota". Lo editado vive en la pantalla hasta el clic: recargar antes de generar vuelve a lo que propuso el asistente. Si la propuesta no es de hoy, el encabezado dice "Propuesta del 9 de nov".
+- **Generando y lista:** el marco en su proporción (272, 300 o 420 px; en el celular, todo el ancho). Lista lleva "Ver en Biblioteca", que abre su detalle (`/biblioteca?imagen=…`), y "Descargar"; tocar la imagen la abre en grande.
+- **Falló:** "Reintentar" con lo mismo que se pidió. **Rechazada:** el aviso, la descripción editable y "Generar" **con su precio** (el diseño lo quitaba; Jose lo dejó, 2026-12-02).
+- **Eliminada:** si se generó y después la borraste de Biblioteca, el bloque dice "La eliminaste de tu Biblioteca" y la vuelve a ofrecer, con precio: generarla otra vez se cobra otra vez.
+- **Sin cuota:** en el bloque, "Te quedaste sin cuota este mes. Ver plan", sin botón. A diferencia del modal de Biblioteca, no abre el modal de cuota: el bloque vive en la conversación, y el aviso se queda donde se pidió.
+- **Tres en vuelo:** la cuarta no sale; el bloque dice "Ya tienes 3 imágenes generándose. Espera a que termine una." y el botón sigue ahí.
+
 ### Solo imagen
 
 - **Video con IA** sigue fuera (overview §8): caro, lento y de calidad dudosa.

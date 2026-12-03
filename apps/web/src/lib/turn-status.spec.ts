@@ -132,6 +132,25 @@ describe("replyContent", () => {
     ).toBe("tools");
   });
 
+  it("una propuesta de imagen sin texto cuenta; pasado el tope o a medias, no", () => {
+    const imagen = (state: string, output?: unknown) =>
+      conPartes([{ type: "tool-crear_imagen", toolCallId: "i", state, input: {}, output }]);
+    expect(
+      replyContent(
+        imagen("output-available", {
+          proposalId: "p1",
+          description: "Fondo de acuarela",
+          aspectRatio: "4:5",
+          proposedAt: "2026-12-02T10:00:00.000Z",
+        }),
+      ),
+    ).toBe("tools");
+    expect(replyContent(imagen("output-available", { proposalId: null, limite: true }))).toBe(
+      "none",
+    );
+    expect(replyContent(imagen("input-available"))).toBe("none");
+  });
+
   it("texto en cuanto hay algo escrito", () => {
     expect(replyContent(msg("a0", "assistant", "Aquí va"))).toBe("text");
   });

@@ -108,6 +108,15 @@ export function afterLoad(
 export type GenerationStage = "idle" | "generating" | "done" | "failed" | "blocked";
 
 /**
+ * Cómo terminó una suelta que no salió: el mismo copy en el modal de
+ * Biblioteca y en el bloque del chat (F12 PR11a-2).
+ */
+export const GENERATION_NOT_DONE_COPY = {
+  failed: "No pudimos generar la imagen. No se cobró.",
+  blocked: "No pudimos generar eso. Prueba describirla de otra forma. No se cobró.",
+} as const;
+
+/**
  * Lo que pinta el modal: el lote que se le mostró (`shownBatchId`) si sigue
  * siendo el que seguimos; si no, el formulario en reposo.
  */

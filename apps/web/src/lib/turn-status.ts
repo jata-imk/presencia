@@ -1,5 +1,7 @@
 import {
+  imageProposalOf,
   isCardToolPart,
+  isImageToolPart,
   isMemoryToolPart,
   isViewToolPart,
   isWebToolPart,
@@ -82,14 +84,16 @@ export function replyContent(message: ChatUIMessage): ReplyContent {
     return "text";
   }
   // F10.10: leer y buscar también se ven (la línea de pasos de Steps.tsx).
-  // F10.11: volver a ver un adjunto, igual.
+  // F10.11: volver a ver un adjunto, igual. F12 PR11a-2: una propuesta de
+  // imagen es su propio bloque (sin propuesta, pasado el tope, no se pinta).
   if (
     message.parts.some(
       (part) =>
         isCardToolPart(part) ||
         isMemoryToolPart(part) ||
         isWebToolPart(part) ||
-        isViewToolPart(part),
+        isViewToolPart(part) ||
+        (isImageToolPart(part) && imageProposalOf(part) !== null),
     )
   ) {
     return "tools";
