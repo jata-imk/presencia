@@ -7,7 +7,7 @@ import {
 } from "@presencia/shared";
 import {
   SUMMARIZED_IMAGES_SHOWN,
-  estadoOf,
+  stateOf,
   imageProposalForModel,
   imageProposalIdsIn,
   imageProposalLines,
@@ -71,7 +71,7 @@ function salidaDe(messages: UIMessage[], index = 0): CreateImageModelOutput {
   return part.output;
 }
 
-describe("estadoOf", () => {
+describe("stateOf", () => {
   it.each([
     ["generating", "generando"],
     ["done", "lista"],
@@ -79,12 +79,12 @@ describe("estadoOf", () => {
     ["blocked", "rechazada"],
     ["deleted", "eliminada"],
   ] as const)("%s → %s", (status, estado) => {
-    expect(estadoOf(PROPUESTA, new Map([[PROPUESTA, generacion({ status })]]))).toBe(estado);
+    expect(stateOf(PROPUESTA, new Map([[PROPUESTA, generacion({ status })]]))).toBe(estado);
   });
 
   it("sin generación es una propuesta; sin lectura, desconocido", () => {
-    expect(estadoOf(PROPUESTA, new Map())).toBe("propuesta");
-    expect(estadoOf(PROPUESTA, null)).toBe("desconocido");
+    expect(stateOf(PROPUESTA, new Map())).toBe("propuesta");
+    expect(stateOf(PROPUESTA, null)).toBe("desconocido");
   });
 });
 
@@ -137,8 +137,14 @@ describe("withLiveImages", () => {
       input: {},
     } as unknown as UIMessage["parts"][number];
     const mensajes = [asistente("a", limite, aMedias)];
-    expect(withLiveImages(mensajes, new Map())).toEqual(mensajes);
+    const out = withLiveImages(mensajes, new Map());
+    expect(out[0]!.parts[1]).toBe(aMedias);
     expect(imageProposalIdsIn(mensajes)).toEqual([]);
+    // La del tope, en un turno anterior, se lee en pasado (review del PR 11a-2b).
+    const pasada = (out[0]!.parts[0] as unknown as { output: CreateImageModelOutput }).output;
+    expect(pasada).toMatchObject({ proposalId: null, limite: true, pasada: true });
+    expect(imageProposalForModel(pasada)).toContain("no se registró y no existe");
+    expect(imageProposalForModel({ proposalId: null, limite: true })).toContain("en este mensaje");
   });
 });
 

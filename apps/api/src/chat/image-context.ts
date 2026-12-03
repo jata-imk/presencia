@@ -30,15 +30,19 @@ export type ImageForContext = Pick<
 >;
 
 /** El estado de una propuesta, como lo lee el modelo. */
-export type ImageEstado =
+export type ImageState =
   "propuesta" | "generando" | "lista" | "fallo" | "rechazada" | "eliminada" | "desconocido";
 
 /**
  * El output de la parte después de la dieta. Solo existe del lado del modelo:
- * lo que se guarda y lo que ve la UI sigue siendo `CreateImageOutput`.
+ * lo que se guarda y lo que ve la UI sigue siendo `CreateImageOutput`. Las
+ * llaves van en español como las del contrato de la tool (`descripcion`,
+ * `limite`) y las de `leer_enlace` (`contexto`): son lo que el modelo lee.
  */
 export type CreateImageModelOutput = CreateImageOutput & {
-  estado?: ImageEstado;
+  estado?: ImageState;
+  /** La propuesta que pasó el tope en un turno anterior (no en el de ahora). */
+  pasada?: true;
   /** Con lo que se generó, si el creator la editó antes del clic. */
   descripcionGenerada?: string;
   proporcionGenerada?: ImageAspectRatio;
@@ -65,6 +69,15 @@ function isProposalPart(
   return p.state === "output-available" && typeof p.output?.proposalId === "string";
 }
 
+/** Una propuesta que pasó el tope del turno: la tool no la registró. */
+function isLimitPart(part: UIMessage["parts"][number]): boolean {
+  if (part.type !== PART_TYPE) return false;
+  const p = part as { state?: unknown; output?: { proposalId?: unknown; limite?: unknown } };
+  return (
+    p.state === "output-available" && p.output?.proposalId === null && p.output.limite === true
+  );
+}
+
 function proposalsIn(messages: UIMessage[]): Proposal[] {
   return messages.flatMap((message) =>
     message.parts.flatMap((part) => (isProposalPart(part) ? [part.output] : [])),
@@ -77,10 +90,10 @@ export function imageProposalIdsIn(messages: UIMessage[]): string[] {
 }
 
 /** El estado de una propuesta: sin generación es una propuesta; sin lectura, desconocido. */
-export function estadoOf(
+export function stateOf(
   proposalId: string,
   generations: ReadonlyMap<string, ImageForContext> | null,
-): ImageEstado {
+): ImageState {
   if (!generations) return "desconocido";
   const generation = generations.get(proposalId);
   if (!generation) return "propuesta";
@@ -101,23 +114,29 @@ export function estadoOf(
 /**
  * Cada propuesta con su estado de hoy. `generations` es `null` si la lectura
  * falló: el turno sigue, y el modelo sabe que no conoce el estado en vez de
- * suponer que sigue sin generar.
+ * suponer que sigue sin generar. La que pasó el tope en un turno anterior se
+ * marca `pasada`: su línea va en pasado, no como una orden de este turno
+ * (review del PR 11a-2b).
  */
 export function withLiveImages(
   messages: UIMessage[],
   generations: ReadonlyMap<string, ImageForContext> | null,
 ): UIMessage[] {
   return messages.map((message) => {
-    if (!message.parts.some(isProposalPart)) return message;
+    if (!message.parts.some((part) => isProposalPart(part) || isLimitPart(part))) return message;
     return {
       ...message,
       parts: message.parts.map((part) => {
+        if (isLimitPart(part)) {
+          const limit = part as UIMessage["parts"][number] & { output: CreateImageModelOutput };
+          return { ...limit, output: { ...limit.output, pasada: true } };
+        }
         if (!isProposalPart(part)) return part;
         const { output } = part;
         const generation = generations?.get(output.proposalId);
         const next: CreateImageModelOutput = {
           ...output,
-          estado: estadoOf(output.proposalId, generations),
+          estado: stateOf(output.proposalId, generations),
           ...(generation && generation.description !== output.description
             ? { descripcionGenerada: generation.description }
             : {}),
@@ -131,7 +150,7 @@ export function withLiveImages(
   });
 }
 
-const STATE_TEXT: Record<ImageEstado, string> = {
+const STATE_TEXT: Record<ImageState, string> = {
   propuesta: 'propuesta, sin generar: el creator todavía no le da clic a "Generar"',
   generando: "se está generando ahora (el creator le dio clic); todavía no está lista",
   lista: "lista: el creator la generó y ya está en su Biblioteca",
@@ -153,6 +172,12 @@ const shortId = (proposalId: string) => proposalId.slice(0, 8);
  */
 export function imageProposalForModel(output: CreateImageModelOutput): string {
   if (output.proposalId === null) {
+    if (output.pasada) {
+      return (
+        `[En ese mensaje pediste más imágenes que el tope (${String(IMAGE_PROPOSALS_PER_TURN)} por mensaje): ` +
+        "esta no se registró y no existe.]"
+      );
+    }
     return (
       `No se registró esta propuesta: ya propusiste ${String(IMAGE_PROPOSALS_PER_TURN)} imágenes ` +
       "en este mensaje, el máximo. No digas que la propusiste; si el creator la quiere, que te " +
@@ -201,7 +226,7 @@ export function summarizedImagesBlock(
     const generation = generations?.get(proposal.proposalId);
     const description = safeName(generation?.description ?? proposal.description, 300);
     const ratio = generation?.aspectRatio ?? proposal.aspectRatio;
-    return `- ${shortId(proposal.proposalId)} (${ratio}), ${STATE_TEXT[estadoOf(proposal.proposalId, generations)]}: "${description}"`;
+    return `- ${shortId(proposal.proposalId)} (${ratio}), ${STATE_TEXT[stateOf(proposal.proposalId, generations)]}: "${description}"`;
   });
   return `Imágenes que propusiste antes en esta conversación, con su estado de hoy:\n${lines.join("\n")}`;
 }

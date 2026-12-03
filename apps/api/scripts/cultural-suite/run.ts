@@ -25,8 +25,10 @@
 // - AI_SUITE_REPORT_SUFFIX="-releer" se agrega al nombre del reporte.
 // - Un id de AI_SUITE_PROMPTS que termina en * es un prefijo ("releer-*").
 // F12 PR11a-2b: los casos de la imagen propuesta ("imagen-*", y
-// "telegram-imagen") también corren solo con el filtro; la tool crear_imagen
-// es la de producción (no tiene dependencias ni efectos).
+// "telegram-imagen") también corren solo con el filtro. La tool crear_imagen
+// (la de producción: sin dependencias ni efectos) va en TODOS los casos, como
+// en el chat real: un reporte de antes de F12 puede contar distinto las
+// tools de un "post con foto".
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { stepCountIs, streamText, tool, type ModelMessage, type ToolSet } from "ai";
@@ -317,12 +319,15 @@ async function runPrompt(
   }
 }
 
-/** Lo que ve el creator, en minúsculas: el texto y las cards (no leer ni buscar). */
+/**
+ * Lo que ve el creator, en minúsculas: el texto, las cards y la descripción
+ * de una imagen propuesta (la lee en el bloque); no lo que leyó o buscó.
+ */
 function visibleText(result: RunResult): string {
   return [
     result.text,
     ...result.toolAttempts
-      .filter((a) => !NON_CARD_TOOLS.has(a.toolName))
+      .filter((a) => !NON_CARD_TOOLS.has(a.toolName) || a.toolName === CREATE_IMAGE_TOOL_NAME)
       .map((a) => JSON.stringify(a.input)),
   ]
     .join("\n")
