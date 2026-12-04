@@ -36,6 +36,18 @@ describe("decidirAgregar", () => {
     expect(decidirAgregar(llena, "Casi sin emojis")).toEqual({ tipo: "lleno" });
   });
 
+  it("si dice lo contrario de un rasgo que ya está, no entra (review del PR 14)", () => {
+    expect(decidirAgregar(["Usa muchos emojis"], "Casi sin emojis")).toEqual({
+      tipo: "contradice",
+    });
+    // Aunque la voz esté llena: arreglar la contradicción va primero.
+    expect(decidirAgregar([...llena.slice(1), "Usa muchos emojis"], "Casi sin emojis")).toEqual({
+      tipo: "contradice",
+    });
+    // Un rasgo libre (de la revisión con IA) que no toca los del texto pasa.
+    expect(decidirAgregar(["Usa muchos emojis"], "Dice «padre»").tipo).toBe("agregar");
+  });
+
   it("si cabe, va al final", () => {
     expect(decidirAgregar(["Frases cortas"], "Casi sin emojis")).toEqual({
       tipo: "agregar",

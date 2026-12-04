@@ -110,6 +110,27 @@ describe("qué dice «Así escribes»", () => {
     expect(rasgoDice("Sin emojis, usa hashtags", "emojis", "sin")).toBe(true);
   });
 
+  it("una lista sigue el lado de su primera cláusula (review del PR 14)", () => {
+    const nota = "Evita emojis, hashtags y exclamaciones";
+    expect(rasgoDice(nota, "emojis", "sin")).toBe(true);
+    expect(rasgoDice(nota, "hashtags", "sin")).toBe(true);
+    expect(rasgoDice(nota, "exclamaciones", "sin")).toBe(true);
+    expect(rasgoDice(nota, "hashtags", "con")).toBe(false);
+    expect(rasgoCubreRegla(nota, "hashtags")).toBe(true);
+    // El verbo también se hereda.
+    expect(rasgoDice("Abre con un dato, nunca con pregunta", "pregunta", "sin")).toBe(true);
+    expect(rasgoDice("Abre con un dato, nunca con pregunta", "pregunta", "con")).toBe(false);
+  });
+
+  it("el «sin» no cruza a la otra mitad, y «casi» solo no niega (review del PR 14)", () => {
+    expect(rasgoDice("Sin hashtags y con emojis", "emojis", "sin")).toBe(false);
+    expect(rasgoDice("Sin hashtags y con emojis", "emojis", "con")).toBe(true);
+    expect(rasgoDice("Sin hashtags y con emojis", "hashtags", "sin")).toBe(true);
+    expect(rasgoDice("Casi siempre usa emojis", "emojis", "sin")).toBe(false);
+    expect(rasgoDice("Casi siempre usa emojis", "emojis", "con")).toBe(true);
+    expect(rasgoDice("Casi nunca usa emojis", "emojis", "sin")).toBe(true);
+  });
+
   it("«Aprender de mis ediciones» sigue usando el mismo texto y la misma regla", () => {
     expect(rasgoQueSeSuma("emojis", "sin")).toBe("Casi sin emojis");
     expect(rasgoCubreRegla("Sin emojis", "emojis")).toBe(true);

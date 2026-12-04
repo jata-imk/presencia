@@ -31,6 +31,16 @@ export interface OpcionesDeAutoguardado<P> {
   alCambiar: (estados: ReadonlyMap<string, EstadoDeCampo>) => void;
   /** Traduce un error de `enviar` a lo que se le dice al usuario. */
   mensajeDeError: (error: unknown) => string;
+  /**
+   * Un rechazo que no se arregla reenviando (el servidor dijo que ese valor
+   * no va): los campos que salen de la cola y lo que queda del parche. Sin
+   * esto, el valor rechazado viajaba otra vez con el siguiente cambio de
+   * cualquier campo y lo hacía fallar también (review del PR 14 de F12).
+   */
+  noReintentar?: (
+    error: unknown,
+    parche: P,
+  ) => { campos: readonly string[]; resto: P | null } | null;
   retrasoMs?: number;
   /** Cuánto dura visible la marca de "guardado". */
   guardadoVisibleMs?: number;
@@ -138,10 +148,17 @@ export class Autoguardado<P> {
       }
       // De vuelta a la cola, DEBAJO de lo que llegó mientras viajaba: lo nuevo
       // manda sobre lo viejo al combinar. Si no llegó nada nuevo, se queda
-      // esperando al próximo cambio en vez de reintentarse solo.
+      // esperando al próximo cambio en vez de reintentarse solo. Lo que el
+      // servidor rechazó para siempre (`noReintentar`) no vuelve: su error
+      // se queda a la vista.
+      const rechazo = this.opciones.noReintentar?.(error, parche) ?? null;
+      const vuelve = rechazo ? rechazo.resto : parche;
+      const fuera = new Set(rechazo?.campos ?? []);
       const nuevo = this.pendiente;
-      this.pendiente = nuevo === null ? parche : this.opciones.combinar(parche, nuevo);
-      for (const campo of campos) this.camposPendientes.add(campo);
+      if (vuelve !== null) {
+        this.pendiente = nuevo === null ? vuelve : this.opciones.combinar(vuelve, nuevo);
+      }
+      for (const campo of campos) if (!fuera.has(campo)) this.camposPendientes.add(campo);
       if (nuevo === null) return;
     } finally {
       this.enVuelo = false;

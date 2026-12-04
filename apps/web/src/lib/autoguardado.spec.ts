@@ -9,7 +9,15 @@ interface Envio {
   rechazar: (error: Error) => void;
 }
 
-function armar(opciones: { combinar?: (a: Parche, b: Parche) => Parche } = {}) {
+function armar(
+  opciones: {
+    combinar?: (a: Parche, b: Parche) => Parche;
+    noReintentar?: (
+      error: unknown,
+      parche: Parche,
+    ) => { campos: readonly string[]; resto: Parche | null } | null;
+  } = {},
+) {
   const envios: Envio[] = [];
   let estados: ReadonlyMap<string, EstadoDeCampo> = new Map();
   const motor = new Autoguardado<Parche>({
@@ -22,6 +30,7 @@ function armar(opciones: { combinar?: (a: Parche, b: Parche) => Parche } = {}) {
       estados = nuevos;
     },
     mensajeDeError: (error) => (error instanceof Error ? error.message : "falló"),
+    ...(opciones.noReintentar ? { noReintentar: opciones.noReintentar } : {}),
     retrasoMs: 800,
     guardadoVisibleMs: 2000,
   });
@@ -136,6 +145,29 @@ describe("Autoguardado", () => {
     envios[1]?.resolver();
     await microtareas();
     expect(estado("allowed")).toEqual({ tipo: "guardado" });
+  });
+
+  it("un rechazo para siempre sale de la cola; lo demás del parche vuelve (review del PR 14)", async () => {
+    const { motor, envios, estado } = armar({
+      noReintentar: (error, parche) => {
+        if (!(error instanceof Error) || error.message !== "Ese ejemplo no va") return null;
+        const resto = { ...parche };
+        delete resto.ejemplos;
+        return { campos: ["ejemplos"], resto: Object.keys(resto).length > 0 ? resto : null };
+      },
+    });
+    motor.programar("allowed", { allowed: ["wey"] });
+    motor.programar("ejemplos", { ejemplos: ["x"] }, { inmediato: true });
+    await microtareas();
+    envios[0]?.rechazar(new Error("Ese ejemplo no va"));
+    await microtareas();
+    expect(estado("ejemplos")?.tipo).toBe("error");
+    expect(motor.tienePendiente("ejemplos")).toBe(false);
+    expect(motor.tienePendiente("allowed")).toBe(true);
+
+    motor.programar("banned", { banned: ["godín"] }, { inmediato: true });
+    await microtareas();
+    expect(envios[1]?.parche).toEqual({ allowed: ["wey"], banned: ["godín"] });
   });
 
   it("si falla con algo nuevo en cola, lo nuevo manda y sale enseguida", async () => {

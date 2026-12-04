@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn, userEvent, within } from "storybook/test";
 import { PUBLICADAS } from "../../stories/fixtures/cards.js";
+import { textoDeEjemplo } from "../../lib/voz/ejemplo-de-publicada.js";
 import { ElegirDePublicadas } from "./ElegirDePublicadas.js";
 
 // "Elegir de tus publicadas" (F12 PR13), derivado del modal "Elegir de
@@ -13,7 +14,7 @@ import { ElegirDePublicadas } from "./ElegirDePublicadas.js";
 const CON_PUBLICADAS = { "/api/cards": { body: PUBLICADAS } };
 
 async function elegirLaPrimera() {
-  const [first] = await within(document.body).findAllByRole("radio");
+  const [first] = await within(document.body).findAllByRole("button", { pressed: false });
   if (first) await userEvent.click(first);
 }
 
@@ -38,6 +39,18 @@ type Story = StoryObj<typeof meta>;
 export const ConPublicadas: Story = {
   name: "Con publicadas",
   args: { otroSourceCardId: "pub-tiktok" },
+};
+
+/**
+ * El ejemplo 2 es un texto pegado igual al de la publicada de Instagram: esa
+ * fila sale apagada como si fuera la misma (review del PR 14).
+ */
+export const MismoTextoQueElOtro: Story = {
+  name: "Mismo texto que el otro ejemplo",
+  args: {
+    numero: 1,
+    otroTexto: textoDeEjemplo(PUBLICADAS[0]!.content)?.text ?? "",
+  },
 };
 
 export const ConUnaElegida: Story = {

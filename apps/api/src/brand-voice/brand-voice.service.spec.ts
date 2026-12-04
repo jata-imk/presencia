@@ -1,6 +1,10 @@
 import { NotFoundException } from "@nestjs/common";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { createBrandVoiceBodySchema, updateBrandVoiceBodySchema } from "@presencia/shared";
+import {
+  createBrandVoiceBodySchema,
+  REFERENCE_EXAMPLE_REJECTED,
+  updateBrandVoiceBodySchema,
+} from "@presencia/shared";
 import type { BrandVoiceRepository, BrandVoiceRow } from "./brand-voice.repository.js";
 import type { DbService, Tx } from "../db/db.service.js";
 
@@ -322,6 +326,15 @@ describe("BrandVoiceService — ejemplos de tus publicadas (F12 PR13)", () => {
       }),
     ).rejects.toThrow("Esa publicación ya es tu otro ejemplo.");
     expect(repo.updateDefault).not.toHaveBeenCalled();
+  });
+
+  it("el 400 de un ejemplo trae su código: la pantalla sabe que fue él (review del PR 14)", async () => {
+    const { service } = conRepo([]);
+    await expect(
+      service.updateDefault("user-1", {
+        referenceExamples: [{ text: "nuevo", sourceCardId: NUEVA }],
+      }),
+    ).rejects.toMatchObject({ response: { code: REFERENCE_EXAMPLE_REJECTED } });
   });
 
   it("los ejemplos pegados no consultan nada", async () => {

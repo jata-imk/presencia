@@ -88,8 +88,10 @@ function thumbProps(card: PublicationCardDto, now: number) {
   return {
     kind: content.archetype,
     assetId: coverAssetId(content),
-    // Imágenes, no slides: un slide sin imagen todavía no se publica.
-    images: content.archetype !== "video_script" && content.slides ? content.assetIds.length : 0,
+    // Slides, como la línea de al lado ("Carrusel · 3 slides"): con imágenes
+    // la miniatura decía "1/2" junto a "3 slides" en un carrusel a medias
+    // (review del PR 14). Lo que falta lo dice el aviso de abajo.
+    images: content.archetype !== "video_script" ? (content.slides?.length ?? 0) : 0,
     generating: effectiveImageJob(card.imageJob, now)?.status === "generating",
   };
 }

@@ -57,7 +57,7 @@ export function AsiEscribes({ rasgos, onCambiar, estado }: AsiEscribesProps) {
       id="asi-escribes"
       tabIndex={-1}
       aria-labelledby="asi-escribes-titulo"
-      className="mb-4 scroll-mt-4 rounded-xl border-[1.5px] border-line-focus bg-card p-4 shadow-sm outline-none md:p-5"
+      className="mb-4 scroll-mt-4 rounded-xl border-[1.5px] border-line-focus bg-card p-4 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-line-focus md:p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div>

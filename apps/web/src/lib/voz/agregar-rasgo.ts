@@ -4,6 +4,7 @@ import {
   STYLE_NOTES_MAX,
   estadoDeVoz,
   normalizeExpression,
+  rasgoDice,
   type BrandVoiceDto,
   type DecisionDeVoz,
   type DireccionDeRasgo,
@@ -23,13 +24,26 @@ export type ResultadoDeAgregar = "ok" | "lleno" | "contradice" | "error";
 export type DecisionDeAgregar =
   /** Ya hay un rasgo que dice lo mismo (sin importar mayúsculas ni acentos). */
   | { tipo: "ya_esta" }
+  /** Dice lo contrario de un rasgo que ya está ("Casi sin emojis" con "Usa emojis"). */
+  | { tipo: "contradice" }
   /** Ya tiene los 8: hay que quitar uno primero. */
   | { tipo: "lleno" }
   | { tipo: "agregar"; siguientes: string[] };
 
+/**
+ * Lo mismo para las dos puertas. La contradicción se lee del texto del rasgo,
+ * no de quién lo propone: así también la ve «Aprender de mis ediciones», que
+ * antes sumaba «Casi sin emojis» junto a «Usa muchos emojis» (review del PR 14).
+ */
 export function decidirAgregar(rasgos: readonly string[], rasgo: string): DecisionDeAgregar {
   const nuevo = normalizeExpression(rasgo);
   if (rasgos.some((nota) => normalizeExpression(nota) === nuevo)) return { tipo: "ya_esta" };
+  const contradice = RASGOS_DE_TEXTO.some((r) =>
+    DIRECCIONES_DE_RASGO.some(
+      (d) => rasgoDice(rasgo, r, d) && estadoDeVoz(rasgos, r, d).estado === "contradice",
+    ),
+  );
+  if (contradice) return { tipo: "contradice" };
   if (rasgos.length >= STYLE_NOTES_MAX) return { tipo: "lleno" };
   return { tipo: "agregar", siguientes: [...rasgos, rasgo] };
 }
@@ -101,7 +115,7 @@ export async function agregarRasgoAlServidor(
     }
     const decision = decidirAgregar(voz.styleNotes, rasgo);
     if (decision.tipo === "ya_esta") return "ok";
-    if (decision.tipo === "lleno") return "lleno";
+    if (decision.tipo === "lleno" || decision.tipo === "contradice") return decision.tipo;
     await apiFetch<BrandVoiceDto>("/api/brand-voice", {
       method: "PATCH",
       body: { styleNotes: decision.siguientes },

@@ -301,6 +301,8 @@ export const updateBrandVoiceBodySchema = z.object({
   useAnglicisms: z.boolean().optional(),
   keyTopics: tagList(20).optional(),
   preferredCtas: z.array(ctaTag).max(20).optional(),
+  // Un 400 por los ejemplos trae `code: REFERENCE_EXAMPLE_REJECTED`: así la
+  // pantalla sabe que fueron ellos, y no otro campo del mismo PATCH.
   referenceExamples: z.array(brandVoiceReferenceExampleSchema).max(2).optional(),
   // F12.5: «Así escribes» (reemplazo total de la lista) y «Datos fijos de tu
   // marca». `null` o "" en businessFacts = borrarlos.
@@ -464,3 +466,6 @@ export const vozDestiladaSchema = z.object({
   keyTopics: z.array(shortTag).max(6),
 });
 export type VozDestiladaDto = z.infer<typeof vozDestiladaSchema>;
+
+/** El `code` del 400 cuando el servidor rechaza un ejemplo de referencia (F12 PR 13). */
+export const REFERENCE_EXAMPLE_REJECTED = "reference_example_rejected";

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "./api.js";
-import { Autoguardado, type EstadoDeCampo } from "./autoguardado.js";
+import { Autoguardado, type EstadoDeCampo, type OpcionesDeAutoguardado } from "./autoguardado.js";
 
 const ERROR_POR_DEFECTO = "No pudimos guardar. Vuelve a intentarlo.";
 
 interface Opciones<P> {
   enviar: (parche: P) => Promise<void>;
   combinar: (anterior: P, nuevo: P) => P;
+  noReintentar?: OpcionesDeAutoguardado<P>["noReintentar"];
 }
 
 /**
@@ -17,12 +18,14 @@ interface Opciones<P> {
  * pantalla, siempre llame a la versión vigente. Al desmontar se manda lo que
  * haya pendiente: salir de la página no puede tirar lo último que se escribió.
  */
-export function useAutoguardado<P>({ enviar, combinar }: Opciones<P>) {
+export function useAutoguardado<P>({ enviar, combinar, noReintentar }: Opciones<P>) {
   const [estados, setEstados] = useState<ReadonlyMap<string, EstadoDeCampo>>(new Map());
   const enviarRef = useRef(enviar);
   enviarRef.current = enviar;
   const combinarRef = useRef(combinar);
   combinarRef.current = combinar;
+  const noReintentarRef = useRef(noReintentar);
+  noReintentarRef.current = noReintentar;
 
   const [motor] = useState(
     () =>
@@ -31,6 +34,7 @@ export function useAutoguardado<P>({ enviar, combinar }: Opciones<P>) {
         combinar: (a, b) => combinarRef.current(a, b),
         alCambiar: setEstados,
         mensajeDeError: (error) => (error instanceof ApiError ? error.message : ERROR_POR_DEFECTO),
+        noReintentar: (error, parche) => noReintentarRef.current?.(error, parche) ?? null,
       }),
   );
 
