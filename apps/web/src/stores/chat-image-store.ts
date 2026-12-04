@@ -85,13 +85,19 @@ export const useChatImageStore = create<ChatImageState>()(
       };
 
       // Abrir el chat, terminar un turno o volver a la pestaña limpia los
-      // avisos: sin cuota pudo dejar de serlo (subió de plan, renovó), y el
-      // bloque sin cuota no tiene botón con qué volver a intentar.
+      // avisos de cuota: sin cuota pudo dejar de serlo (subió de plan,
+      // renovó), y el bloque sin cuota no tiene botón con qué volver a
+      // intentar. Los demás ("ya tienes 3 generándose", "acaba de terminar")
+      // se quedan en el mismo chat: antes se borraban al terminar cada turno,
+      // casi al instante (review del PR 14).
       const load = async (chatId: string) => {
-        set((s) => ({
-          chatId,
-          outcome: Object.keys(s.outcome).length > 0 ? {} : s.outcome,
-        }));
+        set((s) => {
+          if (s.chatId !== chatId) return { chatId, outcome: {} };
+          const keep = Object.entries(s.outcome).filter(([, o]) => o.kind !== "quota");
+          return keep.length === Object.keys(s.outcome).length
+            ? { chatId }
+            : { chatId, outcome: Object.fromEntries(keep) };
+        });
         await fetchInto(chatId);
       };
 

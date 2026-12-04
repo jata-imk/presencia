@@ -116,6 +116,20 @@ describe("generate", () => {
     expect(store().outcome).toEqual({});
   });
 
+  it("el aviso del tope sobrevive al fin del turno; otro chat lo limpia (review del PR 14)", async () => {
+    const tope = "Ya tienes 3 imágenes generándose. Espera a que termine una.";
+    apiFetch
+      .mockResolvedValueOnce({ generations: [] })
+      .mockRejectedValueOnce(new ApiError(tope, 409, { message: tope }))
+      .mockResolvedValue({ generations: [] });
+    await store().load(CHAT);
+    await store().generate(CHAT, "p1", VALUES);
+    await store().load(CHAT);
+    expect(store().outcome.p1).toEqual({ kind: "conflict", message: tope });
+    await store().load("otro-chat");
+    expect(store().outcome).toEqual({});
+  });
+
   it("«acaba de terminar»: el GET trae la imagen y el aviso del 409 se va", async () => {
     const msg = "Tu imagen anterior acaba de terminar. Inténtalo de nuevo.";
     const recarga = deferred<{ generations: LibraryGenerationDto[] }>();

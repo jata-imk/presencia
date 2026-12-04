@@ -1375,7 +1375,11 @@ el asistente la **propone** en un bloque propio dentro de su
 respuesta: descripción y proporción editables, y "Generar ·
 X% de tu cuota". La propuesta no caduca y sobrevive a
 recargar; la imagen queda en Biblioteca con su chat. No es un
-paso de la línea de pasos: el bloque ya dice qué pasó. El
+paso de la línea de pasos: el bloque ya dice qué pasó. Lo que
+no es bloque sí es paso: mientras se prepara ("Preparando la
+imagen…"), si falló ("No pude preparar la imagen") o si el
+asistente generó una propuesta anterior ("Pedí la imagen que
+propuse antes", cuyo bloque es el de arriba). El
 asistente sabe en qué quedó cada propuesta (sin generar,
 generándose, lista, falló, rechazada o borrada de
 Biblioteca), también las de hace semanas, y nunca dice que ya

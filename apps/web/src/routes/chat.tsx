@@ -261,11 +261,16 @@ function ChatView({
   useEffect(() => {
     if (!chats) void refreshChats();
   }, [refreshChats, chats]);
+  // Las imágenes, solo al terminar un turno: al abrir el chat `status` ya es
+  // "ready" y el efecto de arriba ya las pidió (eran dos GET, review del PR 14).
+  const prevStatus = useRef(status);
   useEffect(() => {
+    const was = prevStatus.current;
+    prevStatus.current = status;
     if (status === "ready") {
       refreshQuota();
       void loadChatCards(chatId);
-      void useChatImageStore.getState().load(chatId);
+      if (was !== "ready") void useChatImageStore.getState().load(chatId);
     }
   }, [status, chatId, refreshQuota, loadChatCards]);
   // El contenido crece por muchos lados (texto en streaming, cards que

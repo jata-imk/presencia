@@ -389,6 +389,19 @@ export function ImageProposalBlock({
     if (batchId && !editingRef.current) setValues(initialValues(proposal, generation));
   }, [batchId]);
 
+  // A media edición la generación arrancó en otro lado (otra pestaña,
+  // Telegram, "genera la de arriba"): el editor se cierra y el bloque muestra
+  // lo que se pidió de verdad. Si no, `editing` quedaba pegado, ningún lote
+  // nuevo se aplicaba y "Reintentar" mandaba texto que nadie pidió (review
+  // del PR 14).
+  const stage = imageBlockStage(generation, proposal.directa === true);
+  const editable = isEditableStage(stage);
+  useEffect(() => {
+    if (editable || !editingRef.current) return;
+    setEditing(false);
+    setValues(initialValues(proposal, generation));
+  }, [editable]);
+
   const dateLabel = useMemo(
     () => dayMonthLabel(proposal.proposedAt, timeZone, new Date()),
     [proposal.proposedAt, timeZone],
@@ -396,7 +409,7 @@ export function ImageProposalBlock({
 
   return (
     <ImageProposalView
-      stage={imageBlockStage(generation, proposal.directa === true)}
+      stage={stage}
       values={values}
       onValues={setValues}
       editing={editing}

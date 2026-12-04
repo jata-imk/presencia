@@ -227,7 +227,7 @@ describe("fraseDeHallazgo", () => {
   });
   it("día: un día contra el resto (0 = lunes)", () => {
     expect(frase(dia({ dia: 1 }))).toBe(
-      "En Facebook, lo que publicaste en martes tuvo [52% más interacción] que el resto de la semana.",
+      "En Facebook, lo que publicaste los martes tuvo [52% más interacción] que el resto de la semana.",
     );
   });
   it("día: los dos lados de la semana", () => {
@@ -256,7 +256,7 @@ describe("baseDeHallazgo", () => {
   });
   it("día", () => {
     expect(baseDeHallazgo(dia({ dia: 6 }))).toBe(
-      "Basado en 26 publicaciones de Facebook (6 en domingo, 20 el resto de la semana)",
+      "Basado en 26 publicaciones de Facebook (6 los domingos, 20 el resto de la semana)",
     );
     expect(baseDeHallazgo(dia("entre_semana"))).toBe(
       "Basado en 26 publicaciones de Facebook (6 entre semana, 20 en fin de semana)",

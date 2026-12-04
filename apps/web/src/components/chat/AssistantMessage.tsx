@@ -2,6 +2,7 @@ import { Copy, History, Layers, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   imageProposalOf,
+  imageStepVisible,
   isCardToolPart,
   isImageToolPart,
   isMemoryToolPart,
@@ -10,12 +11,11 @@ import {
   type CardToolPart,
   type ChatUIMessage,
   type MemoryToolPart,
-  type ViewToolPart,
-  type WebToolPart,
 } from "../../lib/chat-types.js";
 import { withoutCorrectedAttempts } from "../../lib/card-attempts.js";
 import { NETWORK_LABELS } from "../../lib/network-labels.js";
 import { replyContent } from "../../lib/turn-status.js";
+import type { StepPart } from "../../lib/turn-steps.js";
 import { webSources } from "../../lib/web-sources.js";
 import { useMediaQuery } from "../../lib/use-media-query.js";
 import { useCardSelectionStore, useSelectedIds } from "../../stores/card-selection-store.js";
@@ -67,7 +67,7 @@ export function AssistantMessage({
   const blocks: Block[] = [];
   // F10.10: los pasos en una sola lista, en orden: buscar, leer, volver a ver
   // un adjunto (F10.11) y las cards.
-  const stepParts: (CardToolPart | WebToolPart | ViewToolPart)[] = [];
+  const stepParts: StepPart[] = [];
   const memoryParts: MemoryToolPart[] = [];
   const streaming = isLast && streamingNow;
   const visibleCardParts = new Set(
@@ -93,10 +93,13 @@ export function AssistantMessage({
       return;
     }
     // F12 PR11a-2: la imagen que propone el asistente es su propio bloque, en
-    // el orden en que llegó, y no un paso (el bloque ya dice qué pasó).
+    // el orden en que llegó, y no un paso (el bloque ya dice qué pasó). Lo
+    // que no es bloque (corriendo, falló, generó una propuesta anterior) va a
+    // la línea de pasos; pasado el tope del turno no se pinta (review del PR 14).
     if (isImageToolPart(part)) {
       const proposal = imageProposalOf(part);
       if (proposal) blocks.push({ kind: "image", index: i, proposal });
+      else if (imageStepVisible(part)) stepParts.push(part);
       return;
     }
     if (isCardToolPart(part)) {

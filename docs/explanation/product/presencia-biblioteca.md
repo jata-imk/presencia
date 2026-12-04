@@ -198,7 +198,11 @@ Subidas por ti), sin los filtros de red y estado: aquí se busca una imagen, no
 se administra la Biblioteca. Se abre desde la imagen de una card (o de un
 slide del carrusel) con "Usar de Biblioteca", junto a "Subir" y "Usar una que
 adjuntaste". Si no encuentras lo que buscas, "Subir desde tu equipo" está ahí
-mismo: es la misma subida de la card, así que esa imagen nace en ella.
+mismo: es la misma subida de la card, así que esa imagen nace en ella. Si una
+búsqueda o una pestaña falla después de la primera carga, lo de antes se
+queda atenuado con "No pudimos buscar en tu Biblioteca · Reintentar" arriba;
+una pestaña sin imágenes lo dice ("Aún no tienes imágenes subidas por ti"),
+sin pedir otras palabras.
 
 Cualquier imagen tuya sirve para cualquier card, sin importar dónde nació, y
 entra por referencia: es la misma imagen, no una copia. En un carrusel con

@@ -169,6 +169,8 @@ describe("cómo se llama cada imagen", () => {
 
   it("sin chat: lo subido directo es de Biblioteca; lo demás perdió su chat", () => {
     expect(chatLabel(asset())).toBe("Café de especialidad");
+    // Un chat sin título no deja la línea vacía (review del PR 14).
+    expect(chatLabel(asset({ chat: { id: "c1", title: "" } }))).toBe("Chat sin título");
     expect(chatLabel(asset({ chat: null, origin: "uploaded", bornInCard: null }))).toBe(
       "Subida a Biblioteca",
     );

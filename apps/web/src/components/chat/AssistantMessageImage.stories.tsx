@@ -91,3 +91,38 @@ export const PropuestaVieja: Story = {
     ]),
   },
 };
+
+// Review del PR 14: lo que no es bloque se ve en la línea de pasos.
+const pasoDeImagen = (state: string, output?: unknown) => ({
+  type: "tool-crear_imagen",
+  toolCallId: "imagen-paso",
+  state,
+  input: { descripcion: DESCRIPCION_KRAFT, proporcion: "1:1" },
+  ...(output ? { output } : {}),
+});
+
+/** "Genera la de arriba": el bloque es el de esa propuesta; aquí, el paso. */
+export const GeneraLaAnterior: Story = {
+  name: "Generar una propuesta anterior",
+  args: {
+    message: respuesta([
+      pasoDeImagen("output-available", { proposalId: null, generaPropuesta: "propuesta-kraft" }),
+      texto("Listo, ya la estoy generando arriba. Te aviso cuando esté."),
+    ]),
+  },
+};
+
+export const ImagenConError: Story = {
+  name: "No pudo preparar la imagen",
+  args: {
+    message: respuesta([
+      pasoDeImagen("output-error"),
+      texto("No pude preparar la imagen. ¿La intento con otra descripción?"),
+    ]),
+  },
+};
+
+export const ImagenPreparandose: Story = {
+  name: "Preparando la imagen (en vivo)",
+  args: { message: respuesta([pasoDeImagen("input-available")]), streamingNow: true },
+};

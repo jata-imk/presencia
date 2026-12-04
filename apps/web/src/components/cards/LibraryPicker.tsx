@@ -199,10 +199,13 @@ export function LibraryPicker({
               <span key={i} className="aspect-square animate-pulse rounded-md bg-lib-tile" />
             ))}
           </div>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && !list.error ? (
           filtered ? (
             <p className="px-4 py-14 text-center text-sm text-fg-secondary">
-              Sin resultados. Prueba con otras palabras.
+              {/* Solo la pestaña filtra: no hay palabras que cambiar. */}
+              {text.trim() === "" && tab !== "all"
+                ? `Aún no tienes imágenes ${tab === "generated" ? "generadas con IA" : "subidas por ti"}.`
+                : "Sin resultados. Prueba con otras palabras."}
             </p>
           ) : (
             <div className="flex flex-col items-center gap-2 px-5 py-12 text-center">
@@ -220,6 +223,24 @@ export function LibraryPicker({
           )
         ) : (
           <>
+            {/* La búsqueda o la pestaña falló después de la primera carga: lo
+                de antes sigue a la vista, pero no es la respuesta (review del
+                PR 14). */}
+            {list.error && (
+              <div
+                role="alert"
+                className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-secondary px-3 py-2 text-xs text-fg-secondary"
+              >
+                <span>No pudimos buscar en tu Biblioteca.</span>
+                <button
+                  type="button"
+                  onClick={list.reload}
+                  className="font-semibold text-accent underline-offset-2 hover:underline"
+                >
+                  Reintentar
+                </button>
+              </div>
+            )}
             <div
               role="radiogroup"
               aria-labelledby={titleId}
@@ -294,9 +315,7 @@ export function LibraryPicker({
       <div className="flex flex-wrap items-center gap-3 border-t border-line bg-app px-5 py-3.5 sm:px-6">
         <div className="flex min-w-0 flex-[1_1_200px] items-center">
           {busy && !using ? (
-            <span className="text-xs text-fg-muted">
-              Espera a que termine la imagen que se está generando
-            </span>
+            <span className="text-xs text-fg-muted">Espera a que termine la imagen en curso</span>
           ) : selected ? (
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium text-fg">{assetName(selected)}</p>

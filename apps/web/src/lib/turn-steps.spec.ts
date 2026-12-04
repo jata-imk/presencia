@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ReadLinkOutput, ViewAttachmentOutput, WebSearchOutput } from "@presencia/shared";
 import type { CardToolPart, ViewToolPart, WebToolPart } from "./chat-types.js";
-import { domainOfUrl, stepsExpandable, stepsHeader, turnSteps } from "./turn-steps.js";
+import {
+  domainOfUrl,
+  stepsExpandable,
+  stepsHeader,
+  turnSteps,
+  type StepPart,
+} from "./turn-steps.js";
 
 // F10.10: los pasos de una respuesta (buscar, leer, crear borradores) en una
 // sola lista, y el encabezado que la resume.
@@ -71,6 +77,32 @@ describe("turnSteps + stepsHeader", () => {
       state: "done",
       label: "Busqué 1 vez, leí 2 páginas y creé 1 borrador",
     });
+  });
+
+  // Review del PR 14: el `crear_imagen` que no es bloque se ve como paso.
+  it("una imagen en curso, con error, detenida o pedida de antes", () => {
+    const imagen = (state: string, output?: unknown) =>
+      ({ type: "tool-crear_imagen", toolCallId: "i1", state, input: {}, output }) as StepPart;
+    expect(stepsHeader(turnSteps([imagen("input-available")], true))).toEqual({
+      state: "live",
+      label: "Preparando la imagen…",
+    });
+    expect(stepsHeader(turnSteps([imagen("input-available")], false))).toEqual({
+      state: "stop",
+      label: "Se detuvo la imagen",
+    });
+    expect(stepsHeader(turnSteps([imagen("output-error")], false))).toEqual({
+      state: "fail",
+      label: "No pude preparar la imagen",
+    });
+    const pedida = imagen("output-available", { proposalId: null, generaPropuesta: "p0" });
+    expect(stepsHeader(turnSteps([pedida], false))).toEqual({
+      state: "done",
+      label: "Pedí la imagen que propuse antes",
+    });
+    expect(stepsHeader(turnSteps([search("café"), pedida], false))?.label).toBe(
+      "Busqué 1 vez y pedí 1 imagen",
+    );
   });
 
   it("solo borradores, como antes de F10.10", () => {

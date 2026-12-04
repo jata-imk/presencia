@@ -128,6 +128,15 @@ export function isImageToolPart(part: ChatPart): part is ImageToolPart {
  * La propuesta que el bloque pinta: solo con el output ya guardado y una
  * propuesta de verdad (pasado el tope del turno no hay `proposalId`).
  */
+/**
+ * Si un `crear_imagen` que no es bloque va a la línea de pasos: corriendo,
+ * con error, o generando una propuesta anterior. Pasado el tope del turno
+ * (`limite`) no se pinta.
+ */
+export function imageStepVisible(part: ImageToolPart): boolean {
+  return part.state !== "output-available" || "generaPropuesta" in part.output;
+}
+
 export function imageProposalOf(
   part: ImageToolPart,
 ): Extract<CreateImageOutput, { proposalId: string }> | null {

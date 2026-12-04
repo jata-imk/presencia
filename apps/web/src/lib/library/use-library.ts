@@ -43,25 +43,28 @@ export function useDebouncedValue<T>(value: T, ms: number): T {
  * siguiente. El centinela se observa contra la zona de scroll, con margen
  * para pedirla antes de que se vea el hueco. Lo usan la pantalla y el modal
  * "Elegir de Biblioteca".
+ *
+ * Refs de callback, no `useRef`: el centinela puede montarse después (la
+ * pantalla pinta esqueletos hasta que llega el resumen) y el efecto, que no
+ * ve cambiar un `ref.current`, nunca creaba el observador (review del PR 14).
  */
 export function useLoadMore(canLoadMore: boolean, loadMore: () => void, items: unknown) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const sentinel = useRef<HTMLDivElement>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const target = sentinel.current;
     if (!target || !canLoadMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) loadMore();
       },
-      { root: scroller.current, rootMargin: "600px 0px" },
+      { root: scroller, rootMargin: "600px 0px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
     // `items`: tras cada página el centinela puede seguir a la vista (pantalla
     // alta, página corta) y el observador no vuelve a avisar solo.
-  }, [canLoadMore, loadMore, items]);
-  return { scroller, sentinel };
+  }, [scroller, target, canLoadMore, loadMore, items]);
+  return { scroller: setScroller, sentinel: setTarget };
 }
 
 export function useLibrarySummary() {

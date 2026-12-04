@@ -12,8 +12,10 @@ import {
 import { networkOfCardPart } from "./card-attempts.js";
 import {
   isCardToolPart,
+  isImageToolPart,
   isViewToolPart,
   type CardToolPart,
+  type ImageToolPart,
   type ViewToolPart,
   type WebToolPart,
 } from "./chat-types.js";
@@ -26,7 +28,7 @@ import { NETWORK_LABELS } from "./network-labels.js";
 // pintar nada; Steps.tsx los dibuja. F10.11: volver a ver un adjunto es un
 // paso más, con la misma anatomía que leer una página (sin pase de diseño).
 
-export type StepKind = "search" | "read" | "view" | "card";
+export type StepKind = "search" | "read" | "view" | "card" | "image";
 
 /**
  * - live: corriendo; ok: terminó bien; part: terminó a medias (página larga o
@@ -69,7 +71,12 @@ export interface StepsHeader {
   label: string;
 }
 
-type StepPart = CardToolPart | WebToolPart | ViewToolPart;
+/**
+ * Un `crear_imagen` solo es paso cuando no es su propio bloque: mientras
+ * corre, si falló, o si generó una propuesta anterior (`generaPropuesta`,
+ * cuyo bloque es el de esa propuesta). Antes no se veía nada (review del PR 14).
+ */
+export type StepPart = CardToolPart | WebToolPart | ViewToolPart | ImageToolPart;
 
 // F11: vive en shared (las fuentes lo usan, también las de Telegram).
 export { domainOfUrl };
@@ -317,16 +324,34 @@ function withoutRepeatedViews(parts: readonly StepPart[]): StepPart[] {
   });
 }
 
+function imageStep(part: ImageToolPart, streaming: boolean): TurnStep {
+  if (part.state === "output-available") {
+    const out = part.output;
+    if ("generaPropuesta" in out && out.sinGenerar) {
+      return { kind: "image", state: "fail", text: "No se generó la imagen que propuse antes" };
+    }
+    return { kind: "image", state: "ok", text: "Pedí la imagen que propuse antes" };
+  }
+  if (part.state === "output-error") {
+    return { kind: "image", state: "error", text: "No pude preparar la imagen" };
+  }
+  return streaming
+    ? { kind: "image", state: "live", text: "Preparando la imagen…" }
+    : { kind: "image", state: "stop", text: "Se detuvo la imagen" };
+}
+
 /** Los pasos de una respuesta en su orden. Un tool sin output solo sigue en curso mientras el turno llega. */
 export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnStep[] {
   return withoutRepeatedViews(parts).map((part) =>
     isCardToolPart(part)
       ? cardStep(part, streaming)
-      : isViewToolPart(part)
-        ? viewStep(part, streaming)
-        : part.type === `tool-${READ_LINK_TOOL_NAME}`
-          ? readStep(part, streaming)
-          : searchStep(part, streaming),
+      : isImageToolPart(part)
+        ? imageStep(part, streaming)
+        : isViewToolPart(part)
+          ? viewStep(part, streaming)
+          : part.type === `tool-${READ_LINK_TOOL_NAME}`
+            ? readStep(part, streaming)
+            : searchStep(part, streaming),
   );
 }
 
@@ -344,11 +369,13 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
     (s) => s.kind === "view" && (s.state === "ok" || s.state === "part"),
   ).length;
   const cards = steps.filter((s) => s.kind === "card" && s.state === "ok").length;
+  const images = steps.filter((s) => s.kind === "image" && s.state === "ok").length;
   const pieces = [
     searches > 0 ? `busqué ${String(searches)} ${plural(searches, "vez", "veces")}` : null,
     reads > 0 ? `leí ${String(reads)} ${plural(reads, "página", "páginas")}` : null,
     views > 0 ? `volví a ver ${String(views)} ${plural(views, "adjunto", "adjuntos")}` : null,
     cards > 0 ? `creé ${String(cards)} ${plural(cards, "borrador", "borradores")}` : null,
+    images > 0 ? `pedí ${String(images)} ${plural(images, "imagen", "imágenes")}` : null,
   ].filter((p): p is string => p !== null);
   if (pieces.length === 0) return null;
   const text =
@@ -367,7 +394,9 @@ export function stepsHeader(steps: readonly TurnStep[]): StepsHeader | null {
       return { state: "stop", label: `Detuviste la lectura de ${stopped.target ?? "la página"}` };
     }
     if (stopped.kind === "search") return { state: "stop", label: stopped.text };
-    if (stopped.kind === "view") return { state: "stop", label: stopped.text };
+    if (stopped.kind === "view" || stopped.kind === "image") {
+      return { state: "stop", label: stopped.text };
+    }
     const cards = steps.filter((s) => s.kind === "card").length;
     return {
       state: "stop",
