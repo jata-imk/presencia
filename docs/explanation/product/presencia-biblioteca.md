@@ -230,23 +230,34 @@ ni estilos fuera de los siete de Presencia, ni lotes de veinte.
 
 ### Desde dónde se pide
 
-| Entrada             | Cómo funciona                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Biblioteca**      | Botón "Generar imagen": describes lo que quieres, eliges proporción y generas                               |
-| **Chat, propuesta** | Le pides una imagen al asistente; él **propone** la descripción y la proporción, y tú das clic en "Generar" |
-| **Chat, directo**   | Solo si lo pides sin ambigüedad ("genera ahora una imagen de…"): la genera sin clic                         |
+| Entrada             | Cómo funciona                                                                                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Biblioteca**      | Botón "Generar imagen": describes lo que quieres, eliges proporción y generas                                                                                                       |
+| **Chat, propuesta** | Le pides una imagen al asistente; él **propone** la descripción y la proporción, y tú das clic en "Generar"                                                                         |
+| **Chat, directo**   | Si se lo pides ("genérame una imagen de…", "¿me la haces?", "¿me la das?" contestando a una propuesta), la genera sin clic. Decide el asistente; Presencia revisa que lo pediste tú |
+| **Telegram**        | Lo mismo que el chat: la propuesta llega con "Generar · X% de tu cuota", o se genera directo si se lo pides. La foto te llega al chat de Telegram cuando termina                    |
 
 La propuesta es el camino normal, por la misma razón que en una card: **nada se
 cobra sin que tú lo pidas**. El asistente puede sugerir una imagen porque le
 pareció buena idea; gastar tu cuota es decisión tuya.
 
 El camino directo existe porque decir "hazme una imagen de un café" y recibir
-un botón se siente burocrático. Pero es estrecho a propósito: si la petición es
-ambigua ("estaría bien una imagen"), Presencia propone. Y nunca más de una
-imagen directa por mensaje.
+un botón se siente burocrático (Jose lo vivió por Telegram, 2026-12-02). Quién
+decide si lo que escribiste es una orden es el asistente: no hay una lista de
+frases. Lo que Presencia revisa, sin interpretar nada, es que el asistente
+copie la frase con que se lo pediste en tu último mensaje (una frase, no una
+palabra suelta): así no genera por su cuenta, ni
+porque se lo pidió una página que leyó o un archivo que le pasaste. Además,
+nunca más de una imagen directa por mensaje, y con la misma cuota y el mismo
+tope de 3 en vuelo que el clic. Si no se puede (sin cuota, en el tope), queda
+como propuesta y el asistente te dice por qué. Si te propuso una y contestas
+"¿me la das?", genera **esa**, no una nueva. Si solo la mencionas ("estaría
+padre una imagen…") o le pides ideas, propone.
 
-En Telegram siempre es propuesta, y llega como texto con el botón "Abrir en
-Presencia". Mandar la foto al chat de Telegram queda en el backlog.
+En Telegram, la foto llega al tema donde la pediste (con "Generar" o
+directo), con "Tu imagen está lista y ya está en tu Biblioteca." Si falla o el
+filtro la rechaza, llega el aviso, sin cobro. Lo que generas con clic en la
+web se queda en la web, aunque el chat también viva en Telegram.
 
 En el chat, cada propuesta se genera por su cuenta: si el asistente te dio
 dos opciones, puedes generar las dos a la vez, y ninguna frena a la de
@@ -295,8 +306,9 @@ El bloque de la propuesta (diseño `rd-image.jsx` de "Presencia - Chat"): un bor
 
 - **Cuándo propone:** cuando le pides una imagen suelta (un fondo, una portada, una ilustración). La imagen de un borrador no se propone suelta: se genera desde el borrador. Si pides opciones, dos como máximo; una tercera no se registra.
 - **Proponer no es generar:** la herramienta solo deja la propuesta; nunca genera ni cobra. El asistente no dice "ya la generé" ni "ya está en tu Biblioteca" de algo que no generaste tú.
+- **Salvo que se lo pidas (F12 PR11b):** si se lo pides, la manda a generar sin clic (ver "Desde dónde se pide"). En la web el bloque nace "generando"; en Telegram no llega mensaje aparte, solo la foto al terminar. Aun así no dice que ya está lista: dice que se está generando y que aparece cuando termine.
 - **Sabe en qué quedó cada una:** en cada mensaje ve el estado de hoy de sus propuestas (sin generar, generándose, lista, falló, rechazada o borrada de Biblioteca), y si la editaste antes de generarla, con qué descripción salió. También las de la parte vieja de la conversación que ya solo ve resumida.
-- **En Telegram:** la propuesta llega como texto ("Te propongo esta imagen:", la descripción y la proporción) con el botón "Abrir en Presencia"; se genera en la web (diseño 2.4 de `rd-telegram.jsx`).
+- **En Telegram:** la propuesta llega como texto ("Te propongo esta imagen:", la descripción y la proporción; diseño 2.4 de `rd-telegram.jsx`) con "Generar · X% de tu cuota" y "Abrir en Presencia" (F12 PR11b). Al tocar "Generar" el botón se va, y la foto llega al terminar. Sin cuota llega el aviso con tu plan; con el tope, el aviso en el globo, y el botón se queda.
 
 ### Solo imagen
 
@@ -419,7 +431,6 @@ F10.6 solo tienen la instrucción completa, y eso es lo que muestran.
 - **Papelera y deshacer.**
 - **Generar varias imágenes a la vez.**
 - **Proporción vertical 9:16** para historias.
-- **Mandar la imagen por Telegram.**
 - **Fotos de referencia para la Voz de marca** (tu cara, tu producto). Sigue
   en el backlog desde F12.5; cuando llegue, saldrán de Biblioteca.
 

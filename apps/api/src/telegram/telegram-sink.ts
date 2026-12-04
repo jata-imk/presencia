@@ -1,7 +1,7 @@
 import type { UIMessage, UIMessageStreamOptions } from "ai";
 import type { Api } from "grammy";
-import type { InlineKeyboardMarkup } from "grammy/types";
-import { NETWORK_LABELS, buildPostText, webSources } from "@presencia/shared";
+import type { InlineKeyboardButton, InlineKeyboardMarkup } from "grammy/types";
+import { NETWORK_LABELS, buildPostText, generateButtonLabel, webSources } from "@presencia/shared";
 import type { TurnSink, TurnStream } from "../chat/turn-sink.js";
 import { copy } from "./telegram.copy.js";
 import {
@@ -13,6 +13,7 @@ import {
   toTelegramMessages,
   TELEGRAM_MESSAGE_LIMIT,
 } from "./telegram-html.js";
+import { imageCallbackData } from "./telegram-image-callback.js";
 import type { TelegramPlace } from "./telegram-threads.repository.js";
 import { TurnProgress, type TurnCard, type TurnImage } from "./telegram-turn.js";
 
@@ -26,8 +27,10 @@ import { TurnProgress, type TurnCard, type TurnImage } from "./telegram-turn.js"
 //   abierta (telegram-html.ts arma el HTML desde tokens);
 // - al terminar: la respuesta en mensajes HTML (un draft desaparece solo), las
 //   fuentes, un mensaje por card con el botón para abrirla en Presencia, uno
-//   por imagen propuesta (F12 PR11a-2b: como texto; se genera en la web), y si
-//   se detuvo o falló, una nota con "Reintentar".
+//   por imagen propuesta (F12 PR11a-2b; desde el PR11b con "Generar", que la
+//   genera aquí), y si se detuvo o falló, una nota con "Reintentar". Una
+//   imagen que se pidió sin clic (F12 PR11b) no lleva mensaje: su foto llega
+//   sola al terminar (telegram-images.service.ts).
 //
 // Detener: el botón del draft manda el update `stopped_message_generation`, y
 // TelegramConversationService llama a `stop()`. Para el turno es lo mismo que
@@ -47,6 +50,16 @@ export interface TelegramSinkOptions {
   webUrl: string;
   /** Cada cuánto se refresca el draft. Telegram aguanta más, pero así no se agota el límite. */
   draftIntervalMs?: number;
+  /**
+   * F12 PR11b: las imágenes del turno. Sin esto la propuesta sale sin
+   * "Generar" y nadie espera la foto.
+   */
+  images?: {
+    /** El porcentaje de cuota que anuncia "Generar"; null si no se pudo leer. */
+    price: () => Promise<number | null>;
+    /** Espera la foto de esa propuesta en este tema. Nunca lanza. */
+    expect: (proposalId: string) => void;
+  };
 }
 
 /** Un draft que no se refresca desaparece a los 30 s: se vuelve a mandar antes. */
@@ -232,7 +245,16 @@ export class TelegramSink implements TurnSink {
     for (const html of messages) await this.send(html);
     for (const card of progress.cards) await this.sendCard(card);
     const images = progress.images;
-    for (const image of images) await this.sendImageProposal(image);
+    let price: number | null | undefined;
+    for (const image of images) {
+      if (image.kind === "generating") {
+        this.options.images?.expect(image.proposalId);
+        continue;
+      }
+      // Una sola lectura del precio por turno, y solo si hay propuesta.
+      if (price === undefined) price = (await this.options.images?.price()) ?? null;
+      await this.sendImageProposal(image, price);
+    }
 
     // Detenida o fallida: la nota, con "Reintentar" (como en la web).
     const note = stopped
@@ -270,28 +292,46 @@ export class TelegramSink implements TurnSink {
 
   /**
    * F12 PR11a-2b (diseño 2.4 de rd-telegram.jsx): la propuesta como texto
-   * plano, con el botón al chat. En Telegram no hay bloque con "Generar": se
-   * genera en la web. Mandar la foto aquí queda en el backlog.
+   * plano, con el botón al chat. F12 PR11b: arriba, "Generar · X% de tu
+   * cuota" (un callback: la genera aquí, y la foto llega al terminar).
    */
-  private async sendImageProposal(image: TurnImage): Promise<void> {
-    await this.sendWithOpenButton([
-      escapeHtml(copy.imageProposalIntro),
-      escapeHtml(image.description),
-      escapeHtml(copy.imageProposalRatio(image.aspectRatio)),
-    ]);
+  private async sendImageProposal(
+    image: Extract<TurnImage, { kind: "proposal" }>,
+    price: number | null,
+  ): Promise<void> {
+    const generate: InlineKeyboardButton[] | null = this.options.images
+      ? [
+          {
+            text: generateButtonLabel(price),
+            callback_data: imageCallbackData(this.options.chatId, image.proposalId),
+          },
+        ]
+      : null;
+    await this.sendWithOpenButton(
+      [
+        escapeHtml(copy.imageProposalIntro),
+        escapeHtml(image.description),
+        escapeHtml(copy.imageProposalRatio(image.aspectRatio)),
+      ],
+      generate ? [generate] : [],
+    );
   }
 
-  /** Párrafos (HTML ya escapado) con "Abrir en Presencia", que abre el chat en la web. */
-  private async sendWithOpenButton(lines: string[]): Promise<void> {
-    const url = `${this.options.webUrl}/chats/${this.options.chatId}`;
-    if (buttonUrlAllowed(url)) {
-      await this.send(lines.join("\n\n"), {
-        inline_keyboard: [[{ text: copy.openButton, url }]],
-      });
-    } else {
-      // En dev (localhost) Telegram no acepta el botón: el enlace va en el texto.
-      await this.send([...lines, escapeHtml(copy.openInWeb(url))].join("\n\n"));
-    }
+  /**
+   * Párrafos (HTML ya escapado) con "Abrir en Presencia", que abre el chat en
+   * la web, debajo de los botones que traiga `rows`.
+   */
+  private async sendWithOpenButton(
+    lines: string[],
+    rows: InlineKeyboardButton[][] = [],
+  ): Promise<void> {
+    const { text, keyboard } = withOpenButton(
+      lines,
+      rows,
+      this.options.webUrl,
+      this.options.chatId,
+    );
+    await this.send(text, keyboard);
   }
 
   /** Un mensaje que se queda. Nunca lanza: lo que no salió se registra. */
@@ -301,12 +341,37 @@ export class TelegramSink implements TurnSink {
 }
 
 /**
+ * Párrafos (HTML ya escapado) con "Abrir en Presencia" debajo de `rows`. En
+ * dev (localhost) Telegram no acepta ese botón: el enlace va en el texto, y
+ * los demás botones (callbacks) se quedan. También lo usa la entrega de la
+ * imagen (F12 PR11b).
+ */
+export function withOpenButton(
+  lines: string[],
+  rows: InlineKeyboardButton[][],
+  webUrl: string,
+  chatId: string,
+): { text: string; keyboard: InlineKeyboardMarkup | undefined } {
+  const url = `${webUrl}/chats/${chatId}`;
+  if (buttonUrlAllowed(url)) {
+    return {
+      text: lines.join("\n\n"),
+      keyboard: { inline_keyboard: [...rows, [{ text: copy.openButton, url }]] },
+    };
+  }
+  return {
+    text: [...lines, escapeHtml(copy.openInWeb(url))].join("\n\n"),
+    keyboard: rows.length > 0 ? { inline_keyboard: rows } : undefined,
+  };
+}
+
+/**
  * Un mensaje HTML en el tema. Si Telegram no acepta el HTML (no debería: sale
  * de tokens o de `escapeHtml`), el mismo texto sin formato. Nunca lanza.
  * También lo usa el eco de una nota de voz (F11 PR6).
  */
 export async function sendHtml(
-  api: TelegramApi,
+  api: Pick<Api, "sendMessage">,
   place: TelegramPlace,
   html: string,
   keyboard?: InlineKeyboardMarkup,

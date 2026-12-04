@@ -306,3 +306,16 @@ De la review del PR:
 - `expireStaleLoose` filtra con los dos predicados de los índices parciales (con OR), no con `origin <> 'card'`, para no recorrer la tabla en cada "Generar".
 
 **Despliegue:** app y worker juntos, como en el 10a. Un worker viejo que reciba un lote del chat lo seguiría como card: sin card no hace nada, y la fila vence sin cobro. Mientras el 11a-2 no llegue, nadie pide una del chat.
+
+## Addendum (F12 PR11b, 2026-12-03) — la directa del chat y "Generar" en Telegram
+
+El asistente ya puede generar sin clic cuando el creator se lo pide (ADR-026, addendum F12 PR11b), y Telegram tiene su botón "Generar" (ADR-030, addendum F12 PR11b). Los dos piden con el mismo `requestFromChat` que el clic de la web: el mismo candado por propuesta, la misma cuota y el mismo tope de 3 en vuelo. **Sin migración:** la directa es otra suelta del chat con su `request_id`.
+
+- **`latestForProposal(userId, chatId, requestId)`.** Lee la generación más nueva de una propuesta (`latestForRequest` en el repo: filtra por chat, `origin = 'chat'` y llave). La usan el reuso de la directa, el botón de Telegram y la entrega de la foto.
+- **`requestDirect(userId, chatId, body, reuse)` nunca lanza.** La tool corre dentro del turno, y un error de cobro no debe tumbarlo. Devuelve:
+  - `reused` si ya hay una generación en un estado de `reuse` (la tool dice cuáles: una directa nueva reusa `generating`, `done` y `deleted`; generar una propuesta anterior, solo `generating` y `done`);
+  - `started` si la pidió. Si ya había una fila (falló o la rechazaron), pide otra: con la descripción y la proporción con que se pidió si `keepRequested` (generar una propuesta anterior: pudo editarse en la web antes del clic), o con lo que trae el modelo si no (la directa de una respuesta rehecha: reenviar el texto que el filtro ya rechazó no sirve);
+  - `quota` con el 402 del gate y `full` con el 409 del tope. El 409 del candado, que es otra pestaña pidiendo la misma propuesta, se relee: si ya va o ya está, es `reused`;
+  - `error` con cualquier otra cosa, que se loguea.
+- **`startedSinceMessage(userId, chatId, messageId)`.** Las llaves de las propuestas del chat con una generación en vuelo o entregada creada después de ese mensaje (`requestIdsSinceMessage`). Es la regla de una directa por mensaje cuando se rehace la respuesta (ADR-026, addendum F12 PR11b). Las que fallaron o rechazaron no cuentan: no se cobraron.
+- **El generador de mentira** suma `[fallar]` (`FAKE_FAIL_MARKER`), que lanza como un proveedor caído. Sirve para probar el aviso de falla en Telegram; `[bloquear]` ya simulaba el filtro.

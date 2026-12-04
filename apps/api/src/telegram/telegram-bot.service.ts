@@ -14,6 +14,8 @@ import { env } from "../env.js";
 import { TELEGRAM_COMMANDS } from "./telegram.copy.js";
 import { TelegramCommandsService } from "./telegram-commands.service.js";
 import { TelegramConversationService } from "./telegram-conversation.service.js";
+import { parseImageCallbackData } from "./telegram-image-callback.js";
+import { TelegramImagesService } from "./telegram-images.service.js";
 import { mediaOf, voiceOf } from "./telegram-files.js";
 import { isUserContent } from "./telegram-message.js";
 import type { TelegramPlace } from "./telegram-threads.repository.js";
@@ -82,6 +84,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     @Inject(TelegramConversationService)
     private readonly conversation: TelegramConversationService,
     @Inject(ChatEvents) private readonly chatEvents: ChatEvents,
+    @Inject(TelegramImagesService) private readonly images: TelegramImagesService,
   ) {}
 
   /** Hay token: el canal existe en este entorno. */
@@ -111,6 +114,8 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 10 }));
     this.register(bot);
     this.bot = bot;
+    // F12 PR11b: la foto de una imagen pedida desde aquí sale por este cliente.
+    this.images.attach(bot.api);
     // F11 PR4: el título nuevo de un chat renombra su tema.
     this.stopTitles = this.chatEvents.onTitled((event) => {
       if (!this.ready) return;
@@ -300,6 +305,41 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       await ctx.reply(await this.commands.message(ctx.from));
     });
     dm.on("callback_query:data", async (ctx) => {
+      // F12 PR11b: "Generar" de una imagen propuesta. Sin esperar aquí (el
+      // handler nunca espera): el globo llega cuando se pidió.
+      const image = parseImageCallbackData(ctx.callbackQuery.data);
+      const imageMessage = ctx.callbackQuery.message;
+      if (image && imageMessage) {
+        void (async () => {
+          const outcome = await this.conversation.generateImage(
+            ctx.api,
+            ctx.from,
+            placeOf(imageMessage),
+            image.chatId,
+            image.proposalId,
+          );
+          await ctx
+            .answerCallbackQuery(outcome.toast ? { text: outcome.toast } : undefined)
+            .catch(() => undefined);
+          // Pedida: "Generar" se va (un segundo toque no cobra otra) y los
+          // demás botones ("Abrir en Presencia") se quedan.
+          if (outcome.done) {
+            const rows = imageMessage.reply_markup?.inline_keyboard ?? [];
+            const kept = rows
+              .map((row) =>
+                row.filter(
+                  (button) =>
+                    !("callback_data" in button) || button.callback_data !== ctx.callbackQuery.data,
+                ),
+              )
+              .filter((row) => row.length > 0);
+            await ctx
+              .editMessageReplyMarkup({ reply_markup: { inline_keyboard: kept } })
+              .catch(() => undefined);
+          }
+        })().catch(logLoose);
+        return;
+      }
       await ctx.answerCallbackQuery().catch(() => undefined);
       const match = RETRY_DATA.exec(ctx.callbackQuery.data);
       const message = ctx.callbackQuery.message;

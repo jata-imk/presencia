@@ -396,7 +396,7 @@ export function ImageProposalBlock({
 
   return (
     <ImageProposalView
-      stage={imageBlockStage(generation)}
+      stage={imageBlockStage(generation, proposal.directa === true)}
       values={values}
       onValues={setValues}
       editing={editing}

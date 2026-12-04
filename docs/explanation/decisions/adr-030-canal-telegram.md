@@ -120,7 +120,7 @@ Es el mínimo común entre plataformas: perderíamos justo los temas, los drafts
 - **Errores antes del turno** (las excepciones de Nest, por status): 402 → sin cuota, con el enlace a Plan; 409 → "estoy terminando otra respuesta"; 404 → el chat ya no existe, o esa respuesta ya no se puede reintentar.
 - **Apéndice del canal en el prompt** (`channelInstruction`, `chat/system-prompt.ts`): respuestas más cortas, formato simple, sin botones de la web, y que los borradores llegan con un botón para abrirlos en Presencia. Va después de la voz y antes de la fecha de hoy (addendum F11 PR4 de ADR-006).
 - **`@grammyjs/auto-retry`:** un 429 o un 5xx pasajero de Telegram se reintenta solo, con tope corto.
-- **Updates que se piden:** `message`, `callback_query` (Reintentar) y `stopped_message_generation` (detener).
+- **Updates que se piden:** `message`, `callback_query` (Reintentar y, desde F12 PR11b, "Generar" de una imagen) y `stopped_message_generation` (detener).
 - **Fotos y archivos desde el PR5,** y notas de voz desde el PR6 (secciones siguientes).
 - **La web ve el chat nacer:** el aviso en vivo de un chat que la pestaña no conoce lo suma a Recientes (antes se ignoraba). Verificado: el chat de un tema apareció con su título automático en una pestaña abierta antes de crearse.
 
@@ -282,6 +282,25 @@ El 2026-11-05, con el bot de dev y el cel de Jose (`docs/reference/telegram/2026
 - **El aviso `chat_changed` de cada respuesta va en una transacción aparte** de la que guarda (`persistReply`). Cabría en la misma (`pg_notify` se entrega al hacer commit) y ahorraría una ida a la base por turno; no se toca el camino del turno al cerrar la fase por una consulta.
 - **`WaitingDraft` repite la lógica de los drafts de `TelegramSink`** (el keepalive de 20 s, `can_stop`). Deuda: un emisor de drafts compartido, cuando se toque alguno de los dos.
 - **`deletedHere` (chats borrados en esta pestaña) solo crece.** Son ids en memoria de una pestaña; se limpia al recargar.
+
+## Addendum (F12 PR11b, 2026-12-03): generar la imagen aquí y mandar la foto
+
+En el 11a, la imagen propuesta llegaba a Telegram como texto y se generaba en la web. Jose la pidió por Telegram y solo recibió la propuesta. Ahora se genera y llega aquí mismo.
+
+- **"Generar · X% de tu cuota"** va arriba de "Abrir en Presencia" en el mensaje de la propuesta (diseño 2.4, que no traía el botón). Es un callback `img:<chat>:<propuesta>`, con los dos UUID en base64url (22 caracteres cada uno): 49 bytes de los 64 que permite `callback_data`. En texto, los dos UUID no caben (72). Lleva el chat y no solo la propuesta por el mismo motivo que "Reintentar": el tema puede ser ya de otro chat. El precio es `generateButtonLabel`, que pasó a `@presencia/shared` para que la web y el bot digan lo mismo. En dev, el enlace a la web va en el texto y "Generar" se queda, porque es un callback.
+- **Al tocarlo** (`TelegramImagesService.generateFromButton`, fuera de la fila del tema: no es un turno), pide con `requestFromChat`. Si ya va o ya está, no pide otra: contesta "Esa imagen ya se está generando" o "ya está lista" en el globo y espera la foto. Si la pidió, quita solo "Generar" y deja "Abrir". Sin cuota, manda el aviso con el enlace al plan; con el tope, el mensaje del servidor en el globo. En esos dos casos el botón se queda.
+- **La directa** (el modelo la pide en un turno de Telegram) no manda mensaje propio: el texto del modelo dice que se está generando, y la foto llega sola.
+- **La foto llega al terminar.** Cuando una imagen pedida desde Telegram (el botón o la directa) llega a `done`, sale `sendPhoto` al tema donde se pidió, con los bytes del asset (`InputFile`) y el caption "Tu imagen está lista y ya está en tu Biblioteca." más la descripción recortada. Si falló: "No se pudo generar tu imagen. No se te cobró." con "Reintentar", que es el mismo callback. Si el filtro la rechazó: su aviso sin cobro. Si la foto no sale (pesa de más, Telegram la rechaza): "está lista en tu Biblioteca, pero no pude mandarla aquí".
+- **Solo lo pedido desde Telegram.** Lo que se genera con clic en la web se queda en la web, aunque el chat también viva en un tema: el creator la está viendo ahí, y no le vibra el celular por algo que pidió en otro lado.
+- **Cómo se entera: en memoria y en el proceso `app`.** La imagen se dibuja en el worker, y su NOTIFY `image_batch_changed` lo escucha `CardListener` en `app`. Antes solo lo reenviaba a las pestañas abiertas. Ahora lo pasa primero a `ImageBatchEvents`, un emisor en proceso como `ChatEvents`, **antes** del filtro de SSE, para que Telegram se entere aunque la web esté cerrada. Quién espera qué foto vive en un `Map` por propuesta, con un TTL de `IMAGE_JOB_STALE_MS` más 5 minutos. Cada aviso relee el estado de las esperas de ese usuario (`latestForProposal`), y la espera se borra antes de entregar, así que la foto sale una sola vez. Al registrar la espera también se lee el estado: si la imagen ya terminó (un generador rápido, o una que ya estaba lista), se entrega en ese momento. Y mientras haya esperas, un barrido cada minuto las relee todas: un NOTIFY perdido (la conexión de LISTEN se cae y vuelve) o una imagen que murió sin aviso (el worker se reinició a medio dibujo; al vencer, el DTO ya la da por fallida) también terminan en foto o en aviso, a lo más un minuto tarde. Una espera vencida se suelta después de esa última lectura (review del PR).
+- **Aceptado, sin arreglo:** si `app` se reinicia mientras se dibuja, esa foto no llega. El NOTIFY tampoco es durable. La imagen sigue en el chat web y en Biblioteca, y el modelo la ve "lista" en el siguiente turno. Arreglarlo pediría una columna, un barrido entre usuarios y una policy de RLS, y para V1 no vale.
+- **Updates que se piden:** no cambian. `callback_query` ya estaba por "Reintentar".
+
+**Arte previo leído (2026-12-02):**
+
+- [Bot API, `sendPhoto`](https://core.telegram.org/bots/api#sendphoto): una subida de hasta 10 MB, ancho más alto de hasta 10,000 y una proporción de hasta 20. El caption admite 0–1,024 caracteres después de parsear entidades, contados en UTF-16 (un emoji son dos), por eso la descripción se recorta a 700 unidades sin partir un carácter. Una imagen de 4:5 del generador cabe de sobra; si no cabe, sale el aviso de arriba.
+- [Bot API, `InlineKeyboardButton`](https://core.telegram.org/bots/api#inlinekeyboardbutton): `callback_data` de 1 a 64 bytes.
+- [grammY, archivos](https://grammy.dev/guide/files): `InputFile` acepta un buffer en memoria. Se usa así, sin escribir a disco ni dar una URL pública del asset, porque R2 es privado.
 
 ## Riesgo anotado: otros canales no tienen estas capacidades
 

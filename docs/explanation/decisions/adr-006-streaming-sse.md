@@ -362,3 +362,16 @@ La parte de `crear_imagen` (ADR-026, addendum F12 PR11a-2b) guarda la propuesta 
 - **El tramo resumido.** Lo que ya quedó en el resumen no tiene partes. `applySummary` recibe un `extra` que va al final del acuse, después de las cards (el prefijo de los bloques no cambia y sigue en la caché): "Imágenes que propusiste antes en esta conversación, con su estado de hoy", con las 10 más recientes del tramo. Se arma desde el historial completo y las generaciones, así que el schema del resumen no cambia.
 - **Transcripts.** El resumen, la memoria entre chats (que indexa el mismo transcript) y el título suman `[Presencia propuso una imagen (4:5): "…"]`, sin estado: el estado cambia, y el que vale lo pone la dieta en cada turno. Una respuesta que es solo la propuesta también titula el chat.
 - **Fuera del techo.** Si `capHistory` corta una propuesta, no queda en la ventana ni en el resumen. La nota del techo ya manda a `buscar_en_memoria`, y la memoria la encuentra por su línea.
+
+### La directa en la dieta (F12 PR11b, 2026-12-03)
+
+La directa (ADR-026, addendum F12 PR11b) suma textos al `toModelOutput` de `crear_imagen` (`chat/image-context.ts`):
+
+- **La directa del turno:** "Imagen X pedida por el creator y generándose ahora… Todavía NO está lista". El modelo no puede decir que ya la generó ni que ya está lista; el creator la ve aparecer cuando termina. En los turnos siguientes manda el estado vivo, como en cualquier propuesta.
+- **La que no salió** (`sinGenerar`): "Pidió generarla, pero …. Quedó como propuesta con el botón "Generar"", con la razón (sin cita, ya hubo una en este mensaje, sin cuota, el tope de 3, un error, o un `propuestaAnterior` que no existe) y lo que toca decir.
+- **`generaPropuesta`:** en su turno, el estado que tomó (generándose, ya lista o por qué no salió). En los siguientes, `withLiveImages` la marca `pasada` y se lee en pasado. El estado de hoy va en la línea de la propuesta original, que es la que tiene su generación.
+- **`STATE_TEXT.generando`** ya no dice "(el creator le dio clic)": ahora también se genera sin clic.
+- **Transcripts:** una directa da `[Presencia empezó a generar una imagen que pidió el creator (4:5): "…"]`.
+- **`lastUserMessage` y `earlierProposalsIn`** salen del historial completo, antes de la ventana, y se le pasan a la tool en `runAgentTurn`. El primero da la cita; el segundo, las propuestas que `propuestaAnterior` puede nombrar, sin repetir ids.
+
+En la web, un part `directa` sin generación en el store se pinta "generando" (`imageBlockStage`). La fila ya existe cuando llega el part, pero el aviso del stream o el GET pueden tardar un instante.

@@ -7,6 +7,8 @@ import {
 } from "@presencia/shared";
 import {
   SUMMARIZED_IMAGES_SHOWN,
+  earlierProposalsIn,
+  lastUserMessage,
   stateOf,
   imageProposalForModel,
   imageProposalIdsIn,
@@ -267,5 +269,99 @@ describe("imageProposalLines", () => {
     const linea = '[Presencia propuso una imagen (4:5): "Fondo lila"]';
     expect(transcriptForSummary(chat)).toContain(linea);
     expect(transcriptForTitle(chat)).toContain(linea);
+  });
+});
+
+// F12 PR11b: la generación directa y generar una propuesta anterior.
+describe("generación directa en la dieta", () => {
+  const directa = (proposalId: string) => {
+    const part = propuesta(proposalId, "Atardecer") as unknown as { output: CreateImageOutput };
+    return {
+      ...part,
+      output: { ...part.output, directa: true },
+    } as unknown as UIMessage["parts"][number];
+  };
+  const generaAnterior = (output: Record<string, unknown>) =>
+    ({
+      type: `tool-${CREATE_IMAGE_TOOL_NAME}`,
+      toolCallId: "g",
+      state: "output-available",
+      input: {},
+      output: { proposalId: null, generaPropuesta: PROPUESTA, ...output },
+    }) as unknown as UIMessage["parts"][number];
+
+  it("el último mensaje del creator, con su texto, para la cita", () => {
+    const mensajes = [
+      usuario("u1", "hola"),
+      asistente("a1", { type: "text", text: "Va." }),
+      {
+        ...usuario("u2", "Genérame una"),
+        parts: [
+          { type: "text", text: "Genérame" },
+          { type: "text", text: "una" },
+        ],
+      } as UIMessage,
+    ];
+    expect(lastUserMessage(mensajes)).toEqual({ id: "u2", text: "Genérame\nuna" });
+    expect(lastUserMessage([asistente("a")])).toBeNull();
+  });
+
+  it("las propuestas que se pueden generar por su id, sin repetir", () => {
+    const mensajes = [
+      asistente("a1", propuesta(PROPUESTA)),
+      asistente("a2", propuesta(PROPUESTA), propuesta(OTRA, "Mar", "1:1")),
+    ];
+    expect(earlierProposalsIn(mensajes)).toEqual([
+      { proposalId: PROPUESTA, description: "Fondo lila", aspectRatio: "4:5" },
+      { proposalId: OTRA, description: "Mar", aspectRatio: "1:1" },
+    ]);
+  });
+
+  it("en turnos siguientes, la directa lleva su estado como cualquier propuesta", () => {
+    const out = withLiveImages(
+      [asistente("a", directa(PROPUESTA))],
+      new Map([[PROPUESTA, generacion({ description: "Atardecer" })]]),
+    );
+    expect(imageProposalForModel(salidaDe(out))).toContain("Estado hoy: lista");
+  });
+
+  it("generar una propuesta anterior, en turnos siguientes, va en pasado", () => {
+    const out = withLiveImages(
+      [asistente("a", generaAnterior({ estado: "generando" }))],
+      new Map(),
+    );
+    const salida = salidaDe(out);
+    expect(salida).toMatchObject({ pasada: true });
+    expect(imageProposalForModel(salida)).toContain(
+      "En ese mensaje el creator pidió generar la imagen 11111111",
+    );
+    const sinCuota = salidaDe(
+      withLiveImages([asistente("a", generaAnterior({ sinGenerar: "cuota" }))], new Map()),
+    );
+    expect(imageProposalForModel(sinCuota)).toContain("ya no tiene cuota");
+  });
+
+  it("generar una propuesta anterior no cuenta como propuesta nueva", () => {
+    expect(imageProposalIdsIn([asistente("a", generaAnterior({ estado: "generando" }))])).toEqual(
+      [],
+    );
+  });
+
+  it("la directa en el transcript dice que se generó, no que se propuso", () => {
+    expect(imageProposalLines(asistente("a", directa(PROPUESTA)))).toEqual([
+      '[Presencia empezó a generar una imagen que pidió el creator (4:5): "Atardecer"]',
+    ]);
+  });
+
+  it("el estado generando ya no dice que el creator dio clic", () => {
+    const texto = imageProposalForModel({
+      proposalId: PROPUESTA,
+      description: "x",
+      aspectRatio: "4:5",
+      proposedAt: "2026-12-01T18:00:00.000Z",
+      estado: "generando",
+    });
+    expect(texto).toContain("se está generando ahora; todavía no está lista");
+    expect(texto).not.toContain("clic");
   });
 });

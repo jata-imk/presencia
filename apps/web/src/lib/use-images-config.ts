@@ -26,14 +26,8 @@ export function forgetImagesConfig(): void {
   pending = null;
 }
 
-/**
- * "Generar · 2% de tu cuota" (Biblioteca y la imagen del chat, F12): el
- * precio siempre en porcentaje, nunca créditos. Sin precio todavía, "Generar".
- */
-export function generateButtonLabel(percent: number | null): string {
-  if (percent === null) return "Generar";
-  return `Generar · ${percent.toLocaleString("es-MX", { maximumFractionDigits: 1 })}% de tu cuota`;
-}
+// F12 PR11b: la etiqueta vive en shared; el bot de Telegram la usa igual.
+export { generateButtonLabel } from "@presencia/shared";
 
 export function useImagesConfig(): ImagesConfigDto | null {
   const [config, setConfig] = useState<ImagesConfigDto | null>(null);
