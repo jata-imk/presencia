@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { summarizeCardContent, type PublicationCardDto } from "@presencia/shared";
+import type { PublicationCardDto } from "@presencia/shared";
 import { FloatingFocusManager, FloatingOverlay, useFloating } from "@floating-ui/react";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import { Button } from "../ui/Button.js";
 import { NETWORK_META } from "../cards/NetworkLogos.js";
 import { useHorariosDeRed } from "../../lib/use-ritmo.js";
+import { DrawerPreview, previewSubtitle } from "./DrawerPreview.js";
 import { MiniCalendar } from "./MiniCalendar.js";
 import { NetworkScheduleRow } from "./NetworkScheduleRow.js";
 import { TimeChips } from "./TimeChips.js";
@@ -15,7 +16,7 @@ import { parseAbsolute } from "@internationalized/date";
 import { combineDateAndTime, dateKey, formatTime, startOfDay } from "./date-utils.js";
 import { ConflictDialog } from "../calendar/ConflictDialog.js";
 import { ApiError } from "../../lib/api.js";
-import { enumerateSlides, missingSlides } from "../../lib/cards/card-image.js";
+import { missingSlides } from "../../lib/cards/card-image.js";
 import { fetchScheduleConflicts, scheduleGroup } from "../../lib/cards-api.js";
 import { backdropFade, drawerPush, sheetUp } from "../../lib/motion.js";
 import { useChannels } from "../../lib/use-channels.js";
@@ -385,6 +386,7 @@ function ScheduleDrawerInner({
     : null;
   const horariosDeLaRed = useHorariosDeRed(redUnica);
   const anyReschedule = cards.some((c) => c.status === "scheduled" || c.status === "failed");
+  const subtitle = previewSubtitle(cards);
 
   const drawerContent = (
     // `h-full` para la rama de escritorio (su contenedor mide alto fijo) y
@@ -400,9 +402,7 @@ function ScheduleDrawerInner({
           <h2 id="schedule-drawer-title" className="text-lg font-bold text-fg">
             {anyReschedule ? "Reprogramar publicación" : "Programar publicación"}
           </h2>
-          {!isBatch && leader && (
-            <p className="mt-0.5 text-xs text-fg-secondary">{NETWORK_META[leader.network].label}</p>
-          )}
+          {subtitle && <p className="mt-0.5 text-xs text-fg-secondary">{subtitle}</p>}
         </div>
         <button
           type="button"
@@ -417,43 +417,8 @@ function ScheduleDrawerInner({
       {/* Cuerpo — única zona de scroll del drawer, independiente de la del
           chat de al lado (son dos regiones side-by-side, no encimadas). */}
       <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 py-4">
-        <div className="mb-4 flex flex-col gap-2">
-          {cards.map((card) => {
-            const meta = NETWORK_META[card.network];
-            return (
-              <div key={card.id} className="rounded-lg border border-line bg-card px-3 py-2.5">
-                <div className="mb-1 flex items-center gap-1.5">
-                  <meta.Logo size={13} />
-                  <span className="text-xs font-semibold" style={{ color: meta.color }}>
-                    {meta.label}
-                  </span>
-                </div>
-                <p className="line-clamp-2 text-xs text-fg-secondary">
-                  {summarizeCardContent(card.content)}
-                </p>
-                {/* Facebook sin imagen no falla: publica solo el texto. Se
-                    dice aquí, antes de programar, y no se descubre después
-                    en la red (ticket de F10). */}
-                {card.network === "facebook" &&
-                  card.content.assetIds.length === 0 &&
-                  missingSlides(card.content).length === 0 && (
-                    <p className="mt-1.5 text-[11px] text-warning">
-                      Sin imagen: se publicará solo el texto.
-                    </p>
-                  )}
-                {/* F10.6: un carrusel a medias no se programa. Se dice aquí
-                    qué falta, en vez de descubrirlo con el error del click. */}
-                {missingSlides(card.content).length > 0 && (
-                  <p role="alert" className="mt-1.5 text-[11px] text-error">
-                    Faltan imágenes en{" "}
-                    {missingSlides(card.content).length === 1 ? "el slide" : "los slides"}{" "}
-                    {enumerateSlides(missingSlides(card.content))}. Genéralas o súbelas antes de
-                    programar.
-                  </p>
-                )}
-              </div>
-            );
-          })}
+        <div className="mb-4">
+          <DrawerPreview cards={cards} />
         </div>
 
         {isBatch && (

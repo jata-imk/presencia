@@ -471,6 +471,23 @@ menos invasivo.
 con el icono de LinkedIn y conteo de caracteres. Recordatorio
 sutil de qué se está programando.
 
+> **F12 (2026-12-03), lo que se construyó.** La vista previa
+> cambia por arquetipo, como la card del chat:
+>
+> - **Visual:** la miniatura a la izquierda, el caption en dos
+>   líneas y "Carrusel · N slides" si tiene slides.
+> - **Guion:** el hook destacado. No lleva miniatura.
+> - **Texto:** el cuerpo en tres líneas con el conteo contra el
+>   tope de la red ("340 / 3,000", en rojo si se pasa), y la
+>   miniatura solo si trae imagen, porque ahí es opcional.
+>
+> Con varias redes va una fila compacta por red: miniatura, red,
+> la etiqueta Visual, Guion o Texto, y el texto en dos líneas. Si
+> la imagen se está generando, la miniatura lo dice. Los avisos de
+> Facebook sin imagen y de carrusel incompleto viven en el bloque
+> de su red. El "Editar …" del diseño **no va en V1** (decisión de
+> Jose): el drawer se abre desde la card, que ya es el editor.
+
 **Sección "¿Cuándo publicar?":**
 Calendario inline (no popup) mostrando el mes actual con
 chevrons para navegar. Los días que ya tienen posts
