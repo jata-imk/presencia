@@ -208,31 +208,44 @@ export function rasgoQueSeSuma(rasgo: RasgoDeTexto, direccion: DireccionDeRasgo)
 // esto, la cláusula sigue a la anterior ("Evita emojis, hashtags y
 // exclamaciones": los hashtags también van con el "evita").
 const MARCA_DE_LADO = new RegExp(
-  String.raw`\b(?:sin|pocos?|nunca|evita\w*|quita\w*|cero|ningun\w*|no|(?:usa|pon|pone|lleva|incluye|agrega|mete)\w*|con|much[oa]s?|vari[oa]s?)\b`,
+  String.raw`\b(?:sin|pocos?|nunca|evita\w*|quita\w*|cero|ningun\w*|no|si|(?:usa|pon|pone|lleva|incluye|agrega|mete)\w*|con|much[oa]s?|vari\w*)\b`,
 );
 const VERBO_DE_ABRIR = new RegExp(ABRE);
+// Un ítem de lista es corto y la lista cierra con "y/ni/o" en él o después:
+// "hashtags al final" tras "Sin emojis" no es un ítem, es otra cosa.
+const PALABRAS_DE_ITEM = 4;
+const CIERRE_DE_LISTA = /\b(?:y|e|ni|o|u)\b/;
+// Solo hereda el "abre" una cláusula que empieza por su marca ("nunca con
+// pregunta"); "cierra con una pregunta" ya tiene su verbo.
+const EMPIEZA_CON_MARCA = /^\s*(?:sin|nunca|no|con|jamas|tampoco)\b/;
 
 /**
  * Las cláusulas de un rasgo: lo que separan un punto, un punto y coma o una
- * coma. Una coma que sigue la lista ("Evita emojis, hashtags y exclamaciones")
- * hereda el lado de la anterior, y una que no repite el verbo ("Abre con un
- * dato, nunca con pregunta") hereda el "abre" (review del PR 14).
+ * coma. Un ítem de una lista ("Evita emojis, hashtags y exclamaciones")
+ * hereda el lado de la cláusula anterior, y una que empieza por su marca sin
+ * repetir el verbo ("Abre con un dato, nunca con pregunta") hereda el "abre"
+ * (review del PR 14).
  */
 function clausulasDe(nota: string): string[] {
   const clausulas: string[] = [];
   for (const oracion of normalizeExpression(nota).split(/[.;]/)) {
+    const partes = oracion.split(",");
     let previa = "";
-    for (const parte of oracion.split(",")) {
+    partes.forEach((parte, i) => {
       let efectiva = parte;
-      if (previa && !MARCA_DE_LADO.test(parte)) {
+      const esItem =
+        !MARCA_DE_LADO.test(parte) &&
+        parte.trim().split(/\s+/).length <= PALABRAS_DE_ITEM &&
+        partes.slice(i).some((p) => CIERRE_DE_LISTA.test(p));
+      if (previa && esItem) {
         efectiva = `${previa} ${parte}`;
-      } else if (previa && !VERBO_DE_ABRIR.test(parte)) {
+      } else if (previa && EMPIEZA_CON_MARCA.test(parte) && !VERBO_DE_ABRIR.test(parte)) {
         const verbo = VERBO_DE_ABRIR.exec(previa)?.[0];
         if (verbo) efectiva = `${verbo} ${parte}`;
       }
       clausulas.push(efectiva);
       previa = efectiva;
-    }
+    });
   }
   return clausulas;
 }

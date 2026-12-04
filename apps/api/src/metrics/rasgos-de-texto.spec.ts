@@ -122,6 +122,16 @@ describe("qué dice «Así escribes»", () => {
     expect(rasgoDice("Abre con un dato, nunca con pregunta", "pregunta", "con")).toBe(false);
   });
 
+  it("no hereda lo que no es de la lista ni del verbo (review de #246)", () => {
+    // "Cierra" tiene su verbo: la pregunta es del cierre, no de cómo abre.
+    const cierre = "Abre con una anécdota, cierra con una pregunta";
+    expect(rasgoDice(cierre, "pregunta", "con")).toBe(false);
+    expect(rasgoDice(cierre, "pregunta", "sin")).toBe(false);
+    // "Hashtags al final" no es un ítem de la lista de "sin".
+    expect(rasgoDice("Sin emojis, hashtags al final", "hashtags", "sin")).toBe(false);
+    expect(rasgoDice("Pocos emojis, hashtags variados", "hashtags", "sin")).toBe(false);
+  });
+
   it("el «sin» no cruza a la otra mitad, y «casi» solo no niega (review del PR 14)", () => {
     expect(rasgoDice("Sin hashtags y con emojis", "emojis", "sin")).toBe(false);
     expect(rasgoDice("Sin hashtags y con emojis", "emojis", "con")).toBe(true);

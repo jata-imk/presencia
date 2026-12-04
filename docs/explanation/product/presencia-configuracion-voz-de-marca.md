@@ -650,11 +650,14 @@ algo de su voz. Nada cambia sin que diga que sí.
   una pregunta corta") no la calla. Pero "Agregar" no suma un rasgo que
   contradice a uno que ya está: dice "Tu voz ya dice lo contrario" y deja que
   el creator decida cuál se queda (igual que el hallazgo de Analíticas).
-- **Cómo se lee un rasgo** (`rasgoDice`, shared): por cláusulas. Una coma sin
-  "sin/usa/con…" sigue a la anterior ("Evita emojis, hashtags y exclamaciones"
-  dice las tres), una que no repite el verbo lo hereda ("Abre con un dato,
-  nunca con pregunta"), y un "sin" no cruza un "y con" ni un "pero" ("Sin
-  hashtags y con emojis"). "Casi" suelto no niega ("Casi siempre usa emojis").
+- **Cómo se lee un rasgo** (`rasgoDice`, shared): por cláusulas. Un ítem
+  corto de una lista que cierra con "y/ni/o" sigue a la cláusula anterior
+  ("Evita emojis, hashtags y exclamaciones" dice las tres; "Sin emojis,
+  hashtags al final" no dice "sin hashtags"). Una cláusula que empieza por
+  "nunca/sin/con…" sin verbo propio hereda el "abre" ("Abre con un dato, nunca
+  con pregunta"); "cierra con una pregunta" no. Un "sin" no cruza un "y con"
+  ni un "pero" ("Sin hashtags y con emojis"), y "casi" suelto no niega ("Casi
+  siempre usa emojis").
 - **«Revisar mis ediciones»** busca con IA lo que las reglas no ven ("cambiaste
   «chido» por «padre»"). A pedido y cobrado (`voice_distill`), sin precio en
   el botón; necesita al menos 2 publicaciones editadas. Sus propuestas son

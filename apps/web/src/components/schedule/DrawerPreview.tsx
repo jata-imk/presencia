@@ -82,7 +82,11 @@ function useStaleTick(cards: PublicationCardDto[]): number {
   return Math.max(now, Date.now());
 }
 
-/** Lo que `Thumb` necesita de una card, con la misma regla que la card del chat. */
+/**
+ * Lo que `Thumb` necesita de una card. A diferencia de la card del chat, la
+ * insignia cuenta slides (ver abajo); la portada es la del slide 1, así que en
+ * un carrusel sin imagen ahí no hay insignia.
+ */
 function thumbProps(card: PublicationCardDto, now: number) {
   const { content } = card;
   return {

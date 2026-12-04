@@ -142,6 +142,9 @@ export const useVozVivaStore = create<VozVivaState>()(
         const promesa = (async () => {
           try {
             const datos = await lecturaDeReglas;
+            // Sin una lectura anterior (una revisión llegó antes que esta), es
+            // lo único que hay para componer las de Analíticas.
+            if (escrituras !== mia && reglas === null) reglas = datos;
             if (escrituras === mia) {
               reglas = datos;
               // Con las de Analíticas que ya había: si no, desaparecían y

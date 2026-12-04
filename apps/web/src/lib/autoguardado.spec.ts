@@ -161,13 +161,18 @@ describe("Autoguardado", () => {
     await microtareas();
     envios[0]?.rechazar(new Error("Ese ejemplo no va"));
     await microtareas();
+    // El error va solo en el ejemplo, y lo demás sale otra vez enseguida.
     expect(estado("ejemplos")?.tipo).toBe("error");
+    expect(estado("allowed")?.tipo).toBe("guardando");
     expect(motor.tienePendiente("ejemplos")).toBe(false);
-    expect(motor.tienePendiente("allowed")).toBe(true);
-
-    motor.programar("banned", { banned: ["godín"] }, { inmediato: true });
+    expect(envios[1]?.parche).toEqual({ allowed: ["wey"] });
+    envios[1]?.resolver();
     await microtareas();
-    expect(envios[1]?.parche).toEqual({ allowed: ["wey"], banned: ["godín"] });
+    expect(estado("allowed")).toEqual({ tipo: "guardado" });
+
+    // Su error se ve, pero no cuenta como "algo quedó sin guardar".
+    expect(await motor.vaciarYa()).toBe(true);
+    expect(estado("ejemplos")?.tipo).toBe("error");
   });
 
   it("si falla con algo nuevo en cola, lo nuevo manda y sale enseguida", async () => {

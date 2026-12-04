@@ -191,7 +191,14 @@ export function VozDeMarcaPage() {
         }
         throw e;
       }
-      if (parche.referenceExamples !== undefined) ejemplosGuardados.current = ranurasEnviadas;
+      // Lo que guardó el servidor, en la ranura en la que estaba: la lista
+      // llega sin huecos y en el mismo orden.
+      if (parche.referenceExamples !== undefined) {
+        let i = 0;
+        ejemplosGuardados.current = ranurasEnviadas.map((ranura) =>
+          ranura ? (updated.referenceExamples[i++] ?? null) : null,
+        ) as Ranuras;
+      }
       // Solo lo que el SERVIDOR decide, y solo si no se volvió a escribir
       // mientras viajaba: pisar un campo recién editado con la respuesta del
       // envío anterior borraría lo último que el usuario tecleó.
