@@ -33,7 +33,7 @@ import type { StoredAsset } from "../assets/assets.service.js";
 import { fitToAspect, matchesAspect, nearestAspect } from "../images/image-fit.js";
 import { AssetsService } from "../assets/assets.service.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
-import { InvalidImageError } from "../assets/image-inspect.js";
+import { InvalidImageError, inspectImage } from "../assets/image-inspect.js";
 import { normalizeImage } from "../assets/image-normalize.js";
 import { DbService } from "../db/db.service.js";
 import { CardsRepository, EDITABLE_CARD_STATUSES, type CardRow } from "./cards.repository.js";
@@ -236,12 +236,16 @@ export class CardMediaService {
     // transacción, como en setSlidesAspect. Nace en esta card.
     let cropped: StoredAsset | null = null;
     // La original ya está en la proporción aunque su metadata no lo diga
-    // (una vieja sin medidas): `fitToAspect` midió los bytes y no recortó.
+    // (una vieja sin medidas): se miden los bytes. Solo si se pudieron medir:
+    // `fitToAspect` también devuelve los mismos bytes cuando no los lee.
     let rootFits = false;
     if (aspect && needsCrop && !reused) {
       const bytes = await this.assets.readBytes(root);
       const data = await fitToAspect(bytes, aspect);
-      rootFits = data === bytes;
+      if (data === bytes) {
+        const size = await inspectImage(bytes).catch(() => null);
+        rootFits = size !== null && matchesAspect(size.width, size.height, aspect);
+      }
       if (data !== bytes) {
         const meta = root.metadata as AssetMetadata;
         cropped = await this.assets.storeImage({
@@ -279,16 +283,24 @@ export class CardMediaService {
         // revisión de abajo dice que hay que volver a intentarlo: la
         // original no está en la proporción del carrusel.
         let placed: AssetRow = (reused && locked.find((row) => row.id === reused.id)) || root;
+        // El recorte se registra ANTES de bloquear la card: su insert toma el
+        // chat por la FK, y el borrado de un chat va chat → card. Al revés
+        // (card y después chat) los dos se podían trabar.
+        if (cropped) placed = await this.assets.record(tx, cropped);
         // Bloqueada: lo que se escribe sale de esta lectura, y un cambio del
         // carrusel a la vez (proporción, slides) no se puede pisar.
         const current = await this.repo.lockById(tx, cardId);
         if (!current) throw new NotFoundException("No encontramos esa publicación.");
         assertSlide(current.content as CardContent, slideId);
         // Sin slide pedido va a la portada de AHORA (los slides se pudieron
-        // reordenar mientras se recortaba): ahí queda anotada.
+        // reordenar mientras se recortaba): ahí queda anotada, y ahí va el
+        // recorte si se planeó para otra.
         const targetSlide =
           slideId ?? slidesOf(current.content as CardContent)[0]?.id ?? FIRST_SLIDE_ID;
-        if (cropped) placed = await this.assets.record(tx, { ...cropped, slideId: targetSlide });
+        if (cropped && targetSlide !== plannedSlide) {
+          await this.assets.updateSlide(tx, cropped.id, targetSlide);
+          placed = { ...placed, slideId: targetSlide };
+        }
         // El plan (recortar o no, y a qué) salió de la card de antes. Si
         // mientras tanto se volvió carrusel o cambió de proporción, lo que se
         // iba a poner ya no sirve.

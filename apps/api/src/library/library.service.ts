@@ -229,6 +229,7 @@ export class LibraryService {
       // la respuesta (y el tiempo con locks de las que faltaban). En un
       // `finally`: si una de en medio falla, las que ya se borraron de la
       // base no dejan sus bytes para siempre.
+      // No lanza (loguea lo que no pudo borrar): no tapa el error de en medio.
       await this.assets.deleteObjects(storageKeys);
     }
     return result;

@@ -127,6 +127,11 @@ export class AssetsService {
     return this.repo.findForUse(tx, id);
   }
 
+  /** Mueve una imagen recién registrada a otro slide (ver `useFromLibrary`). */
+  updateSlide(tx: Tx, id: string, slideId: string): Promise<void> {
+    return this.repo.updateSlide(tx, id, slideId);
+  }
+
   /** Varias para poner en una card, bloqueadas en orden de id (ver el repositorio). */
   findManyForUse(tx: Tx, ids: readonly string[]): Promise<AssetRow[]> {
     return this.repo.findManyForUse(tx, ids);

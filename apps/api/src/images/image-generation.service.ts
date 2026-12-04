@@ -611,6 +611,14 @@ export class ImageGenerationService {
 
     const batchId = randomUUID();
     const started = await this.dbService.runWithTenant(userId, async (tx) => {
+      // El chat, bloqueado contra su borrado hasta que la fila exista: sin
+      // esto, un chat borrado entre el chequeo de dueño y el insert daba un
+      // 500 por la FK. Va PRIMERO, antes de tocar cualquier fila de
+      // generación (el orden del borrado del chat: chat, luego su SET NULL en
+      // esta tabla); después de `expireStaleLoose` se trababa con él.
+      if (origin.kind === CHAT_ORIGIN && !(await this.generations.lockChat(tx, origin.chatId))) {
+        return "gone" as const;
+      }
       // Una pendiente muerta (el worker se reinició a la mitad) ocuparía el
       // candado para siempre: se da por fallida antes de intentar la nueva.
       const expired = await this.generations.expireStaleLoose(
@@ -623,10 +631,6 @@ export class ImageGenerationService {
       // la vez y pasarse de su cuota (el gate no cuenta las que van en vuelo
       // y el cobro sobregira al entregar). Review del 11a-1.
       if (origin.kind === CHAT_ORIGIN) {
-        // El chat, bloqueado contra su borrado hasta que la fila exista: sin
-        // esto, un chat borrado entre el chequeo de dueño y el insert daba
-        // un 500 por la FK (el mismo orden que al guardar: chat, luego fila).
-        if (!(await this.generations.lockChat(tx, origin.chatId))) return "gone" as const;
         const inFlight = await this.generations.lockAndCountChatInFlight(tx, userId);
         // Ya con el candado: un doble clic cuyo primer pedido acaba de
         // insertar su fila no es el tope; es la misma propuesta, y se

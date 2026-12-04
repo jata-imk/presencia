@@ -216,7 +216,9 @@ export function buildCreateImageTool(
         if (result.kind === "started" || result.kind === "reused") {
           // Rehecha: la de este mensaje ya terminó. Si no, decir "generando"
           // de una que ya estaba lista.
-          const status = result.kind === "reused" ? result.generation.status : "generating";
+          // `started` también puede traer una que ya salió (otra petición
+          // de la misma propuesta terminó en medio): se lee su estado.
+          const status = result.generation.status;
           const reusada =
             status === "done" ? "lista" : status === "deleted" ? "eliminada" : undefined;
           return { ...proposal(requestId), directa: true, ...(reusada ? { reusada } : {}) };

@@ -219,6 +219,11 @@ export class AssetsRepository {
   }
 
   /** Cambia el texto alternativo sin tocar el resto de la metadata. */
+  /** El slide de una imagen recién registrada, si el que se planeó ya no es la portada. */
+  async updateSlide(tx: Tx, id: string, slideId: string): Promise<void> {
+    await tx.update(assets).set({ slideId }).where(eq(assets.id, id));
+  }
+
   async updateAlt(tx: Tx, id: string, alt: string): Promise<AssetRow | undefined> {
     const [row] = await tx
       .update(assets)
