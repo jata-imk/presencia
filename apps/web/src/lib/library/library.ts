@@ -326,7 +326,7 @@ export function networkLabel(asset: LibraryAssetDto, match?: CardMatch): string 
  * una generada en una card.
  */
 export function chatLabel(asset: LibraryAssetDto): string {
-  if (asset.chat) return asset.chat.title;
+  if (asset.chat) return asset.chat.title || "Chat sin título";
   if (asset.bornInLibrary) return "Generada en Biblioteca";
   return asset.origin === "uploaded" && !asset.bornInCard
     ? "Subida a Biblioteca"

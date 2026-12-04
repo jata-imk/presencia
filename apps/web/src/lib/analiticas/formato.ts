@@ -332,14 +332,16 @@ export const NOMBRE_FORMATO: Record<
   },
 };
 
-const DIAS: Record<DiaDeLaSemana, string> = {
-  0: "lunes",
-  1: "martes",
-  2: "miércoles",
-  3: "jueves",
-  4: "viernes",
-  5: "sábado",
-  6: "domingo",
+// En plural: "lo que publicaste los martes", no "en martes" (lore doc de
+// Analíticas; review del PR 14).
+const LOS_DIAS: Record<DiaDeLaSemana, string> = {
+  0: "los lunes",
+  1: "los martes",
+  2: "los miércoles",
+  3: "los jueves",
+  4: "los viernes",
+  5: "los sábados",
+  6: "los domingos",
 };
 
 // `textoDiferencia` y la frase del hallazgo de voz viven en shared
@@ -374,7 +376,7 @@ export function fraseDeHallazgo(hallazgo: AnaliticasHallazgoDto): FraseDeHallazg
     };
   }
   return {
-    antes: `En ${red}, lo que publicaste en ${DIAS[ganador.dia]} tuvo `,
+    antes: `En ${red}, lo que publicaste ${LOS_DIAS[ganador.dia]} tuvo `,
     numero,
     despues: " que el resto de la semana.",
   };
@@ -396,7 +398,7 @@ export function baseDeHallazgo(hallazgo: AnaliticasHallazgoDto): string {
       ? ["en fin de semana", "entre semana"]
       : ganador === "entre_semana"
         ? ["entre semana", "en fin de semana"]
-        : [`en ${DIAS[ganador.dia]}`, "el resto de la semana"];
+        : [LOS_DIAS[ganador.dia], "el resto de la semana"];
   return `${inicio} (${String(hallazgo.nGanador)} ${nombreGanador}, ${String(hallazgo.nPerdedor)} ${nombrePerdedor})`;
 }
 

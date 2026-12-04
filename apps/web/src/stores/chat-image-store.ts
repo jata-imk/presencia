@@ -65,10 +65,17 @@ export const useChatImageStore = create<ChatImageState>()(
         const next = pickNewer(current, dto);
         if (next === current) return;
         // Lo que contestó el servidor al pedirla (un 409) ya no es cierto si
-        // la propuesta cambió: "acaba de terminar" y ahí está la imagen.
+        // la propuesta cambió: "acaba de terminar" y ahí está la imagen. Y si
+        // una dejó de generarse, ya no hay 3 en vuelo: el aviso del tope, que
+        // vive en la llave de OTRA propuesta, tampoco (review de #247).
+        const libera = current?.status === "generating" && next.status !== "generating";
         set((s) => ({
           byRequest: { ...s.byRequest, [key]: next },
-          outcome: without(s.outcome, key),
+          outcome: libera
+            ? Object.fromEntries(
+                Object.entries(without(s.outcome, key)).filter(([, o]) => o.kind !== "conflict"),
+              )
+            : without(s.outcome, key),
         }));
       };
 
@@ -85,13 +92,19 @@ export const useChatImageStore = create<ChatImageState>()(
       };
 
       // Abrir el chat, terminar un turno o volver a la pestaña limpia los
-      // avisos: sin cuota pudo dejar de serlo (subió de plan, renovó), y el
-      // bloque sin cuota no tiene botón con qué volver a intentar.
+      // avisos de cuota: sin cuota pudo dejar de serlo (subió de plan,
+      // renovó), y el bloque sin cuota no tiene botón con qué volver a
+      // intentar. Los demás ("ya tienes 3 generándose", "acaba de terminar")
+      // se quedan en el mismo chat: antes se borraban al terminar cada turno,
+      // casi al instante (review del PR 14).
       const load = async (chatId: string) => {
-        set((s) => ({
-          chatId,
-          outcome: Object.keys(s.outcome).length > 0 ? {} : s.outcome,
-        }));
+        set((s) => {
+          if (s.chatId !== chatId) return { chatId, outcome: {} };
+          const keep = Object.entries(s.outcome).filter(([, o]) => o.kind !== "quota");
+          return keep.length === Object.keys(s.outcome).length
+            ? { chatId }
+            : { chatId, outcome: Object.fromEntries(keep) };
+        });
         await fetchInto(chatId);
       };
 
@@ -119,8 +132,15 @@ export const useChatImageStore = create<ChatImageState>()(
                 },
               }));
               // "Acaba de terminar" o el tope: lo que el servidor sabe y aquí
-              // no. Sin `load`: el creator pudo irse ya de este chat.
-              void fetchInto(chatId);
+              // no. Sin `load`: el creator pudo irse ya de este chat. Si el
+              // stream ya la había dado por terminada, el GET no cambia nada y
+              // el aviso quedaría junto a la imagen: se quita aquí.
+              void fetchInto(chatId).then(() => {
+                const status = get().byRequest[requestId]?.status;
+                if (status && status !== "generating") {
+                  set((s) => ({ outcome: without(s.outcome, requestId) }));
+                }
+              });
             } else {
               showToast({ title: "No pudimos pedir tu imagen. Inténtalo de nuevo." });
             }

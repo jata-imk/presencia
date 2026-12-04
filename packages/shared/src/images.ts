@@ -341,7 +341,7 @@ export type ImageNotGeneratedReason =
  * F12 PR11b: `directa` = se pidió sin clic y ya se está generando; con
  * `sinGenerar`, se pidió generarla y quedó como propuesta. `generaPropuesta`
  * es generar una propuesta anterior: el bloque es el de esa propuesta, así que
- * este part tampoco se pinta (`proposalId: null`).
+ * este part no es bloque (`proposalId: null`); la web lo pinta como un paso.
  */
 export type CreateImageOutput =
   | {

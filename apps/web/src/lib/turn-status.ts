@@ -1,5 +1,6 @@
 import {
   imageProposalOf,
+  imageStepVisible,
   isCardToolPart,
   isImageToolPart,
   isMemoryToolPart,
@@ -85,7 +86,8 @@ export function replyContent(message: ChatUIMessage): ReplyContent {
   }
   // F10.10: leer y buscar también se ven (la línea de pasos de Steps.tsx).
   // F10.11: volver a ver un adjunto, igual. F12 PR11a-2: una propuesta de
-  // imagen es su propio bloque (sin propuesta, pasado el tope, no se pinta).
+  // imagen es su propio bloque (sin propuesta, pasado el tope, no se pinta);
+  // generar una anterior, o una que falló, es un paso (review del PR 14).
   if (
     message.parts.some(
       (part) =>
@@ -93,7 +95,7 @@ export function replyContent(message: ChatUIMessage): ReplyContent {
         isMemoryToolPart(part) ||
         isWebToolPart(part) ||
         isViewToolPart(part) ||
-        (isImageToolPart(part) && imageProposalOf(part) !== null),
+        (isImageToolPart(part) && (imageProposalOf(part) !== null || imageStepVisible(part))),
     )
   ) {
     return "tools";

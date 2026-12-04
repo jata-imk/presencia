@@ -132,7 +132,7 @@ describe("replyContent", () => {
     ).toBe("tools");
   });
 
-  it("una propuesta de imagen sin texto cuenta; pasado el tope o a medias, no", () => {
+  it("una propuesta de imagen sin texto cuenta; pasado el tope, no", () => {
     const imagen = (state: string, output?: unknown) =>
       conPartes([{ type: "tool-crear_imagen", toolCallId: "i", state, input: {}, output }]);
     expect(
@@ -148,7 +148,12 @@ describe("replyContent", () => {
     expect(replyContent(imagen("output-available", { proposalId: null, limite: true }))).toBe(
       "none",
     );
-    expect(replyContent(imagen("input-available"))).toBe("none");
+    // Review del PR 14: a medias, con error o generando una anterior se ve
+    // en la línea de pasos, como una card a medias.
+    expect(replyContent(imagen("input-available"))).toBe("tools");
+    expect(
+      replyContent(imagen("output-available", { proposalId: null, generaPropuesta: "p0" })),
+    ).toBe("tools");
   });
 
   it("texto en cuanto hay algo escrito", () => {

@@ -19,11 +19,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
-import type { CardToolPart, ViewToolPart, WebToolPart } from "../../lib/chat-types.js";
+
 import {
   stepsExpandable,
   stepsHeader,
   turnSteps,
+  type StepPart,
   type StepReason,
   type StepsHeader,
   type TurnStep,
@@ -66,13 +67,7 @@ const REASON_ICON: Record<StepReason, LucideIcon> = {
   sin_pagina: FileQuestionMark,
 };
 
-export function Steps({
-  parts,
-  streaming,
-}: {
-  parts: (CardToolPart | WebToolPart | ViewToolPart)[];
-  streaming: boolean;
-}) {
+export function Steps({ parts, streaming }: { parts: StepPart[]; streaming: boolean }) {
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const steps = turnSteps(parts, streaming);
   const header = stepsHeader(steps);

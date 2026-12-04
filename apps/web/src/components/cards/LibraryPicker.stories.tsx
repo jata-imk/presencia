@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn, userEvent, within } from "storybook/test";
+import { usarRespuestas } from "../../../.storybook/mock-api.js";
 import { LIBRARY_PAGE } from "../../stories/fixtures/library.js";
 import { LibraryPicker, type LibraryImageSource } from "./LibraryPicker.js";
 
@@ -80,6 +81,34 @@ export const ErrorAlCargar: Story = {
 export const BibliotecaVacia: Story = {
   name: "Biblioteca vacía",
   parameters: { api: VACIA },
+};
+
+/**
+ * La primera carga salió bien y la siguiente (otra pestaña) falló: lo de antes
+ * sigue a la vista, atenuado, con el aviso y "Reintentar" arriba (review del
+ * PR 14). Antes no decía nada.
+ */
+export const FalloDespues: Story = {
+  name: "Falló la búsqueda después de cargar",
+  play: async () => {
+    const body = within(document.body);
+    await body.findAllByRole("radio");
+    usarRespuestas({
+      "/api/library": { status: 500, body: { message: "No pudimos cargar tu Biblioteca." } },
+    });
+    await userEvent.click(await body.findByRole("button", { name: "Generadas con IA" }));
+    await body.findByText("No pudimos buscar en tu Biblioteca.");
+  },
+};
+
+/** Solo la pestaña filtra: el vacío no pide "otras palabras". */
+export const PestanaVacia: Story = {
+  name: "Pestaña sin imágenes",
+  parameters: { api: VACIA },
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("button", { name: "Subidas por ti" }));
+  },
 };
 
 export const SinResultados: Story = {
