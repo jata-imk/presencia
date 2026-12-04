@@ -119,15 +119,14 @@ export function isWebToolPart(part: ChatPart): part is WebToolPart {
   );
 }
 
-/** F12 PR11a-2: una propuesta de imagen del asistente (su bloque propio, no un paso). */
+/**
+ * F12 PR11a-2: un `crear_imagen`. Con propuesta es su bloque propio; lo demás
+ * (en curso, con error, generando una anterior) es un paso (`imageStepVisible`).
+ */
 export function isImageToolPart(part: ChatPart): part is ImageToolPart {
   return part.type === `tool-${CREATE_IMAGE_TOOL_NAME}`;
 }
 
-/**
- * La propuesta que el bloque pinta: solo con el output ya guardado y una
- * propuesta de verdad (pasado el tope del turno no hay `proposalId`).
- */
 /**
  * Si un `crear_imagen` que no es bloque va a la línea de pasos: corriendo,
  * con error, o generando una propuesta anterior. Pasado el tope del turno
@@ -137,6 +136,10 @@ export function imageStepVisible(part: ImageToolPart): boolean {
   return part.state !== "output-available" || "generaPropuesta" in part.output;
 }
 
+/**
+ * La propuesta que el bloque pinta: solo con el output ya guardado y una
+ * propuesta de verdad (pasado el tope del turno no hay `proposalId`).
+ */
 export function imageProposalOf(
   part: ImageToolPart,
 ): Extract<CreateImageOutput, { proposalId: string }> | null {

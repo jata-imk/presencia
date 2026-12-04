@@ -130,6 +130,31 @@ describe("generate", () => {
     expect(store().outcome).toEqual({});
   });
 
+  it("el aviso del tope se va cuando otra deja de generarse (review de #247)", async () => {
+    const tope = "Ya tienes 3 imágenes generándose. Espera a que termine una.";
+    store().apply(gen({ requestId: "p2", id: "row-b2", batchId: "b2" }));
+    apiFetch
+      .mockRejectedValueOnce(new ApiError(tope, 409, { message: tope }))
+      .mockResolvedValue({ generations: [] });
+    await store().generate(CHAT, "p1", VALUES);
+    expect(store().outcome.p1?.kind).toBe("conflict");
+    store().apply(
+      gen({ requestId: "p2", id: "row-b2", batchId: "b2", status: "done", assetId: "a2" }),
+    );
+    expect(store().outcome.p1).toBeUndefined();
+  });
+
+  it("«acaba de terminar» con la imagen ya lista por el stream: el aviso no se queda", async () => {
+    const msg = "Tu imagen anterior acaba de terminar. Inténtalo de nuevo.";
+    const lista = gen({ status: "done", assetId: "a1" });
+    store().apply(lista);
+    apiFetch
+      .mockRejectedValueOnce(new ApiError(msg, 409, { message: msg }))
+      .mockResolvedValue({ generations: [lista] });
+    await store().generate(CHAT, "p1", VALUES);
+    await vi.waitFor(() => expect(store().outcome.p1).toBeUndefined());
+  });
+
   it("«acaba de terminar»: el GET trae la imagen y el aviso del 409 se va", async () => {
     const msg = "Tu imagen anterior acaba de terminar. Inténtalo de nuevo.";
     const recarga = deferred<{ generations: LibraryGenerationDto[] }>();

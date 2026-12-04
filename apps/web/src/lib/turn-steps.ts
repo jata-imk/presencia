@@ -332,8 +332,9 @@ function imageStep(part: ImageToolPart, streaming: boolean): TurnStep {
     }
     return { kind: "image", state: "ok", text: "Pedí la imagen que propuse antes" };
   }
+  // Sin rojo: el rojo es para un borrador que no se creó (Steps.tsx).
   if (part.state === "output-error") {
-    return { kind: "image", state: "error", text: "No pude preparar la imagen" };
+    return { kind: "image", state: "fail", text: "No pude preparar la imagen" };
   }
   return streaming
     ? { kind: "image", state: "live", text: "Preparando la imagen…" }
@@ -388,7 +389,11 @@ export function stepsHeader(steps: readonly TurnStep[]): StepsHeader | null {
   const live = [...steps].reverse().find((s) => s.state === "live");
   if (live) return { state: "live", label: live.text };
 
-  const stopped = steps.find((s) => s.state === "stop");
+  // Un borrador detenido manda: es lo que el creator vino a buscar, y una
+  // imagen detenida antes no lo puede esconder (review de #247).
+  const stopped =
+    steps.find((s) => s.state === "stop" && s.kind === "card") ??
+    steps.find((s) => s.state === "stop");
   if (stopped) {
     if (stopped.kind === "read") {
       return { state: "stop", label: `Detuviste la lectura de ${stopped.target ?? "la página"}` };

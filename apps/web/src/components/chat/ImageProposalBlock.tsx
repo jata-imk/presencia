@@ -383,24 +383,18 @@ export function ImageProposalBlock({
   editingRef.current = editing;
   // Cuando llega otra generación (el GET después de montar, un reintento),
   // el bloque muestra lo que se pidió en ella. Solo con un lote nuevo (un
-  // aviso del mismo lote no cambia nada), y nunca a media edición.
+  // aviso del mismo lote no cambia nada). Si llega a media edición, la
+  // generación arrancó en otro lado (otra pestaña, Telegram, "genera la de
+  // arriba"): el editor se cierra, porque lo escrito ya no es lo que se
+  // pidió. Antes se saltaba el lote, `editing` quedaba pegado y "Reintentar"
+  // mandaba texto que nadie pidió (review del PR 14 y de #247).
   const batchId = generation?.batchId;
   useEffect(() => {
-    if (batchId && !editingRef.current) setValues(initialValues(proposal, generation));
-  }, [batchId]);
-
-  // A media edición la generación arrancó en otro lado (otra pestaña,
-  // Telegram, "genera la de arriba"): el editor se cierra y el bloque muestra
-  // lo que se pidió de verdad. Si no, `editing` quedaba pegado, ningún lote
-  // nuevo se aplicaba y "Reintentar" mandaba texto que nadie pidió (review
-  // del PR 14).
-  const stage = imageBlockStage(generation, proposal.directa === true);
-  const editable = isEditableStage(stage);
-  useEffect(() => {
-    if (editable || !editingRef.current) return;
-    setEditing(false);
+    if (!batchId) return;
+    if (editingRef.current) setEditing(false);
     setValues(initialValues(proposal, generation));
-  }, [editable]);
+  }, [batchId]);
+  const stage = imageBlockStage(generation, proposal.directa === true);
 
   const dateLabel = useMemo(
     () => dayMonthLabel(proposal.proposedAt, timeZone, new Date()),

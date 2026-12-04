@@ -65,10 +65,17 @@ export const useChatImageStore = create<ChatImageState>()(
         const next = pickNewer(current, dto);
         if (next === current) return;
         // Lo que contestó el servidor al pedirla (un 409) ya no es cierto si
-        // la propuesta cambió: "acaba de terminar" y ahí está la imagen.
+        // la propuesta cambió: "acaba de terminar" y ahí está la imagen. Y si
+        // una dejó de generarse, ya no hay 3 en vuelo: el aviso del tope, que
+        // vive en la llave de OTRA propuesta, tampoco (review de #247).
+        const libera = current?.status === "generating" && next.status !== "generating";
         set((s) => ({
           byRequest: { ...s.byRequest, [key]: next },
-          outcome: without(s.outcome, key),
+          outcome: libera
+            ? Object.fromEntries(
+                Object.entries(without(s.outcome, key)).filter(([, o]) => o.kind !== "conflict"),
+              )
+            : without(s.outcome, key),
         }));
       };
 
@@ -125,8 +132,15 @@ export const useChatImageStore = create<ChatImageState>()(
                 },
               }));
               // "Acaba de terminar" o el tope: lo que el servidor sabe y aquí
-              // no. Sin `load`: el creator pudo irse ya de este chat.
-              void fetchInto(chatId);
+              // no. Sin `load`: el creator pudo irse ya de este chat. Si el
+              // stream ya la había dado por terminada, el GET no cambia nada y
+              // el aviso quedaría junto a la imagen: se quita aquí.
+              void fetchInto(chatId).then(() => {
+                const status = get().byRequest[requestId]?.status;
+                if (status && status !== "generating") {
+                  set((s) => ({ outcome: without(s.outcome, requestId) }));
+                }
+              });
             } else {
               showToast({ title: "No pudimos pedir tu imagen. Inténtalo de nuevo." });
             }

@@ -202,8 +202,9 @@ export function LibraryPicker({
         ) : items.length === 0 && !list.error ? (
           filtered ? (
             <p className="px-4 py-14 text-center text-sm text-fg-secondary">
-              {/* Solo la pestaña filtra: no hay palabras que cambiar. */}
-              {text.trim() === "" && tab !== "all"
+              {/* Solo la pestaña filtra: no hay palabras que cambiar. Con la
+                  respuesta en camino, lo vacío es de la pestaña anterior. */}
+              {text.trim() === "" && tab !== "all" && !list.stale
                 ? `Aún no tienes imágenes ${tab === "generated" ? "generadas con IA" : "subidas por ti"}.`
                 : "Sin resultados. Prueba con otras palabras."}
             </p>

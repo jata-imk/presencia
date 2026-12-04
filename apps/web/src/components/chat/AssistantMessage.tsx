@@ -66,7 +66,7 @@ export function AssistantMessage({
 
   const blocks: Block[] = [];
   // F10.10: los pasos en una sola lista, en orden: buscar, leer, volver a ver
-  // un adjunto (F10.11) y las cards.
+  // un adjunto (F10.11), las cards y la imagen que no es bloque (PR 14 de F12).
   const stepParts: StepPart[] = [];
   const memoryParts: MemoryToolPart[] = [];
   const streaming = isLast && streamingNow;

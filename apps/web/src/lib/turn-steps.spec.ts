@@ -100,6 +100,10 @@ describe("turnSteps + stepsHeader", () => {
       state: "done",
       label: "Pedí la imagen que propuse antes",
     });
+    // Detenidos una imagen y un borrador: manda el borrador (review de #247).
+    expect(
+      stepsHeader(turnSteps([imagen("input-available"), card("input-available")], false))?.label,
+    ).toBe("Se detuvo la creación del borrador");
     expect(stepsHeader(turnSteps([search("café"), pedida], false))?.label).toBe(
       "Busqué 1 vez y pedí 1 imagen",
     );
