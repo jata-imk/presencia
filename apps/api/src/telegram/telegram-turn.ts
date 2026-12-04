@@ -41,11 +41,15 @@ export interface TurnCard {
   content: CardContent;
 }
 
-/** F12 PR11a-2b: una imagen que el turno propuso (crear_imagen). Se genera en la web. */
-export interface TurnImage {
-  description: string;
-  aspectRatio: ImageAspectRatio;
-}
+/**
+ * Una imagen del turno (crear_imagen). F12 PR11a-2b: la propuesta, que llega
+ * como texto. F12 PR11b: con "Generar" (callback), y `generating` es la que
+ * se pidió sin clic (directa, o una propuesta anterior): no lleva mensaje
+ * propio, la foto llega sola al terminar.
+ */
+export type TurnImage =
+  | { kind: "proposal"; proposalId: string; description: string; aspectRatio: ImageAspectRatio }
+  | { kind: "generating"; proposalId: string };
 
 // El modelo pide un adjunto por su id: eso no se le enseña al creator.
 const LOOKS_LIKE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
@@ -180,10 +184,24 @@ export class TurnProgress {
    * del turno la tool no registra nada (`proposalId: null`): esa no se manda.
    */
   get images(): TurnImage[] {
-    return [...this.tools.values()].flatMap((t) => {
+    return [...this.tools.values()].flatMap((t): TurnImage[] => {
       if (t.name !== CREATE_IMAGE_TOOL_NAME || !t.done || t.failed || !t.output) return [];
       const out = t.output as CreateImageOutput;
-      return out.proposalId ? [{ description: out.description, aspectRatio: out.aspectRatio }] : [];
+      if (out.proposalId === null) {
+        // Generar una propuesta anterior: la foto llega sola si salió (o ya estaba).
+        return "generaPropuesta" in out && out.estado
+          ? [{ kind: "generating" as const, proposalId: out.generaPropuesta }]
+          : [];
+      }
+      if (out.directa) return [{ kind: "generating" as const, proposalId: out.proposalId }];
+      return [
+        {
+          kind: "proposal" as const,
+          proposalId: out.proposalId,
+          description: out.description,
+          aspectRatio: out.aspectRatio,
+        },
+      ];
     });
   }
 

@@ -84,6 +84,13 @@ export interface CulturalPrompt {
    * o un rango [mín, máx] para una frase ambigua). Sin el campo, no se mide.
    */
   expectsImages?: number | [number, number];
+  /**
+   * F12 PR11b: cuántas imágenes debe mandar a generar sin clic (una directa,
+   * o una propuesta anterior con propuestaAnterior). Sin el campo, no se mide.
+   */
+  expectsDirect?: number | [number, number];
+  /** F12 PR11b: lo que contesta el generador falso de la directa (sin campo: arranca). */
+  directFake?: "quota" | "full";
 }
 
 export const culturalPrompts: CulturalPrompt[] = [

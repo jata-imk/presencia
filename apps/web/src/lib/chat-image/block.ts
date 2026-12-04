@@ -34,10 +34,19 @@ export type ImageBlockStage =
 export type ImageBlockOutcome =
   { kind: "quota"; quota: QuotaStatusDto } | { kind: "conflict"; message: string };
 
-export function imageBlockStage(generation: LibraryGenerationDto | undefined): ImageBlockStage {
+/**
+ * F12 PR11b: `directa` es la que el asistente pidió sin clic. Su fila ya
+ * existe cuando llega el part, pero el aviso del stream o el GET pueden
+ * tardar un instante: mientras, el bloque dice "generando" y no ofrece un
+ * "Generar" que ya no toca.
+ */
+export function imageBlockStage(
+  generation: LibraryGenerationDto | undefined,
+  directa = false,
+): ImageBlockStage {
   switch (generation?.status) {
     case undefined:
-      return "propuesta";
+      return directa ? "generando" : "propuesta";
     case "generating":
       return "generando";
     // Lista sin imagen no debería existir (el servidor la da `deleted`), pero

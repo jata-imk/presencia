@@ -298,11 +298,38 @@ export const CREATE_IMAGE_TOOL_NAME = "crear_imagen";
 /** Propuestas por turno: "dos opciones" sí; un lote, no (Presencia no es Midjourney). */
 export const IMAGE_PROPOSALS_PER_TURN = 2;
 
+/**
+ * F12 PR11b (ADR-026, addendum "generar sin aprobar, con la cita"): la
+ * generación directa. El modelo decide si el creator le pidió generarla
+ * (`generarAhora`) y copia sus palabras en `pedido`; el servidor solo confirma
+ * que esa cita aparece en el último mensaje del creator, sin interpretarla.
+ * `propuestaAnterior` (el id corto que el modelo ve) genera una propuesta que
+ * ya hizo, en vez de abrir otra.
+ */
 export const createImageInputSchema = z.object({
   descripcion: z.string().trim().min(3).max(2000),
   proporcion: imageAspectRatioSchema,
+  generarAhora: z.boolean().optional(),
+  pedido: z.string().trim().min(1).max(300).optional(),
+  propuestaAnterior: z.string().trim().min(1).max(36).optional(),
 });
 export type CreateImageInput = z.infer<typeof createImageInputSchema>;
+
+/**
+ * F12 PR11b: por qué una petición de generar ya quedó como propuesta. En
+ * español: es lo que lee el modelo.
+ * - `cita`: las palabras de `pedido` no aparecen en el último mensaje.
+ * - `una-por-mensaje`: ya generó una directa en este mensaje.
+ * - `cuota`, `tope` (3 en vuelo), `error` (no se pudo poner en cola).
+ */
+export type ImageNotGeneratedReason =
+  | "cita"
+  | "una-por-mensaje"
+  | "cuota"
+  | "tope"
+  | "error"
+  /** F12 PR11b: `propuestaAnterior` no es de ninguna propuesta de la conversación. */
+  | "no-encontrada";
 
 /**
  * Lo que guarda el part. `proposalId` es la llave del bloque y el `requestId`
@@ -310,6 +337,11 @@ export type CreateImageInput = z.infer<typeof createImageInputSchema>;
  * bloque su "Propuesta del 9 de nov": el mensaje no guarda su fecha en el part.
  * Pasado el tope del turno no hay propuesta (`proposalId: null`) y la web no
  * pinta nada.
+ *
+ * F12 PR11b: `directa` = se pidió sin clic y ya se está generando; con
+ * `sinGenerar`, se pidió generarla y quedó como propuesta. `generaPropuesta`
+ * es generar una propuesta anterior: el bloque es el de esa propuesta, así que
+ * este part tampoco se pinta (`proposalId: null`).
  */
 export type CreateImageOutput =
   | {
@@ -317,8 +349,33 @@ export type CreateImageOutput =
       description: string;
       aspectRatio: ImageAspectRatio;
       proposedAt: string;
+      directa?: true;
+      /**
+       * F12 PR11b: la directa de un mensaje que se rehizo encontró la suya ya
+       * terminada (no se pidió otra ni se cobró otra vez): lista, o lista y
+       * después borrada de Biblioteca.
+       */
+      reusada?: "lista" | "eliminada";
+      sinGenerar?: ImageNotGeneratedReason;
     }
-  | { proposalId: null; limite: true };
+  | { proposalId: null; limite: true }
+  | {
+      proposalId: null;
+      generaPropuesta: string;
+      /** Cómo quedó: ya generándose (recién pedida o de antes) o ya lista. */
+      estado?: "generando" | "lista";
+      sinGenerar?: ImageNotGeneratedReason;
+    };
+
+/**
+ * "Generar · 2% de tu cuota" (Biblioteca, el bloque del chat y el botón de
+ * Telegram, F12): el precio siempre en porcentaje, nunca créditos. Sin precio
+ * todavía, "Generar".
+ */
+export function generateButtonLabel(percent: number | null): string {
+  if (percent === null) return "Generar";
+  return `Generar · ${percent.toLocaleString("es-MX", { maximumFractionDigits: 1 })}% de tu cuota`;
+}
 
 /** GET /api/library/generations/current: la que va en vuelo, si hay. */
 export interface CurrentLibraryGenerationDto {

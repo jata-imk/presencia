@@ -54,6 +54,12 @@ function montar({
       }) => Promise<string>
     >(() => Promise.resolve("hazme 3 ideas para reels")),
   };
+  // F12 PR11b: las imágenes del turno y el botón "Generar".
+  const images = {
+    price: vi.fn(() => Promise.resolve(2 as number | null)),
+    expect: vi.fn(),
+    generateFromButton: vi.fn(() => Promise.resolve({ toast: "Generando tu imagen…", done: true })),
+  };
   const filas: TelegramThreadRow[] = [];
   let chats = 0;
   const mismoLugar = (r: TelegramThreadRow, p: TelegramPlace) =>
@@ -178,6 +184,7 @@ function montar({
     { findById: () => Promise.resolve({ timezone: "America/Merida" }) } as never,
     attachments as never,
     transcription as never,
+    images as never,
   );
   const avisos = () => api.sendMessage.mock.calls.map((c) => c[1]);
   /** El id del mensaje del creator de cada turno, en orden. */
@@ -193,6 +200,7 @@ function montar({
     idsDeMensajes,
     attachments,
     transcription,
+    images,
     archivados,
     setArchived,
     /** F11 PR7b: cambia el Telegram conectado (null = desconectado). */
@@ -405,6 +413,42 @@ describe("TelegramConversationService", () => {
     await flush();
     expect(t.chat.streamChat).not.toHaveBeenCalled();
     expect(t.avisos()).toEqual([copy.notLinked(webUrl)]);
+  });
+
+  it("F12 PR11b: el turno le da al sink el precio de «Generar» y la espera de la foto en su tema", async () => {
+    const t = montar();
+    await t.service.text(t.api, YO, TEMA, "hola");
+    await flush();
+    const options = (
+      t.turnos[0]!.sink as unknown as {
+        options: { images: { price: () => Promise<number | null>; expect: (id: string) => void } };
+      }
+    ).options;
+    await expect(options.images.price()).resolves.toBe(2);
+    expect(t.images.price).toHaveBeenCalledWith("u1");
+    options.images.expect("p-1");
+    expect(t.images.expect).toHaveBeenCalledWith({
+      userId: "u1",
+      chatId: "chat-1",
+      requestId: "p-1",
+      place: TEMA,
+    });
+  });
+
+  it("F12 PR11b: «Generar» resuelve al creator y pide la imagen; sin conectar, cómo conectarse", async () => {
+    const t = montar();
+    await expect(t.service.generateImage(t.api, YO, TEMA, "chat-9", "p-1")).resolves.toEqual({
+      toast: "Generando tu imagen…",
+      done: true,
+    });
+    expect(t.images.generateFromButton).toHaveBeenCalledWith("u1", "chat-9", "p-1", TEMA);
+
+    const sin = montar({ conectado: false });
+    await expect(sin.service.generateImage(sin.api, YO, TEMA, "chat-9", "p-1")).resolves.toEqual({
+      done: false,
+    });
+    expect(sin.images.generateFromButton).not.toHaveBeenCalled();
+    expect(sin.avisos()).toEqual([copy.notLinked(webUrl)]);
   });
 
   it("detener llega al sink de ese draft", async () => {

@@ -2,7 +2,7 @@ import { APICallError } from "ai";
 import { MockImageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import { AiSdkImageProvider } from "./ai-sdk-image.provider.js";
-import { FAKE_BLOCK_MARKER, FakeImageProvider } from "./fake-image.provider.js";
+import { FAKE_BLOCK_MARKER, FAKE_FAIL_MARKER, FakeImageProvider } from "./fake-image.provider.js";
 
 // Sin red: el modelo es un mock del SDK. Lo que se prueba es lo que el adapter
 // decide — cómo traduce la proporción, qué manda al editar y qué cuenta como
@@ -214,5 +214,12 @@ describe("FakeImageProvider", () => {
     await expect(
       fake.generate({ prompt: `un logo ${FAKE_BLOCK_MARKER}`, aspectRatio: "1:1" }),
     ).resolves.toMatchObject({ kind: "blocked" });
+  });
+
+  it(`F12 PR11b: simula la falla con ${FAKE_FAIL_MARKER}`, async () => {
+    const fake = new FakeImageProvider();
+    await expect(
+      fake.generate({ prompt: `un logo ${FAKE_FAIL_MARKER}`, aspectRatio: "1:1" }),
+    ).rejects.toThrow("Falla simulada");
   });
 });

@@ -35,6 +35,9 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
 describe("imageBlockStage", () => {
   it("sin generación es propuesta", () => {
     expect(imageBlockStage(undefined)).toBe("propuesta");
+    // F12 PR11b: la directa no ofrece "Generar" mientras llega su aviso.
+    expect(imageBlockStage(undefined, true)).toBe("generando");
+    expect(imageBlockStage(gen({ status: "done", assetId: "a1" }), true)).toBe("lista");
   });
 
   it("cada estado de la generación da el suyo", () => {

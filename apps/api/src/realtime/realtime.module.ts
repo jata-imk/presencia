@@ -3,6 +3,7 @@ import { CardsModule } from "../cards/cards.module.js";
 import { ChatRepository } from "../chat/chat.repository.js";
 import { ImageGenerationsRepository } from "../images/image-generations.repository.js";
 import { CardListener } from "./card-listener.service.js";
+import { ImageBatchEvents } from "./image-batch-events.js";
 import { StreamController } from "./stream.controller.js";
 import { StreamRegistry } from "./stream-registry.service.js";
 
@@ -16,6 +17,14 @@ import { StreamRegistry } from "./stream-registry.service.js";
   // chats, y el servicio arrastra la IA, los créditos y la voz de marca. Lo
   // mismo ImageGenerationsRepository (F12 PR10): el listener lee el lote de una
   // imagen suelta, no necesita al generador.
-  providers: [StreamRegistry, CardListener, ChatRepository, ImageGenerationsRepository],
+  providers: [
+    StreamRegistry,
+    CardListener,
+    ChatRepository,
+    ImageGenerationsRepository,
+    ImageBatchEvents,
+  ],
+  // F12 PR11b: el aviso en proceso de los lotes de imagen, para Telegram.
+  exports: [ImageBatchEvents],
 })
 export class RealtimeModule {}

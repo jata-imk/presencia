@@ -12,6 +12,7 @@ import {
   type BrandVoiceForPrompt,
   type CardContent,
   type ChatSummary,
+  type ImageAspectRatio,
   type MessageStatus,
 } from "@presencia/shared";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ import { MemoryService } from "./memory.service.js";
 import { applySummary, pendingAfterSummary, type HistorySummary } from "./history-window.js";
 import { markUnansweredTurns } from "./unanswered-turns.js";
 import { webReadIdsToDescribe } from "./web-read-context.js";
-import { imageProposalIdsIn } from "./image-context.js";
+import { earlierProposalsIn, imageProposalIdsIn, lastUserMessage } from "./image-context.js";
 import { attachmentIdsToDescribe } from "./attachment-context.js";
 import {
   assembleContext,
@@ -213,6 +214,24 @@ export class ChatService {
       const rows = await this.repo.listMessages(tx, chatId);
       return rows.map((row) => toUIMessage(row));
     });
+  }
+
+  /**
+   * F12 PR11b: una propuesta de imagen del chat, con lo que propuso el
+   * asistente, para el botón "Generar" de Telegram (el callback solo trae el
+   * chat y la propuesta). Null si el chat ya no existe o no es suyo, o si no
+   * tiene esa propuesta.
+   */
+  async findImageProposal(
+    userId: string,
+    chatId: string,
+    proposalId: string,
+  ): Promise<{ proposalId: string; description: string; aspectRatio: ImageAspectRatio } | null> {
+    const history = await this.getMessages(userId, chatId).catch((error: unknown) => {
+      if (error instanceof NotFoundException) return [];
+      throw error;
+    });
+    return earlierProposalsIn(history).find((p) => p.proposalId === proposalId) ?? null;
   }
 
   async renameChat(userId: string, chatId: string, title: string): Promise<ChatSummary> {
@@ -778,7 +797,31 @@ export class ChatService {
       ...buildWebSearchTool({ userId, chatId, runId: trace.runId, service: this.webSearch }),
       // F12 PR11a-2b (ADR-026): proponer una imagen suelta. No genera ni
       // cobra: el creator la genera con "Generar" del bloque, fuera del loop.
-      ...buildCreateImageTool(),
+      // F12 PR11b: o la genera ya, si el creator se lo pidió y la cita de
+      // sus palabras está en su último mensaje (image.tool.ts). El motor
+      // revisa la cuota y el tope, y nunca lanza.
+      ...buildCreateImageTool({
+        chatId,
+        userMessage: lastUserMessage(history),
+        earlier: earlierProposalsIn(history),
+        direct: {
+          request: ({ requestId, description, aspectRatio, reuse, keepRequested }) =>
+            this.images.requestDirect(
+              userId,
+              chatId,
+              { requestId, description, aspectRatio },
+              reuse,
+              keepRequested,
+            ),
+          // Una por mensaje también al rehacer la respuesta (image.tool.ts).
+          startedForMessage: () => {
+            const message = lastUserMessage(history);
+            return message
+              ? this.images.startedSinceMessage(userId, chatId, message.id)
+              : Promise.resolve([]);
+          },
+        },
+      }),
       // F10.11 (ADR-029): volver a ver un adjunto que ya no viaja completo.
       // Solo si hay alguno: un chat sin adjuntos viejos no paga su definición
       // ni tienta al modelo. Sin fee propio: los bytes se cobran como tokens

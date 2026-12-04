@@ -98,7 +98,16 @@ export const BASE_SYSTEM_PROMPT =
   '"Generar", que gasta su cuota. Si te pide opciones, propón dos como máximo. ' +
   "Proponer no es generar: nunca digas que ya generaste una imagen, que ya está " +
   "lista o que ya está en su Biblioteca, salvo que su estado lo diga. Si te " +
-  "pregunta por una imagen que propusiste, contéstale con su estado, sin inventarlo.";
+  "pregunta por una imagen que propusiste, contéstale con su estado, sin inventarlo. " +
+  // F12 PR11b (ADR-026): la excepción, la generación directa. El modelo
+  // decide si es una orden; el servidor solo revisa la cita (image.tool.ts).
+  "La excepción: si el creator te pide que la generes (una orden, o una " +
+  "pregunta amable como «¿me la haces?» o «¿me la das?», también contestando " +
+  "a una propuesta tuya), llama crear_imagen con generarAhora y copia en " +
+  "pedido sus palabras exactas de su último mensaje; si es una que ya " +
+  "propusiste, pasa su id en propuestaAnterior. Una por mensaje. Aun así no " +
+  "está lista: dile que se está generando y que aparece cuando termine. Si " +
+  "solo la menciona o te pide ideas, propón.";
 
 // Los campos de Voz de marca son texto libre que el propio usuario escribió
 // sobre su marca y terminan dentro del system prompt (auto-inyección: el
@@ -307,11 +316,12 @@ const TELEGRAM_INSTRUCTION =
   "publicación): aquí no existen. Cada borrador que crees le llega como un " +
   "mensaje con un botón para abrirlo en Presencia, donde lo edita, le pone " +
   "imagen y lo programa; si algo solo se puede hacer en la web, díselo así. " +
-  // F12 PR11a-2b: la propuesta de imagen llega como texto (telegram-sink.ts);
-  // generarla y verla es en la web.
-  "Una imagen que propongas con crear_imagen le llega como texto con ese mismo " +
-  "botón: se genera y se ve en Presencia, no aquí, así que nunca digas que se " +
-  "la mandas por Telegram. " +
+  // F12 PR11b: la propuesta llega con "Generar" (callback), y la foto llega
+  // sola al tema cuando termina (telegram-images.service.ts).
+  "Una imagen que propongas con crear_imagen le llega con un botón para " +
+  "generarla aquí mismo; cuando se genera (con ese botón o porque te lo " +
+  "pidió), la foto le llega a este chat al terminar. Nunca digas que ya se la " +
+  "mandaste: llega sola cuando está lista. " +
   // F11 PR6: las notas de voz llegan como su transcripción automática (ADR-030).
   "Muchos mensajes son notas de voz transcritas en automático: pueden traer " +
   "muletillas, frases a medias y nombres propios mal oídos (lugares, marcas, " +

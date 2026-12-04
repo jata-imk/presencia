@@ -19,6 +19,7 @@ import {
   chats,
   creditLedger,
   imageGenerations,
+  messages,
   publicationCards,
   users,
 } from "../db/schema.js";
@@ -1166,6 +1167,120 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         (g) => g.requestId === b.requestId,
       );
       expect(mine).toEqual([expect.objectContaining({ id: retry.id, status: "generating" })]);
+    });
+
+    // F12 PR11b: la directa del chat. Nunca lanza, y no cobra dos veces la
+    // misma propuesta.
+    describe("requestDirect", () => {
+      it("pide la imagen y contesta started; con esa en vuelo, la reusa sin otra fila", async () => {
+        const service = make(fake());
+        const b = body();
+        const first = await service.requestDirect(userId, chatId, b, ["generating", "done"], false);
+        expect(first).toMatchObject({ kind: "started", generation: { status: "generating" } });
+        const again = await service.requestDirect(userId, chatId, b, ["generating", "done"], false);
+        expect(again).toMatchObject({ kind: "reused" });
+        expect((await chatRows()).filter((r) => r.requestId === b.requestId)).toHaveLength(1);
+        expect(enqueue).toHaveBeenCalledTimes(1);
+      });
+
+      it("una que falló se pide otra vez: la anterior con lo que se pidió, la rehecha con lo nuevo", async () => {
+        const service = make(fake());
+        const nueva = "Otra descripción que trajo el modelo";
+        for (const [keepRequested, esperada] of [
+          [true, null],
+          [false, nueva],
+        ] as const) {
+          const b = body();
+          const first = await service.requestFromChat(userId, chatId, b);
+          await settleRow(first.id, "failed");
+          const out = await service.requestDirect(
+            userId,
+            chatId,
+            { ...b, description: nueva },
+            ["generating", "done"],
+            keepRequested,
+          );
+          expect(out).toMatchObject({
+            kind: "started",
+            generation: { description: esperada ?? b.description },
+          });
+        }
+      });
+
+      it("lo empezado desde un mensaje: en vuelo o entregado, no lo fallido ni lo de antes", async () => {
+        const service = make(fake());
+        const antes = await service.requestFromChat(userId, chatId, body());
+        const messageId = await dbService.runWithTenant(userId, async (tx) => {
+          const [m] = await tx
+            .insert(messages)
+            .values({ chatId, userId, role: "user", parts: [] })
+            .returning({ id: messages.id });
+          return m!.id;
+        });
+        const enVuelo = await service.requestFromChat(userId, chatId, body());
+        const fallida = await service.requestFromChat(userId, chatId, body());
+        await settleRow(fallida.id, "failed");
+        const lista = await service.requestFromChat(userId, chatId, body());
+        await settleRow(lista.id, "succeeded");
+        const ids = await service.startedSinceMessage(userId, chatId, messageId);
+        expect(new Set(ids)).toEqual(new Set([enVuelo.requestId, lista.requestId]));
+        expect(ids).not.toContain(antes.requestId);
+      });
+
+      it("borrada: la directa rehecha la reusa, la propuesta anterior la vuelve a pedir", async () => {
+        const service = make(fake());
+        const b = body();
+        const first = await service.requestFromChat(userId, chatId, b);
+        // Salió sin asset: así la ve el DTO cuando el creator la borró de Biblioteca.
+        await settleRow(first.id, "succeeded");
+        expect(await service.latestForProposal(userId, chatId, b.requestId)).toMatchObject({
+          status: "deleted",
+        });
+        await expect(
+          service.requestDirect(userId, chatId, b, ["generating", "done", "deleted"], false),
+        ).resolves.toMatchObject({ kind: "reused" });
+        await expect(
+          service.requestDirect(userId, chatId, b, ["generating", "done"], true),
+        ).resolves.toMatchObject({ kind: "started" });
+      });
+
+      it("sin cuota contesta quota, sin lanzar ni dejar fila", async () => {
+        const { HttpException } = await import("@nestjs/common");
+        const service = make(fake());
+        const credits = (
+          service as unknown as { credits: { assertQuotaOr402: () => Promise<void> } }
+        ).credits;
+        const gate = vi
+          .spyOn(credits, "assertQuotaOr402")
+          .mockRejectedValue(new HttpException({ code: "quota_exhausted" }, 402));
+        const before = (await chatRows()).length;
+        await expect(service.requestDirect(userId, chatId, body(), [], false)).resolves.toEqual({
+          kind: "quota",
+        });
+        expect(await chatRows()).toHaveLength(before);
+        gate.mockRestore();
+      });
+
+      it("con el tope en vuelo contesta full", async () => {
+        const service = make(fake());
+        for (let i = 0; i < MAX_CHAT_IN_FLIGHT; i++) {
+          await service.requestFromChat(userId, chatId, body());
+        }
+        await expect(service.requestDirect(userId, chatId, body(), [], false)).resolves.toEqual({
+          kind: "full",
+        });
+      });
+
+      it("un chat ajeno no lanza: error", async () => {
+        const service = make(fake());
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await expect(
+          service.requestDirect(userId, randomUUID(), body(), [], false),
+        ).resolves.toEqual({
+          kind: "error",
+        });
+        errors.mockRestore();
+      });
     });
 
     it("el GET trae una por propuesta, en el orden en que se pidieron", async () => {

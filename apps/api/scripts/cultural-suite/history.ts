@@ -15,6 +15,7 @@ import {
 import { loadSuiteAttachment } from "./attachments.js";
 import { suiteViewAttachmentTools, type ViewableFile } from "./view-attachment.js";
 import { assembleContext } from "../../src/chat/context-builder.js";
+import { CREATE_IMAGE_TOOL_NAME, type ImageAspectRatio } from "@presencia/shared";
 import type { HistorySummary } from "../../src/chat/history-window.js";
 
 /**
@@ -32,6 +33,11 @@ export interface SuiteTurn {
   role: "user" | "assistant";
   text: string;
   attachments?: SuiteFile[];
+  /**
+   * F12 PR11b: una respuesta que propuso una imagen (crear_imagen), con el
+   * part real de la tool, sin generar. El caso "¿me la das?" la necesita.
+   */
+  imageProposal?: { id: string; description: string; aspectRatio: ImageAspectRatio };
 }
 
 export interface SuiteConversation {
@@ -60,6 +66,8 @@ export async function messagesWithHistory(
 ): Promise<{
   messages: ModelMessage[];
   notes: string[];
+  /** F12 PR11b: la conversación como UIMessage (la tool de imagen lee el último mensaje y las propuestas). */
+  history: UIMessage[];
   /**
    * F10.11: la tool ver_adjunto, si el chat de producción la daría (hay
    * adjuntos fuera de la vista). Una fábrica: cada corrida lleva su tope.
@@ -86,6 +94,21 @@ export async function messagesWithHistory(
       parts.push(part);
     }
     if (turn.text) parts.push({ type: "text", text: turn.text });
+    if (turn.imageProposal) {
+      const { id, description, aspectRatio } = turn.imageProposal;
+      parts.push({
+        type: `tool-${CREATE_IMAGE_TOOL_NAME}`,
+        toolCallId: `call-${id.slice(0, 8)}`,
+        state: "output-available",
+        input: { descripcion: description, proporcion: aspectRatio },
+        output: {
+          proposalId: id,
+          description,
+          aspectRatio,
+          proposedAt: "2026-12-02T18:00:00.000Z",
+        },
+      });
+    }
     return parts;
   };
 
@@ -131,6 +154,7 @@ export async function messagesWithHistory(
       tools,
     }),
     notes,
+    history,
     tools: () => (context.hiddenAttachments ? suiteViewAttachmentTools(viewable) : {}),
   };
 }

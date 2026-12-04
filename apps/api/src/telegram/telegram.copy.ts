@@ -114,4 +114,20 @@ export const copy = {
   // --- La imagen propuesta (F12 PR11a-2b; diseño 2.4 de rd-telegram.jsx) ---
   imageProposalIntro: "Te propongo esta imagen:",
   imageProposalRatio: (ratio: string) => `Proporción: ${ratio}`,
+  // --- Generar y entregar la imagen aquí (F12 PR11b; el diseño no lo trae) ---
+  /** El caption de la foto, antes de la descripción. */
+  imageReady: "Tu imagen está lista y ya está en tu Biblioteca.",
+  /** Lista, pero la foto no salió (pesa de más, o Telegram la rechazó). */
+  imageReadyNoPhoto: "Tu imagen está lista y ya está en tu Biblioteca, pero no pude mandarla aquí.",
+  imageFailed: "No se pudo generar tu imagen. No se te cobró.",
+  imageBlocked:
+    "El filtro del proveedor rechazó esta imagen. No se te cobró. Cambia la descripción en Presencia para intentarlo de nuevo.",
+  imageNoQuota: (webUrl: string) =>
+    `Se acabó tu cuota de este periodo, así que no puedo generar la imagen. Revisa tu plan:\n${webUrl}/configuracion/plan`,
+  /** Avisos del botón "Generar" (salen como globo de Telegram, no como mensaje). */
+  imageStarted: "Generando tu imagen…",
+  imageAlreadyGenerating: "Esa imagen ya se está generando.",
+  imageAlreadyReady: "Esa imagen ya está lista.",
+  imageGone: "Esa propuesta ya no existe en Presencia.",
+  imageRequestFailed: "No pude pedir tu imagen. Inténtalo en un momento.",
 };

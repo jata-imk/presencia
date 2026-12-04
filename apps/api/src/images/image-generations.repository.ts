@@ -154,6 +154,51 @@ export class ImageGenerationsRepository {
   }
 
   /**
+   * F12 PR11b: la más nueva de una propuesta, en cualquier estado. La
+   * directa y el botón "Generar" de Telegram la leen para no cobrar dos veces
+   * una imagen que ya va o ya salió.
+   */
+  async latestForRequest(
+    tx: Tx,
+    chatId: string,
+    requestId: string,
+  ): Promise<ImageGenerationRow | null> {
+    const [row] = await tx
+      .select()
+      .from(imageGenerations)
+      .where(
+        and(
+          eq(imageGenerations.chatId, chatId),
+          eq(imageGenerations.origin, CHAT_ORIGIN),
+          eq(imageGenerations.requestId, requestId),
+        ),
+      )
+      .orderBy(desc(imageGenerations.createdAt))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * F12 PR11b: las llaves de las propuestas del chat con una generación en
+   * vuelo o entregada creada después de ese mensaje (por su `created_at`).
+   * Las que fallaron o rechazaron no cuentan: no se cobraron.
+   */
+  async requestIdsSinceMessage(tx: Tx, chatId: string, messageId: string): Promise<string[]> {
+    const rows = await tx
+      .selectDistinct({ requestId: imageGenerations.requestId })
+      .from(imageGenerations)
+      .where(
+        and(
+          eq(imageGenerations.chatId, chatId),
+          eq(imageGenerations.origin, CHAT_ORIGIN),
+          or(eq(imageGenerations.status, "pending"), eq(imageGenerations.status, "succeeded")),
+          sql`${imageGenerations.createdAt} > (select m.created_at from messages m where m.id = ${messageId})`,
+        ),
+      );
+    return rows.flatMap((r) => (r.requestId ? [r.requestId] : []));
+  }
+
+  /**
    * F12 PR11: si el chat es del usuario de la transacción. La FK de
    * `image_generations.chat_id` no pasa por RLS: sin esta lectura, una
    * generación se podría colgar de un chat ajeno con solo conocer su id.

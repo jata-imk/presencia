@@ -1,11 +1,15 @@
 import { Module } from "@nestjs/common";
+import { AssetsModule } from "../assets/assets.module.js";
 import { AttachmentsModule } from "../attachments/attachments.module.js";
 import { ChatModule } from "../chat/chat.module.js";
+import { ImagesModule } from "../images/images.module.js";
 import { ProfileModule } from "../profile/profile.module.js";
+import { RealtimeModule } from "../realtime/realtime.module.js";
 import { TranscriptionModule } from "../transcription/transcription.module.js";
 import { TelegramBotService } from "./telegram-bot.service.js";
 import { TelegramChatsController } from "./telegram-chats.controller.js";
 import { TelegramCommandsService } from "./telegram-commands.service.js";
+import { TelegramImagesService } from "./telegram-images.service.js";
 import { TelegramConversationService } from "./telegram-conversation.service.js";
 import { TelegramLinksController } from "./telegram-links.controller.js";
 import { TelegramLinksRepository } from "./telegram-links.repository.js";
@@ -19,7 +23,17 @@ import { TelegramWebhookController } from "./telegram-webhook.controller.js";
   // F11 PR4: el turno del chat (ChatService) y la zona del creator (ProfileRepository).
   // F11 PR5: las fotos y los archivos entran como adjuntos (AttachmentsService).
   // F11 PR6: las notas de voz se transcriben (TranscriptionService).
-  imports: [ChatModule, ProfileModule, AttachmentsModule, TranscriptionModule],
+  // F12 PR11b: "Generar" y la foto al terminar (ImageGenerationService, los
+  // bytes del asset y el aviso en proceso de que el lote cambió).
+  imports: [
+    ChatModule,
+    ProfileModule,
+    AttachmentsModule,
+    TranscriptionModule,
+    ImagesModule,
+    AssetsModule,
+    RealtimeModule,
+  ],
   // F11 PR7b: "Continuar en Telegram" (TelegramChatsController).
   controllers: [TelegramWebhookController, TelegramLinksController, TelegramChatsController],
   providers: [
@@ -28,6 +42,7 @@ import { TelegramWebhookController } from "./telegram-webhook.controller.js";
     TelegramCommandsService,
     TelegramThreadsRepository,
     TelegramConversationService,
+    TelegramImagesService,
     TelegramBotService,
   ],
 })

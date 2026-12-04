@@ -7,6 +7,7 @@ import { DbService } from "../db/db.service.js";
 import { env } from "../env.js";
 import { ImageGenerationsRepository } from "../images/image-generations.repository.js";
 import { toLibraryGeneration } from "../images/library-generation.js";
+import { ImageBatchEvents } from "./image-batch-events.js";
 import {
   CARD_CHANGED_CHANNEL,
   CHAT_CHANGED_CHANNEL,
@@ -67,6 +68,7 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
     @Inject(DbService) private readonly db: DbService,
     @Inject(ChatRepository) private readonly chats: ChatRepository,
     @Inject(ImageGenerationsRepository) private readonly generations: ImageGenerationsRepository,
+    @Inject(ImageBatchEvents) private readonly imageBatches: ImageBatchEvents,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -135,6 +137,9 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
   }
 
   private async dispatchImageBatch({ userId, batchId }: ImageBatchChanged): Promise<void> {
+    // F12 PR11b: los canales (Telegram entrega la foto al terminar) se
+    // enteran aunque el creator no tenga la web abierta: antes del filtro.
+    this.imageBatches.changed({ userId, batchId });
     if (!this.registry.has(userId)) return;
     // Con el RLS del usuario, y armado por la misma función que el POST y el
     // GET (`toLibraryGeneration`). Un lote de la suelta es una sola imagen.

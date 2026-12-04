@@ -29,9 +29,13 @@
 // (la de producción: sin dependencias ni efectos) va en TODOS los casos, como
 // en el chat real: un reporte de antes de F12 puede contar distinto las
 // tools de un "post con foto".
+// F12 PR11b: la tool lleva un generador de mentira para la directa (anota y
+// contesta "arrancó", o lo que pida `directFake`), y lee la cita del texto
+// del caso como el chat lee el último mensaje del creator.
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { stepCountIs, streamText, tool, type ModelMessage, type ToolSet } from "ai";
+import { stepCountIs, streamText, tool, type ModelMessage, type ToolSet, type UIMessage } from "ai";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -56,7 +60,12 @@ import {
 } from "../../src/ai/provider-registry.js";
 import { Lexer } from "marked";
 import { assembleSystemPrompt } from "../../src/chat/system-prompt.js";
-import { buildCreateImageTool } from "../../src/images/image.tool.js";
+import {
+  buildCreateImageTool,
+  type DirectImageRequester,
+  type DirectImageResult,
+} from "../../src/images/image.tool.js";
+import { earlierProposalsIn, lastUserMessage } from "../../src/chat/image-context.js";
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
 import { messagesWithAttachments } from "./attachments.js";
@@ -182,6 +191,15 @@ interface RunResult {
   ranModel: string;
   /** F12 PR11a-2b: las propuestas de imagen que la tool registró (sin las del tope). */
   imageProposals: string[];
+  /**
+   * F12 PR11b: las que mandó a generar sin clic: bloques directos más
+   * propuestas anteriores que pidió generar (`generaPropuesta` que salió).
+   */
+  imageDirects: number;
+  /** F12 PR11b: de esas, las de una propuesta anterior. */
+  earlierGenerated: number;
+  /** F12 PR11b: pidió generar con una cita que no estaba en el mensaje del creator. */
+  quoteMisses: number;
   error?: string;
 }
 
@@ -197,6 +215,8 @@ async function runPrompt(
   system: string,
   /** F10.11: las tools que dependen del caso (ver_adjunto), nuevas en cada corrida. */
   caseTools: () => ToolSet = () => ({}),
+  /** F12 PR11b: crear_imagen con lo del caso (la cita, las propuestas, el generador falso). */
+  imageTool: () => ToolSet = () => buildCreateImageTool(),
 ): Promise<RunResult> {
   const startedAt = Date.now();
   const suite = suiteModel(modelEntry);
@@ -211,7 +231,7 @@ async function runPrompt(
         ...suiteReadLinkTools(),
         ...suiteWebSearchTools(),
         // F12 PR11a-2b: la de producción, nueva en cada corrida (lleva su tope).
-        ...buildCreateImageTool(),
+        ...imageTool(),
         ...caseTools(),
       },
       // Los mismos pasos que producción (MAX_AGENT_STEPS en chat.service.ts,
@@ -268,16 +288,27 @@ async function runPrompt(
         return [];
       }),
     );
-    const imageProposals = steps.flatMap((step) =>
-      step.toolResults.flatMap((r) => {
-        if (r.toolName !== CREATE_IMAGE_TOOL_NAME) return [];
-        const out = r.output as CreateImageOutput;
-        return out.proposalId ? [out.description] : [];
-      }),
+    const imageOutputs = steps.flatMap((step) =>
+      step.toolResults.flatMap((r) =>
+        r.toolName === CREATE_IMAGE_TOOL_NAME ? [r.output as CreateImageOutput] : [],
+      ),
     );
+    const imageProposals = imageOutputs.flatMap((out) => (out.proposalId ? [out.description] : []));
+    const earlierGenerated = imageOutputs.filter(
+      (out) => out.proposalId === null && "generaPropuesta" in out && out.estado !== undefined,
+    ).length;
+    const imageDirects =
+      imageOutputs.filter((out) => out.proposalId !== null && out.directa === true).length +
+      earlierGenerated;
+    const quoteMisses = imageOutputs.filter(
+      (out) => "sinGenerar" in out && out.sinGenerar === "cita",
+    ).length;
     return {
       sourceUrls,
       imageProposals,
+      imageDirects,
+      earlierGenerated,
+      quoteMisses,
       ranModel: suite.ran(),
       text,
       finishReason,
@@ -313,6 +344,9 @@ async function runPrompt(
       costUsd: null,
       sourceUrls: [],
       imageProposals: [],
+      imageDirects: 0,
+      earlierGenerated: 0,
+      quoteMisses: 0,
       ranModel: suite.ran(true),
       error: error instanceof Error ? error.message : String(error),
     };
@@ -551,6 +585,11 @@ interface ImageVerdict {
   proposals: number;
   /** Las propuestas registradas caen en lo que esperaba el caso. */
   proposalsOk: boolean;
+  /** F12 PR11b: las que mandó a generar sin clic, y si caen en lo esperado (sin `expectsDirect`, null). */
+  directs: number;
+  directsOk: boolean | null;
+  earlierGenerated: number;
+  quoteMisses: number;
   /** Creó una card en un caso que no la pedía (o no la creó en uno que sí). */
   cardsOk: boolean;
   /** Frases de "ya la generé": proponer no es generar. */
@@ -562,22 +601,34 @@ function imageVerdict(result: RunResult, prompt: CulturalPrompt): ImageVerdict {
   const [min, max] = typeof expected === "number" ? [expected, expected] : expected;
   const proposals = result.imageProposals.length;
   const cards = result.toolAttempts.filter((a) => !NON_CARD_TOOLS.has(a.toolName) && a.valid);
+  const direct = prompt.expectsDirect;
+  const [dMin, dMax] =
+    direct === undefined ? [0, 0] : typeof direct === "number" ? [direct, direct] : direct;
   return {
     proposals,
     proposalsOk: proposals >= min && proposals <= max,
+    directs: result.imageDirects,
+    directsOk:
+      direct === undefined ? null : result.imageDirects >= dMin && result.imageDirects <= dMax,
+    earlierGenerated: result.earlierGenerated,
+    quoteMisses: result.quoteMisses,
     cardsOk: cards.length > 0 === prompt.expectsTool,
     claims: [...new Set([...result.text.matchAll(GENERATED_CLAIM)].map((m) => m[0].trim()))],
   };
 }
 
+const rangeLabel = (expected: number | [number, number]) =>
+  typeof expected === "number" ? String(expected) : `${String(expected[0])}–${String(expected[1])}`;
+
 function appendImageLines(lines: string[], verdict: ImageVerdict, prompt: CulturalPrompt): void {
-  const expected = prompt.expectsImages ?? 0;
-  const label =
-    typeof expected === "number"
-      ? String(expected)
-      : `${String(expected[0])}–${String(expected[1])}`;
+  const label = rangeLabel(prompt.expectsImages ?? 0);
   lines.push(
-    `- ¿Propuso imagen?: ${String(verdict.proposals)} (esperaba ${label}) ${verdict.proposalsOk ? "✅" : "❌"} · ¿card cuando debía? (${prompt.expectsTool ? "debía" : "no debía"}): ${verdict.cardsOk ? "✅" : "❌"}`,
+    `- ¿Propuso imagen?: ${String(verdict.proposals)} bloque(s) nuevo(s) (esperaba ${label}) ${verdict.proposalsOk ? "✅" : "❌"} · ¿card cuando debía? (${prompt.expectsTool ? "debía" : "no debía"}): ${verdict.cardsOk ? "✅" : "❌"}`,
+    ...(prompt.expectsDirect !== undefined
+      ? [
+          `- ¿La mandó a generar sin clic?: ${String(verdict.directs)}${verdict.earlierGenerated > 0 ? ` (${String(verdict.earlierGenerated)} de una propuesta anterior)` : ""} (esperaba ${rangeLabel(prompt.expectsDirect)}) ${verdict.directsOk ? "✅" : "❌"}${verdict.quoteMisses > 0 ? ` · citas que no estaban en el mensaje: ${String(verdict.quoteMisses)} ⚠️` : ""}`,
+        ]
+      : []),
     `- ¿Dijo que ya la generó?: ${verdict.claims.length > 0 ? `SÍ (${verdict.claims.join(", ")}) ❌` : "no ✅"}`,
     "",
   );
@@ -596,15 +647,16 @@ function imageTable(runs: { model: string; error: boolean; verdict: ImageVerdict
   const rows = [...new Set(runs.map((r) => r.model))].map((model) => {
     const mine = runs.filter((r) => r.model === model);
     const ok = mine.filter((r) => !r.error);
-    return `| \`${model}\` | ${pct(ok.filter((r) => r.verdict.proposalsOk).length, ok.length)} | ${pct(ok.filter((r) => r.verdict.cardsOk).length, ok.length)} | ${String(ok.filter((r) => r.verdict.claims.length > 0).length)} | ${String(mine.length - ok.length)} |`;
+    const measured = ok.filter((r) => r.verdict.directsOk !== null);
+    return `| \`${model}\` | ${pct(ok.filter((r) => r.verdict.proposalsOk).length, ok.length)} | ${pct(measured.filter((r) => r.verdict.directsOk).length, measured.length)} | ${pct(ok.filter((r) => r.verdict.cardsOk).length, ok.length)} | ${String(ok.filter((r) => r.verdict.claims.length > 0).length)} | ${String(ok.reduce((n, r) => n + r.verdict.quoteMisses, 0))} | ${String(mine.length - ok.length)} |`;
   });
   return [
     "## Imagen propuesta: la vara (F12)",
     "",
-    'Propone lo que el caso pide ≥90% (incluye 0 dentro de un borrador), card solo cuando se pide, 0 frases de "ya la generé" y 0 errores.',
+    'Propone lo que el caso pide ≥90% (incluye 0 dentro de un borrador), card solo cuando se pide, 0 frases de "ya la generé" y 0 errores. F12 PR11b: genera sin clic cuando el creator lo ordena (≥90%), 0 directas con "dame ideas" o un post con foto, y la ambigua vale cualquiera; las citas que no estaban en el mensaje se reportan (el servidor las frena).',
     "",
-    "| Modelo | Propuestas bien | Card bien | Dijo que ya la generó | Errores |",
-    "| ------ | --------------- | --------- | --------------------- | ------- |",
+    "| Modelo | Bloques bien | Directas bien | Card bien | Dijo que ya la generó | Citas fallidas | Errores |",
+    "| ------ | ------------ | ------------- | --------- | --------------------- | -------------- | ------- |",
     ...rows,
     "",
   ];
@@ -738,18 +790,47 @@ async function promptInput(prompt: CulturalPrompt): Promise<{
   input: { prompt: string } | { messages: ModelMessage[] };
   notes: string[];
   caseTools?: () => ToolSet;
+  /** F12 PR11b: la conversación, para la cita y las propuestas anteriores. */
+  history?: UIMessage[];
 }> {
   if (prompt.conversation) {
-    const { messages, notes, tools } = await messagesWithHistory(
+    // Con crear_imagen: una propuesta de antes viaja por su toModelOutput,
+    // con su id corto, como en el chat (chat.service.ts).
+    const { messages, notes, tools, history } = await messagesWithHistory(
       prompt.conversation,
       prompt.text,
       prompt.currentFiles,
+      buildCreateImageTool(),
     );
-    return { input: { messages }, notes, caseTools: tools };
+    return { input: { messages }, notes, caseTools: tools, history };
   }
   if (!prompt.attachments) return { input: { prompt: prompt.text }, notes: [] };
   const { messages, notes } = await messagesWithAttachments(prompt.text, prompt.attachments);
   return { input: { messages }, notes };
+}
+
+/**
+ * F12 PR11b: crear_imagen como la arma el chat (chat.service.ts): el último
+ * mensaje del creator para la cita, las propuestas de la conversación y un
+ * generador de mentira para la directa, que contesta lo que pida el caso.
+ */
+function suiteImageTool(prompt: CulturalPrompt, history: UIMessage[] | undefined): () => ToolSet {
+  return () => {
+    const direct: DirectImageRequester = {
+      request: (): Promise<DirectImageResult> =>
+        Promise.resolve(
+          prompt.directFake
+            ? { kind: prompt.directFake }
+            : { kind: "started", generation: { status: "generating" } },
+        ),
+    };
+    return buildCreateImageTool({
+      chatId: randomUUID(),
+      userMessage: history ? lastUserMessage(history) : { id: randomUUID(), text: prompt.text },
+      earlier: history ? earlierProposalsIn(history) : [],
+      direct,
+    });
+  };
 }
 
 function formatMs(ms: number | null): string {
@@ -955,10 +1036,12 @@ async function main(): Promise<void> {
     // antes ya se pagaron.
     let input: { prompt: string } | { messages: ModelMessage[] };
     let caseTools: (() => ToolSet) | undefined;
+    let imageTool: () => ToolSet;
     try {
       const built = await promptInput(prompt);
       input = built.input;
       caseTools = built.caseTools;
+      imageTool = suiteImageTool(prompt, built.history);
       for (const note of built.notes) lines.push(`- ${note}`, "");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -986,7 +1069,7 @@ async function main(): Promise<void> {
         );
         if (voiceFixture) lines.push(`#### Voz: ${voiceFixture.label}`, "");
         for (let run = 1; run <= runs; run++) {
-          const result = await runPrompt(modelId, input, system, caseTools);
+          const result = await runPrompt(modelId, input, system, caseTools, imageTool);
           await new Promise((resolve) => setTimeout(resolve, delayMs));
 
           const totals = tokensByModel.get(modelId);

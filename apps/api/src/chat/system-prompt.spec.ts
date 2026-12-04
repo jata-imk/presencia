@@ -74,10 +74,29 @@ describe("buildSystemPrompt — sin voz", () => {
     expect(BASE_SYSTEM_PROMPT).toContain("nunca digas que ya la pusiste");
   });
 
-  it("en Telegram la imagen propuesta se genera en Presencia, no se manda", () => {
+  // F12 PR11b: la excepción va DESPUÉS de "Proponer no es generar", que no
+  // se reescribe: la directa necesita la cita y nunca está lista al pedirla.
+  it("genera directo solo si se lo piden, con la cita, y nunca dice que ya está", () => {
+    const rule = BASE_SYSTEM_PROMPT.indexOf("Proponer no es generar");
+    const exception = BASE_SYSTEM_PROMPT.indexOf(
+      "La excepción: si el creator te pide que la generes",
+    );
+    expect(rule).toBeGreaterThan(-1);
+    expect(exception).toBeGreaterThan(rule);
+    expect(BASE_SYSTEM_PROMPT).toContain("generarAhora");
+    expect(BASE_SYSTEM_PROMPT).toContain("copia en pedido sus palabras exactas");
+    expect(BASE_SYSTEM_PROMPT).toContain("propuestaAnterior");
+    expect(BASE_SYSTEM_PROMPT).toContain("Una por mensaje");
+    expect(BASE_SYSTEM_PROMPT).toContain("dile que se está generando");
+    expect(BASE_SYSTEM_PROMPT).toContain("Si solo la menciona o te pide ideas, propón");
+  });
+
+  it("en Telegram la imagen se genera con el botón y la foto llega sola", () => {
     const telegram = channelInstruction("telegram")!;
     expect(telegram).toContain("crear_imagen");
-    expect(telegram).toContain("nunca digas que se la mandas por Telegram");
+    expect(telegram).toContain("un botón para generarla aquí mismo");
+    expect(telegram).toContain("Nunca digas que ya se la mandaste");
+    expect(telegram).not.toContain("se genera y se ve en Presencia, no aquí");
   });
 });
 

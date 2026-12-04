@@ -2,6 +2,7 @@ import type { UIMessageChunk } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TurnStream } from "../chat/turn-sink.js";
 import { copy } from "./telegram.copy.js";
+import { parseImageCallbackData } from "./telegram-image-callback.js";
 import { TelegramSink, buttonUrlAllowed } from "./telegram-sink.js";
 
 // Cómo se ve un turno en Telegram (F11 PR4): el draft mientras corre (con su
@@ -330,6 +331,114 @@ describe("TelegramSink", () => {
     expect(mandados).toHaveLength(1);
     expect(mandados[0]).toContain("Te propongo esta imagen:");
     expect(mandados).not.toContain(copy.emptyReply);
+  });
+
+  describe("F12 PR11b: generar la imagen aquí", () => {
+    const CHAT = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const PROPUESTA = "11111111-1111-4111-8111-111111111111";
+    const DIRECTA = "22222222-2222-5222-8222-222222222222";
+    const ANTERIOR = "33333333-3333-4333-8333-333333333333";
+    const imagen = (id: string, output: unknown): UIMessageChunk[] => [
+      { type: "tool-input-start", toolCallId: id, toolName: "crear_imagen" },
+      { type: "tool-output-available", toolCallId: id, output },
+    ];
+    const propuesta = (proposalId: string, extra: object = {}) => ({
+      proposalId,
+      description: "Fondo lila",
+      aspectRatio: "1:1",
+      proposedAt: "2026-12-02T18:00:00.000Z",
+      ...extra,
+    });
+
+    function conImagenes(webUrl: string, price: number | null = 2) {
+      const api = apiFalsa();
+      const images = {
+        price: vi.fn(() => Promise.resolve(price)),
+        expect: vi.fn<(proposalId: string) => void>(),
+      };
+      const s = new TelegramSink({
+        api,
+        place: { telegramChatId: 99, threadId: 7 },
+        chatId: CHAT,
+        userMessageId: USER_MESSAGE,
+        draftId: 42,
+        webUrl,
+        draftIntervalMs: 1_000,
+        images,
+      });
+      return { api, images, s };
+    }
+
+    async function turno(s: TelegramSink, ...outputs: unknown[]) {
+      const { stream, push, end } = streamControlado();
+      const entrega = s.deliver(stream, {});
+      for (const c of texto("t1", "Va.")) push(c);
+      outputs.forEach((output, i) => {
+        for (const c of imagen(`i${String(i)}`, output)) push(c);
+      });
+      end();
+      await entrega;
+    }
+
+    it("la propuesta trae «Generar · X% de tu cuota» arriba de «Abrir en Presencia»", async () => {
+      const webUrl = "https://presencia.josetejero.com";
+      const { api, images, s } = conImagenes(webUrl, 2.5);
+      await turno(s, propuesta(PROPUESTA));
+      const opciones = api.sendMessage.mock.calls[1]?.[2] as {
+        reply_markup: {
+          inline_keyboard: { text: string; callback_data?: string; url?: string }[][];
+        };
+      };
+      const [generar, abrir] = opciones.reply_markup.inline_keyboard;
+      expect(generar).toEqual([
+        { text: "Generar · 2.5% de tu cuota", callback_data: expect.any(String) as unknown },
+      ]);
+      expect(parseImageCallbackData(generar![0]!.callback_data!)).toEqual({
+        chatId: CHAT,
+        proposalId: PROPUESTA,
+      });
+      expect(abrir).toEqual([{ text: "Abrir en Presencia", url: `${webUrl}/chats/${CHAT}` }]);
+      expect(images.expect).not.toHaveBeenCalled();
+    });
+
+    it("en dev el enlace va en el texto, y «Generar» (un callback) se queda", async () => {
+      const { api, s } = conImagenes("http://localhost:5173", null);
+      await turno(s, propuesta(PROPUESTA));
+      expect(enviados(api)[1]).toContain(
+        `Ábrelo en Presencia: http://localhost:5173/chats/${CHAT}`,
+      );
+      const opciones = api.sendMessage.mock.calls[1]?.[2] as {
+        reply_markup: { inline_keyboard: { text: string }[][] };
+      };
+      // Sin precio, el botón dice solo "Generar".
+      expect(opciones.reply_markup.inline_keyboard).toEqual([
+        [{ text: "Generar", callback_data: expect.any(String) as unknown }],
+      ]);
+    });
+
+    it("la directa y la propuesta anterior que se genera esperan su foto, sin mensaje propio", async () => {
+      const { api, images, s } = conImagenes("http://localhost:5173");
+      await turno(
+        s,
+        propuesta(DIRECTA, { directa: true }),
+        { proposalId: null, generaPropuesta: ANTERIOR, estado: "generando" },
+        // No salió (sin cuota): ni mensaje ni espera.
+        { proposalId: null, generaPropuesta: ANTERIOR, sinGenerar: "cuota" },
+      );
+      expect(enviados(api)).toEqual(["Va."]);
+      expect(images.expect.mock.calls).toEqual([[DIRECTA], [ANTERIOR]]);
+      // El precio se lee solo si hay una propuesta que lo anuncie.
+      expect(images.price).not.toHaveBeenCalled();
+    });
+
+    it("la directa que no salió es una propuesta: lleva «Generar» y no espera nada", async () => {
+      const { api, images, s } = conImagenes("http://localhost:5173");
+      await turno(s, propuesta(DIRECTA, { sinGenerar: "tope" }), propuesta(PROPUESTA));
+      expect(enviados(api)).toHaveLength(3);
+      expect(images.expect).not.toHaveBeenCalled();
+      // Una sola lectura del precio para las dos.
+      expect(images.price).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("si Telegram no acepta el HTML, el mismo texto llega sin formato", async () => {

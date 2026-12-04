@@ -15,6 +15,7 @@ import {
   encodeImageBatchChanged,
 } from "./card-events.js";
 import { HEARTBEAT_MS, StreamRegistry, type StreamClient } from "./stream-registry.service.js";
+import { ImageBatchEvents } from "./image-batch-events.js";
 
 // F8.6: el puente NOTIFY/LISTEN contra Postgres real. Lo que se prueba es
 // justo lo que un mock no puede: que el aviso sale de la MISMA transacción que
@@ -149,6 +150,7 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
   let generations: InstanceType<
     typeof import("../images/image-generations.repository.js").ImageGenerationsRepository
   >;
+  let imageBatches: ImageBatchEvents;
   let userA: string;
   let userB: string;
   let chatA: string;
@@ -181,7 +183,8 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
     registry = new StreamRegistry();
     chatRepo = new ChatRepository();
     generations = new ImageGenerationsRepository();
-    listener = new CardListener(registry, service, dbService, chatRepo, generations);
+    imageBatches = new ImageBatchEvents();
+    listener = new CardListener(registry, service, dbService, chatRepo, generations, imageBatches);
     await listener.onModuleInit();
 
     const [a, b] = await dbService.db
@@ -409,6 +412,21 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
     await listener.handle(encodeCardChanged({ userId: userB, cardId: card.id }));
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it("F12 PR11b: los canales se enteran del lote aunque no haya pestañas abiertas", async () => {
+    const seen: { userId: string; batchId: string }[] = [];
+    const off = imageBatches.onChanged((event) => {
+      seen.push(event);
+    });
+    const batchId = randomUUID();
+    const read = vi.spyOn(generations, "listBatch");
+    await listener.handleImageBatch(encodeImageBatchChanged({ userId: userB, batchId }));
+    expect(seen).toEqual([{ userId: userB, batchId }]);
+    // Sin pestañas de B, el stream no lee nada: la lectura es del canal.
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+    off();
   });
 
   it("F12 PR10: el lote de una imagen suelta llega como image-batch, solo a su dueño", async () => {

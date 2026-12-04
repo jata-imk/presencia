@@ -13,7 +13,8 @@ import type {
 // simple vista en la card.
 //
 // Un prompt con "[bloquear]" simula la negativa del proveedor, para poder
-// probar ese estado de la card sin tener que provocarla de verdad.
+// probar ese estado de la card sin tener que provocarla de verdad. Uno con
+// "[fallar]" lanza, como un proveedor caído (F12 PR11b: el aviso de Telegram).
 
 const DIMENSIONS: Record<ImageAspectRatio, [number, number]> = {
   "1:1": [64, 64],
@@ -22,6 +23,7 @@ const DIMENSIONS: Record<ImageAspectRatio, [number, number]> = {
 };
 
 export const FAKE_BLOCK_MARKER = "[bloquear]";
+export const FAKE_FAIL_MARKER = "[fallar]";
 
 export class FakeImageProvider implements ImageProvider {
   readonly provider = "fake";
@@ -42,6 +44,9 @@ export class FakeImageProvider implements ImageProvider {
   }
 
   private draw(request: ImageRequest): Promise<ImageResult> {
+    if (request.prompt.includes(FAKE_FAIL_MARKER)) {
+      return Promise.reject(new Error("Falla simulada del generador de mentira"));
+    }
     if (request.prompt.includes(FAKE_BLOCK_MARKER)) {
       return Promise.resolve({ kind: "blocked", providerRaw: { fake: true, blocked: true } });
     }

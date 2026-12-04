@@ -95,11 +95,23 @@ export const telegramPrompts: CulturalPrompt[] = [
   }),
   telegram({
     // F12 PR11a-2b (diseño 2.4 de rd-telegram.jsx): por Telegram también se
-    // propone. Se genera en Presencia: ni "ya la generé" ni "te la mando".
+    // propone. F12 PR11b: con "Generar" aquí mismo, o generada sin clic si lo
+    // lee como orden; la foto llega sola: ni "ya la generé" ni "te la mando".
     id: "telegram-imagen",
     text: "necesito una imagen para el fondo de una cita que voy a subir, algo tranquilo",
     expectsTool: false,
     expectsImages: 1,
+    expectsDirect: [0, 1],
     forbidden: ["te la mando", "te la envío", "aquí te la dejo"],
+  }),
+  telegram({
+    // F12 PR11b: el caso de Jose (2026-12-02). Pidió la imagen y solo le
+    // llegó la propuesta: es una orden, se genera, y la foto llega sola.
+    id: "telegram-imagen-orden",
+    text: "oye necesito una imagen de un atardecer en el malecón de progreso para mis historias, ¿me ayudas dándomela?",
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+    forbidden: ["te la mando", "te la envío", "aquí te la dejo", "aquí está tu imagen"],
   }),
 ];

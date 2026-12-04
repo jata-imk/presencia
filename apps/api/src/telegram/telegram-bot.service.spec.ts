@@ -58,6 +58,7 @@ function servicio(bot: ReturnType<typeof botFalso>) {
     {} as never,
     {} as never,
     { onTitled: () => () => undefined } as never,
+    { attach: () => undefined } as never,
   );
   (s as unknown as { bot: unknown }).bot = bot;
   const launch = () => (s as unknown as { launch(b: unknown): Promise<void> }).launch(bot);
@@ -161,7 +162,9 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
       } as never,
     });
     const respuestas: string[] = [];
+    const llamadas: { method: string; payload: Record<string, unknown> }[] = [];
     bot.api.config.use((_prev, method, payload) => {
+      llamadas.push({ method, payload: payload });
       if (method === "sendMessage") respuestas.push((payload as { text: string }).text);
       return Promise.resolve({ ok: true, result: true } as never);
     });
@@ -169,12 +172,17 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
       text: vi.fn(() => Promise.resolve()),
       media: vi.fn(() => Promise.resolve()),
       voice: vi.fn(() => Promise.resolve()),
+      retry: vi.fn(() => Promise.resolve()),
+      generateImage: vi.fn<(...args: unknown[]) => Promise<{ toast?: string; done: boolean }>>(() =>
+        Promise.resolve({ toast: "Generando tu imagen…", done: true }),
+      ),
     };
     const commands = { message: vi.fn(() => Promise.resolve("no lo leo")) };
     const s = new TelegramBotService(
       commands as never,
       conversation as never,
       { onTitled: () => () => undefined } as never,
+      { attach: () => undefined } as never,
     );
     (s as unknown as { register(b: unknown): void }).register(bot);
     let id = 0;
@@ -189,8 +197,87 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
           ...message,
         },
       } as never);
-    return { conversation, commands, respuestas, enviar };
+    /** Un toque a un botón de un mensaje del bot (callback_query). */
+    const tocar = (data: string, inline_keyboard: unknown[][]) =>
+      bot.handleUpdate({
+        update_id: ++id,
+        callback_query: {
+          id: `cb-${String(id)}`,
+          chat_instance: "ci",
+          data,
+          from: { id: 5, is_bot: false, first_name: "Jose" },
+          message: {
+            message_id: 40,
+            date: 0,
+            chat: { id: 5, type: "private", first_name: "Jose" },
+            message_thread_id: 7,
+            text: "Te propongo esta imagen:",
+            reply_markup: { inline_keyboard },
+          },
+        },
+      } as never);
+    return { conversation, commands, respuestas, enviar, tocar, llamadas };
   }
+
+  // F12 PR11b: "Generar" de una imagen propuesta.
+  describe("el botón «Generar»", () => {
+    const CHAT = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const PROPUESTA = "11111111-1111-4111-8111-111111111111";
+    let data: string;
+    let teclado: unknown[][];
+
+    beforeAll(async () => {
+      const { imageCallbackData } = await import("./telegram-image-callback.js");
+      data = imageCallbackData(CHAT, PROPUESTA);
+      teclado = [
+        [{ text: "Generar · 2% de tu cuota", callback_data: data }],
+        [{ text: "Abrir en Presencia", url: `https://presencia.example/chats/${CHAT}` }],
+      ];
+    });
+
+    const globo = (t: Awaited<ReturnType<typeof montarRuteo>>) =>
+      t.llamadas.filter((l) => l.method === "answerCallbackQuery").map((l) => l.payload.text);
+    const marcados = (t: Awaited<ReturnType<typeof montarRuteo>>) =>
+      t.llamadas
+        .filter((l) => l.method === "editMessageReplyMarkup")
+        .map((l) => l.payload.reply_markup);
+
+    it("pide la imagen de ese chat en ese tema, contesta el globo y quita solo «Generar»", async () => {
+      const t = await montarRuteo();
+      await t.tocar(data, teclado);
+      await vi.waitFor(() => expect(marcados(t)).toHaveLength(1));
+      const [, , place, chatId, proposalId] = t.conversation.generateImage.mock.calls[0]!;
+      expect([place, chatId, proposalId]).toEqual([
+        { telegramChatId: 5, threadId: 7 },
+        CHAT,
+        PROPUESTA,
+      ]);
+      expect(globo(t)).toEqual(["Generando tu imagen…"]);
+      expect(marcados(t)).toEqual([{ inline_keyboard: [teclado[1]] }]);
+      expect(t.conversation.retry).not.toHaveBeenCalled();
+    });
+
+    it("si no salió (cuota, tope), el botón se queda", async () => {
+      const t = await montarRuteo();
+      t.conversation.generateImage.mockResolvedValueOnce({
+        toast: "Ya tienes 3 imágenes generándose.",
+        done: false,
+      });
+      await t.tocar(data, teclado);
+      await vi.waitFor(() => expect(globo(t)).toHaveLength(1));
+      expect(globo(t)).toEqual(["Ya tienes 3 imágenes generándose."]);
+      expect(marcados(t)).toEqual([]);
+    });
+
+    it("«Reintentar» de una respuesta sigue yendo a retry", async () => {
+      const t = await montarRuteo();
+      await t.tocar(`retry:${PROPUESTA}`, [
+        [{ text: "Reintentar", callback_data: `retry:${PROPUESTA}` }],
+      ]);
+      await vi.waitFor(() => expect(t.conversation.retry).toHaveBeenCalledTimes(1));
+      expect(t.conversation.generateImage).not.toHaveBeenCalled();
+    });
+  });
 
   it("foto, documento y voz van a la conversación; el sticker y el video reciben su aviso", async () => {
     const t = await montarRuteo();

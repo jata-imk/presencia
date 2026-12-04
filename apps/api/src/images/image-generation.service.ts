@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -28,12 +29,14 @@ import {
   type ImageStyle,
   type ImagesConfigDto,
   type LibraryGenerationDto,
+  type LibraryGenerationStatus,
   type PublicationCardDto,
   jobGenerator,
   legacyGenerator,
   requestedGenerator,
 } from "@presencia/shared";
 import { AiUsageService } from "../ai/ai-usage.service.js";
+import type { DirectImageResult } from "./image.tool.js";
 import type { AssetMetadata } from "../assets/assets.repository.js";
 import { AssetsService } from "../assets/assets.service.js";
 import { BrandVoiceRepository } from "../brand-voice/brand-voice.repository.js";
@@ -408,6 +411,89 @@ export class ImageGenerationService {
       userId,
       { description: body.description, aspectRatio: body.aspectRatio },
       { kind: CHAT_ORIGIN, chatId, requestId: body.requestId },
+    );
+  }
+
+  /**
+   * F12 PR11b: la más nueva de una propuesta, en cualquier estado (o null si
+   * nunca se pidió). La directa y el botón "Generar" de Telegram la leen
+   * para no cobrar dos veces una imagen que ya va o ya salió.
+   */
+  async latestForProposal(
+    userId: string,
+    chatId: string,
+    requestId: string,
+  ): Promise<LibraryGenerationDto | null> {
+    const row = await this.dbService.runWithTenant(userId, (tx) =>
+      this.generations.latestForRequest(tx, chatId, requestId),
+    );
+    return row ? toLibraryGeneration(row, Date.now()) : null;
+  }
+
+  /**
+   * F12 PR11b (ADR-025): la generación directa del chat, la que pide la tool
+   * sin clic. Es `requestFromChat` (candado por propuesta, cuota, tope de 3),
+   * pero NUNCA lanza: lo que no sale es un motivo que la tool le dice al
+   * modelo, y la propuesta queda con su "Generar".
+   *
+   * `reuse`: si la propuesta ya tiene una generación en esos estados, se
+   * contesta esa y no se pide otra (no se cobra dos veces la misma imagen al
+   * rehacer la respuesta). Si tiene una en otro estado (falló, la rechazaron,
+   * la borraron), se pide otra: con lo que se pidió esa vez si
+   * `keepRequested` (una propuesta anterior: el creator pudo editarla en la
+   * web antes del clic), o con `body` si no (la directa de un mensaje que se
+   * rehace: reenviar el texto que el filtro ya rechazó no sirve).
+   */
+  async requestDirect(
+    userId: string,
+    chatId: string,
+    body: GenerateChatImageBody,
+    reuse: readonly LibraryGenerationStatus[],
+    keepRequested: boolean,
+  ): Promise<DirectImageResult> {
+    try {
+      const latest = await this.latestForProposal(userId, chatId, body.requestId);
+      if (latest && reuse.includes(latest.status)) return { kind: "reused", generation: latest };
+      const generation = await this.requestFromChat(
+        userId,
+        chatId,
+        latest && keepRequested
+          ? {
+              requestId: body.requestId,
+              description: latest.description,
+              aspectRatio: latest.aspectRatio,
+            }
+          : body,
+      );
+      return { kind: "started", generation };
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 402) {
+        return { kind: "quota" };
+      }
+      if (error instanceof ConflictException) {
+        // El tope de 3, o "acaba de terminar": otro pedido de la misma
+        // propuesta ganó y ya salió. En ese caso no hay tope que decir.
+        const latest = await this.latestForProposal(userId, chatId, body.requestId).catch(
+          () => null,
+        );
+        if (latest && (latest.status === "generating" || latest.status === "done")) {
+          return { kind: "reused", generation: latest };
+        }
+        return { kind: "full" };
+      }
+      console.error("[images] no se pudo pedir la imagen directa del chat:", error);
+      return { kind: "error" };
+    }
+  }
+
+  /**
+   * F12 PR11b: las propuestas del chat que se mandaron a generar (van o
+   * salieron) desde ese mensaje del creator: la regla de una directa por
+   * mensaje al rehacer la respuesta (image.tool.ts `startedForMessage`).
+   */
+  async startedSinceMessage(userId: string, chatId: string, messageId: string): Promise<string[]> {
+    return this.dbService.runWithTenant(userId, (tx) =>
+      this.generations.requestIdsSinceMessage(tx, chatId, messageId),
     );
   }
 

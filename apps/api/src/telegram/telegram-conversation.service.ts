@@ -29,6 +29,7 @@ import {
   type TelegramVoice,
 } from "./telegram-files.js";
 import { TelegramLinksService } from "./telegram-links.service.js";
+import { TelegramImagesService, type GenerateButtonOutcome } from "./telegram-images.service.js";
 import { escapeHtml } from "./telegram-html.js";
 import { TelegramSink, sendHtml, type TelegramApi } from "./telegram-sink.js";
 import { TelegramThreadsRepository, type TelegramPlace } from "./telegram-threads.repository.js";
@@ -166,6 +167,7 @@ export class TelegramConversationService {
     @Inject(ProfileRepository) private readonly profiles: ProfileRepository,
     @Inject(AttachmentsService) private readonly attachments: AttachmentsService,
     @Inject(TranscriptionService) private readonly transcription: TranscriptionService,
+    @Inject(TelegramImagesService) private readonly images: TelegramImagesService,
   ) {}
 
   /**
@@ -668,6 +670,23 @@ export class TelegramConversationService {
     return Promise.resolve();
   }
 
+  /**
+   * F12 PR11b: "Generar" de una imagen propuesta (callback `img:`). Fuera de
+   * la fila del tema: no es un turno, no escribe en la conversación. Nunca
+   * lanza. La foto (o el aviso) llega a este lugar cuando termina.
+   */
+  async generateImage(
+    api: TelegramApi,
+    from: TelegramFrom,
+    place: TelegramPlace,
+    chatId: string,
+    proposalId: string,
+  ): Promise<GenerateButtonOutcome> {
+    const userId = await this.resolveOrSay(api, from, place);
+    if (!userId) return { done: false };
+    return this.images.generateFromButton(userId, chatId, proposalId, place);
+  }
+
   /** De quién es este Telegram; si no está conectado o la base falla, lo dice y da null. */
   private async resolveOrSay(
     api: TelegramApi,
@@ -780,6 +799,13 @@ export class TelegramConversationService {
       userMessageId,
       draftId,
       webUrl: env.WEB_URL,
+      // F12 PR11b: "Generar" con su precio, y la foto de la que se pidió sin
+      // clic llega a este tema al terminar.
+      images: {
+        price: () => this.images.price(userId),
+        expect: (proposalId) =>
+          this.images.expect({ userId, chatId, requestId: proposalId, place }),
+      },
     });
     const key = draftKey(place.telegramChatId, draftId);
     this.sinks.set(key, sink);
