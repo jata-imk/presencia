@@ -62,6 +62,17 @@ export function missingSlides(content: CardContent): number[] {
   return content.slides.flatMap((slide, i) => (slide.assetId ? [] : [i + 1]));
 }
 
+/**
+ * La imagen que hace de portada en una miniatura. En un carrusel es la del
+ * slide 1, no la primera de `assetIds`: si al slide 1 le falta la suya,
+ * `assetIds[0]` es la del slide 2 y la miniatura mostraba como portada una
+ * imagen que no lo es, junto al aviso de que falta el slide 1.
+ */
+export function coverAssetId(content: CardContent): string | undefined {
+  if (content.archetype !== "video_script" && content.slides) return content.slides[0]?.assetId;
+  return content.assetIds[0];
+}
+
 /** "3", "3 y 5", "2, 4 y 6". */
 export function enumerateSlides(numbers: number[]): string {
   const list = numbers.map(String);

@@ -8,6 +8,7 @@ import {
 } from "@presencia/shared";
 import { formatScheduleDateTime } from "../../lib/calendar/tz.js";
 import { useTimezone } from "../../lib/calendar/use-timezone.js";
+import { coverAssetId } from "../../lib/cards/card-image.js";
 import { useCardController } from "../../lib/cards/use-card-controller.js";
 import type { CardToolPart } from "../../lib/chat-types.js";
 import { NETWORK_LABELS } from "../../lib/network-labels.js";
@@ -115,7 +116,7 @@ export function CompactCard({
       >
         <Thumb
           kind={content.archetype}
-          assetId={content.assetIds[0]}
+          assetId={coverAssetId(content)}
           // Imágenes, no slides: un slide sin imagen todavía no se publica, y
           // la vista previa tampoco lo cuenta.
           images={
@@ -180,8 +181,8 @@ function networkOfInput(input: unknown): SocialNetwork | null {
 
 /**
  * La miniatura de una publicación: su imagen, o el ícono del formato si no
- * tiene o si se borró de Biblioteca (`onError`). Analíticas la reusa en su
- * tabla, igual que el Calendario.
+ * tiene o si se borró de Biblioteca (`onError`). La reusan la tabla de
+ * Analíticas y la vista previa del drawer de programación (F12).
  */
 export function Thumb({
   kind,

@@ -742,11 +742,9 @@ caer en feature creep.
 - App Shell completo
 - Módulo Chat (6 archivos: estado vacío, conversación, cards v2,
   programación/gestión, arquetipos standalone, módulo compartido
-  `arquetipos.jsx`). _Gap conocido: el drawer de programación
-  (`Chat Part 3.html`) todavía no consume `arquetipos.jsx` — falta
-  adaptar la preview compacta por arquetipo y activar el toggle
-  multi-red (con opción de dejar redes individuales en borrador).
-  Ver `presencia-chat.md`._
+  `arquetipos.jsx`). El drawer de programación (`Chat Part 3.html`)
+  ya muestra la vista previa por arquetipo (F12) y el toggle
+  multi-red con "Dejar en borrador" (F6). Ver `presencia-chat.md`.
 - Módulo Calendario completo (6 archivos: Vista Mes, Semana y Día,
   Panel del día, Drag and drop, Responsive, Modal Ver). _Pendiente
   menor: agregar el caso de grupo multi-red a Responsive (mobile —
