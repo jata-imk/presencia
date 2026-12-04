@@ -14,6 +14,7 @@ import {
   VERTICALS,
   type BrandVoiceDto,
   type BrandVoiceExampleDto,
+  type BrandVoiceReferenceExample,
   type ModoEstrategia,
   type UpdateBrandVoiceBody,
   type VerticalId,
@@ -73,6 +74,13 @@ const CAMPOS_FINOS: CampoDeVoz[] = [
   "preferredCtas",
 ];
 
+/** Las dos ranuras de «Tus ejemplos»; `null` es vacía. */
+type Ranuras = [BrandVoiceReferenceExample | null, BrandVoiceReferenceExample | null];
+
+function ranurasDe(voz: BrandVoiceDto): Ranuras {
+  return [voz.referenceExamples[0] ?? null, voz.referenceExamples[1] ?? null];
+}
+
 export function VozDeMarcaPage() {
   const [voice, setVoice] = useState<BrandVoiceDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -99,8 +107,10 @@ export function VozDeMarcaPage() {
   const [keyTopics, setKeyTopics] = useState<string[]>([]);
   const [preferredCtas, setPreferredCtas] = useState<string[]>([]);
 
-  // Bloque D — hasta 2 slots, por posición.
-  const [examples, setExamples] = useState<[string, string]>(["", ""]);
+  // Bloque D — hasta 2 slots, por posición. El ejemplo entero, no solo el
+  // texto: guardar una ranura reenvía las dos, y sin el `sourceCardId` la
+  // otra perdía de qué publicación salió (F12 PR13).
+  const [examples, setExamples] = useState<Ranuras>([null, null]);
 
   // F12.5: «Así escribes», datos fijos y el último ejemplo.
   const [styleNotes, setStyleNotes] = useState<string[]>([]);
@@ -126,13 +136,33 @@ export function VozDeMarcaPage() {
   // el chip simplemente desaparecía.
   const [quitadosPorConflicto, setQuitadosPorConflicto] = useState<string[]>([]);
 
+  // Los ejemplos que confirmó el servidor. Si rechaza uno (400: la publicación
+  // elegida ya no está disponible), la pantalla vuelve a estos: si no, el
+  // ejemplo se veía guardado y viajaba otra vez en el siguiente guardado de
+  // cualquiera de las dos ranuras, que también fallaba (revisión del PR13).
+  const ejemplosGuardados = useRef<Ranuras>([null, null]);
+
   const auto = useAutoguardado<UpdateBrandVoiceBody>({
     combinar: (anterior, nuevo) => ({ ...anterior, ...nuevo }),
     enviar: async (parche) => {
-      const updated = await apiFetch<BrandVoiceDto>("/api/brand-voice", {
-        method: "PATCH",
-        body: parche,
-      });
+      let updated: BrandVoiceDto;
+      try {
+        updated = await apiFetch<BrandVoiceDto>("/api/brand-voice", {
+          method: "PATCH",
+          body: parche,
+        });
+      } catch (e) {
+        if (
+          parche.referenceExamples !== undefined &&
+          e instanceof ApiError &&
+          e.status === 400 &&
+          !auto.tienePendiente("referenceExamples")
+        ) {
+          setExamples(ejemplosGuardados.current);
+        }
+        throw e;
+      }
+      ejemplosGuardados.current = ranurasDe(updated);
       // Solo lo que el SERVIDOR decide, y solo si no se volvió a escribir
       // mientras viajaba: pisar un campo recién editado con la respuesta del
       // envío anterior borraría lo último que el usuario tecleó.
@@ -182,7 +212,8 @@ export function VozDeMarcaPage() {
         setUseAnglicisms(data.useAnglicisms);
         setKeyTopics(data.keyTopics);
         setPreferredCtas(data.preferredCtas);
-        setExamples([data.referenceExamples[0]?.text ?? "", data.referenceExamples[1]?.text ?? ""]);
+        ejemplosGuardados.current = ranurasDe(data);
+        setExamples(ejemplosGuardados.current);
         setStyleNotes(data.styleNotes);
         setBusinessFacts(data.businessFacts ?? "");
         setUltimoEjemplo(data.lastVoiceExample);
@@ -223,13 +254,13 @@ export function VozDeMarcaPage() {
     [marketCountry, marketRegion],
   );
 
-  function cambiarEjemplo(slot: 0 | 1, texto: string) {
-    const siguientes: [string, string] = [...examples];
-    siguientes[slot] = texto;
+  function cambiarEjemplo(slot: 0 | 1, ejemplo: BrandVoiceReferenceExample | null) {
+    const siguientes: Ranuras = [...examples];
+    siguientes[slot] = ejemplo;
     setExamples(siguientes);
     guardar(
       "referenceExamples",
-      siguientes.filter((t) => t.trim().length > 0).map((t) => ({ text: t.trim() })),
+      siguientes.filter((e): e is BrandVoiceReferenceExample => e !== null),
       true,
     );
   }
@@ -293,9 +324,10 @@ export function VozDeMarcaPage() {
               <RanuraEjemplo
                 key={slot}
                 numero={slot === 0 ? 1 : 2}
-                texto={examples[slot]}
-                onGuardar={(texto) => cambiarEjemplo(slot, texto)}
-                onQuitar={() => cambiarEjemplo(slot, "")}
+                ejemplo={examples[slot]}
+                otroSourceCardId={examples[slot === 0 ? 1 : 0]?.sourceCardId}
+                onGuardar={(ejemplo) => cambiarEjemplo(slot, ejemplo)}
+                onQuitar={() => cambiarEjemplo(slot, null)}
               />
             ))}
           </div>

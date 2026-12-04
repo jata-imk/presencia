@@ -120,6 +120,71 @@ export function cardPartConError(network: SocialNetwork = "instagram"): CardTool
   };
 }
 
+const LARGO_DE_LINKEDIN = [
+  "Hace un año dejé de publicar todos los días. No fue por falta de ideas: fue porque cada post salía a las carreras y ninguno decía lo que yo quería decir.",
+  "Lo que cambió fue separar los momentos. Los lunes pienso, los martes escribo y los miércoles grabo. El resto de la semana respondo, mido y ajusto.",
+  "Publico menos, pero cada publicación tiene un motivo. Y la gente lo nota: las preguntas en los comentarios ahora son de quien de verdad quiere comprar.",
+  "Si estás empezando, no te compares con quien publica tres veces al día. Compárate con tu versión de hace tres meses. ¿Escribes mejor? ¿Te tardas menos? ¿Te da menos miedo darle publicar?",
+  "Eso es avance. Lo demás es ruido.",
+  "Tres cosas que me sirvieron: un día fijo para cada tarea, una lista de ideas que crece toda la semana y una regla simple, nada sale si no lo leería yo.",
+  "La constancia no es publicar diario. Es volver cada semana con algo que valga la pena leer, aunque sea una sola vez.",
+  "También aprendí a soltar. Hay ideas que se ven increíbles el lunes y el miércoles ya no dicen nada. Esas se quedan en la lista, y está bien: no todo lo que se te ocurre tiene que salir.",
+  "Y la más difícil: dejar de revisar los números cada hora. Los miro una vez por semana, con calma, y decido qué repetir y qué no.",
+  "¿Tú cómo organizas tu semana de contenido?",
+].join("\n\n");
+
+/** Publicadas para "Elegir de tus publicadas" (F12 PR13): una de cada arquetipo y dos redes de un concepto. */
+export const PUBLICADAS: PublicationCardDto[] = [
+  card("pub-ig", {
+    status: "published",
+    publishedAt: "2026-10-09T16:00:00.000Z",
+    scheduledAt: "2026-10-09T16:00:00.000Z",
+    content: { ...CONTENIDO.instagram, assetIds: [IMAGEN_DEMO] },
+  }),
+  card("pub-fb", {
+    network: "facebook",
+    status: "published",
+    publishedAt: "2026-10-09T16:00:00.000Z",
+    scheduledAt: "2026-10-09T16:00:00.000Z",
+    content: {
+      ...CONTENIDO.instagram,
+      caption:
+        "En Mérida esta pregunta divide familias: ¿queso de bola solo o con Nutella? Te leemos en los comentarios.",
+    },
+  }),
+  card("pub-li", {
+    network: "linkedin",
+    status: "published",
+    publishedAt: "2026-10-02T14:30:00.000Z",
+    scheduledAt: "2026-10-02T14:30:00.000Z",
+    content: { ...CONTENIDO.linkedin, body: LARGO_DE_LINKEDIN },
+  }),
+  card("pub-carrusel", {
+    status: "published",
+    publishedAt: "2026-09-24T18:00:00.000Z",
+    scheduledAt: "2026-09-24T18:00:00.000Z",
+    content: {
+      archetype: "visual_first",
+      caption:
+        "Cinco antojos del centro que no te puedes perder este fin. Desliza y guarda para el sábado.",
+      hashtags: ["merida"],
+      assetIds: [IMAGEN_DEMO, IMAGEN_DEMO, IMAGEN_DEMO],
+      slides: [
+        { id: "0b6f4c2e-1a3d-4e5f-8a9b-0c1d2e3f4a51", assetId: IMAGEN_DEMO },
+        { id: "0b6f4c2e-1a3d-4e5f-8a9b-0c1d2e3f4a52", assetId: IMAGEN_DEMO },
+        { id: "0b6f4c2e-1a3d-4e5f-8a9b-0c1d2e3f4a53", assetId: IMAGEN_DEMO },
+      ],
+    },
+  }),
+  card("pub-tiktok", {
+    network: "tiktok",
+    status: "published",
+    publishedAt: "2026-09-18T01:00:00.000Z",
+    scheduledAt: "2026-09-18T01:00:00.000Z",
+    content: CONTENIDO.tiktok,
+  }),
+];
+
 /** Lo que responde GET /api/images/config en las historias. */
 export const IMAGES_CONFIG: ImagesConfigDto = {
   generatePercent: 4.7,

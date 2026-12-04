@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   asVerticalId,
   brandVoiceExampleSchema,
@@ -16,7 +16,7 @@ import {
   type CreateBrandVoiceBody,
   type UpdateBrandVoiceBody,
 } from "@presencia/shared";
-import { DbService } from "../db/db.service.js";
+import { DbService, type Tx } from "../db/db.service.js";
 import {
   BrandVoiceRepository,
   CAMPOS_QUE_SUENAN,
@@ -83,6 +83,9 @@ export class BrandVoiceService {
       // Un rasgo repetido ("Frases cortas" y "frases cortas") ocuparía dos de
       // los 8 lugares y viajaría dos veces en cada prompt.
       if (patch.styleNotes) patch.styleNotes = uniqueExpressions(patch.styleNotes);
+      if (patch.referenceExamples) {
+        await this.assertPublishedSources(tx, patch.referenceExamples, existing);
+      }
       // "Prohibido gana" solo hace falta si cambió alguna de las dos listas. Sin
       // tocarlas, mandarlas igual hacía que cada PATCH contara como un cambio
       // a la voz (updated_at) aunque fuera el estilo de imagen.
@@ -104,6 +107,48 @@ export class BrandVoiceService {
       const updated = await this.repo.updateDefault(tx, patch, { suena });
       return this.toDto(updated);
     });
+  }
+
+  /**
+   * F12 PR13 ("Elegir de tus publicadas"): un ejemplo con `sourceCardId` dice
+   * de qué publicación salió. Solo se revisan los ids nuevos: los ya guardados
+   * pasaron esta misma revisión, y una card publicada no deja de estarlo.
+   *
+   * Lo que se revisa es el id, no el texto: ese lo manda el cliente (recortado
+   * y sin hashtags, ver `apps/web/src/lib/voz/ejemplo-de-publicada.ts`) y no se
+   * compara con la card. "De tus publicadas" en la ranura dice de dónde se
+   * eligió; el texto sigue siendo del creator, como uno pegado, y es su voz la
+   * que se imita.
+   *
+   * La misma publicación dos veces se rechaza: el ejemplo viajaría doble en
+   * cada generación (la pantalla ya la apaga en la otra ranura).
+   */
+  private async assertPublishedSources(
+    tx: Tx,
+    examples: BrandVoiceReferenceExample[],
+    existing: BrandVoiceRow,
+  ): Promise<void> {
+    const ids = examples.flatMap((e) => (e.sourceCardId ? [e.sourceCardId] : []));
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException("Esa publicación ya es tu otro ejemplo.");
+    }
+    const saved = new Set(
+      (existing.referenceExamples as BrandVoiceReferenceExample[]).map((e) => e.sourceCardId),
+    );
+    const nuevos = [
+      ...new Set(
+        examples
+          .map((e) => e.sourceCardId)
+          .filter((id): id is string => id !== undefined && !saved.has(id)),
+      ),
+    ];
+    if (nuevos.length === 0) return;
+    const publicadas = await this.repo.publishedCardIds(tx, nuevos);
+    if (nuevos.some((id) => !publicadas.has(id))) {
+      throw new BadRequestException(
+        "Esa publicación ya no está disponible para usarla de ejemplo.",
+      );
+    }
   }
 
   // formality y register viven sincronizados en el mismo objeto (doc §4):

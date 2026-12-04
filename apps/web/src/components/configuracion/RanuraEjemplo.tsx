@@ -1,6 +1,7 @@
-import { ClipboardPaste, Library, X } from "lucide-react";
+import { CalendarCheck, ClipboardPaste, X } from "lucide-react";
 import { useState } from "react";
-import { Tooltip } from "../ui/Tooltip.js";
+import { BRAND_VOICE_EXAMPLE_MAX, type BrandVoiceReferenceExample } from "@presencia/shared";
+import { ElegirDePublicadas } from "./ElegirDePublicadas.js";
 
 // Una de las dos ranuras de "Ejemplos de referencia" (doc §2 bloque D, mock
 // de Claude Design). Tres estados: vacía (invita a elegir o pegar), pegando
@@ -10,27 +11,34 @@ import { Tooltip } from "../ui/Tooltip.js";
 // solo: un post pegado a medias no es un ejemplo, y mandarlo por debounce
 // mientras se pega guardaría basura que después alimenta cada generación.
 //
-// "Elegir de Biblioteca" se ve pero no responde: el módulo Biblioteca todavía
-// no existe (decidido con Jose, 2026-09-27). Por eso "Pegar texto" es el
-// botón primario mientras tanto.
-
-const MAX_EJEMPLO = 1200;
+// "Elegir de tus publicadas" (F12 PR13) abre un selector y guarda al usar,
+// con el `sourceCardId` de la publicación. El mock decía "Elegir de
+// Biblioteca", pero Biblioteca quedó de imágenes y un ejemplo es un post.
 
 interface RanuraEjemploProps {
   numero: 1 | 2;
-  texto: string;
-  onGuardar: (texto: string) => void;
+  ejemplo: BrandVoiceReferenceExample | null;
+  /** La publicada que ya es el otro ejemplo, para no elegirla dos veces. */
+  otroSourceCardId?: string;
+  onGuardar: (ejemplo: BrandVoiceReferenceExample) => void;
   onQuitar: () => void;
 }
 
-export function RanuraEjemplo({ numero, texto, onGuardar, onQuitar }: RanuraEjemploProps) {
+export function RanuraEjemplo({
+  numero,
+  ejemplo,
+  otroSourceCardId,
+  onGuardar,
+  onQuitar,
+}: RanuraEjemploProps) {
   const [pegando, setPegando] = useState(false);
+  const [eligiendo, setEligiendo] = useState(false);
   const [borrador, setBorrador] = useState("");
 
   if (pegando) {
     const guardar = () => {
       const limpio = borrador.trim();
-      if (limpio) onGuardar(limpio);
+      if (limpio) onGuardar({ text: limpio });
       setPegando(false);
       setBorrador("");
     };
@@ -42,7 +50,7 @@ export function RanuraEjemplo({ numero, texto, onGuardar, onQuitar }: RanuraEjem
           autoFocus
           // El tope del schema (brandVoiceReferenceExampleSchema). Sin él, un
           // caption largo se veía guardado y el PATCH volvía con 400.
-          maxLength={MAX_EJEMPLO}
+          maxLength={BRAND_VOICE_EXAMPLE_MAX}
           aria-label={`Texto del ejemplo ${String(numero)}`}
           placeholder="Pega aquí el texto de tu post…"
           className="min-h-24 w-full flex-1 resize-none bg-transparent text-sm leading-relaxed text-fg outline-none placeholder:text-fg-muted"
@@ -71,7 +79,7 @@ export function RanuraEjemplo({ numero, texto, onGuardar, onQuitar }: RanuraEjem
     );
   }
 
-  if (texto) {
+  if (ejemplo) {
     return (
       <div className="relative min-h-42.5 rounded-lg border border-line bg-surface p-4">
         <button
@@ -83,11 +91,19 @@ export function RanuraEjemplo({ numero, texto, onGuardar, onQuitar }: RanuraEjem
         >
           <X size={14} strokeWidth={2} aria-hidden />
         </button>
-        <span className="mb-2.5 inline-flex rounded-full bg-secondary px-2.25 py-0.75 text-[10px] font-semibold text-accent">
-          Ejemplo {numero}
-        </span>
+        <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 pr-8">
+          <span className="inline-flex rounded-full bg-secondary px-2.25 py-0.75 text-[10px] font-semibold text-accent">
+            Ejemplo {numero}
+          </span>
+          {ejemplo.sourceCardId && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-fg-muted">
+              <CalendarCheck size={12} strokeWidth={1.8} aria-hidden />
+              De tus publicadas
+            </span>
+          )}
+        </div>
         <p className="line-clamp-8 pr-6 text-[12.5px] leading-relaxed whitespace-pre-wrap text-fg-secondary">
-          {texto}
+          {ejemplo.text}
         </p>
       </div>
     );
@@ -96,31 +112,37 @@ export function RanuraEjemplo({ numero, texto, onGuardar, onQuitar }: RanuraEjem
   return (
     <div className="flex min-h-42.5 flex-col items-center justify-center rounded-lg border-[1.5px] border-dashed border-line-focus bg-surface px-4.5 py-5.5 text-center">
       <div className="mb-3 flex size-10 items-center justify-center rounded-lg bg-secondary">
-        <Library size={19} strokeWidth={1.7} className="text-ai" aria-hidden />
+        <CalendarCheck size={19} strokeWidth={1.7} className="text-ai" aria-hidden />
       </div>
-      <p className="mb-3.5 max-w-50 text-sm leading-normal text-fg-secondary">
-        Elige un post de tu Biblioteca o pega uno tuyo.
+      <p className="mb-3.5 max-w-56 text-sm leading-normal text-fg-secondary">
+        Elige una de tus publicaciones o pega un post tuyo.
       </p>
       <div className="flex flex-wrap justify-center gap-2">
         <button
           type="button"
-          onClick={() => setPegando(true)}
+          onClick={() => setEligiendo(true)}
           className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.25 py-2 font-display text-[12.5px] font-semibold text-primary-fg hover:bg-primary-hover"
+        >
+          <CalendarCheck size={14} strokeWidth={1.8} aria-hidden />
+          Elegir de tus publicadas
+        </button>
+        <button
+          type="button"
+          onClick={() => setPegando(true)}
+          className="inline-flex items-center gap-1.5 rounded-md border-[1.5px] border-line bg-card px-3.25 py-2 font-display text-[12.5px] font-semibold text-fg-secondary hover:bg-secondary"
         >
           <ClipboardPaste size={14} strokeWidth={1.8} aria-hidden />
           Pegar texto
         </button>
-        <Tooltip label="Próximamente: cuando llegue la Biblioteca">
-          <button
-            type="button"
-            disabled
-            className="inline-flex items-center gap-1.5 rounded-md border-[1.5px] border-line bg-card px-3.25 py-2 font-display text-[12.5px] font-semibold text-fg-muted disabled:cursor-not-allowed"
-          >
-            <Library size={14} strokeWidth={1.8} aria-hidden />
-            Elegir de Biblioteca
-          </button>
-        </Tooltip>
       </div>
+      {eligiendo && (
+        <ElegirDePublicadas
+          numero={numero}
+          otroSourceCardId={otroSourceCardId}
+          onUsar={onGuardar}
+          onClose={() => setEligiendo(false)}
+        />
+      )}
     </div>
   );
 }

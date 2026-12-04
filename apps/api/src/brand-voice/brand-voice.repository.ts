@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type {
   BrandVoiceExampleDto,
   BrandVoiceForPrompt,
@@ -7,7 +7,7 @@ import type {
   BrandVoiceRegister,
   ModoEstrategia,
 } from "@presencia/shared";
-import { brandVoices } from "../db/schema.js";
+import { brandVoices, publicationCards } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { omitUndefined } from "../db/omit-undefined.js";
 
@@ -136,6 +136,21 @@ export class BrandVoiceRepository {
       .update(brandVoices)
       .set({ lastVoiceExample: example })
       .where(eq(brandVoices.isDefault, true));
+  }
+
+  /**
+   * F12 PR13: de estos ids, los que son publicaciones ya publicadas del
+   * usuario. "Del usuario" lo pone el RLS: la card de otro no se ve y no
+   * vuelve. Lee la tabla directo, sin `CardsModule`, para no crear un ciclo
+   * por una consulta de una línea.
+   */
+  async publishedCardIds(tx: Tx, ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await tx
+      .select({ id: publicationCards.id })
+      .from(publicationCards)
+      .where(and(inArray(publicationCards.id, ids), eq(publicationCards.status, "published")));
+    return new Set(rows.map((row) => row.id));
   }
 
   /**
