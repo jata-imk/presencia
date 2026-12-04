@@ -144,7 +144,15 @@ export function attachmentDisposition(name: string): string {
     .normalize("NFD")
     .replace(/[^\x20-\x7e]/g, "")
     .replace(/["\\]/g, "_");
-  return `attachment; filename="${ascii || "archivo"}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+  return `attachment; filename="${ascii || "archivo"}"; filename*=UTF-8''${rfc5987(name)}`;
+}
+
+/** `encodeURIComponent` deja `'()*` tal cual, y RFC 5987 no los admite sin escapar. */
+function rfc5987(value: string): string {
+  return encodeURIComponent(value).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 }
 
 /** El archivo no existe en el storage: `NoSuchKey` de R2/S3, `ENOENT` del disco local. */

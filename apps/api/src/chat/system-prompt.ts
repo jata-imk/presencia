@@ -1,10 +1,16 @@
 import {
+  IMAGE_PROPOSALS_PER_TURN,
   formalityZoneGuidance,
   formalityZoneLabel,
   macroRegionPhrase,
   resolveMacroRegion,
   type BrandVoiceForPrompt,
 } from "@presencia/shared";
+
+/** El tope de propuestas por mensaje, en palabras ("dos"): el mismo número que aplica la tool. */
+const PROPOSALS_IN_WORDS =
+  ["cero", "una", "dos", "tres", "cuatro"][IMAGE_PROPOSALS_PER_TURN] ??
+  String(IMAGE_PROPOSALS_PER_TURN);
 
 // Prompt base (F1); buildSystemPrompt() lo ensambla con la voz de marca del
 // usuario (F4). Vive en su propio módulo para que la suite cultural
@@ -95,7 +101,7 @@ export const BASE_SYSTEM_PROMPT =
   "crear_imagen. Usa crear_imagen solo cuando el creator te pida una imagen " +
   "suelta, sin publicación (un fondo, una portada, una ilustración): propones " +
   "la descripción y la proporción, y él decide si la genera con el botón " +
-  '"Generar", que gasta su cuota. Si te pide opciones, propón dos como máximo. ' +
+  `"Generar", que gasta su cuota. Si te pide opciones, propón ${PROPOSALS_IN_WORDS} como máximo. ` +
   "Proponer no es generar: nunca digas que ya generaste una imagen, que ya está " +
   "lista o que ya está en su Biblioteca, salvo que su estado lo diga. Si te " +
   "pregunta por una imagen que propusiste, contéstale con su estado, sin inventarlo. " +
@@ -317,11 +323,13 @@ const TELEGRAM_INSTRUCTION =
   "mensaje con un botón para abrirlo en Presencia, donde lo edita, le pone " +
   "imagen y lo programa; si algo solo se puede hacer en la web, díselo así. " +
   // F12 PR11b: la propuesta llega con "Generar" (callback), y la foto llega
-  // sola al tema cuando termina (telegram-images.service.ts).
+  // sola al tema cuando termina (telegram-images.service.ts). Solo la pedida
+  // desde Telegram: una generada con clic en la web se queda en la web.
   "Una imagen que propongas con crear_imagen le llega con un botón para " +
-  "generarla aquí mismo; cuando se genera (con ese botón o porque te lo " +
-  "pidió), la foto le llega a este chat al terminar. Nunca digas que ya se la " +
-  "mandaste: llega sola cuando está lista. " +
+  "generarla aquí mismo; cuando se genera desde aquí (con ese botón o porque " +
+  "te lo pidió en este chat), la foto le llega a este chat al terminar. Si la " +
+  "generó en la web, la foto no llega aquí: está en su Biblioteca. Nunca digas " +
+  "que ya se la mandaste: llega sola cuando está lista. " +
   // F11 PR6: las notas de voz llegan como su transcripción automática (ADR-030).
   "Muchos mensajes son notas de voz transcritas en automático: pueden traer " +
   "muletillas, frases a medias y nombres propios mal oídos (lugares, marcas, " +

@@ -302,7 +302,7 @@ De la review del PR:
 
 - **Tope de 3 en vuelo por usuario** (`MAX_CHAT_IN_FLIGHT`). El candado por propuesta no limita cuántas: la llave la manda el navegador, así que un cliente podía pedir decenas a la vez, y como el gate de cuota no cuenta las que van en vuelo y el cobro sobregira al entregar, se pasaba de su cuota. La cuenta va dentro de la transacción del insert, detrás de un `pg_advisory_xact_lock` por usuario (sin él, pedidos simultáneos cuentan el mismo número). La cuarta es un 409 con copy. Biblioteca no entra en esa cuenta. Lo mismo se puede hacer hoy con varias cards a la vez; ahí no se tocó.
 - **La propuesta en vuelo se busca dentro de su chat.** La misma llave mandada a otro chat ya no contesta la generación del primero; choca con el índice y es un 409.
-- **Si el chat se borra mientras se dibuja, la imagen se queda sin chat.** El destino de la suelta del chat bloquea su chat (`FOR KEY SHARE`) dentro de la transacción del asset, antes que la fila de generación (el mismo orden del borrado: chat, luego su `SET NULL`). Si el chat ya no existe, el asset nace con `chat_id` null en vez de tronar contra la FK y tirar una imagen que el proveedor ya dibujó. La card tiene el mismo hueco con `card.chatId`; no se tocó.
+- **Si el chat se borra mientras se dibuja, la imagen se queda sin chat.** El destino de la suelta del chat bloquea su chat (`FOR KEY SHARE`) dentro de la transacción del asset, antes que la fila de generación (el mismo orden del borrado: chat, luego su `SET NULL`). Si el chat ya no existe, el asset nace con `chat_id` null en vez de tronar contra la FK y tirar una imagen que el proveedor ya dibujó. La card tenía el mismo hueco con `card.chatId`; se cerró en la review del PR 14 (abajo).
 - `expireStaleLoose` filtra con los dos predicados de los índices parciales (con OR), no con `origin <> 'card'`, para no recorrer la tabla en cada "Generar".
 
 **Despliegue:** app y worker juntos, como en el 10a. Un worker viejo que reciba un lote del chat lo seguiría como card: sin card no hace nada, y la fila vence sin cobro. Mientras el 11a-2 no llegue, nadie pide una del chat.
@@ -312,10 +312,24 @@ De la review del PR:
 El asistente ya puede generar sin clic cuando el creator se lo pide (ADR-026, addendum F12 PR11b), y Telegram tiene su botón "Generar" (ADR-030, addendum F12 PR11b). Los dos piden con el mismo `requestFromChat` que el clic de la web: el mismo candado por propuesta, la misma cuota y el mismo tope de 3 en vuelo. **Sin migración:** la directa es otra suelta del chat con su `request_id`.
 
 - **`latestForProposal(userId, chatId, requestId)`.** Lee la generación más nueva de una propuesta (`latestForRequest` en el repo: filtra por chat, `origin = 'chat'` y llave). La usan el reuso de la directa, el botón de Telegram y la entrega de la foto.
-- **`requestDirect(userId, chatId, body, reuse)` nunca lanza.** La tool corre dentro del turno, y un error de cobro no debe tumbarlo. Devuelve:
+- **`requestDirect(userId, chatId, body, reuse, keepRequested)` nunca lanza.** La tool corre dentro del turno, y un error de cobro no debe tumbarlo. Devuelve:
   - `reused` si ya hay una generación en un estado de `reuse` (la tool dice cuáles: una directa nueva reusa `generating`, `done` y `deleted`; generar una propuesta anterior, solo `generating` y `done`);
   - `started` si la pidió. Si ya había una fila (falló o la rechazaron), pide otra: con la descripción y la proporción con que se pidió si `keepRequested` (generar una propuesta anterior: pudo editarse en la web antes del clic), o con lo que trae el modelo si no (la directa de una respuesta rehecha: reenviar el texto que el filtro ya rechazó no sirve);
-  - `quota` con el 402 del gate y `full` con el 409 del tope. El 409 del candado, que es otra pestaña pidiendo la misma propuesta, se relee: si ya va o ya está, es `reused`;
+  - `quota` con el 402 del gate y `full` con el 409 del tope (`ChatImageCapException`, desde la review del PR 14; antes cualquier 409 se reportaba como tope). El otro 409, "acaba de terminar", se relee: si ya va o ya está, es `reused`, y si no, `error`;
   - `error` con cualquier otra cosa, que se loguea.
 - **`startedSinceMessage(userId, chatId, messageId)`.** Las llaves de las propuestas del chat con una generación en vuelo o entregada creada después de ese mensaje (`requestIdsSinceMessage`). Es la regla de una directa por mensaje cuando se rehace la respuesta (ADR-026, addendum F12 PR11b). Las que fallaron o rechazaron no cuentan: no se cobraron.
 - **El generador de mentira** suma `[fallar]` (`FAKE_FAIL_MARKER`), que lanza como un proveedor caído. Sirve para probar el aviso de falla en Telegram; `[bloquear]` ya simulaba el filtro.
+
+## Addendum (F12 PR14, 2026-12-04) — lo que encontró la review del rango
+
+La review de la fase completa (#225–#244) encontró carreras que ninguna review por PR podía ver, porque cruzan PRs. Sin migraciones.
+
+- **Una propuesta que ya salió se contesta, no se vuelve a pedir.** `startLoose` del chat buscaba solo la pendiente; una pestaña vieja (o sin stream) que todavía mostraba "Generar" dibujaba y cobraba otra vez la misma propuesta. Ahora `answerable` contesta también la más nueva si salió con su asset. Borrada, falló o rechazada sí piden otra, como antes.
+- **El doble clic ya no choca con el tope.** El tope de 3 se contaba antes de volver a buscar la pendiente: con 2 en vuelo, el segundo clic de una propuesta veía la fila del primero como la tercera y daba el 409 del tope. Ya con el advisory lock, primero se busca la de esa propuesta y después se cuenta.
+- **El 409 del tope tiene su clase** (`ChatImageCapException`): `requestDirect` le dice "tope" al modelo solo con ese.
+- **El chat se bloquea al insertar la fila** (`lockChat`, `FOR KEY SHARE`): un chat borrado entre el chequeo de dueño y el insert daba un 500 por la FK; ahora es el 404 de siempre.
+- **La imagen de una card también bloquea su chat al guardarse**, como la suelta: chat, card, asset. Antes, borrar el chat a media generación tiraba la imagen que el proveedor ya dibujó.
+- **Una card borrada mientras su trabajo esperaba en la cola** liquida sus filas (`la card ya no existe`) en vez de dejarlas `pending` para siempre.
+- **`requestIdsSinceMessage` ignora las pendientes vencidas** (`staleBefore`): una que murió sin cobrarse ya no cuenta como "otra imagen de este mensaje".
+
+Visto y diferido a backlog (Jose, 2026-12-04): `startedSinceMessage` cuenta también los clics del creator en otras propuestas después de su mensaje, así que rehacer la respuesta puede negar una directa con "una por mensaje". El costo es un clic en "Generar"; distinguir un clic de una directa pide marcar la fila (columna nueva).

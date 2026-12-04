@@ -324,6 +324,17 @@ describe("kpisDe", () => {
     expect(sinCambio.engagement[0]?.cambio).toBeNull();
   });
 
+  it("el cambio de alcance cuenta también la red que dejaste de usar (review del PR 14)", () => {
+    // Antes: Instagram y Facebook, 5 cada una. Ahora: solo Instagram.
+    const actual = serie("instagram", 5, () => 30, 1.5);
+    const anterior = [...serie("instagram", 5, () => 20, 9), ...serie("facebook", 5, () => 20, 9)];
+    const entrada = entradaCon([...actual, ...anterior], 7);
+    const kpis = kpisDe(analizarPeriodo(entrada), entrada, null);
+    // 5000 contra 10000: la mitad, no "+0%".
+    expect(kpis.alcance.redes).toEqual(["instagram"]);
+    expect(kpis.alcance.cambioPct).toBe(-50);
+  });
+
   it("una publicación de menos de 24 h no entra al cambio aunque esté en el periodo", () => {
     const actual = serie("instagram", 5, () => 30, 1.5);
     const anterior = serie("instagram", 5, () => 20, 9);
@@ -401,6 +412,32 @@ describe("analizarPeriodo", () => {
       comparables: [],
     };
     expect(analizarPeriodo(entrada).ultimaMedicion).toEqual(new Date(AHORA.getTime() - 5 * HORA));
+  });
+
+  it("la última medición también va por red (review del PR 14)", () => {
+    const ig = publicacion({ network: "instagram", haceHoras: 48 });
+    const tt = publicacion({ network: "tiktok", haceHoras: 48 });
+    const entrada: EntradaAnalisis<PublicacionMedible> = {
+      ahora: AHORA,
+      periodoDias: 30,
+      publicaciones: [ig, tt],
+      ultimos: new Map([
+        [
+          clave("instagram", ig.platformPostId ?? ""),
+          ultimos({ medidoEn: new Date(AHORA.getTime() - 72 * HORA) }),
+        ],
+        [
+          clave("tiktok", tt.platformPostId ?? ""),
+          ultimos({ medidoEn: new Date(AHORA.getTime() - HORA) }),
+        ],
+      ]),
+      comparables: [],
+    };
+    const analisis = analizarPeriodo(entrada);
+    expect(analisis.ultimaMedicion).toEqual(new Date(AHORA.getTime() - HORA));
+    expect(analisis.ultimaMedicionPorRed.get("instagram")).toEqual(
+      new Date(AHORA.getTime() - 72 * HORA),
+    );
   });
 
   it("lee publicaciones del periodo y el anterior, nunca menos de 30 días", () => {

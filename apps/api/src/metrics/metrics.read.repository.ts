@@ -132,10 +132,12 @@ export class MetricsReadRepository {
       .orderBy(distancia, desc(postMetrics.capturedAt));
 
     // El "uno por post" se resuelve acá y no con `distinct on` porque este
-    // repositorio se lee dentro de un request y la ventana es de 30 días: son
-    // decenas de filas, no millones. Si algún día la ventana crece, el cambio
-    // es mover este bloque a un `distinct on (network, platform_post_id)` con
-    // la distancia como primer criterio de orden.
+    // repositorio se lee dentro de un request. Ritmo pide 30 días; Analíticas
+    // hasta 181 (el periodo de 90, su anterior y el corrimiento de 24 h, F12):
+    // para un creator son cientos de filas por post-medición, no millones. Si
+    // la ventana o el volumen crecen, el cambio es mover este bloque a un
+    // `distinct on (network, platform_post_id)` con la distancia como primer
+    // criterio de orden.
     const elegidos = new Map<string, FilaComparable>();
     for (const fila of filas) {
       const clave = `${fila.network}:${fila.platformPostId}`;

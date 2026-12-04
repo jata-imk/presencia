@@ -1373,14 +1373,23 @@ cual, no se lee. Leer no tiene cobro propio; cada búsqueda sí
 Cuando el creator pide una imagen que no es para un borrador,
 el asistente la **propone** en un bloque propio dentro de su
 respuesta: descripción y proporción editables, y "Generar ·
-X% de tu cuota". Nada se cobra sin clic, la propuesta no
-caduca y sobrevive a recargar; la imagen queda en Biblioteca
-con su chat. No es un paso de la línea de pasos: el bloque ya
-dice qué pasó. El asistente sabe en qué quedó cada propuesta
-(sin generar, generándose, lista, falló, rechazada o borrada
-de Biblioteca), también las de hace semanas, y nunca dice que
-ya la generó: proponer no es generar. Por Telegram llega como
-texto con "Abrir en Presencia" y se genera en la web. Estados,
+X% de tu cuota". La propuesta no caduca y sobrevive a
+recargar; la imagen queda en Biblioteca con su chat. No es un
+paso de la línea de pasos: el bloque ya dice qué pasó. El
+asistente sabe en qué quedó cada propuesta (sin generar,
+generándose, lista, falló, rechazada o borrada de
+Biblioteca), también las de hace semanas, y nunca dice que ya
+la generó si no la generó: proponer no es generar.
+
+La excepción es la generación directa (F12 PR11b): si el
+creator se lo pide claro ("hazla", "¿me la das?"), el
+asistente la genera sin esperar el clic, con la misma cuota,
+una por mensaje y con el tope de 3 en vuelo; el servidor solo
+confirma que la frase que cita el modelo está en el último
+mensaje del creator. Por Telegram la propuesta llega como
+texto con un botón "Generar · X% de tu cuota", y la foto llega
+al tema cuando termina (solo lo pedido desde Telegram: lo
+generado con clic en la web se queda en la web). Estados,
 tope y por qué, en `presencia-biblioteca.md` §4.
 
 ### El indicador de canales en chats recientes

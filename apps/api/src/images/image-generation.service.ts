@@ -102,6 +102,17 @@ const MAX_BATCH_IMAGES = Math.max(...Object.values(NETWORK_MAX_IMAGES));
  */
 export const MAX_CHAT_IN_FLIGHT = 3;
 
+/**
+ * El 409 del tope de `MAX_CHAT_IN_FLIGHT`, aparte de los demás 409 (la
+ * propuesta "acaba de terminar"): la directa le dice al modelo "tope" solo
+ * con este, y no cuando es otra cosa.
+ */
+export class ChatImageCapException extends ConflictException {
+  constructor() {
+    super(`Ya tienes ${MAX_CHAT_IN_FLIGHT} imágenes generándose. Espera a que termine una.`);
+  }
+}
+
 /** La cola. La registra ImagesJobs (worker o WORKER_INLINE); la API solo encola. */
 export const IMAGE_QUEUE = "images.generate";
 
@@ -470,16 +481,17 @@ export class ImageGenerationService {
       if (error instanceof HttpException && error.getStatus() === 402) {
         return { kind: "quota" };
       }
+      if (error instanceof ChatImageCapException) return { kind: "full" };
       if (error instanceof ConflictException) {
-        // El tope de 3, o "acaba de terminar": otro pedido de la misma
-        // propuesta ganó y ya salió. En ese caso no hay tope que decir.
+        // "Acaba de terminar": otro pedido de la misma propuesta ganó. Si va
+        // o ya salió, es esa; si terminó mal, no hay tope que decir.
         const latest = await this.latestForProposal(userId, chatId, body.requestId).catch(
           () => null,
         );
         if (latest && (latest.status === "generating" || latest.status === "done")) {
           return { kind: "reused", generation: latest };
         }
-        return { kind: "full" };
+        return { kind: "error" };
       }
       console.error("[images] no se pudo pedir la imagen directa del chat:", error);
       return { kind: "error" };
@@ -493,7 +505,12 @@ export class ImageGenerationService {
    */
   async startedSinceMessage(userId: string, chatId: string, messageId: string): Promise<string[]> {
     return this.dbService.runWithTenant(userId, (tx) =>
-      this.generations.requestIdsSinceMessage(tx, chatId, messageId),
+      this.generations.requestIdsSinceMessage(
+        tx,
+        chatId,
+        messageId,
+        new Date(Date.now() - IMAGE_JOB_STALE_MS),
+      ),
     );
   }
 
@@ -567,13 +584,25 @@ export class ImageGenerationService {
       origin.kind === CHAT_ORIGIN
         ? this.generations.findChatPending(tx, origin.chatId, origin.requestId)
         : this.generations.findLoosePending(tx);
+    // La que ya hay y se contesta en vez de pedir otra: la que va en vuelo y,
+    // en el chat, también la propuesta que ya salió (una pestaña vieja o sin
+    // stream todavía muestra "Generar": sin esto se dibujaba y cobraba otra
+    // vez la misma propuesta). Borrada, falló o rechazada sí piden otra.
+    const answerable = async (tx: Tx): Promise<ImageGenerationRow | null> => {
+      if (origin.kind === CHAT_ORIGIN) {
+        const latest = await this.generations.latestForRequest(tx, origin.chatId, origin.requestId);
+        if (latest?.status === "succeeded" && latest.assetId) return latest;
+      }
+      const pending = await findPending(tx);
+      return pending && !isStale(pending, Date.now()) ? pending : null;
+    };
 
     // Si ya va una, se contesta esa ANTES del gate de cuota: el segundo click
     // de alguien que quedó justo de cuota debe ver su imagen en camino, no un
     // 402 (review del PR 10a). La carrera entre dos que llegan a la vez la
     // resuelve el índice, más abajo.
-    const pending = await this.dbService.runWithTenant(userId, findPending);
-    if (pending && !isStale(pending, Date.now())) return toLibraryGeneration(pending);
+    const existing = await this.dbService.runWithTenant(userId, answerable);
+    if (existing) return toLibraryGeneration(existing);
 
     // El gate ANTES de escribir nada, como en la card: contesta 402 sin dejar
     // fila. Si al final gana otro request, no se cobró nada de más: `spend`
@@ -582,6 +611,14 @@ export class ImageGenerationService {
 
     const batchId = randomUUID();
     const started = await this.dbService.runWithTenant(userId, async (tx) => {
+      // El chat, bloqueado contra su borrado hasta que la fila exista: sin
+      // esto, un chat borrado entre el chequeo de dueño y el insert daba un
+      // 500 por la FK. Va PRIMERO, antes de tocar cualquier fila de
+      // generación (el orden del borrado del chat: chat, luego su SET NULL en
+      // esta tabla); después de `expireStaleLoose` se trababa con él.
+      if (origin.kind === CHAT_ORIGIN && !(await this.generations.lockChat(tx, origin.chatId))) {
+        return "gone" as const;
+      }
       // Una pendiente muerta (el worker se reinició a la mitad) ocuparía el
       // candado para siempre: se da por fallida antes de intentar la nueva.
       const expired = await this.generations.expireStaleLoose(
@@ -595,6 +632,11 @@ export class ImageGenerationService {
       // y el cobro sobregira al entregar). Review del 11a-1.
       if (origin.kind === CHAT_ORIGIN) {
         const inFlight = await this.generations.lockAndCountChatInFlight(tx, userId);
+        // Ya con el candado: un doble clic cuyo primer pedido acaba de
+        // insertar su fila no es el tope; es la misma propuesta, y se
+        // contesta esa (antes se contaba primero y daba el 409 del tope).
+        const won = await answerable(tx);
+        if (won) return { existing: won };
         if (inFlight >= MAX_CHAT_IN_FLIGHT) return "full" as const;
       }
       const row = await this.generations.insertLoose(
@@ -620,16 +662,14 @@ export class ImageGenerationService {
       return row;
     });
 
-    if (started === "full") {
-      throw new ConflictException(
-        `Ya tienes ${MAX_CHAT_IN_FLIGHT} imágenes generándose. Espera a que termine una.`,
-      );
-    }
+    if (started === "gone") throw new NotFoundException("No encontramos ese chat.");
+    if (started === "full") throw new ChatImageCapException();
+    if (started && "existing" in started) return toLibraryGeneration(started.existing);
     if (!started) {
-      // Otro request ganó el candado: se contesta la que ya va. Si entre el
-      // choque y esta lectura ya terminó (ya no hay pendiente), no hay cuál
-      // contestar: 409, y el siguiente click pide una nueva.
-      const current = await this.dbService.runWithTenant(userId, findPending);
+      // Otro request ganó el candado: se contesta la que ya va (o, en el
+      // chat, la que ya salió). Si entre el choque y esta lectura terminó
+      // mal, no hay cuál contestar: 409, y el siguiente click pide una nueva.
+      const current = await this.dbService.runWithTenant(userId, answerable);
       if (current) return toLibraryGeneration(current);
       throw new ConflictException("Tu imagen anterior acaba de terminar. Inténtalo de nuevo.");
     }
@@ -800,8 +840,12 @@ export class ImageGenerationService {
       ? await this.dbService.runWithTenant(userId, (tx) => this.cards.findById(tx, cardId))
       : null;
     // Sin card (se borró mientras esperaba en la cola) no hay a dónde
-    // ponerla: las filas quedan pendientes y nadie las ve.
-    if (!card) return;
+    // ponerla: no se dibuja, y las filas se liquidan para no quedar
+    // pendientes para siempre.
+    if (!card) {
+      await this.settleBatch(userId, batchId, "la card ya no existe");
+      return;
+    }
 
     // El trabajo de la card ya no es este: la cola se atrasó más que el corte
     // de "generando" y el usuario, que lo vio fallido, pidió otro. Dibujarlo
@@ -888,16 +932,27 @@ export class ImageGenerationService {
       row.slideId && slidesIn(content)
         ? carouselAspect(content, card.network)
         : (row.aspectRatio as ImageAspectRatio);
+    const { chatId } = card;
     return {
       cardId: card.id,
-      chatId: card.chatId,
+      chatId,
+      // Como en la suelta: el chat de la card se pudo borrar mientras se
+      // dibujaba. Sin el lock, el asset se insertaba con un chat que ya no
+      // existe, la FK tumbaba la transacción y la imagen pagada se perdía.
+      ...(chatId
+        ? {
+            lockChat: async (tx: Tx) =>
+              (await this.generations.lockChat(tx, chatId)) ? chatId : null,
+          }
+        : {}),
       aspectRatio,
       alt: altFor(row, card),
       // Se vuelve a preguntar AQUÍ, con la card bloqueada, y no solo al
       // arrancar el job: una imagen puede tardar hasta que la card lo dé por
-      // muerto y le diga al usuario "no se cobró". Va primero en la
-      // transacción: el lock de la card antes que el del insert del asset, el
-      // mismo orden en todas las imágenes del lote.
+      // muerto y le diga al usuario "no se cobró". Va después del chat y
+      // antes del insert del asset (chat, card, asset: el orden del borrado
+      // del chat, que suelta su card con SET NULL), el mismo en todas las
+      // imágenes del lote.
       isCurrent: (tx, r) => this.cards.isImageJobCurrent(tx, card.id, r.batchId),
     };
   }

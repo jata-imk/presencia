@@ -431,6 +431,13 @@ describe("TelegramSink", () => {
       expect(images.price).not.toHaveBeenCalled();
     });
 
+    it("la directa rehecha que reusó la suya ya lista no espera otra foto (review del PR 14)", async () => {
+      const { api, images, s } = conImagenes("http://localhost:5173");
+      await turno(s, propuesta(DIRECTA, { directa: true, reusada: "lista" }));
+      expect(enviados(api)).toEqual(["Va."]);
+      expect(images.expect).not.toHaveBeenCalled();
+    });
+
     it("la directa que no salió es una propuesta: lleva «Generar» y no espera nada", async () => {
       const { api, images, s } = conImagenes("http://localhost:5173");
       await turno(s, propuesta(DIRECTA, { sinGenerar: "tope" }), propuesta(PROPUESTA));

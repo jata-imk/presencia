@@ -84,7 +84,11 @@ export class AnaliticasService {
       alcance: numeros.alcance,
       interacciones: numeros.interacciones,
       engagement: numeros.engagement,
-      ultimaMedicion: analisis.ultimaMedicion?.toISOString() ?? null,
+      // Con una red elegida, la de esa red: un Instagram atorado no se
+      // esconde detrás de un TikTok medido hace una hora.
+      ultimaMedicion:
+        (red ? analisis.ultimaMedicionPorRed.get(red) : analisis.ultimaMedicion)?.toISOString() ??
+        null,
     };
   }
 
@@ -235,7 +239,11 @@ export class AnaliticasService {
     }
     for (const cuenta of activas) {
       // `listAccounts` también trae las que están en `error`: conectadas de
-      // nombre, pero sin medir, y la salida es la misma (Reconectar).
+      // nombre, pero sin medir, y la salida es la misma (Reconectar). Una en
+      // `error` no le gana a una activa de la misma red, aunque sea más nueva:
+      // esa red se sigue midiendo.
+      const yaActiva = cuentas.get(cuenta.network)?.reconectar === false;
+      if (yaActiva && cuenta.status !== "active") continue;
       cuentas.set(cuenta.network, {
         nombre: cuenta.displayName,
         reconectar: cuenta.status !== "active",
@@ -352,7 +360,10 @@ function descartesDe(decisiones: DecisionesDeVoz): DescartesDeVoz {
   const descartes = new Map<string, Date>();
   for (const [id, decision] of Object.entries(decisiones)) {
     if (id.startsWith("m-") && decision?.decision === "descartada") {
-      descartes.set(id, new Date(decision.at));
+      // Una fecha ilegible callaría el hallazgo para siempre (toda
+      // comparación con NaN es falsa): esa no cuenta, y el hallazgo vuelve.
+      const at = new Date(decision.at);
+      if (!Number.isNaN(at.getTime())) descartes.set(id, at);
     }
   }
   return descartes;

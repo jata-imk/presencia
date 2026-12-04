@@ -29,8 +29,9 @@ function statusOf(row: ImageGenerationRow, now: number): LibraryGenerationStatus
       return isStale(row, now) ? "failed" : "generating";
     case "succeeded":
       // Liquidada con éxito pero sin asset: el asset se borró de Biblioteca
-      // después. Se cobró, así que no es una falla (F12 PR11: el bloque del
-      // chat diría "no se cobró").
+      // después. Se entregó (y casi siempre se cobró: una vencida que terminó
+      // tarde se guarda sin cobro), así que no es una falla (F12 PR11: el
+      // bloque del chat diría "no se cobró").
       return row.assetId ? "done" : "deleted";
     case "blocked":
       return "blocked";

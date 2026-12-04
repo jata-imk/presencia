@@ -193,7 +193,11 @@ export class TurnProgress {
           ? [{ kind: "generating" as const, proposalId: out.generaPropuesta }]
           : [];
       }
-      if (out.directa) return [{ kind: "generating" as const, proposalId: out.proposalId }];
+      if (out.directa) {
+        // La directa de un mensaje que se rehizo y encontró la suya ya
+        // terminada: su foto ya llegó (o se borró). No se manda otra vez.
+        return out.reusada ? [] : [{ kind: "generating" as const, proposalId: out.proposalId }];
+      }
       return [
         {
           kind: "proposal" as const,

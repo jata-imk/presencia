@@ -173,6 +173,27 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     await rm(storageDir, { recursive: true, force: true });
   });
 
+  it("una card borrada mientras su trabajo esperaba liquida sus filas (review del PR 14)", async () => {
+    const service = make(fake());
+    const cardId = await createCard();
+    const dto = await service.request(userId, cardId, {
+      generator: 1,
+      prompt: "Taza de café de olla",
+      aspectRatio: "4:5",
+    });
+    await dbService.runWithTenant(userId, (tx) =>
+      tx.delete(publicationCards).where(eq(publicationCards.id, cardId)),
+    );
+
+    await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+
+    const rows = await batchRows(dto.imageJob!.id);
+    expect(
+      rows.every((r) => r.status === "failed" && r.errorMessage === "la card ya no existe"),
+    ).toBe(true);
+    expect(await ledgerFor(rows.map((r) => r.id))).toHaveLength(0);
+  });
+
   it("pedir deja la card generando, una fila pendiente y un job en la cola", async () => {
     const service = make(fake());
     const cardId = await createCard();
@@ -1412,6 +1433,52 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       await expect(
         service.requestLoose(userId, { description: "Una taza de café", aspectRatio: "1:1" }),
       ).resolves.toMatchObject({ origin: "library", status: "generating" });
+    });
+
+    it("doble clic con dos en vuelo: el segundo contesta la del primero, no el tope (review del PR 14)", async () => {
+      const service = make(fake());
+      for (let i = 0; i < MAX_CHAT_IN_FLIGHT - 1; i++) {
+        await service.requestFromChat(userId, chatId, body());
+      }
+      const b = body();
+      const [x, y] = await Promise.all([
+        service.requestFromChat(userId, chatId, b),
+        service.requestFromChat(userId, chatId, b),
+      ]);
+      expect(x.batchId).toBe(y.batchId);
+      expect((await chatRows()).filter((r) => r.requestId === b.requestId)).toHaveLength(1);
+    });
+
+    it("una propuesta que ya salió se contesta: ni otra fila ni otro cobro (review del PR 14)", async () => {
+      const service = make(fake());
+      const b = body();
+      const dto = await service.requestFromChat(userId, chatId, b);
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+      enqueue.mockClear();
+
+      const again = await service.requestFromChat(userId, chatId, b);
+
+      expect(again).toMatchObject({ id: dto.id, status: "done" });
+      expect(enqueue).not.toHaveBeenCalled();
+      expect((await chatRows()).filter((r) => r.requestId === b.requestId)).toHaveLength(1);
+      expect(await ledgerFor([dto.id])).toHaveLength(1);
+    });
+
+    it("pedir a un chat que ya no existe es un 404, no un 500 por la FK", async () => {
+      const service = make(fake());
+      const gone = await dbService.runWithTenant(userId, async (tx) => {
+        const [chat] = await tx.insert(chats).values({ userId }).returning({ id: chats.id });
+        return chat!.id;
+      });
+      // El chequeo de dueño pasa; el chat se borra antes del insert.
+      const owned = vi
+        .spyOn(service as unknown as { assertChatOwned: () => Promise<void> }, "assertChatOwned")
+        .mockResolvedValue(undefined);
+      await dbService.runWithTenant(userId, (tx) => tx.delete(chats).where(eq(chats.id, gone)));
+      await expect(service.requestFromChat(userId, gone, body())).rejects.toMatchObject({
+        status: 404,
+      });
+      owned.mockRestore();
     });
 
     it("la misma propuesta mandada a otro chat no contesta la del primero", async () => {

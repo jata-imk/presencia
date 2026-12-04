@@ -33,7 +33,7 @@ import type { StoredAsset } from "../assets/assets.service.js";
 import { fitToAspect, matchesAspect, nearestAspect } from "../images/image-fit.js";
 import { AssetsService } from "../assets/assets.service.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
-import { InvalidImageError } from "../assets/image-inspect.js";
+import { InvalidImageError, inspectImage } from "../assets/image-inspect.js";
 import { normalizeImage } from "../assets/image-normalize.js";
 import { DbService } from "../db/db.service.js";
 import { CardsRepository, EDITABLE_CARD_STATUSES, type CardRow } from "./cards.repository.js";
@@ -165,7 +165,8 @@ export class CardMediaService {
       await this.assets.record(tx, stored);
       // Se relee acá y no se usa la card de arriba: entre las dos
       // transacciones pasó la subida al storage, y otro cambio pudo llegar.
-      const current = await this.repo.findById(tx, cardId);
+      // Bloqueada: un borrado de Biblioteca a la vez no se pierde al escribir.
+      const current = await this.repo.lockById(tx, cardId);
       if (!current) throw new NotFoundException("No encontramos esa publicación.");
       // Otra vez acá: el slide se pudo quitar mientras subía.
       assertSlide(current.content as CardContent, slideId);
@@ -229,14 +230,22 @@ export class CardMediaService {
       return { card, root, aspect, needsCrop: true, reused };
     });
     const { card, root, aspect, needsCrop, reused } = plan;
-    const targetSlide = slideId ?? slidesOf(card.content as CardContent)[0]?.id ?? FIRST_SLIDE_ID;
+    const plannedSlide = slideId ?? slidesOf(card.content as CardContent)[0]?.id ?? FIRST_SLIDE_ID;
 
     // El recorte nuevo, si hace falta: bytes y storage fuera de la
     // transacción, como en setSlidesAspect. Nace en esta card.
     let cropped: StoredAsset | null = null;
+    // La original ya está en la proporción aunque su metadata no lo diga
+    // (una vieja sin medidas): se miden los bytes. Solo si se pudieron medir:
+    // `fitToAspect` también devuelve los mismos bytes cuando no los lee.
+    let rootFits = false;
     if (aspect && needsCrop && !reused) {
       const bytes = await this.assets.readBytes(root);
       const data = await fitToAspect(bytes, aspect);
+      if (data === bytes) {
+        const size = await inspectImage(bytes).catch(() => null);
+        rootFits = size !== null && matchesAspect(size.width, size.height, aspect);
+      }
       if (data !== bytes) {
         const meta = root.metadata as AssetMetadata;
         cropped = await this.assets.storeImage({
@@ -250,7 +259,7 @@ export class CardMediaService {
             ...(meta.originalName ? { originalName: meta.originalName } : {}),
             croppedFrom: root.id,
           },
-          slideId: targetSlide,
+          slideId: plannedSlide,
         });
       }
     }
@@ -259,24 +268,39 @@ export class CardMediaService {
       return await this.dbService.runWithTenant(userId, async (tx: Tx) => {
         // La imagen (y el recorte que se reutiliza) bloqueada contra un
         // borrado de Biblioteca ANTES que la card: el mismo orden que el
-        // borrado (ver selectImage). Si se eliminó mientras se recortaba, no
-        // entra nada.
-        if (!(await this.assets.findForUse(tx, root.id))) {
+        // borrado (ver selectImage). Las dos en una sola lectura y en orden
+        // de id, como `lockForDelete`: una por una, original y después
+        // recorte, se podían trabar con un borrado a la vez. Si se eliminó
+        // mientras se recortaba, no entra nada.
+        const locked = await this.assets.findManyForUse(
+          tx,
+          reused ? [root.id, reused.id] : [root.id],
+        );
+        if (!locked.some((row) => row.id === root.id)) {
           throw new NotFoundException(GONE_FROM_LIBRARY);
         }
-        let placed: AssetRow = root;
-        if (reused) {
-          // Si el recorte reutilizado ya no está, se queda la original y la
-          // revisión de abajo dice que hay que volver a intentarlo: la
-          // original no está en la proporción del carrusel.
-          placed = (await this.assets.findForUse(tx, reused.id)) ?? root;
-        }
+        // Si el recorte reutilizado ya no está, se queda la original y la
+        // revisión de abajo dice que hay que volver a intentarlo: la
+        // original no está en la proporción del carrusel.
+        let placed: AssetRow = (reused && locked.find((row) => row.id === reused.id)) || root;
+        // El recorte se registra ANTES de bloquear la card: su insert toma el
+        // chat por la FK, y el borrado de un chat va chat → card. Al revés
+        // (card y después chat) los dos se podían trabar.
         if (cropped) placed = await this.assets.record(tx, cropped);
         // Bloqueada: lo que se escribe sale de esta lectura, y un cambio del
         // carrusel a la vez (proporción, slides) no se puede pisar.
         const current = await this.repo.lockById(tx, cardId);
         if (!current) throw new NotFoundException("No encontramos esa publicación.");
         assertSlide(current.content as CardContent, slideId);
+        // Sin slide pedido va a la portada de AHORA (los slides se pudieron
+        // reordenar mientras se recortaba): ahí queda anotada, y ahí va el
+        // recorte si se planeó para otra.
+        const targetSlide =
+          slideId ?? slidesOf(current.content as CardContent)[0]?.id ?? FIRST_SLIDE_ID;
+        if (cropped && targetSlide !== plannedSlide) {
+          await this.assets.updateSlide(tx, cropped.id, targetSlide);
+          placed = { ...placed, slideId: targetSlide };
+        }
         // El plan (recortar o no, y a qué) salió de la card de antes. Si
         // mientras tanto se volvió carrusel o cambió de proporción, lo que se
         // iba a poner ya no sirve.
@@ -286,10 +310,11 @@ export class CardMediaService {
             ? carouselAspect(now, current.network)
             : null;
         const placedMeta = placed.metadata as AssetMetadata;
-        if (
-          nowAspect !== aspect ||
-          (nowAspect && !matchesAspect(placedMeta.width, placedMeta.height, nowAspect))
-        ) {
+        const placedFits =
+          !nowAspect ||
+          (placed === root && rootFits) ||
+          matchesAspect(placedMeta.width, placedMeta.height, nowAspect);
+        if (nowAspect !== aspect || !placedFits) {
           throw new ConflictException("La publicación cambió. Vuelve a elegir la imagen.");
         }
         const content = cardContentSchema.parse(
@@ -343,7 +368,10 @@ export class CardMediaService {
       if (!asset || !(await this.assets.inCardHistory(tx, cardId, asset))) {
         throw new NotFoundException("Esa imagen no es de esta publicación.");
       }
-      const current = await this.repo.findById(tx, cardId);
+      // Bloqueada, después de la imagen: lo que se escribe sale de esta
+      // lectura. Sin el lock, un borrado de Biblioteca o un cambio del
+      // carrusel a la vez se perdía al escribir el content leído antes.
+      const current = await this.repo.lockById(tx, cardId);
       if (!current) throw new NotFoundException("No encontramos esa publicación.");
       assertSlide(current.content as CardContent, slideId);
       const content = cardContentSchema.parse(
