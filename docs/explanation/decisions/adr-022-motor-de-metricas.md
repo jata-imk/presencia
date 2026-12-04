@@ -61,16 +61,18 @@ Las reglas nuevas, que son parte de la decisión:
 5. **El engagement mostrado es el nivel de hoy:** el promedio por publicación de `valorDe(últimos números)`, con la base de la red. Su cambio sale de los puntos de 24 h (regla 2).
    - Una red que todavía no tiene nada con 24 h (cuenta nueva) toma la base de sus últimos números. Con `interacciones` fija, mostraría "45" hoy y "4.2%" mañana, sin que nada cambiara más que la unidad.
    - El nivel no se calla por la `muestra`. Si los puntos de 24 h vinieron vacíos pero las mediciones posteriores traen números (un proveedor que falló un rato), el número de hoy existe y la tabla ya muestra esas publicaciones como `medida`.
-6. **El lift es `valorDe(punto de 24 h) / promedio − 1`**, en porcentaje entero, solo con `muestra = suficiente`. Una publicación sin punto de 24 h (menos de 18 h de vida, o un hueco de ingesta) no tiene lift.
+6. **El lift es `valorDe(punto de 24 h) / promedio − 1`**, en porcentaje entero, solo con `muestra = suficiente`. Una publicación sin punto de 24 h (menos de 24 h de vida, o un hueco de ingesta) no tiene lift.
 7. **El estado de una publicación se decide en este orden:**
 
-   | Estado                        | Cuándo                                                                                      |
-   | ----------------------------- | ------------------------------------------------------------------------------------------- |
-   | `sin_medicion`                | No tiene `platform_post_id`                                                                 |
-   | `medida`                      | Tiene un número de cualquiera de las cinco métricas                                         |
-   | `no_reporta`                  | Su red no reporta. Pasa aunque tenga dos horas: un LinkedIn personal nunca está "en camino" |
-   | `no_reporta` / `sin_medicion` | Cumplió 24 h: `no_reporta` si se midió y vino vacía, `sin_medicion` si nunca se midió       |
-   | `en_camino`                   | Ninguno de los anteriores                                                                   |
+   | Estado                        | Cuándo                                                                                           |
+   | ----------------------------- | ------------------------------------------------------------------------------------------------ |
+   | `sin_medicion`                | No tiene `platform_post_id`                                                                      |
+   | `medida`                      | Tiene un número de cualquiera de las cinco métricas                                              |
+   | `no_reporta`                  | Su red no reporta. Pasa aunque tenga dos horas: un LinkedIn personal nunca está "en camino" (\*) |
+   | `no_reporta` / `sin_medicion` | Cumplió 24 h: `no_reporta` si se midió y vino vacía, `sin_medicion` si nunca se midió            |
+   | `en_camino`                   | Ninguno de los anteriores                                                                        |
+
+   (\*) "Su red no reporta" lo dice su historial: algo con 24 h en la ventana de referencia y ningún número (Ritmo: `conNumeros.length === 0`). Una cuenta nueva, o una red sin publicaciones en la ventana, no tiene historial, así que sus primeras publicaciones salen `en_camino` hasta cumplir 24 h. No se infiere de una medición vacía de pocas horas: Instagram también mide vacío las primeras horas (review del PR 14).
 
 8. **La tendencia de "Por red" se arma por tramos iguales del periodo:** 7 de 1 día, 5 de 6 días o 9 de 10 días. No se usan semanas de calendario, porque una semana partida en la orilla dibujaría una caída que no pasó.
 9. **`ultimaMedicion`** mira solo publicaciones de 30 días o menos, que son las que la ingesta sigue midiendo (`frescura.ts`). Por eso las publicaciones se leen desde `max(2P, 30)` días, aunque el periodo sea de 7.

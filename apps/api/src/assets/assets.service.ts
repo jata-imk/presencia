@@ -127,6 +127,11 @@ export class AssetsService {
     return this.repo.findForUse(tx, id);
   }
 
+  /** Varias para poner en una card, bloqueadas en orden de id (ver el repositorio). */
+  findManyForUse(tx: Tx, ids: readonly string[]): Promise<AssetRow[]> {
+    return this.repo.findManyForUse(tx, ids);
+  }
+
   /** La imagen y sus recortes, bloqueados para eliminarlos (ver el repositorio). */
   lockForDelete(tx: Tx, id: string): Promise<AssetRow[]> {
     return this.repo.lockForDelete(tx, id);

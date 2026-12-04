@@ -610,9 +610,11 @@ export const publicationCards = pgTable(
 // Se escribe al pedir (`pending`) y se liquida al volver del proveedor.
 //
 // F12 PR10: no toda imagen nace en una card. La "imagen suelta" se pide desde
-// Biblioteca (`origin = 'library'`, sin card): ahí no hay `image_job` de card
-// que haga de candado ni de estado, así que las filas del lote SON el estado
-// (pendiente, liquidada) y el índice parcial de abajo es el candado.
+// Biblioteca (`origin = 'library'`) o desde el chat (`origin = 'chat'`, F12
+// PR11, con `chat_id` y `request_id` = la propuesta), sin card: ahí no hay
+// `image_job` de card que haga de candado ni de estado, así que las filas del
+// lote SON el estado (pendiente, liquidada) y los índices parciales de abajo
+// son los candados (una de Biblioteca en vuelo; una por propuesta del chat).
 export const imageGenerations = pgTable(
   "image_generations",
   {
@@ -648,8 +650,8 @@ export const imageGenerations = pgTable(
     // F10.6: el slide del carrusel al que va esta imagen (content.slides[].id).
     // Sin FK: los slides viven en el JSONB de la card. La imagen sola de una
     // card que no es carrusel usa FIRST_SLIDE_ID. Null en filas anteriores a
-    // F10.6 y en las de Biblioteca (`origin = 'library'`, F12 PR10: sin card
-    // no hay slide).
+    // F10.6 y en las sueltas (`origin` 'library' o 'chat', F12: sin card no
+    // hay slide).
     // Un lote puede traer varios slides a la vez ("generar los que faltan").
     slideId: uuid("slide_id"),
     status: imageGenerationStatus("status").notNull().default("pending"),

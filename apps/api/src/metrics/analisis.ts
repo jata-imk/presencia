@@ -137,6 +137,8 @@ export interface Analisis<P extends PublicacionMedible> {
   contextos: Map<SocialNetwork, ContextoDeRed>;
   /** La medición más reciente de lo que la ingesta sigue midiendo (≤ 30 días). */
   ultimaMedicion: Date | null;
+  /** Lo mismo, por red: "Medido hace…" con una red elegida habla solo de ella. */
+  ultimaMedicionPorRed: Map<SocialNetwork, Date>;
 }
 
 export interface EntradaAnalisis<P extends PublicacionMedible> {
@@ -372,12 +374,16 @@ export function analizarPeriodo<P extends PublicacionMedible>(
   // los datos estén atrasados.
   const desdeVivas = ahora.getTime() - VENTANA_REFERENCIA_MINIMA_DIAS * DIA;
   let ultimaMedicion: Date | null = null;
+  const ultimaMedicionPorRed = new Map<SocialNetwork, Date>();
   for (const publicacion of entrada.publicaciones) {
     if (!publicacion.platformPostId || publicacion.publishedAt.getTime() < desdeVivas) continue;
     const medidoEn = entrada.ultimos.get(
       clave(publicacion.network, publicacion.platformPostId),
     )?.medidoEn;
-    if (medidoEn && (!ultimaMedicion || medidoEn > ultimaMedicion)) ultimaMedicion = medidoEn;
+    if (!medidoEn) continue;
+    if (!ultimaMedicion || medidoEn > ultimaMedicion) ultimaMedicion = medidoEn;
+    const deRed = ultimaMedicionPorRed.get(publicacion.network);
+    if (!deRed || medidoEn > deRed) ultimaMedicionPorRed.set(publicacion.network, medidoEn);
   }
 
   return {
@@ -387,6 +393,7 @@ export function analizarPeriodo<P extends PublicacionMedible>(
     redes,
     contextos,
     ultimaMedicion,
+    ultimaMedicionPorRed,
   };
 }
 
@@ -663,9 +670,11 @@ export function kpisDe<P extends PublicacionMedible>(
     return enAlcance(p.network) && t >= desdeAnterior && t < desdePeriodo;
   }).length;
 
-  // Alcance: solo las redes que lo reportan en el periodo.
+  // Alcance: el total, de las redes que lo reportan en el periodo. Su cambio
+  // suma el alcance de cada ventana sin mirar qué redes hay hoy: una red que
+  // dejaste de usar también cuenta en la anterior (si no, la mitad del
+  // alcance de antes salía "+0%"). Un punto sin alcance no suma.
   const redesConAlcance = redes.filter((r) => r.alcance !== null).map((r) => r.network);
-  const conAlcance = new Set(redesConAlcance);
   const comparables = entrada.comparables.filter((post) => enAlcance(post.network));
 
   return {
@@ -676,14 +685,9 @@ export function kpisDe<P extends PublicacionMedible>(
     alcance: {
       total: sumaONull(redes.map((r) => r.alcance)),
       cambioPct:
-        conAlcance.size === 0
+        redesConAlcance.length === 0
           ? null
-          : cambioPctDeSuma(
-              comparables.filter((post) => conAlcance.has(post.network)),
-              ahora,
-              periodoDias,
-              (post) => post.reach,
-            ),
+          : cambioPctDeSuma(comparables, ahora, periodoDias, (post) => post.reach),
       redes: redesConAlcance,
     },
     interacciones: {

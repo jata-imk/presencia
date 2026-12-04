@@ -67,6 +67,21 @@ export class AssetsRepository {
   }
 
   /**
+   * Como `findForUse`, para varias a la vez (una original y su recorte): en
+   * orden de id, el mismo de `lockForDelete`. Bloqueadas una por una en otro
+   * orden, un borrado a la vez se podía trabar con ellas (deadlock).
+   */
+  async findManyForUse(tx: Tx, ids: readonly string[]): Promise<AssetRow[]> {
+    if (ids.length === 0) return [];
+    return tx
+      .select()
+      .from(assets)
+      .where(inArray(assets.id, [...ids]))
+      .orderBy(asc(assets.id))
+      .for("key share");
+  }
+
+  /**
    * Para eliminar (F12): la imagen y sus recortes de carrusel, bloqueados
    * con `for update` ANTES de leer dónde se usan. Quien llama revisa que la
    * pedida venga y no sea un recorte: un recorte se va con su original.

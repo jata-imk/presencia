@@ -214,18 +214,23 @@ export class LibraryService {
   async remove(userId: string, ids: readonly string[]): Promise<LibraryDeleteResultDto> {
     const result: LibraryDeleteResultDto = { deleted: [], blocked: [] };
     const storageKeys: string[] = [];
-    for (const id of new Set(ids)) {
-      const outcome = await this.dbService.runWithTenant(userId, (tx) => this.removeOne(tx, id));
-      if (outcome.kind === "blocked") result.blocked.push(outcome.block);
-      if (outcome.kind === "deleted") {
-        result.deleted.push(id);
-        storageKeys.push(...outcome.storageKeys);
+    try {
+      for (const id of new Set(ids)) {
+        const outcome = await this.dbService.runWithTenant(userId, (tx) => this.removeOne(tx, id));
+        if (outcome.kind === "blocked") result.blocked.push(outcome.block);
+        if (outcome.kind === "deleted") {
+          result.deleted.push(id);
+          storageKeys.push(...outcome.storageKeys);
+        }
       }
+    } finally {
+      // Los archivos, todos juntos y al final: cada imagen ya se fue de la
+      // base en su transacción, y esperar a R2 entre una y otra solo alargaba
+      // la respuesta (y el tiempo con locks de las que faltaban). En un
+      // `finally`: si una de en medio falla, las que ya se borraron de la
+      // base no dejan sus bytes para siempre.
+      await this.assets.deleteObjects(storageKeys);
     }
-    // Los archivos, todos juntos y al final: cada imagen ya se fue de la base
-    // en su transacción, y esperar a R2 entre una y otra solo alargaba la
-    // respuesta (y el tiempo con locks de las que faltaban).
-    await this.assets.deleteObjects(storageKeys);
     return result;
   }
 
@@ -239,13 +244,19 @@ export class LibraryService {
   > {
     // Primero la imagen, bloqueada: lo que se lea después ya incluye lo que
     // un "elegir esta imagen" de otra pestaña alcanzó a escribir.
-    const rows = await this.assets.lockForDelete(tx, id);
-    const root = rows.find((row) => row.id === id);
+    const first = await this.assets.lockForDelete(tx, id);
+    const root = first.find((row) => row.id === id);
     // Ya no existe o no es suya: el resultado que se pidió ya es cierto.
     if (!root) return { kind: "deleted", storageKeys: [] };
     // Un recorte no es una imagen de Biblioteca: se va con su original, no
     // solo. No se cuenta como eliminado (no lo está).
     if ((root.metadata as { croppedFrom?: string }).croppedFrom) return { kind: "crop" };
+    // Otra vez, ya con la original bloqueada: si esperó a un "Usar de
+    // Biblioteca" que recortaba, el recorte que ese commit agregó no estaba
+    // en la primera lectura (`croppedFrom` vive en la metadata, sin FK que
+    // lo ate) y se quedaba en la card, invisible e imborrable. Con la original
+    // en `for update` ya no puede nacer otro.
+    const rows = await this.assets.lockForDelete(tx, id);
     const assetIds = rows.map((row) => row.id);
 
     const staleBefore = new Date(Date.now() - IMAGE_JOB_STALE_MS);

@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { chats, imageGenerations } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { IMAGE_BATCH_CHANGED_CHANNEL, encodeImageBatchChanged } from "../realtime/card-events.js";
@@ -181,9 +181,16 @@ export class ImageGenerationsRepository {
   /**
    * F12 PR11b: las llaves de las propuestas del chat con una generación en
    * vuelo o entregada creada después de ese mensaje (por su `created_at`).
-   * Las que fallaron o rechazaron no cuentan: no se cobraron.
+   * Las que fallaron o rechazaron no cuentan: no se cobraron. Tampoco una
+   * pendiente más vieja que `staleBefore`: murió sin cobrarse y la web ya la
+   * muestra fallida (`isStale`), aunque nadie la haya liquidado todavía.
    */
-  async requestIdsSinceMessage(tx: Tx, chatId: string, messageId: string): Promise<string[]> {
+  async requestIdsSinceMessage(
+    tx: Tx,
+    chatId: string,
+    messageId: string,
+    staleBefore: Date,
+  ): Promise<string[]> {
     const rows = await tx
       .selectDistinct({ requestId: imageGenerations.requestId })
       .from(imageGenerations)
@@ -191,7 +198,13 @@ export class ImageGenerationsRepository {
         and(
           eq(imageGenerations.chatId, chatId),
           eq(imageGenerations.origin, CHAT_ORIGIN),
-          or(eq(imageGenerations.status, "pending"), eq(imageGenerations.status, "succeeded")),
+          or(
+            and(
+              eq(imageGenerations.status, "pending"),
+              gte(imageGenerations.createdAt, staleBefore),
+            ),
+            eq(imageGenerations.status, "succeeded"),
+          ),
           sql`${imageGenerations.createdAt} > (select m.created_at from messages m where m.id = ${messageId})`,
         ),
       );
