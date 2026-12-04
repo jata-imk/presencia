@@ -222,7 +222,8 @@ export function Thumb({
         />
         {images > 1 && (
           <span
-            aria-label={`Carrusel de ${String(images)} imágenes`}
+            role="img"
+            aria-label={`Carrusel, 1 de ${String(images)}`}
             className="absolute right-0.5 bottom-0.5 rounded-sm bg-fg/70 px-1 text-[9px] leading-tight font-bold text-fg-inverse"
           >
             1/{images}

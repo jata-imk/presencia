@@ -92,6 +92,56 @@ describe("voz-viva-store", () => {
     useVozVivaStore.getState().ponerRevision([ia]);
     expect(ids()).toEqual([]);
   });
+
+  it("un «No» mientras corre el análisis no tira las de Analíticas (review del PR 14)", async () => {
+    const analisis = deferred<unknown>();
+    deAnaliticas = () => analisis.promise;
+    const otra: PropuestaDeVozDto = { ...regla, id: "hashtags", rasgo: "Pocos hashtags" };
+    apiFetch.mockResolvedValueOnce(prendido([regla, otra]));
+    const lectura = useVozVivaStore.getState().cargar();
+    await vi.waitFor(() => expect(ids()).toEqual(["emojis", "hashtags"]));
+
+    useVozVivaStore.getState().quitar("emojis");
+    analisis.resolve({
+      propuestas: [
+        {
+          ...regla,
+          id: "m-pregunta-con-tiktok",
+          origen: "metricas",
+          rasgo: "Abre con una pregunta",
+        },
+      ],
+    });
+    await lectura;
+
+    expect(ids()).toEqual(["hashtags", "m-pregunta-con-tiktok"]);
+  });
+
+  it("al volver a leer, las de Analíticas que ya estaban no parpadean (review del PR 14)", async () => {
+    deAnaliticas = () =>
+      Promise.resolve({
+        propuestas: [
+          {
+            ...regla,
+            id: "m-pregunta-con-tiktok",
+            origen: "metricas",
+            rasgo: "Abre con una pregunta",
+          },
+        ],
+      });
+    await useVozVivaStore.getState().cargar();
+    expect(ids()).toEqual(["emojis", "m-pregunta-con-tiktok"]);
+
+    const analisis = deferred<unknown>();
+    deAnaliticas = () => analisis.promise;
+    useVozVivaStore.getState().poner(prendido());
+    const lectura = useVozVivaStore.getState().cargar();
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(4));
+    await Promise.resolve();
+    expect(ids()).toEqual(["emojis", "m-pregunta-con-tiktok"]);
+    analisis.resolve({ propuestas: [] });
+    await lectura;
+  });
 });
 
 // F12 PR 9b: los hallazgos de voz de Analíticas en la misma lista.

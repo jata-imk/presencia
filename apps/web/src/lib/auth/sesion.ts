@@ -1,3 +1,4 @@
+import { resetVozVivaStore } from "../../stores/voz-viva-store.js";
 import { authClient } from "../auth-client.js";
 
 // F10.8.4: distinguir "tu sesión cerró" de "nunca entraste" o "cerraste
@@ -35,6 +36,10 @@ export function olvidarSesion(): void {
 export async function cerrarSesion(): Promise<void> {
   salidaVoluntaria = true;
   await authClient.signOut();
+  // Lo decidido en «Aprender de mis ediciones» vive en el módulo, con llaves
+  // que no dicen de quién son ("emojis"): otra cuenta en esta pestaña no
+  // puede heredarlo (review del PR 14).
+  resetVozVivaStore();
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   MODO_ESTRATEGIA_META,
   MODOS_ESTRATEGIA,
   normalizeExpression,
+  REFERENCE_EXAMPLE_REJECTED,
   resolveMacroRegion,
   verticalDeNicho,
   verticalLabel,
@@ -81,6 +82,15 @@ function ranurasDe(voz: BrandVoiceDto): Ranuras {
   return [voz.referenceExamples[0] ?? null, voz.referenceExamples[1] ?? null];
 }
 
+/** El 400 con el que el servidor rechaza un ejemplo (ver brand-voice.service). */
+function rechazoDeEjemplo(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 400 &&
+    (error.body as { code?: unknown } | undefined)?.code === REFERENCE_EXAMPLE_REJECTED
+  );
+}
+
 export function VozDeMarcaPage() {
   const [voice, setVoice] = useState<BrandVoiceDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -141,10 +151,27 @@ export function VozDeMarcaPage() {
   // ejemplo se veía guardado y viajaba otra vez en el siguiente guardado de
   // cualquiera de las dos ranuras, que también fallaba (revisión del PR13).
   const ejemplosGuardados = useRef<Ranuras>([null, null]);
+  // Las ranuras tal como las dejó el último cambio de ejemplos. El PATCH manda
+  // la lista sin huecos; guardar esto (y no lo que devuelve el servidor) evita
+  // que, al volver tras un rechazo, el ejemplo de la ranura 2 salte a la 1.
+  const ranurasPorGuardar = useRef<Ranuras>([null, null]);
 
   const auto = useAutoguardado<UpdateBrandVoiceBody>({
     combinar: (anterior, nuevo) => ({ ...anterior, ...nuevo }),
+    // El rechazo de un ejemplo es para siempre: sale de la cola, y lo demás
+    // del mismo PATCH (que el servidor tampoco guardó) vuelve.
+    noReintentar: (error, parche) => {
+      if (parche.referenceExamples === undefined || !rechazoDeEjemplo(error)) return null;
+      const resto = { ...parche };
+      delete resto.referenceExamples;
+      return {
+        campos: ["referenceExamples"],
+        resto: Object.keys(resto).length > 0 ? resto : null,
+      };
+    },
     enviar: async (parche) => {
+      // Al salir, lo pendiente es justo lo que lleva este parche.
+      const ranurasEnviadas = ranurasPorGuardar.current;
       let updated: BrandVoiceDto;
       try {
         updated = await apiFetch<BrandVoiceDto>("/api/brand-voice", {
@@ -152,17 +179,26 @@ export function VozDeMarcaPage() {
           body: parche,
         });
       } catch (e) {
+        // Solo si el servidor dijo que fueron los ejemplos: un 400 de otro
+        // campo del mismo PATCH no los regresa (review del PR 14).
         if (
           parche.referenceExamples !== undefined &&
-          e instanceof ApiError &&
-          e.status === 400 &&
+          rechazoDeEjemplo(e) &&
           !auto.tienePendiente("referenceExamples")
         ) {
+          ranurasPorGuardar.current = ejemplosGuardados.current;
           setExamples(ejemplosGuardados.current);
         }
         throw e;
       }
-      ejemplosGuardados.current = ranurasDe(updated);
+      // Lo que guardó el servidor, en la ranura en la que estaba: la lista
+      // llega sin huecos y en el mismo orden.
+      if (parche.referenceExamples !== undefined) {
+        let i = 0;
+        ejemplosGuardados.current = ranurasEnviadas.map((ranura) =>
+          ranura ? (updated.referenceExamples[i++] ?? null) : null,
+        ) as Ranuras;
+      }
       // Solo lo que el SERVIDOR decide, y solo si no se volvió a escribir
       // mientras viajaba: pisar un campo recién editado con la respuesta del
       // envío anterior borraría lo último que el usuario tecleó.
@@ -213,6 +249,7 @@ export function VozDeMarcaPage() {
         setKeyTopics(data.keyTopics);
         setPreferredCtas(data.preferredCtas);
         ejemplosGuardados.current = ranurasDe(data);
+        ranurasPorGuardar.current = ejemplosGuardados.current;
         setExamples(ejemplosGuardados.current);
         setStyleNotes(data.styleNotes);
         setBusinessFacts(data.businessFacts ?? "");
@@ -257,6 +294,7 @@ export function VozDeMarcaPage() {
   function cambiarEjemplo(slot: 0 | 1, ejemplo: BrandVoiceReferenceExample | null) {
     const siguientes: Ranuras = [...examples];
     siguientes[slot] = ejemplo;
+    ranurasPorGuardar.current = siguientes;
     setExamples(siguientes);
     guardar(
       "referenceExamples",
@@ -273,7 +311,7 @@ export function VozDeMarcaPage() {
   async function agregarRasgo(rasgo: string): Promise<ResultadoDeAgregar> {
     const decision = decidirAgregar(styleNotes, rasgo);
     if (decision.tipo === "ya_esta") return "ok";
-    if (decision.tipo === "lleno") return "lleno";
+    if (decision.tipo === "lleno" || decision.tipo === "contradice") return decision.tipo;
     setStyleNotes(decision.siguientes);
     guardar("styleNotes", decision.siguientes, true);
     return (await auto.vaciar()) ? "ok" : "error";
@@ -326,6 +364,7 @@ export function VozDeMarcaPage() {
                 numero={slot === 0 ? 1 : 2}
                 ejemplo={examples[slot]}
                 otroSourceCardId={examples[slot === 0 ? 1 : 0]?.sourceCardId}
+                otroTexto={examples[slot === 0 ? 1 : 0]?.text}
                 onGuardar={(ejemplo) => cambiarEjemplo(slot, ejemplo)}
                 onQuitar={() => cambiarEjemplo(slot, null)}
               />

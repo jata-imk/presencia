@@ -124,7 +124,11 @@ const opuesta = (d: DireccionDeRasgo): DireccionDeRasgo => (d === "con" ? "sin" 
 // Piden la DIRECCIÓN, no solo la palabra: "Usa muchos emojis" no dice "Casi
 // sin emojis" (revisión del PR6 de F12.5), y "Pregunta corta" no habla del
 // largo del texto.
-const MENOS = String.raw`\b(?:sin|pocos?|casi|nunca|evita\w*|quita\w*|cero|ningun\w*|no (?:usa|pone|lleva)\w*)\b[^.]*`;
+// El `sin` alcanza hasta el fin de la oración, salvo que la frase cambie de
+// lado: "Sin hashtags y con emojis" no dice "sin emojis" (review del PR 14).
+// "Casi" suelto no es negación ("Casi siempre usa emojis"); "casi sin" y
+// "casi nunca" ya los cubren `sin` y `nunca`.
+const MENOS = String.raw`\b(?:sin|pocos?|nunca|evita\w*|quita\w*|cero|ningun\w*|no (?:usa|pone|lleva)\w*)\b(?:(?!\by con\b|\bpero\b)[^.])*`;
 const MAS = String.raw`\b(?:(?:usa|pon|pone|lleva|incluye|agrega|mete)\w*|con|much[oa]s?|vari[oa]s?)\b[^.]*`;
 const TEXTO = String.raw`\b(?:textos?|posts?|publicaciones?|captions?|copys?)\b[^.]*`;
 // Los verbos enteros: con raíces sueltas ("abr\w*") "un abrazo" contaría. Con
@@ -200,16 +204,61 @@ export function rasgoQueSeSuma(rasgo: RasgoDeTexto, direccion: DireccionDeRasgo)
   return RASGOS[rasgo][direccion].rasgo;
 }
 
+// Lo que le da lado a una cláusula: una negación o un "usa/con". Sin nada de
+// esto, la cláusula sigue a la anterior ("Evita emojis, hashtags y
+// exclamaciones": los hashtags también van con el "evita").
+const MARCA_DE_LADO = new RegExp(
+  String.raw`\b(?:sin|pocos?|nunca|evita\w*|quita\w*|cero|ningun\w*|no|si|(?:usa|pon|pone|lleva|incluye|agrega|mete)\w*|con|much[oa]s?|vari\w*)\b`,
+);
+const VERBO_DE_ABRIR = new RegExp(ABRE);
+// Un ítem de lista es corto y la lista cierra con "y/ni/o" en él o después:
+// "hashtags al final" tras "Sin emojis" no es un ítem, es otra cosa.
+const PALABRAS_DE_ITEM = 4;
+const CIERRE_DE_LISTA = /\b(?:y|e|ni|o|u)\b/;
+// Solo hereda el "abre" una cláusula que empieza por su marca ("nunca con
+// pregunta"); "cierra con una pregunta" ya tiene su verbo.
+const EMPIEZA_CON_MARCA = /^\s*(?:sin|nunca|no|con|jamas|tampoco)\b/;
+
 /**
- * Si un rasgo de «Así escribes» ya dice ese lado. Se lee por cláusulas (lo
- * que separan un punto, un punto y coma o una coma): "Sin emojis, usa
- * hashtags" habla de dos cosas, y leído de corrido el "sin" alcanzaría a los
- * hashtags (review del PR 9a). El lado `con` además pide que la misma
- * cláusula no diga el `sin`: "No usa emojis" lleva "usa", y "Nunca abre con
- * pregunta" lleva "abre con pregunta".
+ * Las cláusulas de un rasgo: lo que separan un punto, un punto y coma o una
+ * coma. Un ítem de una lista ("Evita emojis, hashtags y exclamaciones")
+ * hereda el lado de la cláusula anterior, y una que empieza por su marca sin
+ * repetir el verbo ("Abre con un dato, nunca con pregunta") hereda el "abre"
+ * (review del PR 14).
+ */
+function clausulasDe(nota: string): string[] {
+  const clausulas: string[] = [];
+  for (const oracion of normalizeExpression(nota).split(/[.;]/)) {
+    const partes = oracion.split(",");
+    let previa = "";
+    partes.forEach((parte, i) => {
+      let efectiva = parte;
+      const esItem =
+        !MARCA_DE_LADO.test(parte) &&
+        parte.trim().split(/\s+/).length <= PALABRAS_DE_ITEM &&
+        partes.slice(i).some((p) => CIERRE_DE_LISTA.test(p));
+      if (previa && esItem) {
+        efectiva = `${previa} ${parte}`;
+      } else if (previa && EMPIEZA_CON_MARCA.test(parte) && !VERBO_DE_ABRIR.test(parte)) {
+        const verbo = VERBO_DE_ABRIR.exec(previa)?.[0];
+        if (verbo) efectiva = `${verbo} ${parte}`;
+      }
+      clausulas.push(efectiva);
+      previa = efectiva;
+    });
+  }
+  return clausulas;
+}
+
+/**
+ * Si un rasgo de «Así escribes» ya dice ese lado. Se lee por cláusulas
+ * (`clausulasDe`): "Sin emojis, usa hashtags" habla de dos cosas, y leído de
+ * corrido el "sin" alcanzaría a los hashtags (review del PR 9a). El lado
+ * `con` además pide que la misma cláusula no diga el `sin`: "No usa emojis"
+ * lleva "usa", y "Nunca abre con pregunta" lleva "abre con pregunta".
  */
 export function rasgoDice(nota: string, rasgo: RasgoDeTexto, direccion: DireccionDeRasgo): boolean {
-  const clausulas = normalizeExpression(nota).split(/[.;,]/);
+  const clausulas = clausulasDe(nota);
   const { con, sin } = RASGOS[rasgo];
   if (direccion === "sin") return clausulas.some((c) => sin.dice.test(c));
   return clausulas.some((c) => con.dice.test(c) && !sin.dice.test(c));

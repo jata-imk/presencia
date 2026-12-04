@@ -20,6 +20,8 @@ interface RanuraEjemploProps {
   ejemplo: BrandVoiceReferenceExample | null;
   /** La publicada que ya es el otro ejemplo, para no elegirla dos veces. */
   otroSourceCardId?: string;
+  /** El texto del otro ejemplo: tampoco se elige una publicada con el mismo. */
+  otroTexto?: string;
   onGuardar: (ejemplo: BrandVoiceReferenceExample) => void;
   onQuitar: () => void;
 }
@@ -28,6 +30,7 @@ export function RanuraEjemplo({
   numero,
   ejemplo,
   otroSourceCardId,
+  otroTexto,
   onGuardar,
   onQuitar,
 }: RanuraEjemploProps) {
@@ -139,6 +142,7 @@ export function RanuraEjemplo({
         <ElegirDePublicadas
           numero={numero}
           otroSourceCardId={otroSourceCardId}
+          {...(otroTexto ? { otroTexto } : {})}
           onUsar={onGuardar}
           onClose={() => setEligiendo(false)}
         />

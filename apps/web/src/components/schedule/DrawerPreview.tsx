@@ -82,14 +82,20 @@ function useStaleTick(cards: PublicationCardDto[]): number {
   return Math.max(now, Date.now());
 }
 
-/** Lo que `Thumb` necesita de una card, con la misma regla que la card del chat. */
+/**
+ * Lo que `Thumb` necesita de una card. A diferencia de la card del chat, la
+ * insignia cuenta slides (ver abajo); la portada es la del slide 1, así que en
+ * un carrusel sin imagen ahí no hay insignia.
+ */
 function thumbProps(card: PublicationCardDto, now: number) {
   const { content } = card;
   return {
     kind: content.archetype,
     assetId: coverAssetId(content),
-    // Imágenes, no slides: un slide sin imagen todavía no se publica.
-    images: content.archetype !== "video_script" && content.slides ? content.assetIds.length : 0,
+    // Slides, como la línea de al lado ("Carrusel · 3 slides"): con imágenes
+    // la miniatura decía "1/2" junto a "3 slides" en un carrusel a medias
+    // (review del PR 14). Lo que falta lo dice el aviso de abajo.
+    images: content.archetype !== "video_script" ? (content.slides?.length ?? 0) : 0,
     generating: effectiveImageJob(card.imageJob, now)?.status === "generating",
   };
 }

@@ -84,6 +84,7 @@ type Pestana = "todas" | SocialNetwork;
 export function ElegirDePublicadas({
   numero,
   otroSourceCardId,
+  otroTexto,
   onUsar,
   onClose,
 }: {
@@ -91,6 +92,12 @@ export function ElegirDePublicadas({
   numero: 1 | 2;
   /** La publicada que ya es el otro ejemplo: sale apagada. */
   otroSourceCardId?: string;
+  /**
+   * El texto del otro ejemplo: una publicada con ese mismo texto también sale
+   * apagada. Un concepto multi-red tiene una card por red con el mismo texto,
+   * y el ejemplo viajaba doble en cada generación (review del PR 14).
+   */
+  otroTexto?: string;
   onUsar: (ejemplo: BrandVoiceReferenceExample) => void;
   onClose: () => void;
 }) {
@@ -115,9 +122,13 @@ export function ElegirDePublicadas({
   }, [lista.items, texto, pestana]);
   const filtrado = texto.trim() !== "" || pestana !== "todas";
   const otroNumero = numero === 1 ? 2 : 1;
+  const textoDelOtro = otroTexto ? normalizeExpression(otroTexto) : null;
+  const esElOtro = (publicada: Publicada) =>
+    publicada.card.id === otroSourceCardId ||
+    (textoDelOtro !== null && normalizeExpression(publicada.ejemplo.text) === textoDelOtro);
 
   function usar(publicada = elegida) {
-    if (!publicada || publicada.card.id === otroSourceCardId) return;
+    if (!publicada || esElOtro(publicada)) return;
     onUsar({ text: publicada.ejemplo.text, sourceCardId: publicada.card.id });
     onClose();
   }
@@ -231,7 +242,7 @@ export function ElegirDePublicadas({
                 <CalendarCheck size={22} aria-hidden />
               </span>
               <p className="font-display text-sm font-bold text-fg">
-                Sin publicaciones en los últimos 100 días
+                Sin publicaciones en los últimos {MAX_CALENDAR_RANGE_DAYS} días
               </p>
               <p className="max-w-[300px] text-xs leading-relaxed text-fg-secondary">
                 Lo que publiques desde Presencia aparece aquí. Mientras, pega un post tuyo con
@@ -240,14 +251,16 @@ export function ElegirDePublicadas({
             </div>
           )
         ) : (
-          <div role="radiogroup" aria-labelledby={titleId} className="flex flex-col gap-2">
+          // Botones con `aria-pressed`, no un radiogroup: ese pide moverse con
+          // las flechas, y aquí se avanza con Tab (review del PR 14).
+          <div role="group" aria-labelledby={titleId} className="flex flex-col gap-2">
             {visibles.map((publicada) => (
               <Fila
                 key={publicada.card.id}
                 publicada={publicada}
                 fecha={fechaCorta(new Date(cuando(publicada.card)), timeZone)}
                 marcada={publicada.card.id === elegida?.card.id}
-                usadaEn={publicada.card.id === otroSourceCardId ? otroNumero : null}
+                usadaEn={esElOtro(publicada) ? otroNumero : null}
                 onElegir={() =>
                   setElegida(publicada.card.id === elegida?.card.id ? null : publicada)
                 }
@@ -263,7 +276,7 @@ export function ElegirDePublicadas({
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line bg-app px-5 py-3.5 sm:px-6">
         <p className="min-w-0 flex-[1_1_200px] text-xs text-fg-muted">
-          Tus publicaciones de los últimos 100 días
+          Tus publicaciones de los últimos {MAX_CALENDAR_RANGE_DAYS} días
         </p>
         <div className="ml-auto flex gap-2">
           <button
@@ -308,8 +321,7 @@ function Fila({
   return (
     <button
       type="button"
-      role="radio"
-      aria-checked={marcada}
+      aria-pressed={marcada}
       disabled={usadaEn !== null}
       onClick={onElegir}
       onDoubleClick={onUsar}

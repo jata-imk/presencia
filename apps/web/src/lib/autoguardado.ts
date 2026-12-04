@@ -31,6 +31,16 @@ export interface OpcionesDeAutoguardado<P> {
   alCambiar: (estados: ReadonlyMap<string, EstadoDeCampo>) => void;
   /** Traduce un error de `enviar` a lo que se le dice al usuario. */
   mensajeDeError: (error: unknown) => string;
+  /**
+   * Un rechazo que no se arregla reenviando (el servidor dijo que ese valor
+   * no va): los campos que salen de la cola y lo que queda del parche. Sin
+   * esto, el valor rechazado viajaba otra vez con el siguiente cambio de
+   * cualquier campo y lo hacía fallar también (review del PR 14 de F12).
+   */
+  noReintentar?: (
+    error: unknown,
+    parche: P,
+  ) => { campos: readonly string[]; resto: P | null } | null;
   retrasoMs?: number;
   /** Cuánto dura visible la marca de "guardado". */
   guardadoVisibleMs?: number;
@@ -48,6 +58,12 @@ export class Autoguardado<P> {
   private temporizador: ReturnType<typeof setTimeout> | null = null;
   private readonly apagados = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly estados = new Map<string, EstadoDeCampo>();
+  /**
+   * Los campos con un rechazo para siempre (`noReintentar`). Su error se ve,
+   * pero no dice que algo quedó sin guardar: la pantalla ya volvió a lo
+   * guardado. `vaciarYa` no los cuenta.
+   */
+  private readonly rechazados = new Set<string>();
 
   constructor(private readonly opciones: OpcionesDeAutoguardado<P>) {}
 
@@ -56,6 +72,7 @@ export class Autoguardado<P> {
     this.pendiente =
       this.pendiente === null ? parche : this.opciones.combinar(this.pendiente, parche);
     this.camposPendientes.add(campo);
+    this.rechazados.delete(campo);
     // Volver a tocar un campo con error es la forma de reintentar: el error
     // viejo ya no describe lo que hay escrito.
     if (this.estados.get(campo)?.tipo === "error") this.quitarEstado(campo);
@@ -106,7 +123,9 @@ export class Autoguardado<P> {
     }
     return (
       this.pendiente === null &&
-      ![...this.estados.values()].some((estado) => estado.tipo === "error")
+      ![...this.estados].some(
+        ([campo, estado]) => estado.tipo === "error" && !this.rechazados.has(campo),
+      )
     );
   }
 
@@ -131,18 +150,31 @@ export class Autoguardado<P> {
       for (const campo of campos) this.marcarGuardado(campo);
     } catch (error) {
       const mensaje = this.opciones.mensajeDeError(error);
+      // Un rechazo para siempre (`noReintentar`) es de sus campos: el error
+      // va solo en ellos, que no vuelven a la cola, y lo demás del parche
+      // (que el servidor no guardó solo por ellos) sale otra vez enseguida.
+      const rechazo = this.opciones.noReintentar?.(error, parche) ?? null;
+      const fuera = new Set(rechazo?.campos ?? []);
       for (const campo of campos) {
+        if (rechazo && !fuera.has(campo)) continue;
         // Si el campo volvió a cambiar mientras viajaba, su error ya no
         // aplica: el envío siguiente lleva su valor nuevo.
-        if (!this.camposPendientes.has(campo)) this.fijar(campo, { tipo: "error", mensaje });
+        if (!this.camposPendientes.has(campo)) {
+          this.fijar(campo, { tipo: "error", mensaje });
+          if (fuera.has(campo)) this.rechazados.add(campo);
+        }
       }
       // De vuelta a la cola, DEBAJO de lo que llegó mientras viajaba: lo nuevo
       // manda sobre lo viejo al combinar. Si no llegó nada nuevo, se queda
-      // esperando al próximo cambio en vez de reintentarse solo.
+      // esperando al próximo cambio en vez de reintentarse solo (salvo lo que
+      // quedó de un rechazo, que no falló por sí mismo).
+      const vuelve = rechazo ? rechazo.resto : parche;
       const nuevo = this.pendiente;
-      this.pendiente = nuevo === null ? parche : this.opciones.combinar(parche, nuevo);
-      for (const campo of campos) this.camposPendientes.add(campo);
-      if (nuevo === null) return;
+      if (vuelve !== null) {
+        this.pendiente = nuevo === null ? vuelve : this.opciones.combinar(vuelve, nuevo);
+      }
+      for (const campo of campos) if (!fuera.has(campo)) this.camposPendientes.add(campo);
+      if (nuevo === null && !rechazo) return;
     } finally {
       this.enVuelo = false;
     }

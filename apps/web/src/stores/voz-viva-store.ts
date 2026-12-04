@@ -51,6 +51,19 @@ let revisionPagada: PropuestaDeVozDto[] = [];
 // que escribe directo al servidor (review 9b).
 let deMetricas: PropuestaDeVozDto[] = [];
 
+// Lo último que dijo el servidor de las reglas (prender, apagar, cargar), con
+// lo decidido ya fuera. Para componer las de Analíticas cuando llegan después
+// de una escritura: antes se tiraban (review del PR 14).
+let reglas: PropuestasDeVozDto | null = null;
+
+// Las llaves que el creator ya decidió en esta pantalla: una lectura de
+// Analíticas que salió antes no las revive.
+const decididas = new Set<string>();
+
+// Cuántas lecturas de Analíticas salieron: solo la última se aplica. Una vieja
+// que llega tarde no pisa a la nueva.
+let lecturasDeMetricas = 0;
+
 /**
  * Una tarjeta por rasgo (voz de marca §14):
  * - si un hallazgo de Analíticas propone lo mismo que una regla («Casi sin
@@ -118,7 +131,8 @@ export const useVozVivaStore = create<VozVivaState>()(
       cargar: () => {
         const mia = escrituras;
         if (enVuelo?.generacion === mia) return enVuelo.promesa;
-        const reglas = apiFetch<PropuestasDeVozDto>("/api/brand-voice/propuestas");
+        const lecturaDeReglas = apiFetch<PropuestasDeVozDto>("/api/brand-voice/propuestas");
+        const lecturaDeMetricas = ++lecturasDeMetricas;
         const metricas = apiFetch<AnaliticasPropuestasDeVozDto>(
           "/api/analiticas/propuestas-de-voz",
         ).then(
@@ -127,13 +141,25 @@ export const useVozVivaStore = create<VozVivaState>()(
         );
         const promesa = (async () => {
           try {
-            const datos = await reglas;
-            if (escrituras !== mia) return;
-            set({ datos: componer(datos, []), error: false }, false, "vozViva/cargar");
+            const datos = await lecturaDeReglas;
+            // Sin una lectura anterior (una revisión llegó antes que esta), es
+            // lo único que hay para componer las de Analíticas.
+            if (escrituras !== mia && reglas === null) reglas = datos;
+            if (escrituras === mia) {
+              reglas = datos;
+              // Con las de Analíticas que ya había: si no, desaparecían y
+              // volvían al terminar el análisis (review del PR 14).
+              set({ datos: componer(datos), error: false }, false, "vozViva/cargar");
+            }
             const deAnaliticas = await metricas;
-            if (escrituras !== mia) return;
-            deMetricas = deAnaliticas;
-            set({ datos: componer(datos), error: false }, false, "vozViva/metricas");
+            if (lecturaDeMetricas !== lecturasDeMetricas) return;
+            // Aunque hubo una escritura en medio (un "No" a una regla): las
+            // de Analíticas se suman a lo que hay hoy, sin lo ya decidido.
+            // Antes se tiraban hasta recargar (review del PR 14).
+            deMetricas = deAnaliticas.filter((p) => !decididas.has(p.id));
+            if (reglas) {
+              set({ datos: componer(reglas), error: false }, false, "vozViva/metricas");
+            }
           } catch {
             if (escrituras === mia) set({ error: true }, false, "vozViva/error");
           } finally {
@@ -147,6 +173,7 @@ export const useVozVivaStore = create<VozVivaState>()(
       // Prender o apagar: la revisión ya pagada se queda si sigue aprendiendo.
       poner: (datos) => {
         escrituras++;
+        reglas = datos;
         set({ datos: componer(datos), error: false }, false, "vozViva/poner");
       },
       // Decidida: sale, y con ella las llaves que juntaba (si no, `poner` las
@@ -156,8 +183,12 @@ export const useVozVivaStore = create<VozVivaState>()(
         const datos = get().datos;
         const tarjeta = datos?.propuestas.find((p) => p.id === id);
         const llaves = new Set([id, ...(tarjeta?.otrosIds ?? [])]);
+        for (const llave of llaves) decididas.add(llave);
         revisionPagada = revisionPagada.filter((p) => !llaves.has(p.id));
         deMetricas = deMetricas.filter((p) => !llaves.has(p.id));
+        if (reglas) {
+          reglas = { ...reglas, propuestas: reglas.propuestas.filter((p) => !llaves.has(p.id)) };
+        }
         if (!datos) return;
         set(
           { datos: { ...datos, propuestas: datos.propuestas.filter((p) => p.id !== id) } },
@@ -191,6 +222,9 @@ export const useVozVivaStore = create<VozVivaState>()(
 export function resetVozVivaStore(): void {
   revisionPagada = [];
   deMetricas = [];
+  reglas = null;
+  decididas.clear();
+  lecturasDeMetricas++;
   escrituras++;
   useVozVivaStore.setState({ datos: null, error: false });
 }

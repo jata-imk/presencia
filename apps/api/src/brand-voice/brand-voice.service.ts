@@ -8,6 +8,7 @@ import {
   goalsDeExtras,
   modoDeGoals,
   normalizeExpression,
+  REFERENCE_EXAMPLE_REJECTED,
   REGISTER_FORMALITY_ANCHORS,
   type BrandVoiceDto,
   type BrandVoiceExampleDto,
@@ -130,7 +131,10 @@ export class BrandVoiceService {
   ): Promise<void> {
     const ids = examples.flatMap((e) => (e.sourceCardId ? [e.sourceCardId] : []));
     if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException("Esa publicación ya es tu otro ejemplo.");
+      throw new BadRequestException({
+        code: REFERENCE_EXAMPLE_REJECTED,
+        message: "Esa publicación ya es tu otro ejemplo.",
+      });
     }
     const saved = new Set(
       (existing.referenceExamples as BrandVoiceReferenceExample[]).map((e) => e.sourceCardId),
@@ -145,9 +149,10 @@ export class BrandVoiceService {
     if (nuevos.length === 0) return;
     const publicadas = await this.repo.publishedCardIds(tx, nuevos);
     if (nuevos.some((id) => !publicadas.has(id))) {
-      throw new BadRequestException(
-        "Esa publicación ya no está disponible para usarla de ejemplo.",
-      );
+      throw new BadRequestException({
+        code: REFERENCE_EXAMPLE_REJECTED,
+        message: "Esa publicación ya no está disponible para usarla de ejemplo.",
+      });
     }
   }
 

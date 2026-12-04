@@ -144,8 +144,12 @@ onboarding a lo más nuevo/opcional.
     y que no esté en las dos ranuras. El texto no se compara con la
     card: queda como copia, y editar o borrar la publicación después no
     cambia el ejemplo. Si la API rechaza la elegida, la ranura vuelve a
-    lo que estaba guardado y el error se dice debajo.
-  - La publicada que ya es el otro ejemplo sale apagada.
+    lo que estaba guardado y el error se dice debajo. Ese rechazo trae su
+    código (`reference_example_rejected`): un 400 de otro campo del mismo
+    guardado no regresa los ejemplos, y el ejemplo rechazado no se vuelve a
+    mandar con el siguiente cambio.
+  - La publicada que ya es el otro ejemplo sale apagada, y también la que
+    tiene su mismo texto (un concepto multi-red tiene una card por red).
 
 ---
 
@@ -643,7 +647,17 @@ algo de su voz. Nada cambia sin que diga que sí.
   regla no vuelve a preguntar con la misma evidencia, solo con publicaciones
   posteriores. Si ya tiene un rasgo que lo dice ("Sin emojis"), no se propone; uno que
   dice lo contrario ("Usa muchos emojis") o solo comparte la palabra ("Abre con
-  una pregunta corta") no la calla.
+  una pregunta corta") no la calla. Pero "Agregar" no suma un rasgo que
+  contradice a uno que ya está: dice "Tu voz ya dice lo contrario" y deja que
+  el creator decida cuál se queda (igual que el hallazgo de Analíticas).
+- **Cómo se lee un rasgo** (`rasgoDice`, shared): por cláusulas. Un ítem
+  corto de una lista que cierra con "y/ni/o" sigue a la cláusula anterior
+  ("Evita emojis, hashtags y exclamaciones" dice las tres; "Sin emojis,
+  hashtags al final" no dice "sin hashtags"). Una cláusula que empieza por
+  "nunca/sin/con…" sin verbo propio hereda el "abre" ("Abre con un dato, nunca
+  con pregunta"); "cierra con una pregunta" no. Un "sin" no cruza un "y con"
+  ni un "pero" ("Sin hashtags y con emojis"), y "casi" suelto no niega ("Casi
+  siempre usa emojis").
 - **«Revisar mis ediciones»** busca con IA lo que las reglas no ven ("cambiaste
   «chido» por «padre»"). A pedido y cobrado (`voice_distill`), sin precio en
   el botón; necesita al menos 2 publicaciones editadas. Sus propuestas son
