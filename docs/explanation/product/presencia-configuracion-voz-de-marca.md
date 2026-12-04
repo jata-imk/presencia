@@ -125,8 +125,27 @@ onboarding a lo más nuevo/opcional.
   _Decisión de F12 (2026-11-13):_ Biblioteca quedó como repositorio de
   **imágenes**, no de posts, así que "Elegir de Biblioteca" ya no tiene
   destino. La intención se conserva con otro nombre: **"Elegir de tus
-  publicadas"**, un selector de publicaciones ya publicadas. Hasta que
-  se construya (en F12), el botón sigue apagado.
+  publicadas"**, un selector de publicaciones ya publicadas.
+
+  _Cómo quedó (F12 PR13, 2026-12-03):_
+  - El selector muestra las publicadas de los **últimos 100 días**, la
+    más reciente primero, una fila por red (el mismo concepto en
+    Instagram y Facebook son dos filas: cada una tiene su texto). Es el
+    mismo listado del Calendario, que no deja pedir más de 100 días de
+    una vez; casi nadie tiene publicadas en Presencia de antes, y el pie
+    del selector lo dice.
+  - Se copia **el texto sin hashtags**: el caption, el cuerpo, o el hook
+    y el guion de un video (el caption del video no). Si pasa de 1,200
+    caracteres (el tope de un ejemplo, que viaja en cada generación), se
+    corta en el último fin de oración y la fila lo avisa antes de
+    elegirla.
+  - El ejemplo guarda `sourceCardId`, y la ranura dice "De tus
+    publicadas". La API revisa el id: que sea una publicada del usuario
+    y que no esté en las dos ranuras. El texto no se compara con la
+    card: queda como copia, y editar o borrar la publicación después no
+    cambia el ejemplo. Si la API rechaza la elegida, la ranura vuelve a
+    lo que estaba guardado y el error se dice debajo.
+  - La publicada que ya es el otro ejemplo sale apagada.
 
 ---
 
@@ -478,10 +497,10 @@ Cómo se comporta, y por qué:
 - **Los ejemplos de referencia son la excepción**: pegar tiene su propio
   "Guardar" en la ranura. Un post pegado a medias no es un ejemplo, y
   guardarlo mientras se pega alimentaría cada generación con basura.
-- **"Elegir de Biblioteca"** se ve deshabilitado, con un tooltip de
-  "Próximamente". No se prende cuando llegue el módulo Biblioteca, que es
-  de imágenes: se reemplaza por "Elegir de tus publicadas" (decisión de
-  F12 en el Bloque D).
+- **"Elegir de tus publicadas"** (F12 PR13) tampoco pasa por el
+  autoguardado lento: el ejemplo se guarda al dar "Usar de ejemplo", como
+  el "Guardar" de pegar. Reemplazó al "Elegir de Biblioteca" apagado del
+  mock: Biblioteca quedó de imágenes (Bloque D).
 
 Lo que técnicamente lo sostiene: `apps/web/src/lib/autoguardado.ts`
 (probado con timers falsos) y el hook `use-autoguardado.ts`.

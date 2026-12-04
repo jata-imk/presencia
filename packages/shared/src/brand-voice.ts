@@ -237,11 +237,14 @@ export function formalityToRegister(formality: number): BrandVoiceRegister {
   return closest;
 }
 
-// Ejemplo de referencia (doc §2 Bloque D): hasta 2, pegados como texto en
-// F4. sourceCardId queda sin poblar hasta que exista Biblioteca — el
-// selector lo llenará sin migrar nada.
+// Ejemplo de referencia (doc §2 Bloque D): hasta 2, pegados o elegidos de
+// tus publicadas (F12 PR13). `sourceCardId` dice de qué publicación salió:
+// solo lo trae el elegido, y la API revisa ese id: una publicada del usuario,
+// sin repetirse (BrandVoiceService.assertPublishedSources). El texto es una
+// copia que no se compara con la card: el prompt lee `text`, nunca la card.
+export const BRAND_VOICE_EXAMPLE_MAX = 1200;
 export const brandVoiceReferenceExampleSchema = z.object({
-  text: z.string().trim().min(1).max(1200),
+  text: z.string().trim().min(1).max(BRAND_VOICE_EXAMPLE_MAX),
   sourceCardId: z.uuid().optional(),
 });
 export type BrandVoiceReferenceExample = z.infer<typeof brandVoiceReferenceExampleSchema>;

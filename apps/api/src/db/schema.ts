@@ -316,8 +316,9 @@ export const brandVoices = pgTable(
     useAnglicisms: boolean("use_anglicisms").notNull().default(true),
     keyTopics: text("key_topics").array().notNull().default([]),
     preferredCtas: text("preferred_ctas").array().notNull().default([]),
-    // Hasta 2 { text, sourceCardId? } (doc §2 Bloque D). sourceCardId queda
-    // sin usar hasta que exista Biblioteca; sin migración cuando llegue.
+    // Hasta 2 { text, sourceCardId? } (doc §2 Bloque D). sourceCardId lo
+    // llena "Elegir de tus publicadas" (F12 PR13), sin FK: es un jsonb y el
+    // texto ya es una copia.
     referenceExamples: jsonb("reference_examples").notNull().default([]),
     // F10.6: el estilo visual por defecto de sus imágenes (IMAGE_STYLE_IDS de
     // shared). `text` y no enum de Postgres, como `vertical`: el catálogo se

@@ -73,6 +73,7 @@ function makeRepo(overrides: Partial<BrandVoiceRepository> = {}): BrandVoiceRepo
     upsertDefault: vi.fn(),
     updateDefault: vi.fn(),
     saveLastExample: vi.fn(),
+    publishedCardIds: vi.fn(),
     ...overrides,
   };
 }
@@ -260,6 +261,73 @@ describe("BrandVoiceService — qué cuenta como cambio de voz (F12.5)", () => {
     const { repo, service } = conRepo();
     await service.updateDefault("user-1", { imageStyle: null });
     expect(suena(repo)).toBe(false);
+  });
+});
+
+describe("BrandVoiceService — ejemplos de tus publicadas (F12 PR13)", () => {
+  const GUARDADA = "11111111-1111-4111-8111-111111111111";
+  const NUEVA = "22222222-2222-4222-8222-222222222222";
+  const conRepo = (publicadas: string[]) => {
+    const existing = makeRow({ referenceExamples: [{ text: "viejo", sourceCardId: GUARDADA }] });
+    const repo = makeRepo({
+      findDefault: vi.fn().mockResolvedValue(existing),
+      publishedCardIds: vi.fn().mockResolvedValue(new Set(publicadas)),
+      updateDefault: vi
+        .fn()
+        .mockImplementation((_tx: Tx, patch: object) =>
+          Promise.resolve(makeRow({ ...existing, ...patch })),
+        ),
+    });
+    return { repo, service: new BrandVoiceService(makeDbService(), repo) };
+  };
+
+  it("una publicada nueva del usuario se guarda con su sourceCardId", async () => {
+    const { repo, service } = conRepo([NUEVA]);
+    const dto = await service.updateDefault("user-1", {
+      referenceExamples: [{ text: "nuevo", sourceCardId: NUEVA }],
+    });
+    expect(repo.publishedCardIds).toHaveBeenCalledWith({}, [NUEVA]);
+    expect(dto.referenceExamples).toEqual([{ text: "nuevo", sourceCardId: NUEVA }]);
+  });
+
+  it("una card que no es publicada (o es de otro: el RLS no la deja ver) da 400", async () => {
+    const { repo, service } = conRepo([]);
+    await expect(
+      service.updateDefault("user-1", {
+        referenceExamples: [{ text: "nuevo", sourceCardId: NUEVA }],
+      }),
+    ).rejects.toThrow("Esa publicación ya no está disponible");
+    expect(repo.updateDefault).not.toHaveBeenCalled();
+  });
+
+  it("la que ya estaba guardada no se vuelve a consultar", async () => {
+    const { repo, service } = conRepo([NUEVA]);
+    await service.updateDefault("user-1", {
+      referenceExamples: [
+        { text: "viejo", sourceCardId: GUARDADA },
+        { text: "nuevo", sourceCardId: NUEVA },
+      ],
+    });
+    expect(repo.publishedCardIds).toHaveBeenCalledWith({}, [NUEVA]);
+  });
+
+  it("la misma publicación en las dos ranuras da 400", async () => {
+    const { repo, service } = conRepo([NUEVA]);
+    await expect(
+      service.updateDefault("user-1", {
+        referenceExamples: [
+          { text: "a", sourceCardId: NUEVA },
+          { text: "a", sourceCardId: NUEVA },
+        ],
+      }),
+    ).rejects.toThrow("Esa publicación ya es tu otro ejemplo.");
+    expect(repo.updateDefault).not.toHaveBeenCalled();
+  });
+
+  it("los ejemplos pegados no consultan nada", async () => {
+    const { repo, service } = conRepo([]);
+    await service.updateDefault("user-1", { referenceExamples: [{ text: "pegado" }] });
+    expect(repo.publishedCardIds).not.toHaveBeenCalled();
   });
 });
 
