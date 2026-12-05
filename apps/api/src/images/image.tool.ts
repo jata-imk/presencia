@@ -81,6 +81,12 @@ export interface EarlierProposal {
   proposalId: string;
   description: string;
   aspectRatio: ImageAspectRatio;
+  /**
+   * Con lo que se generó la última vez, si el creator la editó en la web
+   * antes de darle "Generar". Es lo que el modelo ve como "se generó con
+   * otra descripción" (image-context.ts), así que copiarlo también es ESA.
+   */
+  generated?: { description: string; aspectRatio: ImageAspectRatio };
 }
 
 export interface CreateImageToolOptions {
@@ -128,6 +134,9 @@ function comparable(text: string): string {
     .trim();
 }
 
+/** Desde qué largo un prefijo de la descripción cuenta como la copia recortada del resumen. */
+const MIN_TRUNCATED = 180;
+
 /**
  * Si lo que pide el modelo es ESA propuesta tal cual. Si cambió lo que se
  * debe ver o la proporción, es otra imagen (QA de F12 en prod: "quítale los
@@ -139,10 +148,18 @@ function isSameImage(
   descripcion: string,
   proporcion: ImageAspectRatio,
 ): boolean {
-  return (
-    previous.aspectRatio === proporcion &&
-    comparable(previous.description) === comparable(descripcion)
-  );
+  const asked = comparable(descripcion);
+  // La que propuso y, si se editó en la web, la que se generó: el modelo pudo
+  // copiar cualquiera de las dos (review del PR).
+  const versions = [previous, ...(previous.generated ? [previous.generated] : [])];
+  return versions.some(({ description, aspectRatio }) => {
+    if (aspectRatio !== proporcion) return false;
+    const stored = comparable(description);
+    // En el resumen la ve recortada (a 200 o 300 caracteres): copiar ese
+    // pedazo largo también es ESA. Uno corto no, que "quítale el final" sí
+    // es un cambio.
+    return stored === asked || (asked.length >= MIN_TRUNCATED && stored.startsWith(asked));
+  });
 }
 
 export function buildCreateImageTool(

@@ -83,6 +83,7 @@ Es opcional y sin default a propósito: exigir la key de un segundo proveedor pa
     gpt-image-1.5 sigue soportado con recorte.
 - **Encuadre seguro en todos los prompts** (`SAFE_FRAMING`): nada importante en los bordes, margen alrededor del sujeto y del texto, lo importante al centro. Así, si algo se recorta, es fondo.
 - **El copy del bloqueo ya no promete una regla que no existe.** Decía "el generador no permite logos ni marcas", y el QA mostró que sí los dibuja. Ahora: "El generador se negó a crear esta imagen (suele pasar con personas reales o contenido sensible)". Qué publica el creator, logos incluidos, es decisión suya; el estilo por defecto igual pide "sin logotipos".
+  - **Actualizado (QA de F12 en prod, 2026-12-04).** El copy de hoy vive en un solo lugar, `GENERATION_NOT_DONE_COPY.blocked` (chat, Biblioteca, borrador y toast; Telegram dice lo mismo en `telegram.copy.ts`): "Suele pasar con personajes conocidos, personas reales o contenido sensible: descríbela sin eso". Suma personajes porque el QA lo pidió (Kuromi y Rick rechazados); sigue sin decir "marcas", por lo de arriba.
 - **UI:**
   - **"Cambiar prompt"** en una card que ya tiene imagen: abre el mismo composer de una card vacía y genera desde cero. Las anteriores se quedan en versiones.
   - **"Ajustar esta imagen"** lleva la miniatura de la elegida, para que se vea sobre cuál se aplica.

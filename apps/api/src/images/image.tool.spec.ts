@@ -10,6 +10,7 @@ import {
   buildCreateImageTool,
   type DirectImageRequester,
   type DirectImageResult,
+  type EarlierProposal,
 } from "./image.tool.js";
 
 // F12 PR11a-2b: la tool solo propone. No recibe dependencias, así que no
@@ -383,6 +384,56 @@ describe("buildCreateImageTool con generación directa", () => {
         options,
       )) as CreateImageOutput;
       expect(out).toMatchObject({ proposalId: null, generaPropuesta: ANTERIOR.proposalId });
+    });
+
+    /** La tool con una propuesta anterior a la medida y un motor que siempre arranca. */
+    function conAnterior(anterior: EarlierProposal) {
+      const calls: Parameters<DirectImageRequester["request"]>[0][] = [];
+      const crear = buildCreateImageTool({
+        chatId: CHAT,
+        userMessage: MSG,
+        earlier: [anterior],
+        direct: {
+          request: (input) => {
+            calls.push(input);
+            return Promise.resolve({ kind: "started", generation: { status: "generating" } });
+          },
+        },
+      })[CREATE_IMAGE_TOOL_NAME]!;
+      const call = (descripcion: string, proporcion: string) =>
+        crear.execute!(
+          {
+            descripcion,
+            proporcion,
+            generarAhora: true,
+            pedido: "un atardecer, porfa",
+            propuestaAnterior: "abcdef12",
+          },
+          options,
+        ) as Promise<CreateImageOutput>;
+      return { calls, call };
+    }
+
+    it("editada en la web: copiar con lo que se generó también es ESA (review del PR)", async () => {
+      const { calls, call } = conAnterior({
+        ...ANTERIOR,
+        generated: { description: "Fondo lila con flores", aspectRatio: "16:9" },
+      });
+      const out = await call("Fondo lila con flores", "16:9");
+      expect(out).toMatchObject({ proposalId: null, generaPropuesta: ANTERIOR.proposalId });
+      expect(calls[0]).toMatchObject({ requestId: ANTERIOR.proposalId, keepRequested: true });
+    });
+
+    it("la copia recortada del resumen también es ESA; un pedazo corto no", async () => {
+      const larga = `Una taza de café de olla humeante ${"sobre una barra de madera clara ".repeat(15)}`;
+      const recortada = larga.slice(0, 300);
+      expect(
+        await conAnterior({ ...ANTERIOR, description: larga }).call(recortada, "4:5"),
+      ).toMatchObject({ generaPropuesta: ANTERIOR.proposalId });
+      // "Quítale el final" con poco texto: es un cambio.
+      expect(
+        await conAnterior({ ...ANTERIOR, description: larga }).call(larga.slice(0, 60), "4:5"),
+      ).toMatchObject({ directa: true });
     });
   });
 
