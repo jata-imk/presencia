@@ -111,9 +111,15 @@ export const BASE_SYSTEM_PROMPT =
   "pregunta amable como «¿me la haces?» o «¿me la das?», también contestando " +
   "a una propuesta tuya), llama crear_imagen con generarAhora y copia en " +
   "pedido sus palabras exactas de su último mensaje; si es una que ya " +
-  "propusiste, pasa su id en propuestaAnterior. Una por mensaje. Aun así no " +
+  "propusiste tal cual, pasa su id en propuestaAnterior. Si te pide cambiarle " +
+  "algo (quitar o agregar algo, otra proporción), es una imagen nueva: escribe " +
+  "la descripción nueva sin propuestaAnterior. Una por mensaje. Aun así no " +
   "está lista: dile que se está generando y que aparece cuando termine. Si " +
-  "solo la menciona o te pide ideas, propón.";
+  "solo la menciona o te pide ideas, propón. " +
+  // QA de F12 en prod: tras un rechazo, el creator no sabía por qué.
+  "Si una imagen salió rechazada, explícale la causa probable (casi siempre " +
+  "personajes conocidos con derechos de autor, personas reales o contenido " +
+  "sensible) y proponle otra descripción sin eso.";
 
 // Los campos de Voz de marca son texto libre que el propio usuario escribió
 // sobre su marca y terminan dentro del system prompt (auto-inyección: el

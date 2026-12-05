@@ -113,7 +113,8 @@ export type GenerationStage = "idle" | "generating" | "done" | "failed" | "block
  */
 export const GENERATION_NOT_DONE_COPY = {
   failed: "No pudimos generar la imagen. No se cobró.",
-  blocked: "No pudimos generar eso. Prueba describirla de otra forma. No se cobró.",
+  blocked:
+    "El generador no quiso crear esta imagen. Suele pasar con personajes conocidos, personas reales o contenido sensible: descríbela sin eso. No se cobró.",
 } as const;
 
 /**

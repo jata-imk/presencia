@@ -93,6 +93,8 @@ describe("buildCreateImageTool con generación directa", () => {
     description: "Fondo lila",
     aspectRatio: "4:5" as const,
   };
+  /** Lo que manda el modelo para generar ESA tal cual: su descripción y su proporción. */
+  const ESA = { descripcion: ANTERIOR.description, proporcion: ANTERIOR.aspectRatio };
 
   function setup(
     answer: DirectImageResult["kind"] = "started",
@@ -244,6 +246,7 @@ describe("buildCreateImageTool con generación directa", () => {
     const out = await call({
       generarAhora: true,
       pedido: "un atardecer, porfa",
+      ...ESA,
       propuestaAnterior: "abcdef12",
     });
     expect(out).toEqual({
@@ -269,6 +272,7 @@ describe("buildCreateImageTool con generación directa", () => {
     const out = await call({
       generarAhora: true,
       pedido: "un atardecer, porfa",
+      ...ESA,
       propuestaAnterior: "abcdef12",
     });
     expect(out).toMatchObject({ estado: "lista" });
@@ -277,7 +281,12 @@ describe("buildCreateImageTool con generación directa", () => {
 
   it("la propuesta anterior también exige la cita", async () => {
     const { calls, call } = setup();
-    const out = await call({ generarAhora: true, pedido: "dale", propuestaAnterior: "abcdef12" });
+    const out = await call({
+      ...ESA,
+      generarAhora: true,
+      pedido: "dale",
+      propuestaAnterior: "abcdef12",
+    });
     expect(calls).toHaveLength(0);
     expect(out).toEqual({
       proposalId: null,
@@ -297,6 +306,84 @@ describe("buildCreateImageTool con generación directa", () => {
     expect(out).toMatchObject({ sinGenerar: "no-encontrada" });
     expect(out).not.toHaveProperty("directa");
     expect(await forModel(out)).toContain("no es de ninguna propuesta");
+  });
+
+  describe("una propuesta anterior con otra cosa es una imagen nueva (QA de F12)", () => {
+    it("con otra descripción genera la nueva, en su bloque, y no la de antes", async () => {
+      const { calls, call, forModel } = setup();
+      const out = await call({
+        descripcion: "Atardecer en el malecón de Progreso con palmeras",
+        proporcion: "4:5",
+        generarAhora: true,
+        pedido: "un atardecer, porfa",
+        propuestaAnterior: "abcdef12",
+      });
+      expect(out).toMatchObject({ directa: true, proposalId: directRequestId(CHAT, MSG.id) });
+      expect(out).not.toHaveProperty("generaPropuesta");
+      expect(calls).toEqual([
+        {
+          requestId: directRequestId(CHAT, MSG.id),
+          description: "Atardecer en el malecón de Progreso con palmeras",
+          aspectRatio: "4:5",
+          reuse: ["generating", "done", "deleted"],
+          keepRequested: false,
+        },
+      ]);
+      expect(await forModel(out)).toContain("Atardecer en el malecón de Progreso con palmeras");
+    });
+
+    it("con otra proporción también", async () => {
+      const { calls, call } = setup();
+      const out = await call({
+        descripcion: ANTERIOR.description,
+        proporcion: "16:9",
+        generarAhora: true,
+        pedido: "un atardecer, porfa",
+        propuestaAnterior: "abcdef12",
+      });
+      expect(out).toMatchObject({ directa: true, aspectRatio: "16:9" });
+      expect(calls[0]).toMatchObject({
+        requestId: directRequestId(CHAT, MSG.id),
+        keepRequested: false,
+      });
+    });
+
+    it("sin la cita queda como propuesta nueva, no como la anterior", async () => {
+      const { calls, call } = setup();
+      const out = await call({
+        descripcion: "Fondo lila sin texto",
+        proporcion: "4:5",
+        generarAhora: true,
+        pedido: "dale",
+        propuestaAnterior: "abcdef12",
+      });
+      expect(calls).toHaveLength(0);
+      expect(out).toMatchObject({ sinGenerar: "cita", description: "Fondo lila sin texto" });
+      expect(out.proposalId).not.toBeNull();
+    });
+
+    it("mayúsculas, acentos, espacios y comillas no la vuelven otra", async () => {
+      const crear = buildCreateImageTool({
+        chatId: CHAT,
+        userMessage: MSG,
+        earlier: [{ ...ANTERIOR, description: 'Un "café" en Mérida,  al amanecer' }],
+        direct: {
+          request: () => Promise.resolve({ kind: "started", generation: { status: "generating" } }),
+        },
+      })[CREATE_IMAGE_TOOL_NAME]!;
+      const out = (await crear.execute!(
+        {
+          // Como la ve el modelo, pasada por safeName: comillas simples.
+          descripcion: "un 'cafe' en merida al amanecer",
+          proporcion: "4:5",
+          generarAhora: true,
+          pedido: "un atardecer, porfa",
+          propuestaAnterior: "abcdef12",
+        },
+        options,
+      )) as CreateImageOutput;
+      expect(out).toMatchObject({ proposalId: null, generaPropuesta: ANTERIOR.proposalId });
+    });
   });
 
   it("una palabra suelta como cita no genera", async () => {
@@ -319,6 +406,7 @@ describe("buildCreateImageTool con generación directa", () => {
       const out = await call({
         generarAhora: true,
         pedido: "un atardecer, porfa",
+        ...ESA,
         propuestaAnterior: "abcdef12",
       });
       expect(calls).toHaveLength(0);

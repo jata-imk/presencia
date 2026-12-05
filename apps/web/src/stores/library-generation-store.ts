@@ -61,7 +61,8 @@ function announce(dto: LibraryGenerationDto): void {
   } else if (dto.status === "blocked") {
     showToast({
       title: "No pudimos generar esa imagen",
-      description: "Prueba describirla de otra forma. No se cobró.",
+      description:
+        "Suele pasar con personajes conocidos, personas reales o contenido sensible: descríbela sin eso. No se cobró.",
     });
   }
 }

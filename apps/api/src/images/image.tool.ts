@@ -114,6 +114,37 @@ function findEarlier(earlier: readonly EarlierProposal[], ref: string): EarlierP
   return matches.length === 1 ? matches[0]! : null;
 }
 
+/**
+ * Para comparar dos descripciones: sin mayúsculas, acentos ni puntuación. El
+ * modelo ve la de la propuesta pasada por `safeName` (cambia comillas y
+ * corchetes), así que copiarla tal cual tiene que empatar.
+ */
+function comparable(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * Si lo que pide el modelo es ESA propuesta tal cual. Si cambió lo que se
+ * debe ver o la proporción, es otra imagen (QA de F12 en prod: "quítale los
+ * personajes" con `propuestaAnterior` volvía a mandar la descripción vieja, la
+ * rechazaban otra vez y el asistente decía que generaba la nueva).
+ */
+function isSameImage(
+  previous: EarlierProposal,
+  descripcion: string,
+  proporcion: ImageAspectRatio,
+): boolean {
+  return (
+    previous.aspectRatio === proporcion &&
+    comparable(previous.description) === comparable(descripcion)
+  );
+}
+
 export function buildCreateImageTool(
   options: CreateImageToolOptions = { chatId: "", userMessage: null, earlier: [], direct: null },
 ): ToolSet {
@@ -147,7 +178,9 @@ export function buildCreateImageTool(
         "Si el creator te pide que la generes (una orden, o una pregunta amable como «¿me la " +
         "haces?», también contestando a una propuesta tuya), pon generarAhora y copia en pedido, " +
         "letra por letra, la frase de su último mensaje con que te lo pidió. Para generar " +
-        "una imagen que ya propusiste, pasa su id en propuestaAnterior. Una por mensaje. Si solo " +
+        "una imagen que ya propusiste tal cual, pasa su id en propuestaAnterior y copia su " +
+        "descripción y su proporción. Si te pide cambiarle algo, es una imagen nueva: escribe " +
+        "la descripción nueva y no pases propuestaAnterior. Una por mensaje. Si solo " +
         "la menciona o te pide ideas, propón sin generarAhora.",
       inputSchema: createImageInputSchema,
       execute: async (
@@ -158,9 +191,12 @@ export function buildCreateImageTool(
         const wantsNow = generarAhora === true && direct !== null;
 
         // Generar una propuesta que ya hizo: el bloque es el de esa propuesta,
-        // y este part no abre otro.
-        const previous =
+        // y este part no abre otro. Solo si es ESA tal cual: con otra
+        // descripción u otra proporción es una imagen nueva, en su bloque, y
+        // el de antes queda como estaba.
+        const named =
           wantsNow && propuestaAnterior ? findEarlier(earlier, propuestaAnterior) : null;
+        const previous = named && isSameImage(named, descripcion, proporcion) ? named : null;
         if (previous) {
           const reason = await blockedBy(pedido, previous.proposalId);
           if (reason)
@@ -197,8 +233,9 @@ export function buildCreateImageTool(
         });
         if (!wantsNow) return proposal(randomUUID());
         // Nombró una propuesta que no existe (o no se distingue): no se
-        // adivina; queda como propuesta nueva y el modelo se entera.
-        if (propuestaAnterior) {
+        // adivina; queda como propuesta nueva y el modelo se entera. Si existe
+        // pero pidió otra cosa, sigue como nueva (arriba).
+        if (propuestaAnterior && !named) {
           return { ...proposal(randomUUID()), sinGenerar: "no-encontrada" as const };
         }
 

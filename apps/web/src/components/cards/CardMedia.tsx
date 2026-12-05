@@ -34,6 +34,7 @@ import {
   type ImageAspectRatio,
   type ImageStyle,
 } from "@presencia/shared";
+import { GENERATION_NOT_DONE_COPY } from "../../lib/library/generation.js";
 import { useToastStore } from "../../stores/toast-store.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
@@ -186,8 +187,7 @@ export function JobNotice({ job }: { job: CardImageJob | null }) {
   if (job?.status === "blocked") {
     return (
       <p className="rounded-lg border border-warning-border bg-warning-bg px-3.5 py-2.5 text-left text-xs text-warning-fg">
-        El generador se negó a crear esta imagen (suele pasar con personas reales o contenido
-        sensible). Prueba describirla de otra forma. No se cobró.
+        {GENERATION_NOT_DONE_COPY.blocked}
       </p>
     );
   }
