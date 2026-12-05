@@ -121,7 +121,7 @@ export const copy = {
   imageReadyNoPhoto: "Tu imagen está lista y ya está en tu Biblioteca, pero no pude mandarla aquí.",
   imageFailed: "No se pudo generar tu imagen. No se te cobró.",
   imageBlocked:
-    "El filtro del proveedor rechazó esta imagen. No se te cobró. Cambia la descripción en Presencia para intentarlo de nuevo.",
+    "El generador no quiso crear esta imagen. Suele pasar con personajes conocidos, personas reales o contenido sensible. No se te cobró. Pídeme otra sin eso.",
   imageNoQuota: (webUrl: string) =>
     `Se acabó tu cuota de este periodo, así que no puedo generar la imagen. Revisa tu plan:\n${webUrl}/configuracion/plan`,
   /** Avisos del botón "Generar" (salen como globo de Telegram, no como mensaje). */

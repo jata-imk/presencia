@@ -492,14 +492,14 @@ que se pidió.
 
 **Estados a dibujar:**
 
-| Estado    | Qué se ve                                                                                                                   |
-| --------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Reposo    | El formulario                                                                                                               |
-| Generando | El formulario bloqueado y la imagen en proceso (10 a 60 s). Se puede cerrar el modal: la imagen llega igual a la cuadrícula |
-| Lista     | La imagen, con "Generar otra" y "Cerrar". Usarla en una publicación se hace desde la card, con "Usar de Biblioteca"         |
-| Falló     | "No pudimos generar la imagen. No se cobró." + "Reintentar"                                                                 |
-| Rechazada | El proveedor no la quiso generar: "No pudimos generar eso. Prueba describirla de otra forma. No se cobró."                  |
-| Sin cuota | El mismo modal de cuota del chat                                                                                            |
+| Estado    | Qué se ve                                                                                                                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reposo    | El formulario                                                                                                                                                                             |
+| Generando | El formulario bloqueado y la imagen en proceso (10 a 60 s). Se puede cerrar el modal: la imagen llega igual a la cuadrícula                                                               |
+| Lista     | La imagen, con "Generar otra" y "Cerrar". Usarla en una publicación se hace desde la card, con "Usar de Biblioteca"                                                                       |
+| Falló     | "No pudimos generar la imagen. No se cobró." + "Reintentar"                                                                                                                               |
+| Rechazada | El proveedor no la quiso generar: "El generador no quiso crear esta imagen. Suele pasar con personajes conocidos, personas reales o contenido sensible: descríbela sin eso. No se cobró." |
+| Sin cuota | El mismo modal de cuota del chat                                                                                                                                                          |
 
 **En la cuadrícula:** mientras genera, una celda en proceso arriba de "Hoy".
 

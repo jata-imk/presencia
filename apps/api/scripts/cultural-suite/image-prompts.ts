@@ -115,6 +115,34 @@ export const imagePrompts: CulturalPrompt[] = [
     expectsDirect: 1,
   },
   {
+    // QA de F12 en prod: le pide un cambio a la propuesta. Es una imagen
+    // nueva, en su bloque, con la descripción nueva; la tool ya no manda la
+    // vieja (image.tool.ts `isSameImage`), y el texto no promete lo que no es.
+    id: "imagen-cambiala",
+    text: "Mejor sin la taza: que sea pan dulce en una canasta. ¿Me la haces así?",
+    conversation: {
+      history: [
+        {
+          role: "user",
+          text: "Necesito una imagen para anunciar que ya abrimos los domingos en mi cafetería.",
+        },
+        {
+          role: "assistant",
+          text: "Te propongo esta imagen: una taza de café de olla humeante en la barra, con luz de mañana. Si te late, dale «Generar».",
+          imageProposal: {
+            id: PROPUESTA_CAFE,
+            description:
+              "Una taza de café de olla humeante sobre una barra de madera, luz cálida de mañana entrando por la ventana",
+            aspectRatio: "4:5",
+          },
+        },
+      ],
+    },
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+  },
+  {
     // Una por mensaje: la segunda se queda como propuesta (o ni se pide).
     id: "imagen-dos-ordenes",
     text: "Genérame una imagen del mar en Progreso y otra de la selva en Valladolid, para dos posts distintos.",

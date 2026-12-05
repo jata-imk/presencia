@@ -42,7 +42,12 @@ import { MemoryService } from "./memory.service.js";
 import { applySummary, pendingAfterSummary, type HistorySummary } from "./history-window.js";
 import { markUnansweredTurns } from "./unanswered-turns.js";
 import { webReadIdsToDescribe } from "./web-read-context.js";
-import { earlierProposalsIn, imageProposalIdsIn, lastUserMessage } from "./image-context.js";
+import {
+  earlierProposalsIn,
+  imageProposalIdsIn,
+  lastUserMessage,
+  type ImageForContext,
+} from "./image-context.js";
 import { attachmentIdsToDescribe } from "./attachment-context.js";
 import {
   assembleContext,
@@ -696,7 +701,7 @@ export class ChatService {
       // la lectura.
       imageProposalIdsIn(history).length > 0
         ? this.images.forChatContext(userId, chatId)
-        : Promise.resolve(new Map()),
+        : Promise.resolve(new Map<string, ImageForContext>()),
     ]);
     const context = assembleContext(
       history,
@@ -803,7 +808,20 @@ export class ChatService {
       ...buildCreateImageTool({
         chatId,
         userMessage: lastUserMessage(history),
-        earlier: earlierProposalsIn(history),
+        // Con lo que se generó, si el creator la editó: el modelo lo ve así
+        // (image-context.ts) y copiarlo también es ESA (image.tool.ts).
+        earlier: earlierProposalsIn(history).map((proposal) => {
+          const generation = imageGenerations?.get(proposal.proposalId);
+          return generation
+            ? {
+                ...proposal,
+                generated: {
+                  description: generation.description,
+                  aspectRatio: generation.aspectRatio,
+                },
+              }
+            : proposal;
+        }),
         direct: {
           request: ({ requestId, description, aspectRatio, reuse, keepRequested }) =>
             this.images.requestDirect(

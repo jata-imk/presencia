@@ -215,8 +215,10 @@ const STATE_TEXT: Record<ImageState, string> = {
   generando: "se está generando ahora; todavía no está lista",
   lista: "lista: el creator la generó y ya está en su Biblioteca",
   fallo: "falló al generarse y no se le cobró; puede reintentarla desde el chat",
+  // QA de F12 en prod: sin la causa, el creator no sabía qué cambiar. El
+  // proveedor casi nunca dice por qué; esta es la causa probable.
   rechazada:
-    "el filtro del proveedor la rechazó y no se le cobró; puede cambiar la descripción y volver a generarla",
+    "el filtro del proveedor la rechazó y no se le cobró. Casi siempre es por personajes conocidos con derechos de autor, personas reales o contenido sensible; si quiere seguir, explícale la causa probable y proponle otra descripción sin eso, como imagen nueva",
   eliminada:
     "se generó, pero el creator la borró de su Biblioteca; puede generarla otra vez desde el chat",
   desconocido:
