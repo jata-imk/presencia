@@ -148,7 +148,7 @@ export class TelegramImagesService implements OnModuleInit, OnModuleDestroy {
     place: TelegramPlace,
   ): Promise<GenerateButtonOutcome> {
     try {
-      const latest = await this.images.latestForProposal(userId, chatId, proposalId);
+      const latest = await this.images.currentForProposal(userId, chatId, proposalId);
       if (latest?.status === "generating" || latest?.status === "done") {
         this.expect({ userId, chatId, requestId: proposalId, place });
         return {
@@ -224,7 +224,7 @@ export class TelegramImagesService implements OnModuleInit, OnModuleDestroy {
     if (!wait) return;
     let generation: LibraryGenerationDto | null;
     try {
-      generation = await this.images.latestForProposal(wait.userId, wait.chatId, requestId);
+      generation = await this.images.currentForProposal(wait.userId, wait.chatId, requestId);
     } catch (error) {
       console.warn("[telegram] No se pudo leer cómo va la imagen:", error);
       return;

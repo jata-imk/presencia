@@ -51,7 +51,7 @@ function generacion(
 function montar() {
   let actual: LibraryGenerationDto | null = null;
   const images = {
-    latestForProposal: vi.fn(() => Promise.resolve(actual)),
+    currentForProposal: vi.fn(() => Promise.resolve(actual)),
     requestFromChat: vi.fn(() => {
       actual = generacion("generating");
       return Promise.resolve(actual);
@@ -176,7 +176,7 @@ describe("TelegramImagesService · la foto al terminar", () => {
     const m = montar();
     await m.termina(generacion("done"));
     expect(m.api.sendPhoto).not.toHaveBeenCalled();
-    expect(m.images.latestForProposal).not.toHaveBeenCalled();
+    expect(m.images.currentForProposal).not.toHaveBeenCalled();
   });
 
   it("los avisos de otro usuario no leen nada", async () => {
@@ -184,10 +184,10 @@ describe("TelegramImagesService · la foto al terminar", () => {
     m.fija(generacion("generating"));
     esperar(m.service);
     await asentar();
-    m.images.latestForProposal.mockClear();
+    m.images.currentForProposal.mockClear();
     m.events.changed({ userId: "otro", batchId: "lote" });
     await asentar();
-    expect(m.images.latestForProposal).not.toHaveBeenCalled();
+    expect(m.images.currentForProposal).not.toHaveBeenCalled();
   });
 
   it("la espera caduca: pasado el TTL, un aviso ya no entrega", async () => {

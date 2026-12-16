@@ -117,4 +117,22 @@ export class ImagesController {
     if (!chat.success) throw new BadRequestException("El id del chat no es válido.");
     return { generations: await this.service.chatGenerations(user.id, chat.data.id) };
   }
+
+  /**
+   * Post-F12 PR3: tocar una versión en la tira del bloque del chat la vuelve
+   * "la imagen" de esa propuesta (se guarda: sobrevive a recargar).
+   */
+  @Post("chats/:chatId/image-generations/:generationId/choose")
+  async chooseChatVersion(
+    @CurrentUser() user: SessionUser,
+    @Param("chatId") chatId: string,
+    @Param("generationId") generationId: string,
+  ): Promise<LibraryGenerationDto> {
+    const chat = chatIdParamSchema.safeParse({ id: chatId });
+    const generation = chatIdParamSchema.safeParse({ id: generationId });
+    if (!chat.success || !generation.success) {
+      throw new BadRequestException("El id no es válido.");
+    }
+    return this.service.chooseChatVersion(user.id, chat.data.id, generation.data.id);
+  }
 }

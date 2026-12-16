@@ -61,6 +61,8 @@ export function toLibraryGeneration(
     generator: generatorOfSlot(row.providerSlot),
     assetId: status === "done" ? row.assetId : null,
     createdAt: row.createdAt.toISOString(),
+    settledAt: row.settledAt?.toISOString() ?? null,
+    chosenAt: row.chosenAt?.toISOString() ?? null,
   };
 }
 

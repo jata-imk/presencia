@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import {
   CREATE_IMAGE_TOOL_NAME,
   IMAGE_PROPOSALS_PER_TURN,
+  type ChatProposalImages,
   type CreateImageOutput,
   type ImageAspectRatio,
   type ImageNotGeneratedReason,
@@ -28,12 +29,44 @@ import type { HistorySummary } from "./history-window.js";
 // está generando (nunca "lista"), o por qué quedó como propuesta
 // (`sinGenerar`); después, la dieta le pega el estado de hoy como a cualquier
 // propuesta.
+//
+// Post-F12 PR3: una propuesta puede tener varias versiones («Otra versión»,
+// «Con otro generador»). Decisión de Jose: el modelo la lee "lista" si alguna
+// salió y sigue en Biblioteca, sabe cuántas hay, y si el último intento va,
+// falló o lo rechazaron después de la elegida, también lo sabe (el bloque del
+// chat sí muestra ese estado; el modelo no debe decir "falló" de una imagen
+// que el creator tiene).
 
-/** Lo que la dieta necesita de una generación: la más nueva de su propuesta. */
-export type ImageForContext = Pick<
-  LibraryGenerationDto,
-  "status" | "description" | "aspectRatio" | "assetId"
->;
+/** Lo que la dieta sabe de una propuesta: su último intento y sus versiones (shared `proposalImages`). */
+export type ImageForContext = ChatProposalImages;
+
+/**
+ * La generación que representa a la propuesta: la elegida si hay versiones
+ * (es la imagen que el creator tiene), si no el último intento. De aquí salen
+ * la descripción y la proporción con que "se generó".
+ */
+export function representativeOf(
+  images: ImageForContext,
+): Pick<LibraryGenerationDto, "description" | "aspectRatio"> {
+  return images.chosen ?? images.latest;
+}
+
+/** El último intento, si va o terminó mal DESPUÉS de la elegida (con versiones). */
+type LatestAttempt = "generando" | "fallo" | "rechazada";
+
+function latestAttemptOf(images: ImageForContext): LatestAttempt | null {
+  if (images.versions.length === 0 || images.showsChosen) return null;
+  switch (images.latest.status) {
+    case "generating":
+      return "generando";
+    case "failed":
+      return "fallo";
+    case "blocked":
+      return "rechazada";
+    default:
+      return null;
+  }
+}
 
 /** El estado de una propuesta, como lo lee el modelo. */
 export type ImageState =
@@ -52,6 +85,10 @@ export type CreateImageModelOutput = CreateImageOutput & {
   /** Con lo que se generó, si el creator la editó antes del clic. */
   descripcionGenerada?: string;
   proporcionGenerada?: ImageAspectRatio;
+  /** Post-F12 PR3: cuántas versiones tiene, si son 2 o más. */
+  versiones?: number;
+  /** Post-F12 PR3: el último intento de otra versión, si va o terminó mal después de la elegida. */
+  ultimoIntento?: LatestAttempt;
 };
 
 type Proposal = Extract<CreateImageOutput, { proposalId: string }>;
@@ -147,9 +184,11 @@ export function stateOf(
   generations: ReadonlyMap<string, ImageForContext> | null,
 ): ImageState {
   if (!generations) return "desconocido";
-  const generation = generations.get(proposalId);
-  if (!generation) return "propuesta";
-  switch (generation.status) {
+  const images = generations.get(proposalId);
+  if (!images) return "propuesta";
+  // Con una versión viva, está lista aunque el último intento vaya o fallara.
+  if (images.versions.length > 0) return "lista";
+  switch (images.latest.status) {
     case "generating":
       return "generando";
     case "done":
@@ -193,7 +232,9 @@ export function withLiveImages(
         }
         if (!isProposalPart(part)) return part;
         const { output } = part;
-        const generation = generations?.get(output.proposalId);
+        const images = generations?.get(output.proposalId);
+        const generation = images ? representativeOf(images) : undefined;
+        const latestAttempt = images ? latestAttemptOf(images) : null;
         const next: CreateImageModelOutput = {
           ...output,
           estado: stateOf(output.proposalId, generations),
@@ -203,11 +244,32 @@ export function withLiveImages(
           ...(generation && generation.aspectRatio !== output.aspectRatio
             ? { proporcionGenerada: generation.aspectRatio }
             : {}),
+          ...(images && images.versions.length > 1 ? { versiones: images.versions.length } : {}),
+          ...(latestAttempt ? { ultimoIntento: latestAttempt } : {}),
         };
         return { ...part, output: next };
       }),
     };
   });
+}
+
+/** Post-F12 PR3: el último intento de otra versión, cuando la propuesta ya tiene una lista. */
+const LATEST_ATTEMPT_TEXT: Record<LatestAttempt, string> = {
+  generando: "el creator pidió otra versión y se está generando ahora; todavía no está lista",
+  fallo:
+    "el creator pidió otra versión y falló (no se le cobró); su imagen sigue en su Biblioteca y puede reintentar desde el chat",
+  rechazada:
+    "el creator pidió otra versión y el filtro del proveedor la rechazó (no se le cobró); su imagen sigue en su Biblioteca",
+};
+
+/** Lo que se suma a la línea de una propuesta con versiones (vacío si no tiene). */
+function versionsText(versions: number | undefined, latestAttempt: LatestAttempt | undefined) {
+  return [
+    versions
+      ? ` Tiene ${String(versions)} versiones (el creator sacó otras desde el chat); la que se ve es la que él eligió, y la descripción es la de esa.`
+      : "",
+    latestAttempt ? ` Además, ${LATEST_ATTEMPT_TEXT[latestAttempt]}.` : "",
+  ].join("");
 }
 
 const STATE_TEXT: Record<ImageState, string> = {
@@ -341,6 +403,7 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
   return (
     `[Imagen que propusiste (id ${shortId(output.proposalId)}, ${output.aspectRatio}): ` +
     `"${description}". Estado hoy: ${STATE_TEXT[output.estado]}.` +
+    versionsText(output.versiones, output.ultimoIntento) +
     `${edited.length > 0 ? ` Ojo: ${edited.join(", ")}.` : ""}]`
   );
 }
@@ -361,10 +424,13 @@ export function summarizedImagesBlock(
   const proposals = proposalsIn(history.slice(0, through + 1)).slice(-SUMMARIZED_IMAGES_SHOWN);
   if (proposals.length === 0) return "";
   const lines = proposals.map((proposal) => {
-    const generation = generations?.get(proposal.proposalId);
+    const images = generations?.get(proposal.proposalId);
+    const generation = images ? representativeOf(images) : undefined;
     const description = safeName(generation?.description ?? proposal.description, 300);
     const ratio = generation?.aspectRatio ?? proposal.aspectRatio;
-    return `- ${shortId(proposal.proposalId)} (${ratio}), ${STATE_TEXT[stateOf(proposal.proposalId, generations)]}: "${description}"`;
+    const versions = images && images.versions.length > 1 ? images.versions.length : undefined;
+    const latestAttempt = images ? (latestAttemptOf(images) ?? undefined) : undefined;
+    return `- ${shortId(proposal.proposalId)} (${ratio}), ${STATE_TEXT[stateOf(proposal.proposalId, generations)]}: "${description}"${versionsText(versions, latestAttempt) ? `.${versionsText(versions, latestAttempt)}` : ""}`;
   });
   return `Imágenes que propusiste antes en esta conversación, con su estado de hoy:\n${lines.join("\n")}`;
 }

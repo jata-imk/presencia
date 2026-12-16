@@ -521,7 +521,7 @@ function logImagenChat(sembrada: ImagenChatSembrada): void {
   console.log(
     `· Imagen en el chat: ${String(sembrada.propuestas)} propuestas en ` +
       `"Imagen en el chat: propuestas de ejemplo" (${String(sembrada.sinGenerar)} sin generar, ` +
-      "una de hace 9 días; lista, falló, rechazada y eliminada).",
+      "una de hace 9 días; lista, falló, rechazada y eliminada; una con tres versiones y otra cuya segunda versión falló).",
   );
 }
 

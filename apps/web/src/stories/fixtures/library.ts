@@ -211,6 +211,8 @@ export const libraryGeneration = (
   generator: 1,
   assetId: null,
   createdAt: ago(0.01),
+  settledAt: null,
+  chosenAt: null,
   ...over,
 });
 

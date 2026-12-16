@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lt, or, sql } from "drizzle-orm";
 import { chats, imageGenerations } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { IMAGE_BATCH_CHANGED_CHANNEL, encodeImageBatchChanged } from "../realtime/card-events.js";
@@ -140,17 +140,79 @@ export class ImageGenerationsRepository {
   }
 
   /**
-   * F12 PR11: las generaciones de un chat, la más nueva de cada propuesta
-   * (reintentar deja la vieja fallida y agrega otra con la misma llave). En
-   * el orden en que se pidieron, para que la respuesta no dependa del uuid.
+   * F12 PR11: las generaciones de un chat que pinta su bloque. De cada
+   * propuesta, la más nueva (reintentar deja la vieja fallida y agrega otra
+   * con la misma llave) y, desde el PR3 post-F12, todas las versiones que
+   * salieron y siguen en Biblioteca (shared `proposalImages` las cruza). Las
+   * fallidas viejas no: ya no dicen nada. En el orden en que se pidieron,
+   * para que la respuesta no dependa del uuid.
    */
-  async latestForChat(tx: Tx, chatId: string): Promise<ImageGenerationRow[]> {
-    const rows = await tx
+  async forChat(tx: Tx, chatId: string): Promise<ImageGenerationRow[]> {
+    const ofChat = and(
+      eq(imageGenerations.chatId, chatId),
+      eq(imageGenerations.origin, CHAT_ORIGIN),
+    );
+    const latest = await tx
       .selectDistinctOn([imageGenerations.requestId])
       .from(imageGenerations)
-      .where(and(eq(imageGenerations.chatId, chatId), eq(imageGenerations.origin, CHAT_ORIGIN)))
+      .where(ofChat)
       .orderBy(asc(imageGenerations.requestId), desc(imageGenerations.createdAt));
-    return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const versions = await tx
+      .select()
+      .from(imageGenerations)
+      .where(
+        and(ofChat, eq(imageGenerations.status, "succeeded"), isNotNull(imageGenerations.assetId)),
+      );
+    const byId = new Map([...latest, ...versions].map((row) => [row.id, row]));
+    return [...byId.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
+  /**
+   * Post-F12 PR3: lo mismo que `forChat`, de una sola propuesta: su último
+   * intento y sus versiones vivas.
+   */
+  async forRequest(tx: Tx, chatId: string, requestId: string): Promise<ImageGenerationRow[]> {
+    const latest = await this.latestForRequest(tx, chatId, requestId);
+    if (!latest) return [];
+    const versions = await tx
+      .select()
+      .from(imageGenerations)
+      .where(
+        and(
+          eq(imageGenerations.chatId, chatId),
+          eq(imageGenerations.origin, CHAT_ORIGIN),
+          eq(imageGenerations.requestId, requestId),
+          eq(imageGenerations.status, "succeeded"),
+          isNotNull(imageGenerations.assetId),
+        ),
+      );
+    return [latest, ...versions.filter((row) => row.id !== latest.id)];
+  }
+
+  /**
+   * Post-F12 PR3: elegir una versión en la tira del bloque del chat. Solo una
+   * que salió y sigue en Biblioteca, de ese chat; null si no (ajena, de otro
+   * chat, fallida o borrada).
+   */
+  async setChosen(
+    tx: Tx,
+    chatId: string,
+    generationId: string,
+  ): Promise<ImageGenerationRow | null> {
+    const [row] = await tx
+      .update(imageGenerations)
+      .set({ chosenAt: new Date() })
+      .where(
+        and(
+          eq(imageGenerations.id, generationId),
+          eq(imageGenerations.chatId, chatId),
+          eq(imageGenerations.origin, CHAT_ORIGIN),
+          eq(imageGenerations.status, "succeeded"),
+          isNotNull(imageGenerations.assetId),
+        ),
+      )
+      .returning();
+    return row ?? null;
   }
 
   /**

@@ -312,9 +312,19 @@ El mismo botón del borrador (ADR-025, F10.7), ahora en el modal de Biblioteca y
 
 - **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), y junto a "Reintentar" cuando falló. Con un solo generador configurado no aparece; con dos es un botón con su fuerte en el tooltip ("Mejor para ilustración"); con tres o más abre la lista. Nunca dice qué modelo es.
 - **"Generar" es siempre el principal.** "Reintentar" repite el generador de la que falló, y "Con otro generador" ofrece los demás (el principal incluido, si la que falló era del 2).
-- **Con la imagen lista, nada nuevo:** otra versión de la misma propuesta es el PR siguiente (versiones en el bloque del chat). En Biblioteca, "Generar otra" sigue empezando de cero.
+- **Con la imagen lista:** en el bloque del chat, ver "Versiones en el bloque del chat" abajo. En Biblioteca, "Generar otra" sigue empezando de cero.
 - **Mismo precio**: una imagen cuesta lo mismo con cualquier generador.
 - **Lo que no cambia:** la directa del chat y "Generar" en Telegram van con el principal. Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
+
+### Versiones en el bloque del chat (post-F12 PR3)
+
+Con la imagen lista, el bloque ofrece sacar otra de la misma propuesta, como el borrador (decisiones de Jose, 2026-12-15):
+
+- **«Otra versión»** repite el generador de la que ves; **«Con otro generador»** ofrece los demás. Van en una fila discreta bajo "Ver en Biblioteca" y "Descargar". Cada versión se cobra como una imagen. La descripción no se edita aquí: para cambiar lo que se ve, se le pide al asistente, y eso es otro bloque.
+- **La tira de versiones** aparece con dos o más. Tocar una la vuelve **la imagen del bloque, y se queda así** al recargar; el asistente también sabe cuál es. Una versión nueva queda elegida sola. Todas viven en Biblioteca; si borras una de ahí, sale de la tira.
+- **Si la nueva falla o la rechazan**, el bloque dice que falló o que la rechazaron (con "Reintentar" o la descripción editable, como siempre), y la tira sigue debajo para volver a una que sí salió. Mientras se dibuja, dice "Generando otra versión…".
+- **El asistente** ve la propuesta como lista mientras tenga alguna versión, cuántas tiene, y si la última que pediste va en camino, falló o la rechazaron.
+- **En Telegram** no hay versiones: llega la foto de la que se generó ahí.
 
 ### Cómo lo usa el asistente (F12 PR11a-2b)
 
@@ -526,7 +536,7 @@ card de publicación: no tiene red, ni estado, ni panel).
 | ----------------- | --------------------------------------------------------------------------------------------------------- |
 | Propuesta         | La descripción, la proporción (editable) y "Generar · X% de tu cuota"                                     |
 | Generando         | El mismo bloque con la imagen en proceso. También es el estado inicial cuando el creator la pidió directo |
-| Lista             | La imagen, "Ver en Biblioteca" y "Descargar"                                                              |
+| Lista             | La imagen, "Ver en Biblioteca" y "Descargar"; «Otra versión», «Con otro generador» y la tira (post-F12)   |
 | Falló / Rechazada | Mismo copy que el modal, con "Reintentar" (y "Con otro generador", ver arriba)                            |
 | Sin cuota         | "Te quedaste sin cuota este mes" + "Ver plan"                                                             |
 

@@ -46,6 +46,7 @@ import {
   earlierProposalsIn,
   imageProposalIdsIn,
   lastUserMessage,
+  representativeOf,
   type ImageForContext,
 } from "./image-context.js";
 import { attachmentIdsToDescribe } from "./attachment-context.js";
@@ -811,7 +812,8 @@ export class ChatService {
         // Con lo que se generó, si el creator la editó: el modelo lo ve así
         // (image-context.ts) y copiarlo también es ESA (image.tool.ts).
         earlier: earlierProposalsIn(history).map((proposal) => {
-          const generation = imageGenerations?.get(proposal.proposalId);
+          const images = imageGenerations?.get(proposal.proposalId);
+          const generation = images ? representativeOf(images) : undefined;
           return generation
             ? {
                 ...proposal,

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { dayMonthLabel } from "../library/library.js";
 import {
   imageBlockStage,
+  imageBlockState,
   initialValues,
   isEditableStage,
   isValidDescription,
@@ -30,6 +31,8 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
   generator: 1,
   assetId: null,
   createdAt: "2026-11-10T15:00:00.000Z",
+  settledAt: null,
+  chosenAt: null,
   ...over,
 });
 
@@ -133,5 +136,72 @@ describe("pickNewer", () => {
     const reintento = gen({ id: "g2", batchId: "b2", createdAt: "2026-11-10T16:00:00.000Z" });
     expect(pickNewer(fallo, reintento)).toBe(reintento);
     expect(pickNewer(reintento, fallo)).toBe(reintento);
+  });
+});
+
+describe("imageBlockState (post-F12 PR3: versiones)", () => {
+  const at = (min: number) =>
+    new Date(Date.parse("2026-11-10T15:00:00.000Z") + min * 60_000).toISOString();
+  const lista = (n: number, over: Partial<LibraryGenerationDto> = {}) =>
+    gen({
+      id: `g${String(n)}`,
+      batchId: `b${String(n)}`,
+      status: "done",
+      assetId: `a${String(n)}`,
+      createdAt: at(n * 10),
+      settledAt: at(n * 10 + 1),
+      ...over,
+    });
+
+  it("sin generaciones es la propuesta (o generando, la directa)", () => {
+    expect(imageBlockState([])).toMatchObject({ stage: "propuesta", versions: [] });
+    expect(imageBlockState([], true).stage).toBe("generando");
+  });
+
+  it("la versión nueva queda elegida sola y se muestra", () => {
+    const state = imageBlockState([lista(1), lista(2)]);
+    expect(state).toMatchObject({ stage: "lista", shown: { id: "g2" }, chosen: { id: "g2" } });
+    expect(state.versions.map((v) => v.id)).toEqual(["g1", "g2"]);
+  });
+
+  it("elegir una vieja la vuelve la imagen del bloque", () => {
+    const state = imageBlockState([lista(1, { chosenAt: at(30) }), lista(2)]);
+    expect(state).toMatchObject({ stage: "lista", shown: { id: "g1" } });
+  });
+
+  it("otra versión en camino o que falló: manda el intento, con la tira", () => {
+    const enCamino = gen({ id: "g3", batchId: "b3", createdAt: at(30) });
+    expect(imageBlockState([lista(1), enCamino])).toMatchObject({
+      stage: "generando",
+      shown: { id: "g3" },
+      chosen: { id: "g1" },
+    });
+    const fallo = gen({ id: "g3", batchId: "b3", status: "failed", createdAt: at(30) });
+    expect(imageBlockState([lista(1), fallo]).stage).toBe("fallo");
+    // Volver a una versión después del fallo.
+    expect(imageBlockState([lista(1, { chosenAt: at(40) }), fallo])).toMatchObject({
+      stage: "lista",
+      shown: { id: "g1" },
+    });
+  });
+
+  it("una borrada de Biblioteca sale de la tira; sin versiones vivas, eliminada", () => {
+    const borrada = lista(2, { status: "deleted", assetId: null });
+    expect(imageBlockState([lista(1), borrada])).toMatchObject({
+      stage: "lista",
+      shown: { id: "g1" },
+    });
+    expect(imageBlockState([lista(1, { status: "deleted", assetId: null })]).stage).toBe(
+      "eliminada",
+    );
+  });
+});
+
+describe("pickNewer con chosenAt (post-F12 PR3)", () => {
+  it("del mismo lote y mismo estado, la elegida más tarde", () => {
+    const lista = gen({ status: "done", assetId: "a1" });
+    const elegida = { ...lista, chosenAt: "2026-11-10T16:00:00.000Z" };
+    expect(pickNewer(lista, elegida)).toBe(elegida);
+    expect(pickNewer(elegida, lista)).toBe(elegida);
   });
 });

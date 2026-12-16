@@ -678,6 +678,11 @@ export const imageGenerations = pgTable(
     style: text("style"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     settledAt: timestamp("settled_at", { withTimezone: true }),
+    // Post-F12 PR3: la última vez que el creator eligió esta versión en la
+    // tira del bloque del chat. La elegida de una propuesta es la de toque
+    // más reciente (`settled_at` o este), así una nueva queda elegida sola
+    // (shared `proposalImages`). Null si nunca se eligió a mano; solo `chat`.
+    chosenAt: timestamp("chosen_at", { withTimezone: true }),
   },
   (t) => [
     index("image_generations_batch").on(t.batchId),
@@ -707,7 +712,8 @@ export const imageGenerations = pgTable(
     uniqueIndex("image_generations_propuesta_en_vuelo")
       .on(t.userId, t.requestId)
       .where(sql`${t.origin} = 'chat' and ${t.status} = 'pending'`),
-    // F12 PR11: las generaciones de un chat, la más nueva por propuesta.
+    // F12 PR11: las generaciones de un chat, la más nueva por propuesta (y,
+    // desde post-F12 PR3, sus versiones).
     index("image_generations_chat")
       .on(t.chatId, t.requestId, t.createdAt)
       .where(sql`${t.chatId} is not null`),

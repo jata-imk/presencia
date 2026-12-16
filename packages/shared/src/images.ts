@@ -255,6 +255,13 @@ export const generateChatImageBodySchema = z.object({
   description: z.string().trim().min(3).max(2000),
   aspectRatio: imageAspectRatioSchema,
   generator: imageGeneratorSchema.default(1),
+  /**
+   * Post-F12 PR3: «Otra versión» o «Con otro generador» con la imagen ya
+   * lista. Sin esto, pedir una propuesta que ya salió contesta esa (la guarda
+   * contra el doble cobro de una pestaña vieja); con esto se dibuja otra. La
+   * directa y Telegram nunca lo mandan.
+   */
+  newVersion: z.boolean().optional(),
 });
 export type GenerateChatImageBody = z.input<typeof generateChatImageBodySchema>;
 
@@ -301,9 +308,20 @@ export interface LibraryGenerationDto {
   /** La imagen, cuando `status` es "done". */
   assetId: string | null;
   createdAt: string;
+  /** Cuándo terminó (null mientras va). */
+  settledAt: string | null;
+  /**
+   * Post-F12 PR3: la última vez que el creator la eligió en la tira de
+   * versiones del bloque del chat (null si nunca). Ver `proposalImages`.
+   */
+  chosenAt: string | null;
 }
 
-/** F12 PR11: GET /api/chats/:chatId/image-generations, la más nueva por propuesta. */
+/**
+ * F12 PR11: GET /api/chats/:chatId/image-generations. Desde el PR3 post-F12,
+ * por propuesta: el último intento y todas las versiones que salieron y
+ * siguen en Biblioteca (`proposalImages` las cruza).
+ */
 export interface ChatImageGenerationsDto {
   generations: LibraryGenerationDto[];
 }

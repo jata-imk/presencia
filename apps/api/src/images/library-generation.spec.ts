@@ -33,6 +33,7 @@ function row(overrides: Partial<ImageGenerationRow> = {}): ImageGenerationRow {
     style: "ilus",
     createdAt: new Date(NOW - 30_000),
     settledAt: null,
+    chosenAt: null,
     ...overrides,
   };
 }
@@ -52,6 +53,8 @@ describe("toLibraryGeneration", () => {
       generator: 1,
       assetId: null,
       createdAt: new Date(NOW - 30_000).toISOString(),
+      settledAt: null,
+      chosenAt: null,
     });
   });
 
