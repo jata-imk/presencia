@@ -402,6 +402,18 @@ export function folderLayer(folder: FolderForPrompt | null): string | null {
 }
 
 /**
+ * Las capas del creator sin lo que cambia por turno (canal y fecha): la voz
+ * efectiva y la carpeta. La usan el turno del chat (por assembleSystemPrompt)
+ * y «Reescribir» (card-rewrite.service.ts), que tiene que sonar igual que el
+ * chat donde nació la card, con las instrucciones de su carpeta.
+ */
+export function buildLayeredPrompt(layers: PromptLayers): string {
+  return [buildSystemPrompt(layers.voice), folderLayer(layers.folder)]
+    .filter((part): part is string => part !== null)
+    .join("\n\n");
+}
+
+/**
  * El sistema completo de un turno, en el orden del addendum F12.7 de ADR-006:
  * el prompt con la voz efectiva, la capa de la carpeta, el apéndice del canal
  * (si hay) y la fecha de hoy al final (today.ts dice por qué). Lo de la
@@ -411,12 +423,7 @@ export function folderLayer(folder: FolderForPrompt | null): string | null {
  * (revisión del PR8 de F11).
  */
 export function assembleSystemPrompt(layers: PromptLayers, channel: string, today: string): string {
-  return [
-    buildSystemPrompt(layers.voice),
-    folderLayer(layers.folder),
-    channelInstruction(channel),
-    today,
-  ]
+  return [buildLayeredPrompt(layers), channelInstruction(channel), today]
     .filter((part): part is string => part !== null)
     .join("\n\n");
 }

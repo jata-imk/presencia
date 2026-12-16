@@ -33,7 +33,9 @@ import { chargeUsageOf, getRateCard } from "../credits/rate-card.js";
 import { DbService } from "../db/db.service.js";
 import { ChatRepository } from "./chat.repository.js";
 import { cardIdsIn, withLiveCards, type LiveCard } from "./context-diet.js";
-import { buildSystemPrompt } from "./system-prompt.js";
+import { FoldersService } from "../folders/folders.service.js";
+import { readPromptLayers } from "./prompt-layers.js";
+import { buildLayeredPrompt, type PromptLayers } from "./system-prompt.js";
 
 // Pedirle un cambio a la IA sobre una card (F10.5 PR4, flujo 3 de los
 // cambios): "hazlo más corto". El resultado es una VERSIÓN de la misma card,
@@ -94,6 +96,7 @@ export class CardRewriteService {
     @Inject(CardsRepository) private readonly cards: CardsRepository,
     @Inject(CardContentService) private readonly content: CardContentService,
     @Inject(ChatRepository) private readonly chats: ChatRepository,
+    @Inject(FoldersService) private readonly folders: FoldersService,
   ) {}
 
   async rewrite(
@@ -130,6 +133,19 @@ export class CardRewriteService {
     return abort !== undefined;
   }
 
+  /**
+   * F12.7: la voz efectiva y la carpeta del chat donde nació la card, como el
+   * turno del chat (ChatService.loadPromptLayers). En su propia tx: una
+   * lectura fallida cae a la reescritura sin voz ni carpeta, como antes sin voz.
+   */
+  private loadLayers(userId: string, chatId: string | null): Promise<PromptLayers> {
+    return this.dbService
+      .runWithTenant(userId, (tx) =>
+        readPromptLayers(tx, { folders: this.folders, voices: this.voices }, chatId),
+      )
+      .catch((): PromptLayers => ({ voice: null, folder: null }));
+  }
+
   private async run(
     userId: string,
     cardId: string,
@@ -162,7 +178,7 @@ export class CardRewriteService {
     await this.credits.assertQuotaOr402(userId, getRateCard().minimumTurnUnits);
 
     const current = card.content as CardContent;
-    const voice = await this.voices.getDefaultForPrompt(userId).catch(() => null);
+    const layers = await this.loadLayers(userId, card.chatId);
     const modelo = this.ai.resolveForTask(TASK_KIND);
     const arranque = Date.now();
     const registrar = (usage: LanguageModelUsage, finishReason: unknown) =>
@@ -182,8 +198,9 @@ export class CardRewriteService {
       result = await generateObject({
         model: modelo.model,
         // El MISMO system prompt que el chat: la reescritura tiene que sonar
-        // como el resto de lo que Presencia escribe para este creator.
-        system: buildSystemPrompt(voice),
+        // como el resto de lo que Presencia escribe para este creator. F12.7:
+        // con la voz y las instrucciones de la carpeta del chat donde nació.
+        system: buildLayeredPrompt(layers),
         schema: REWRITE_SCHEMAS[current.archetype],
         prompt: rewritePrompt(current, card.network, instruction, transcript),
         abortSignal: signal,

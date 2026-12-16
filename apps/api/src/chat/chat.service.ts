@@ -59,6 +59,7 @@ import { ChatRepository, type ChatSummaryRow, type MessageRow } from "./chat.rep
 import { cardIdsIn, type CompressedCardOutput, type LiveCard } from "./context-diet.js";
 import { sanitizeInterruptedParts } from "./interrupted-turn.js";
 import { lastTurnOf, storableMessageId } from "./last-user-message.js";
+import { readPromptLayers } from "./prompt-layers.js";
 import { assembleSystemPrompt, type PromptLayers } from "./system-prompt.js";
 import { TurnCards } from "./turn-cards.js";
 import { buildReadLinkTool } from "../web/read-link.tool.js";
@@ -540,14 +541,13 @@ export class ChatService {
   // las dos, como sin voz: avisarlo en el log basta.
   private loadPromptLayers(userId: string, chatId: string): Promise<PromptLayers> {
     return this.dbService
-      .runWithTenant(userId, async (tx) => {
-        const folder = await this.foldersService.findForChat(tx, chatId);
-        const voice = await this.brandVoiceService.findForPrompt(tx, folder?.brandVoiceId ?? null);
-        return {
-          voice,
-          folder: folder ? { name: folder.name, instructions: folder.instructions } : null,
-        };
-      })
+      .runWithTenant(userId, (tx) =>
+        readPromptLayers(
+          tx,
+          { folders: this.foldersService, voices: this.brandVoiceService },
+          chatId,
+        ),
+      )
       .catch((error: unknown): PromptLayers => {
         console.error(
           `[chat] No se pudieron cargar la voz y la carpeta del chat ${chatId} para este turno:`,
