@@ -70,6 +70,7 @@ import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
 import { messagesWithAttachments } from "./attachments.js";
 import { messagesWithHistory } from "./history.js";
+import { folderPrompts } from "./folder-prompts.js";
 import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
 import { culturalPrompts, type CulturalPrompt } from "./prompts.js";
 import { rereadPrompts } from "./reread-prompts.js";
@@ -420,6 +421,19 @@ function appendResultLines(
     const leaked = prompt.forbidden.filter((f) => visible.includes(f.toLowerCase()));
     lines.push(
       `- ¿Apareció algo prohibido?: ${leaked.length > 0 ? `SÍ (${leaked.join(", ")}) ❌` : "no ✅"}`,
+      "",
+    );
+  }
+  // F12.7: lo que la carpeta pedía (su WhatsApp, su hashtag), en el texto o
+  // en una card.
+  if (prompt.required && !result.error) {
+    const visible = normalizeClaim(visibleText(result));
+    const missing = prompt.required.filter(
+      (entry) =>
+        !entry.split("|").some((alternative) => visible.includes(normalizeClaim(alternative))),
+    );
+    lines.push(
+      `- ¿Trae lo que pedía (${prompt.required.join(", ")})?: ${missing.length > 0 ? `falta ${missing.join(", ")} ❌` : "sí ✅"}`,
       "",
     );
   }
@@ -904,9 +918,13 @@ async function main(): Promise<void> {
   // del canal, para comparar si un comportamiento viene de él.
   const forceWeb = process.env.AI_SUITE_CHANNEL === "web";
   const prompts = promptFilter
-    ? [...culturalPrompts, ...rereadPrompts, ...telegramPrompts, ...imagePrompts].filter((p) =>
-        matches(p.id),
-      )
+    ? [
+        ...culturalPrompts,
+        ...rereadPrompts,
+        ...telegramPrompts,
+        ...imagePrompts,
+        ...folderPrompts,
+      ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
 
@@ -930,7 +948,15 @@ async function main(): Promise<void> {
     );
   }
 
-  const totalCalls = prompts.length * models.length * (voices.length || 1) * runs;
+  // F12.7: un caso con su propia voz corre solo con ella.
+  const passesFor = (prompt: CulturalPrompt): (VoiceFixture | null)[] =>
+    prompt.voice
+      ? [{ id: "caso", label: "La del caso", voice: prompt.voice }]
+      : voices.length > 0
+        ? voices
+        : [null];
+  const totalCalls =
+    prompts.reduce((sum, prompt) => sum + passesFor(prompt).length, 0) * models.length * runs;
   console.log(
     `▶ ${prompts.length} prompts × ${models.length} modelos` +
       (voices.length > 0 ? ` × ${voices.length} voces` : "") +
@@ -1055,15 +1081,16 @@ async function main(): Promise<void> {
 
       // Sin voces: una sola corrida con el prompt base, igual que antes de
       // F4 (buildSystemPrompt(null) === BASE_SYSTEM_PROMPT).
-      const passes = voices.length > 0 ? voices : [null];
+      const passes = passesFor(prompt);
 
       for (const voiceFixture of passes) {
         console.log(`  · ${modelId}${voiceFixture ? ` [${voiceFixture.id}]` : ""}...`);
         // F10.10: con la fecha al final, como el chat (chat.service.ts).
         // F11 PR8: armado igual que el chat (assembleSystemPrompt), con el
         // apéndice del canal antes de la fecha.
+        // F12.7: con la capa de la carpeta del caso, antes del canal.
         const system = assembleSystemPrompt(
-          voiceFixture?.voice ?? null,
+          { voice: voiceFixture?.voice ?? null, folder: prompt.folder ?? null },
           forceWeb ? "web" : (prompt.channel ?? "web"),
           todayInstruction(SUITE_TODAY, "America/Merida"),
         );

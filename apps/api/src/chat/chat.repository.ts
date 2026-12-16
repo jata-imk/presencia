@@ -52,11 +52,21 @@ const chatWithChannels = { ...getTableColumns(chats), channels: externalChannels
 
 @Injectable()
 export class ChatRepository {
-  async createChat(tx: Tx, userId: string, title?: string): Promise<ChatRow> {
+  async createChat(
+    tx: Tx,
+    userId: string,
+    title?: string,
+    /** F12.7: la carpeta donde nace; quien llama ya validó que es del tenant. */
+    folderId?: string,
+  ): Promise<ChatRow> {
     const [chat] = await tx
       .insert(chats)
       // Un título que se manda al crear es del creator: el automático no lo toca.
-      .values({ userId, ...(title ? { title, titleSource: "user" as const } : {}) })
+      .values({
+        userId,
+        ...(title ? { title, titleSource: "user" as const } : {}),
+        ...(folderId ? { folderId } : {}),
+      })
       .returning();
     if (!chat) throw new Error("No se pudo crear el chat");
     return chat;

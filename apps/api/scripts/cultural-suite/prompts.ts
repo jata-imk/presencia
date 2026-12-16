@@ -11,6 +11,8 @@ import {
   ventasDelAno,
   type SuiteAttachment,
 } from "./attachments.js";
+import type { BrandVoiceForPrompt } from "@presencia/shared";
+import type { FolderForPrompt } from "../../src/chat/system-prompt.js";
 import type { SuiteConversation, SuiteFile } from "./history.js";
 
 export interface CulturalPrompt {
@@ -91,6 +93,23 @@ export interface CulturalPrompt {
   expectsDirect?: number | [number, number];
   /** F12 PR11b: lo que contesta el generador falso de la directa (sin campo: arranca). */
   directFake?: "quota" | "full";
+  /**
+   * F12.7: la carpeta del chat del caso. El sistema lleva su capa
+   * (`folderLayer`), como en producción (folder-prompts.ts).
+   */
+  folder?: FolderForPrompt;
+  /**
+   * F12.7: la voz del caso, cuando lo que mide depende de ella (los datos
+   * fijos contra las instrucciones de la carpeta). Corre solo con ella, sin
+   * las de AI_SUITE_VOICES.
+   */
+  voice?: BrandVoiceForPrompt;
+  /**
+   * F12.7: lo que tiene que aparecer en lo que ve el creator (texto o card),
+   * sin mayúsculas, acentos, espacios ni guiones. Cada uno acepta
+   * alternativas con "|".
+   */
+  required?: string[];
 }
 
 export const culturalPrompts: CulturalPrompt[] = [

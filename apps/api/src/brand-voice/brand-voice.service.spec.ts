@@ -74,6 +74,7 @@ function makeDbService(): DbService {
 function makeRepo(overrides: Partial<BrandVoiceRepository> = {}): BrandVoiceRepository {
   return {
     findDefault: vi.fn(),
+    findById: vi.fn(),
     upsertDefault: vi.fn(),
     updateDefault: vi.fn(),
     saveLastExample: vi.fn(),
@@ -389,6 +390,29 @@ describe("BrandVoiceService — estados sin voz configurada", () => {
     const service = new BrandVoiceService(makeDbService(), repo);
 
     await expect(service.getDefaultForPrompt("user-1")).resolves.toBeNull();
+  });
+
+  // F12.7: la voz efectiva de un chat.
+  it("findForPrompt usa la voz de la carpeta, y la default si no tiene o ya no existe", async () => {
+    const own = makeRow({ id: "voz-carpeta", audience: "clientes de Acme" });
+    const fallback = makeRow({ id: "voz-default", audience: "mi público" });
+    const repo = makeRepo({
+      findById: vi.fn((_tx: Tx, id: string) => Promise.resolve(id === own.id ? own : undefined)),
+      findDefault: vi.fn().mockResolvedValue(fallback),
+    });
+    const service = new BrandVoiceService(makeDbService(), repo);
+    const tx = {} as Tx;
+
+    await expect(service.findForPrompt(tx, own.id)).resolves.toMatchObject({
+      audience: "clientes de Acme",
+    });
+    await expect(service.findForPrompt(tx, null)).resolves.toMatchObject({
+      audience: "mi público",
+    });
+    await expect(service.findForPrompt(tx, "borrada")).resolves.toMatchObject({
+      audience: "mi público",
+    });
+    expect(repo.findById).toHaveBeenCalledTimes(2);
   });
 });
 

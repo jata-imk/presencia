@@ -24,6 +24,7 @@ import {
   MESSAGE_STATUSES,
   MODOS_ESTRATEGIA,
   ATTACHMENT_KINDS,
+  FOLDER_MEMORY_SCOPES,
   WEB_READ_STATUSES,
 } from "@presencia/shared";
 import { AI_TASK_KINDS, EMBEDDING_DIMENSIONS } from "../ai/provider-registry.js";
@@ -52,6 +53,9 @@ export const channel = pgEnum("channel", MESSAGE_CHANNELS);
 // con que nace; `auto` lo puso el modelo tras la primera respuesta; `user`
 // lo escribió el creator, y ése nunca se vuelve a tocar.
 export const chatTitleSource = pgEnum("chat_title_source", ["default", "auto", "user"]);
+
+// F12.7: con quién comparte memoria una carpeta (FOLDER_MEMORY_SCOPES, en shared).
+export const folderMemoryScope = pgEnum("folder_memory_scope", FOLDER_MEMORY_SCOPES);
 
 export const publicationArchetype = pgEnum("publication_archetype", [
   "visual_first",
@@ -369,8 +373,15 @@ export const folders = pgTable("folders", {
     .references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   icon: text("icon"),
-  // NULL → el chat resuelve a la voz default del usuario (COALESCE).
+  // NULL → el chat resuelve a la voz default del usuario
+  // (BrandVoiceService.findForPrompt). F12.7 PR3 le da UI.
   brandVoiceId: uuid("brand_voice_id").references(() => brandVoices.id, { onDelete: "set null" }),
+  // F12.7: lo que el creator le pide al asistente en los chats de esta
+  // carpeta. Viaja en el prompt (system-prompt.ts, folderLayer); el tope
+  // (FOLDER_INSTRUCTIONS_MAX) lo pone Zod.
+  instructions: text("instructions"),
+  // F12.7: `folder` aísla la memoria de la carpeta (F12.7 PR4 la aplica).
+  memoryScope: folderMemoryScope("memory_scope").notNull().default("shared"),
   position: bigint("position", { mode: "number" }).notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

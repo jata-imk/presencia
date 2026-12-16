@@ -50,6 +50,19 @@ export class BrandVoiceService {
     });
   }
 
+  /**
+   * F12.7: la voz efectiva de un chat, dentro de la tx con tenant de quien
+   * llama (ChatService la lee junto con la carpeta del chat): la de su carpeta
+   * (`folders.brand_voice_id`) o, si no tiene, la default. Una voz que ya no
+   * existe o no es del tenant (el RLS la filtra) también cae a la default.
+   */
+  async findForPrompt(tx: Tx, voiceId: string | null): Promise<BrandVoiceForPrompt | null> {
+    const row =
+      (voiceId ? await this.repo.findById(tx, voiceId) : undefined) ??
+      (await this.repo.findDefault(tx));
+    return row ? this.toPromptShape(row) : null;
+  }
+
   // PUT — paso "Voz" del onboarding: crea la default con los 3 campos
   // obligatorios. UPSERT atómico en el repository (brand-voice.repository.ts)
   // — reenviar el paso (doble-click) no crea una segunda fila ni truena

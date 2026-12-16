@@ -1335,7 +1335,7 @@ Borrar un chat borra su memoria; archivarlo no. No se cobra:
 buscar e indexar cuestan menos de una unidad. La memoria es
 global: un CM que lleva varios clientes la tiene compartida
 entre todos, y "Solo esta carpeta" llega con las carpetas con
-contexto (fase después de F12).
+contexto (F12.7).
 
 ### Leer enlaces y buscar en la web (F10.10)
 
@@ -1440,8 +1440,9 @@ creator toca Iniciar en Telegram.
 ### Las carpetas tipo Projects
 
 **Qué son:** Las carpetas del sidebar que agrupan chats.
-Pero NO son solo agrupaciones visuales — comparten contexto
-entre los chats que contienen.
+Pero NO son solo agrupaciones visuales: desde F12.7, una
+carpeta es un espacio de trabajo por cliente o negocio, y
+sus chats escriben con su contexto.
 
 **Por qué tienen contexto compartido:** Para CMs freelance
 (persona secundaria), cada cliente requiere su propia voz,
@@ -1456,12 +1457,31 @@ descriptivo. "Carpetas" es entendido por cualquier usuario.
 Internamente se comportan como projects, pero externamente
 se llaman carpetas.
 
-**Qué pueden contener:**
+**Cómo se suma al contexto del creator:** La carpeta suma
+a lo del creator (su Voz de marca, sus datos fijos) y, si
+chocan, manda la carpeta, porque es lo más específico. Así
+lo hacen los proyectos de ChatGPT y de Claude. Ejemplo: un
+CM con los datos fijos de su agencia escribe en la carpeta
+"Cliente: Café La Ceiba" y el post lleva el WhatsApp del
+café, no el de la agencia. Lo que la carpeta no puede cambiar
+son las reglas del asistente: sigue tuteando, sin voseo, y
+sin inventar datos.
 
-- Documentos de referencia (PDFs, imágenes, briefs)
-- Instrucciones personalizadas (system prompt específico
-  por carpeta)
-- Memoria persistente entre chats (V2)
+**Qué tienen hoy:**
+
+- **Instrucciones** (F12.7 PR1): lo que el creator le pide
+  al asistente en los chats de esa carpeta, hasta 4,000
+  caracteres. Viajan en cada turno de sus chats, también por
+  Telegram si el tema está en la carpeta. Una carpeta sin
+  instrucciones no cambia nada.
+- **Nuevo chat en esta carpeta** (F12.7 PR1, en la API): el
+  chat nace dentro y usa su contexto desde el primer mensaje.
+
+**Lo que llega en F12.7:** la pantalla de la carpeta (PR2),
+una Voz de marca propia por carpeta (PR3), la memoria "solo
+esta carpeta" con el banner (PR4), sus archivos: documentos
+subidos e imágenes de Biblioteca (PR5), y el resumen de
+memoria por carpeta (PR6 y PR7).
 
 ### El banner de contexto en conversaciones de carpeta
 

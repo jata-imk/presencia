@@ -90,6 +90,11 @@ export class BrandVoiceRepository {
     return row;
   }
 
+  async findById(tx: Tx, id: string): Promise<BrandVoiceRow | undefined> {
+    const [row] = await tx.select().from(brandVoices).where(eq(brandVoices.id, id));
+    return row;
+  }
+
   // UPSERT atómico en una sola sentencia (hallazgo del code review de
   // PR 1): find-then-insert dejaba una ventana de carrera entre dos PUT
   // concurrentes (doble-click en el paso "Voz" del onboarding) — el

@@ -533,6 +533,13 @@
       "when": 1797391605198,
       "tag": "0075_imagen_chat_elegida",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797396866113,
+      "tag": "0076_carpetas_con_contexto",
+      "breakpoints": true
     }
   ]
 }
