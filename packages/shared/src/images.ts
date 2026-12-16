@@ -66,6 +66,15 @@ export function requestedGenerator(body: {
   return (body.provider && legacyGenerator(body.provider)) ?? body.generator ?? 1;
 }
 
+/**
+ * El generador con que se repite un pedido guardado («Reintentar»): el mismo,
+ * salvo que ya no esté en la lista del servidor (el .env se acortó); entonces
+ * el principal, para que no quede un 400 sin salida.
+ */
+export function retryableGenerator(generator: number | undefined, count: number): number {
+  return generator !== undefined && generator >= 1 && generator <= count ? generator : 1;
+}
+
 /** El generador de un trabajo guardado, nuevo (`generator`) o de antes de F10.7 (`provider`). */
 export function jobGenerator(job: {
   generator?: number;

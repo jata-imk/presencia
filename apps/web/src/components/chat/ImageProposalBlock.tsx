@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { assetContentUrl, type ImageAspectRatio } from "@presencia/shared";
+import { assetContentUrl, retryableGenerator, type ImageAspectRatio } from "@presencia/shared";
 import {
   imageBlockStage,
   initialValues,
@@ -454,7 +454,7 @@ export function ImageProposalBlock({
       outcome={outcome}
       dateLabel={dateLabel}
       assetId={generation?.assetId ?? null}
-      retryGenerator={generation?.generator ?? 1}
+      retryGenerator={retryableGenerator(generation?.generator, config?.generatorCount ?? 1)}
       onGenerate={(generator) => {
         setEditing(false);
         void generate(

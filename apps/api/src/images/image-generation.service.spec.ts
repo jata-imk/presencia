@@ -1296,6 +1296,16 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         }
       });
 
+      it("si el generador de la anterior ya no está en la lista, la repite con el principal (review de #249)", async () => {
+        const conDos = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
+        const b = body();
+        const first = await conDos.requestFromChat(userId, chatId, { ...b, generator: 2 });
+        await settleRow(first.id, "failed");
+        const conUno = make(fake());
+        const out = await conUno.requestDirect(userId, chatId, b, ["generating", "done"], true);
+        expect(out).toMatchObject({ kind: "started", generation: { generator: 1 } });
+      });
+
       it("lo empezado desde un mensaje: en vuelo o entregado, no lo fallido ni lo de antes", async () => {
         const service = make(fake());
         const antes = await service.requestFromChat(userId, chatId, body());

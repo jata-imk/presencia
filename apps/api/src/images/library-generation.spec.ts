@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_JOB_STALE_MS } from "@presencia/shared";
+import { IMAGE_JOB_STALE_MS, retryableGenerator } from "@presencia/shared";
 import type { ImageGenerationRow } from "./image-generations.repository.js";
 import { isStale, toLibraryGeneration } from "./library-generation.js";
 
@@ -106,5 +106,14 @@ describe("toLibraryGeneration", () => {
     const dto = toLibraryGeneration(row({ style: null, description: null }), NOW);
     expect(dto.style).toBe("foto");
     expect(dto.description).toBe(row().prompt);
+  });
+});
+
+describe("retryableGenerator", () => {
+  it("repite el generador si sigue en la lista; si no (o no hay), el principal", () => {
+    expect(retryableGenerator(2, 2)).toBe(2);
+    expect(retryableGenerator(2, 1)).toBe(1);
+    expect(retryableGenerator(undefined, 3)).toBe(1);
+    expect(retryableGenerator(0, 3)).toBe(1);
   });
 });

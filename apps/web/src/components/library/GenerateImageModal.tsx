@@ -14,6 +14,7 @@ import {
   IMAGE_STYLES,
   assetContentUrl,
   imageStyleDef,
+  retryableGenerator,
   type ImageAspectRatio,
   type ImageStyle,
   type LibraryGenerationDto,
@@ -495,7 +496,10 @@ export function GenerateImageModal({
         percent={config?.generatePercent ?? null}
         generatorCount={config?.generatorCount ?? 1}
         generatorStrengths={config?.generatorStrengths ?? []}
-        retryGenerator={current?.batchId === shown ? current.generator : 1}
+        retryGenerator={retryableGenerator(
+          current?.batchId === shown ? current.generator : undefined,
+          config?.generatorCount ?? 1,
+        )}
         busy={busy}
         assetId={stage === "done" ? (current?.assetId ?? null) : null}
         textareaRef={textarea}

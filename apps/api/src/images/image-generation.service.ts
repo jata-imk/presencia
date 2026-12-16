@@ -473,7 +473,9 @@ export class ImageGenerationService {
               requestId: body.requestId,
               description: latest.description,
               aspectRatio: latest.aspectRatio,
-              generator: latest.generator,
+              // Si ese generador ya no está en la lista (el .env se acortó),
+              // el principal: si no, la propuesta no se podría volver a pedir.
+              generator: this.providerFor(latest.generator) ? latest.generator : 1,
             }
           : body,
       );
