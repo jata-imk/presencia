@@ -49,9 +49,17 @@ describe("toLibraryGeneration", () => {
       description: "Una taza de café",
       aspectRatio: "4:5",
       style: "ilus",
+      generator: 1,
       assetId: null,
       createdAt: new Date(NOW - 30_000).toISOString(),
     });
+  });
+
+  it("el generador sale de provider_slot; las filas de antes de F10.7 se leen como 1 y 2", () => {
+    expect(toLibraryGeneration(row({ providerSlot: "3" }), NOW).generator).toBe(3);
+    expect(toLibraryGeneration(row({ providerSlot: "primary" }), NOW).generator).toBe(1);
+    expect(toLibraryGeneration(row({ providerSlot: "alternate" }), NOW).generator).toBe(2);
+    expect(toLibraryGeneration(row({ providerSlot: "basura" }), NOW).generator).toBe(1);
   });
 
   it("pendiente pasado el corte: fallida, aunque nadie la haya liquidado", () => {

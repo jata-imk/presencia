@@ -1,6 +1,7 @@
 import {
   IMAGE_JOB_STALE_MS,
   imageStyleDef,
+  legacyGenerator,
   type ImageAspectRatio,
   type ImageStyle,
   type LibraryGenerationDto,
@@ -57,7 +58,21 @@ export function toLibraryGeneration(
     description: row.description ?? row.prompt,
     aspectRatio: row.aspectRatio as ImageAspectRatio,
     style: imageStyleDef(row.style as ImageStyle | null).id,
+    generator: generatorOfSlot(row.providerSlot),
     assetId: status === "done" ? row.assetId : null,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+/**
+ * La columna `provider_slot` de `image_generations` es texto: desde F10.7
+ * guarda la posición del generador ("1", "2"…); las filas de antes dicen
+ * "primary" o "alternate" (= 1 y 2), y una que quedó pendiente durante el
+ * deploy se lee igual.
+ */
+export function generatorOfSlot(slot: string): number {
+  const legacy = legacyGenerator(slot);
+  if (legacy !== null) return legacy;
+  const n = Number(slot);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
 }

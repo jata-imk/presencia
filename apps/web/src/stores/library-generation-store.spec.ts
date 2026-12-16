@@ -30,6 +30,7 @@ const gen = (batchId: string, over: Partial<LibraryGenerationDto> = {}): Library
   description: "Una taza de café",
   aspectRatio: "4:5",
   style: "foto",
+  generator: 1,
   assetId: null,
   createdAt: "2026-11-30T12:00:00.000Z",
   ...over,

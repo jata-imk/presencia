@@ -1190,6 +1190,54 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       expect(mine).toEqual([expect.objectContaining({ id: retry.id, status: "generating" })]);
     });
 
+    // Post-F12 PR2: «Con otro generador» en la suelta (chat y Biblioteca).
+    it("con otro generador: la fila guarda el 2, el worker dibuja con el 2 y el GET lo dice", async () => {
+      const segundo = new FakeImageProvider();
+      const service = make({ generators: [new FakeImageProvider(), segundo] });
+      const b = { ...body(), generator: 2 };
+      const dto = await service.requestFromChat(userId, chatId, b);
+      expect(dto).toMatchObject({ status: "generating", generator: 2 });
+      const [row] = await batchRows(dto.batchId);
+      expect(row).toMatchObject({ providerSlot: "2" });
+
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+      expect(segundo.requests).toHaveLength(1);
+      const mine = (await service.chatGenerations(userId, chatId)).find(
+        (g) => g.requestId === b.requestId,
+      );
+      expect(mine).toMatchObject({ status: "done", generator: 2 });
+    });
+
+    it("en Biblioteca también: con el 2, la fila y el worker usan el 2; sin él, el 1", async () => {
+      const segundo = new FakeImageProvider();
+      const service = make({ generators: [new FakeImageProvider(), segundo] });
+      const sinGenerador = await service.requestLoose(userId, {
+        description: "Una taza de café",
+        aspectRatio: "1:1",
+      });
+      expect(sinGenerador.generator).toBe(1);
+      await settleRow(sinGenerador.id, "failed");
+
+      const dto = await service.requestLoose(userId, {
+        description: "Una taza de café",
+        aspectRatio: "1:1",
+        generator: 2,
+      });
+      expect(dto.generator).toBe(2);
+      await service.run({ userId, cardId: null, batchId: dto.batchId });
+      expect(segundo.requests).toHaveLength(1);
+    });
+
+    it("un generador que no está en la lista es un 400 sin fila", async () => {
+      const service = make(fake());
+      const before = (await chatRows()).length;
+      await expect(
+        service.requestFromChat(userId, chatId, { ...body(), generator: 3 }),
+      ).rejects.toThrow(/Ese generador no está configurado/);
+      expect(await chatRows()).toHaveLength(before);
+      expect(enqueue).not.toHaveBeenCalled();
+    });
+
     // F12 PR11b: la directa del chat. Nunca lanza, y no cobra dos veces la
     // misma propuesta.
     describe("requestDirect", () => {
@@ -1225,6 +1273,26 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
             kind: "started",
             generation: { description: esperada ?? b.description },
           });
+        }
+      });
+
+      it("la propuesta anterior repite el generador que eligió el creator; la rehecha va con el 1", async () => {
+        const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
+        for (const [keepRequested, esperado] of [
+          [true, 2],
+          [false, 1],
+        ] as const) {
+          const b = body();
+          const first = await service.requestFromChat(userId, chatId, { ...b, generator: 2 });
+          await settleRow(first.id, "failed");
+          const out = await service.requestDirect(
+            userId,
+            chatId,
+            b,
+            ["generating", "done"],
+            keepRequested,
+          );
+          expect(out).toMatchObject({ kind: "started", generation: { generator: esperado } });
         }
       });
 

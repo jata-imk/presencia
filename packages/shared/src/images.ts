@@ -220,26 +220,34 @@ export const IMAGES_PER_GENERATION = 1;
 /**
  * "Generar imagen" en Biblioteca: una imagen sin card ni borrador. No hay red
  * que acote la proporción, así que valen las tres; el estilo, si no viene, es
- * el de la Voz de marca. Sin generador alterno: el modal no lo ofrece.
+ * el de la Voz de marca. `generator` (post-F12): «Con otro generador» del
+ * modal; sin él, el principal.
  */
 export const generateLibraryImageBodySchema = z.object({
   description: z.string().trim().min(3).max(2000),
   aspectRatio: imageAspectRatioSchema,
   style: imageStyleSchema.optional(),
+  generator: imageGeneratorSchema.default(1),
 });
-export type GenerateLibraryImageBody = z.infer<typeof generateLibraryImageBodySchema>;
+/**
+ * Lo que viaja (sin `generator` = el principal): la web, Telegram y la tool
+ * del chat lo arman sin pasar por el schema.
+ */
+export type GenerateLibraryImageBody = z.input<typeof generateLibraryImageBodySchema>;
 
 /**
  * F12 PR11: "Generar" en una propuesta de imagen del asistente. Como la de
  * Biblioteca, pero sin estilo (en el chat no hay selector: usa el de la voz)
  * y con la propuesta de la que sale (`proposalId` de la tool del chat).
+ * `generator`: el mismo de Biblioteca («Con otro generador» del bloque).
  */
 export const generateChatImageBodySchema = z.object({
   requestId: z.uuid(),
   description: z.string().trim().min(3).max(2000),
   aspectRatio: imageAspectRatioSchema,
+  generator: imageGeneratorSchema.default(1),
 });
-export type GenerateChatImageBody = z.infer<typeof generateChatImageBodySchema>;
+export type GenerateChatImageBody = z.input<typeof generateChatImageBodySchema>;
 
 /**
  * Cómo va una imagen suelta. No hay card que guarde el trabajo: el estado se
@@ -276,6 +284,11 @@ export interface LibraryGenerationDto {
   description: string;
   aspectRatio: ImageAspectRatio;
   style: ImageStyle;
+  /**
+   * El generador que se pidió (1 = el principal; post-F12). «Reintentar»
+   * repite este; nunca dice cuál modelo es.
+   */
+  generator: number;
   /** La imagen, cuando `status` es "done". */
   assetId: string | null;
   createdAt: string;

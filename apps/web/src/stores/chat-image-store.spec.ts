@@ -34,6 +34,7 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
   description: "Fondo de acuarela",
   aspectRatio: "4:5",
   style: "foto",
+  generator: 1,
   assetId: null,
   createdAt: "2026-12-02T12:00:00.000Z",
   ...over,
@@ -63,10 +64,19 @@ describe("generate", () => {
     await store().generate(CHAT, "p1", VALUES);
     expect(apiFetch).toHaveBeenCalledWith(PATH, {
       method: "POST",
-      body: { requestId: "p1", ...VALUES },
+      body: { requestId: "p1", ...VALUES, generator: 1 },
     });
     expect(store().byRequest.p1?.status).toBe("generating");
     expect(store().sending).toEqual({});
+  });
+
+  it("«Con otro generador» manda el elegido", async () => {
+    apiFetch.mockResolvedValueOnce(gen());
+    await store().generate(CHAT, "p1", VALUES, 2);
+    expect(apiFetch).toHaveBeenCalledWith(PATH, {
+      method: "POST",
+      body: { requestId: "p1", ...VALUES, generator: 2 },
+    });
   });
 
   it("si el stream avisó que salió antes de que contestara el POST, se queda lista", async () => {

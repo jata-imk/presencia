@@ -31,6 +31,7 @@ import { dayMonthLabel } from "../../lib/library/library.js";
 import { generateButtonLabel, useImagesConfig } from "../../lib/use-images-config.js";
 import { useChatImageStore } from "../../stores/chat-image-store.js";
 import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
+import { OtherGeneratorButton } from "../images/OtherGenerator.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
 
 // La imagen que el asistente propone en el chat (F12 PR11a-2; Claude Design
@@ -52,6 +53,8 @@ const BUTTON =
   "flex items-center justify-center gap-2 rounded-md font-display text-sm font-semibold whitespace-nowrap transition-colors";
 const PRIMARY = `${BUTTON} h-10 w-full px-4 sm:h-9 sm:w-auto`;
 const GHOST = `${BUTTON} h-8 shrink-0 px-2 text-xs text-fg-secondary hover:bg-secondary hover:text-brand`;
+/** "Reintentar" y "Con otro generador": el secundario, a lo ancho en móvil como "Generar". */
+const SECONDARY = `${BUTTON} h-10 w-full border border-line bg-card px-4 text-brand hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-auto`;
 
 export interface ImageProposalViewProps {
   stage: ImageBlockStage;
@@ -61,6 +64,10 @@ export interface ImageProposalViewProps {
   onEditing: (editing: boolean) => void;
   /** El precio de una imagen; null mientras llega el config. */
   percent: number | null;
+  /** Cuántos generadores hay (con 2 o más, "Con otro generador"); 1 mientras llega el config. */
+  generatorCount: number;
+  /** Para qué es mejor cada uno (índice = generador − 1). */
+  generatorStrengths: (string | null)[];
   /** El POST va en vuelo. */
   busy: boolean;
   outcome: ImageBlockOutcome | null;
@@ -68,7 +75,10 @@ export interface ImageProposalViewProps {
   dateLabel: string | null;
   /** La imagen, cuando está lista. */
   assetId: string | null;
-  onGenerate: () => void;
+  /** El generador de la que falló: "Reintentar" repite ese. */
+  retryGenerator: number;
+  /** "Generar" pide el 1; "Reintentar", `retryGenerator`; "Con otro generador", el elegido. */
+  onGenerate: (generator: number) => void;
 }
 
 /** La vista, sin store: las historias la pintan en cada estado. */
@@ -79,10 +89,13 @@ export function ImageProposalView({
   editing,
   onEditing,
   percent,
+  generatorCount,
+  generatorStrengths,
   busy,
   outcome,
   dateLabel,
   assetId,
+  retryGenerator,
   onGenerate,
 }: ImageProposalViewProps) {
   const [viewing, setViewing] = useState(false);
@@ -93,7 +106,7 @@ export function ImageProposalView({
   const generateButton = (
     <button
       type="button"
-      onClick={onGenerate}
+      onClick={() => onGenerate(1)}
       disabled={!ready}
       aria-busy={busy}
       className={`${PRIMARY} ${
@@ -116,20 +129,36 @@ export function ImageProposalView({
     // si se encogiera en el mousedown, "Generar" se movería antes del mouseup
     // y el clic caería fuera (el clic sí llega, y "Generar" cierra la edición).
     <div
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-col gap-1"
       onMouseDown={(event) => {
         if (editing) event.preventDefault();
       }}
     >
-      <AspectRatioPicker
-        size="sm"
-        label="Proporción"
-        value={values.aspectRatio}
-        onChange={(aspectRatio) => onValues({ ...values, aspectRatio })}
-        disabled={busy}
-      />
-      <span className="hidden flex-1 sm:block" />
-      {!quota && generateButton}
+      <div className="flex flex-wrap items-center gap-2">
+        <AspectRatioPicker
+          size="sm"
+          label="Proporción"
+          value={values.aspectRatio}
+          onChange={(aspectRatio) => onValues({ ...values, aspectRatio })}
+          disabled={busy}
+        />
+        <span className="hidden flex-1 sm:block" />
+        {!quota && generateButton}
+      </div>
+      {/* En su fila y discreto, bajo "Generar": en los 460 px del bloque no
+          caben la proporción y los dos botones en una línea. */}
+      {!quota && generatorCount > 1 && (
+        <div className="flex justify-center sm:justify-end">
+          <OtherGeneratorButton
+            count={generatorCount}
+            strengths={generatorStrengths}
+            disabled={!ready}
+            onPick={onGenerate}
+            className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
+            iconSize={14}
+          />
+        </div>
+      )}
     </div>
   );
 
@@ -192,13 +221,13 @@ export function ImageProposalView({
         <Description text={values.description} />
         <Notice kind="error">{GENERATION_NOT_DONE_COPY.failed}</Notice>
         {!quota && (
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onGenerate}
+              onClick={() => onGenerate(retryGenerator)}
               disabled={busy}
               aria-busy={busy}
-              className={`${BUTTON} h-10 border border-line bg-card px-4 text-brand hover:bg-secondary sm:h-9`}
+              className={SECONDARY}
             >
               {busy ? (
                 <Loader2 size={15} className="motion-safe:animate-spin" aria-hidden />
@@ -207,6 +236,16 @@ export function ImageProposalView({
               )}
               Reintentar
             </button>
+            <OtherGeneratorButton
+              count={generatorCount}
+              strengths={generatorStrengths}
+              current={retryGenerator}
+              disabled={busy}
+              onPick={onGenerate}
+              className={SECONDARY}
+              wrapperClassName="flex w-full sm:w-auto"
+              iconSize={15}
+            />
           </div>
         )}
       </>
@@ -374,7 +413,7 @@ export function ImageProposalBlock({
   const outcome = useChatImageStore((s) => s.outcome[key]) ?? null;
   const busy = useChatImageStore((s) => s.sending[key] === true);
   const generate = useChatImageStore((s) => s.generate);
-  const percent = useImagesConfig()?.generatePercent ?? null;
+  const config = useImagesConfig();
   const timeZone = useTimezone();
 
   const [values, setValues] = useState(() => initialValues(proposal, generation));
@@ -408,17 +447,22 @@ export function ImageProposalBlock({
       onValues={setValues}
       editing={editing}
       onEditing={setEditing}
-      percent={percent}
+      percent={config?.generatePercent ?? null}
+      generatorCount={config?.generatorCount ?? 1}
+      generatorStrengths={config?.generatorStrengths ?? []}
       busy={busy}
       outcome={outcome}
       dateLabel={dateLabel}
       assetId={generation?.assetId ?? null}
-      onGenerate={() => {
+      retryGenerator={generation?.generator ?? 1}
+      onGenerate={(generator) => {
         setEditing(false);
-        void generate(chatId, key, {
-          description: values.description.trim(),
-          aspectRatio: values.aspectRatio,
-        });
+        void generate(
+          chatId,
+          key,
+          { description: values.description.trim(), aspectRatio: values.aspectRatio },
+          generator,
+        );
       }}
     />
   );

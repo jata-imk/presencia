@@ -48,6 +48,7 @@ export const chatGeneration = (
   description: DESCRIPCION_CITA,
   aspectRatio: "4:5",
   style: "foto",
+  generator: 1,
   assetId: status === "done" ? LIBRARY_GENERATED_ASSET_ID : null,
   createdAt: new Date().toISOString(),
   ...over,
