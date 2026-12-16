@@ -32,7 +32,6 @@ import {
   type LibraryGenerationStatus,
   type PublicationCardDto,
   jobGenerator,
-  legacyGenerator,
   requestedGenerator,
 } from "@presencia/shared";
 import { AiUsageService } from "../ai/ai-usage.service.js";
@@ -61,7 +60,7 @@ import {
   type ImageGenerationRow,
   type LooseOrigin,
 } from "./image-generations.repository.js";
-import { isStale, toLibraryGeneration } from "./library-generation.js";
+import { generatorOfSlot, isStale, toLibraryGeneration } from "./library-generation.js";
 import { CHAT_ORIGIN, LIBRARY_ORIGIN, isLooseOrigin } from "./origins.js";
 import { composeEditPrompt, composeImagePrompt } from "./image-prompt.js";
 import {
@@ -420,7 +419,7 @@ export class ImageGenerationService {
     // Sin estilo: en el chat no hay selector, va el de la voz (spec §4).
     return this.startLoose(
       userId,
-      { description: body.description, aspectRatio: body.aspectRatio },
+      { description: body.description, aspectRatio: body.aspectRatio, generator: body.generator },
       { kind: CHAT_ORIGIN, chatId, requestId: body.requestId },
     );
   }
@@ -452,8 +451,9 @@ export class ImageGenerationService {
    * rehacer la respuesta). Si tiene una en otro estado (falló, la rechazaron,
    * la borraron), se pide otra: con lo que se pidió esa vez si
    * `keepRequested` (una propuesta anterior: el creator pudo editarla en la
-   * web antes del clic), o con `body` si no (la directa de un mensaje que se
-   * rehace: reenviar el texto que el filtro ya rechazó no sirve).
+   * web antes del clic, o elegir otro generador), o con `body` si no (la
+   * directa de un mensaje que se rehace: reenviar el texto que el filtro ya
+   * rechazó no sirve).
    */
   async requestDirect(
     userId: string,
@@ -473,6 +473,9 @@ export class ImageGenerationService {
               requestId: body.requestId,
               description: latest.description,
               aspectRatio: latest.aspectRatio,
+              // Si ese generador ya no está en la lista (el .env se acortó),
+              // el principal: si no, la propuesta no se podría volver a pedir.
+              generator: this.providerFor(latest.generator) ? latest.generator : 1,
             }
           : body,
       );
@@ -567,7 +570,7 @@ export class ImageGenerationService {
     body: GenerateLibraryImageBody,
     origin: LooseOrigin,
   ): Promise<LibraryGenerationDto> {
-    const generator = 1;
+    const generator = body.generator ?? 1;
     const provider = this.requireProvider(generator);
     // Sin red no hay qué acote la proporción: valen las tres. El schema ya lo
     // valida; esto cubre a quien llame al servicio sin pasar por el schema.
@@ -1220,17 +1223,4 @@ function altFor(row: ImageGenerationRow, card: CardRow): string | undefined {
 
 function messageOf(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 500);
-}
-
-/**
- * La columna `provider_slot` de `image_generations` es texto: desde F10.7
- * guarda la posición del generador ("1", "2"…); las filas de antes dicen
- * "primary" o "alternate" (= 1 y 2), y una que quedó pendiente durante el
- * deploy se lee igual.
- */
-function generatorOfSlot(slot: string): number {
-  const legacy = legacyGenerator(slot);
-  if (legacy !== null) return legacy;
-  const n = Number(slot);
-  return Number.isInteger(n) && n >= 1 ? n : 1;
 }

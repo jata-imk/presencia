@@ -31,8 +31,16 @@ interface ChatImageState {
   sending: Record<string, true>;
   /** GET del chat: al abrirlo, al terminar el turno y al reconectar. */
   load: (chatId: string) => Promise<void>;
-  /** "Generar" o "Reintentar". Nunca lanza: lo que salga mal queda en `outcome` o en un toast. */
-  generate: (chatId: string, requestId: string, values: ImageBlockValues) => Promise<void>;
+  /**
+   * "Generar", "Reintentar" o "Con otro generador" (`generator`, 1 = el
+   * principal). Nunca lanza: lo que salga mal queda en `outcome` o en un toast.
+   */
+  generate: (
+    chatId: string,
+    requestId: string,
+    values: ImageBlockValues,
+    generator?: number,
+  ) => Promise<void>;
   /** Un aviso `image-batch` del stream (solo los del chat). */
   apply: (dto: LibraryGenerationDto) => void;
   /** Vuelve a pedir el chat cargado, si hay. */
@@ -112,14 +120,14 @@ export const useChatImageStore = create<ChatImageState>()(
         ...INITIAL,
         load,
 
-        generate: async (chatId, requestId, values) => {
+        generate: async (chatId, requestId, values, generator = 1) => {
           if (get().sending[requestId]) return;
           set((s) => ({
             sending: { ...s.sending, [requestId]: true },
             outcome: without(s.outcome, requestId),
           }));
           try {
-            receive(await requestChatImage(chatId, { requestId, ...values }));
+            receive(await requestChatImage(chatId, { requestId, ...values, generator }));
           } catch (error) {
             const quota = cuotaAgotadaDe(error);
             if (quota) {

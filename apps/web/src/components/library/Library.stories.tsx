@@ -16,6 +16,7 @@ import { LibraryDeleteDialog, LibrarySelectionBar } from "./LibrarySelection.js"
 import { LibraryNoResults, LibrarySkeleton } from "./LibraryStates.js";
 import { LibraryDropOverlay, UploadPanel } from "./LibraryUpload.js";
 import type { GenerationStage } from "../../lib/library/generation.js";
+import { IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
 import { groupByDate, type LibraryUpload } from "../../lib/library/library.js";
 import {
   LIBRARY_ASSETS,
@@ -461,11 +462,15 @@ function GenerateStory({
   initial = EMPTY_GENERATE_VALUES,
   busy = false,
   assetId = null,
+  generatorCount = IMAGES_CONFIG.generatorCount,
+  retryGenerator = 1,
 }: {
   stage?: GenerationStage;
   initial?: GenerateImageValues;
   busy?: boolean;
   assetId?: string | null;
+  generatorCount?: number;
+  retryGenerator?: number;
 }) {
   const [values, setValues] = useState(initial);
   return (
@@ -477,6 +482,9 @@ function GenerateStory({
         onValues={setValues}
         defaultStyle="foto"
         percent={4.7}
+        generatorCount={generatorCount}
+        generatorStrengths={[...IMAGES_CONFIG.generatorStrengths, null]}
+        retryGenerator={retryGenerator}
         busy={busy}
         assetId={assetId}
         onGenerate={noop}
@@ -532,6 +540,21 @@ export const GenerarLista: Story = {
 export const GenerarFallo: Story = {
   name: "Generar · falló",
   render: () => <GenerateStory stage="failed" initial={PEDIDA} />,
+};
+
+export const GenerarFalloOtro: Story = {
+  name: "Generar · falló con el generador 2",
+  render: () => <GenerateStory stage="failed" initial={PEDIDA} retryGenerator={2} />,
+};
+
+export const GenerarUnGenerador: Story = {
+  name: "Generar · un solo generador",
+  render: () => <GenerateStory initial={PEDIDA} generatorCount={1} />,
+};
+
+export const GenerarTresGeneradores: Story = {
+  name: "Generar · tres generadores (lista)",
+  render: () => <GenerateStory initial={PEDIDA} generatorCount={3} />,
 };
 
 export const GenerarRechazada: Story = {

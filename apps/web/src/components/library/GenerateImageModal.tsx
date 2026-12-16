@@ -14,12 +14,14 @@ import {
   IMAGE_STYLES,
   assetContentUrl,
   imageStyleDef,
+  retryableGenerator,
   type ImageAspectRatio,
   type ImageStyle,
   type LibraryGenerationDto,
   type QuotaStatusDto,
 } from "@presencia/shared";
 import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
+import { OtherGeneratorButton } from "../images/OtherGenerator.js";
 import { Modal } from "../ui/Modal.js";
 import { ApiError } from "../../lib/api.js";
 import { cuotaAgotadaDe } from "../../lib/cuota-agotada.js";
@@ -80,6 +82,12 @@ const BUTTON =
   "flex h-11 items-center justify-center gap-2 rounded-md px-4 font-display text-sm font-semibold transition-colors sm:h-[38px]";
 const PRIMARY = `${BUTTON} bg-primary text-primary-fg hover:bg-primary-hover`;
 const SECONDARY = `${BUTTON} border border-line bg-card text-brand hover:bg-secondary`;
+/**
+ * "Con otro generador": sin borde y más chico, en su fila bajo "Generar"
+ * (el mismo trato que en el bloque del chat).
+ */
+const GHOST =
+  "flex h-10 items-center justify-center gap-1.5 rounded-md px-2 font-display text-xs font-semibold whitespace-nowrap text-fg-secondary transition-colors hover:bg-secondary hover:text-brand sm:h-8";
 /** En móvil los dos botones del pie se reparten el ancho; el principal, más. */
 const SECONDARY_SLOT = "flex-1 sm:flex-none";
 const PRIMARY_SLOT = "flex-[1.7] sm:flex-none";
@@ -119,6 +127,9 @@ export function GenerateImagePanel({
   onValues,
   defaultStyle,
   percent,
+  generatorCount = 1,
+  generatorStrengths = [],
+  retryGenerator = 1,
   busy = false,
   assetId,
   textareaRef,
@@ -134,12 +145,19 @@ export function GenerateImagePanel({
   defaultStyle: ImageStyle;
   /** Lo que cuesta, en % del mes; null mientras llega la configuración. */
   percent: number | null;
+  /** Cuántos generadores hay (con 2 o más, "Con otro generador"). */
+  generatorCount?: number;
+  /** Para qué es mejor cada uno (índice = generador − 1). */
+  generatorStrengths?: (string | null)[];
+  /** El generador de la que falló: "Reintentar" repite ese. */
+  retryGenerator?: number;
   /** El pedido va en camino. */
   busy?: boolean;
   /** La imagen, en "lista". */
   assetId: string | null;
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
-  onGenerate: () => void;
+  /** "Generar imagen" pide el 1; "Reintentar", `retryGenerator`; "Con otro generador", el elegido. */
+  onGenerate: (generator: number) => void;
   onAnother: () => void;
   onClose: () => void;
 }) {
@@ -351,30 +369,47 @@ export function GenerateImagePanel({
           </p>
         </div>
       ) : (
-        <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 pt-3 pb-4 sm:px-6 sm:py-4">
-          <button type="button" onClick={onClose} className={`${SECONDARY} ${SECONDARY_SLOT}`}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onGenerate}
-            disabled={!ready}
-            aria-busy={busy}
-            className={`${BUTTON} ${PRIMARY_SLOT} whitespace-nowrap ${
-              ready
-                ? "bg-primary text-primary-fg hover:bg-primary-hover"
-                : "cursor-not-allowed bg-secondary text-fg-muted"
-            }`}
-          >
-            {busy ? (
-              <Loader2 size={15} className="animate-spin" aria-hidden />
-            ) : stage === "failed" ? (
-              <RefreshCw size={15} aria-hidden />
-            ) : (
-              <Sparkles size={15} aria-hidden />
-            )}
-            {stage === "failed" ? "Reintentar" : generateButtonLabel(percent)}
-          </button>
+        <div className="flex shrink-0 flex-col gap-1 border-t border-line px-4 pt-3 pb-4 sm:px-6 sm:py-4">
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className={`${SECONDARY} ${SECONDARY_SLOT}`}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => onGenerate(stage === "failed" ? retryGenerator : 1)}
+              disabled={!ready}
+              aria-busy={busy}
+              className={`${BUTTON} ${PRIMARY_SLOT} whitespace-nowrap ${
+                ready
+                  ? "bg-primary text-primary-fg hover:bg-primary-hover"
+                  : "cursor-not-allowed bg-secondary text-fg-muted"
+              }`}
+            >
+              {busy ? (
+                <Loader2 size={15} className="animate-spin" aria-hidden />
+              ) : stage === "failed" ? (
+                <RefreshCw size={15} aria-hidden />
+              ) : (
+                <Sparkles size={15} aria-hidden />
+              )}
+              {stage === "failed" ? "Reintentar" : generateButtonLabel(percent)}
+            </button>
+          </div>
+          {/* En su fila y discreto, como en el bloque del chat: en los 512 px
+              del pie no caben los tres en una línea. */}
+          {generatorCount > 1 && (
+            <div className="flex justify-center sm:justify-end">
+              <OtherGeneratorButton
+                count={generatorCount}
+                strengths={generatorStrengths}
+                current={stage === "failed" ? retryGenerator : 1}
+                disabled={!ready}
+                onPick={onGenerate}
+                className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
+                iconSize={14}
+              />
+            </div>
+          )}
         </div>
       )}
     </>
@@ -409,7 +444,7 @@ export function GenerateImageModal({
   const [busy, setBusy] = useState(false);
   const stage = stageOf(current, shown);
 
-  async function generate() {
+  async function generate(generator: number) {
     if (busy) return;
     setBusy(true);
     const description = values.description.trim();
@@ -418,6 +453,7 @@ export function GenerateImageModal({
         description,
         aspectRatio: values.aspectRatio,
         ...(values.style ? { style: values.style } : {}),
+        generator,
       });
       setShown(dto.batchId);
       // Ya iba otra (de otra pestaña): se muestra esa, con lo que pidió. Sin
@@ -458,10 +494,16 @@ export function GenerateImageModal({
         onValues={setValues}
         defaultStyle={config?.defaultStyle ?? DEFAULT_IMAGE_STYLE_ID}
         percent={config?.generatePercent ?? null}
+        generatorCount={config?.generatorCount ?? 1}
+        generatorStrengths={config?.generatorStrengths ?? []}
+        retryGenerator={retryableGenerator(
+          current?.batchId === shown ? current.generator : undefined,
+          config?.generatorCount ?? 1,
+        )}
         busy={busy}
         assetId={stage === "done" ? (current?.assetId ?? null) : null}
         textareaRef={textarea}
-        onGenerate={() => void generate()}
+        onGenerate={(generator) => void generate(generator)}
         onAnother={() => {
           setShown(null);
           setValues((prev) => ({ ...prev, description: "" }));

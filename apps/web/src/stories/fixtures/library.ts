@@ -208,6 +208,7 @@ export const libraryGeneration = (
     "Manos sosteniendo una taza de cerámica artesanal junto a una ventana, luz suave de la tarde, fondo limpio y mucho aire alrededor.",
   aspectRatio: "4:5",
   style: "mini",
+  generator: 1,
   assetId: null,
   createdAt: ago(0.01),
   ...over,

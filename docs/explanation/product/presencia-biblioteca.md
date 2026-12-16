@@ -306,6 +306,16 @@ El bloque de la propuesta (diseño `rd-image.jsx` de "Presencia - Chat"): un bor
 - **Sin cuota:** en el bloque, "Te quedaste sin cuota este mes. Ver plan", sin botón. A diferencia del modal de Biblioteca, no abre el modal de cuota: el bloque vive en la conversación, y el aviso se queda donde se pidió.
 - **Tres en vuelo:** la cuarta no sale; el bloque dice "Ya tienes 3 imágenes generándose. Espera a que termine una." y el botón sigue ahí.
 
+### «Con otro generador» en la imagen suelta (post-F12, después del QA)
+
+El mismo botón del borrador (ADR-025, F10.7), ahora en el modal de Biblioteca y en el bloque del chat. Es una elección creativa, siempre a la vista, no un remedio para un rechazo: ni el aviso ni el asistente lo sugieren (decisión de Jose, 2026-12-04).
+
+- **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), y junto a "Reintentar" cuando falló. Con un solo generador configurado no aparece; con dos es un botón con su fuerte en el tooltip ("Mejor para ilustración"); con tres o más abre la lista. Nunca dice qué modelo es.
+- **"Generar" es siempre el principal.** "Reintentar" repite el generador de la que falló, y "Con otro generador" ofrece los demás (el principal incluido, si la que falló era del 2).
+- **Con la imagen lista, nada nuevo:** otra versión de la misma propuesta es el PR siguiente (versiones en el bloque del chat). En Biblioteca, "Generar otra" sigue empezando de cero.
+- **Mismo precio**: una imagen cuesta lo mismo con cualquier generador.
+- **Lo que no cambia:** la directa del chat y "Generar" en Telegram van con el principal. Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
+
 ### Cómo lo usa el asistente (F12 PR11a-2b)
 
 - **Cuándo propone:** cuando le pides una imagen suelta (un fondo, una portada, una ilustración). La imagen de un borrador no se propone suelta: se genera desde el borrador. Si pides opciones, dos como máximo; una tercera no se registra.
@@ -517,7 +527,7 @@ card de publicación: no tiene red, ni estado, ni panel).
 | Propuesta         | La descripción, la proporción (editable) y "Generar · X% de tu cuota"                                     |
 | Generando         | El mismo bloque con la imagen en proceso. También es el estado inicial cuando el creator la pidió directo |
 | Lista             | La imagen, "Ver en Biblioteca" y "Descargar"                                                              |
-| Falló / Rechazada | Mismo copy que el modal, con "Reintentar"                                                                 |
+| Falló / Rechazada | Mismo copy que el modal, con "Reintentar" (y "Con otro generador", ver arriba)                            |
 | Sin cuota         | "Te quedaste sin cuota este mes" + "Ver plan"                                                             |
 
 **Reglas:** el bloque sobrevive a recargar la página en cualquier estado. La

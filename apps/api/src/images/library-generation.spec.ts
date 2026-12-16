@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_JOB_STALE_MS } from "@presencia/shared";
+import { IMAGE_JOB_STALE_MS, retryableGenerator } from "@presencia/shared";
 import type { ImageGenerationRow } from "./image-generations.repository.js";
 import { isStale, toLibraryGeneration } from "./library-generation.js";
 
@@ -49,9 +49,17 @@ describe("toLibraryGeneration", () => {
       description: "Una taza de café",
       aspectRatio: "4:5",
       style: "ilus",
+      generator: 1,
       assetId: null,
       createdAt: new Date(NOW - 30_000).toISOString(),
     });
+  });
+
+  it("el generador sale de provider_slot; las filas de antes de F10.7 se leen como 1 y 2", () => {
+    expect(toLibraryGeneration(row({ providerSlot: "3" }), NOW).generator).toBe(3);
+    expect(toLibraryGeneration(row({ providerSlot: "primary" }), NOW).generator).toBe(1);
+    expect(toLibraryGeneration(row({ providerSlot: "alternate" }), NOW).generator).toBe(2);
+    expect(toLibraryGeneration(row({ providerSlot: "basura" }), NOW).generator).toBe(1);
   });
 
   it("pendiente pasado el corte: fallida, aunque nadie la haya liquidado", () => {
@@ -98,5 +106,14 @@ describe("toLibraryGeneration", () => {
     const dto = toLibraryGeneration(row({ style: null, description: null }), NOW);
     expect(dto.style).toBe("foto");
     expect(dto.description).toBe(row().prompt);
+  });
+});
+
+describe("retryableGenerator", () => {
+  it("repite el generador si sigue en la lista; si no (o no hay), el principal", () => {
+    expect(retryableGenerator(2, 2)).toBe(2);
+    expect(retryableGenerator(2, 1)).toBe(1);
+    expect(retryableGenerator(undefined, 3)).toBe(1);
+    expect(retryableGenerator(0, 3)).toBe(1);
   });
 });
