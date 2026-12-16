@@ -4,7 +4,9 @@ import {
   CREATE_IMAGE_TOOL_NAME,
   type CreateImageOutput,
   type ImageAspectRatio,
+  type LibraryGenerationDto,
 } from "@presencia/shared";
+import { proposalWith } from "../test-support/proposal-images.js";
 import {
   SUMMARIZED_IMAGES_SHOWN,
   earlierProposalsIn,
@@ -56,13 +58,9 @@ const asistente = (id: string, ...parts: UIMessage["parts"]): UIMessage => ({
   parts,
 });
 
-const generacion = (over: Partial<ImageForContext> = {}): ImageForContext => ({
-  status: "done",
-  description: "Fondo lila",
-  aspectRatio: "4:5",
-  assetId: "asset-1",
-  ...over,
-});
+/** Una propuesta con una sola generación (por defecto, lista). */
+const generacion = (over: Partial<LibraryGenerationDto> = {}): ImageForContext =>
+  proposalWith(over);
 
 function salidaDe(messages: UIMessage[], index = 0): CreateImageModelOutput {
   const part = messages
@@ -363,5 +361,84 @@ describe("generación directa en la dieta", () => {
     });
     expect(texto).toContain("se está generando ahora; todavía no está lista");
     expect(texto).not.toContain("clic");
+  });
+});
+
+describe("versiones (post-F12 PR3)", () => {
+  const chat = [usuario("u1"), asistente("a1", propuesta(PROPUESTA))];
+  const t = (min: number) =>
+    new Date(Date.parse("2026-11-10T15:00:00.000Z") + min * 60_000).toISOString();
+  const v1 = { createdAt: t(0), settledAt: t(1), description: "Fondo lila" };
+  const v2 = { createdAt: t(10), settledAt: t(11), description: "Fondo lila", generator: 2 };
+
+  it("proposalImages: la nueva que sale queda elegida; elegir una vieja la vuelve la elegida", () => {
+    expect(proposalWith(v1, v2).chosen?.id).toBe("g2");
+    const elegida = proposalWith({ ...v1, chosenAt: t(20) }, v2);
+    expect(elegida.chosen?.id).toBe("g1");
+    expect(elegida.showsChosen).toBe(true);
+    expect(elegida.versions.map((v) => v.id)).toEqual(["g1", "g2"]);
+  });
+
+  it("proposalImages: el último intento manda si fue después del último toque", () => {
+    const fallo = proposalWith(v1, { createdAt: t(10), settledAt: t(11), status: "failed" });
+    expect(fallo.latest.status).toBe("failed");
+    expect(fallo.chosen?.id).toBe("g1");
+    expect(fallo.showsChosen).toBe(false);
+    // Volver a una versión después del fallo: manda la elegida.
+    const vuelta = proposalWith(
+      { ...v1, chosenAt: t(15) },
+      { createdAt: t(10), settledAt: t(11), status: "failed" },
+    );
+    expect(vuelta.showsChosen).toBe(true);
+  });
+
+  it("proposalImages: una borrada sale de la tira; sin versiones vivas no hay elegida", () => {
+    const borrada = proposalWith(v1, { ...v2, status: "deleted" });
+    expect(borrada.versions.map((v) => v.id)).toEqual(["g1"]);
+    expect(borrada.chosen?.id).toBe("g1");
+    expect(borrada.showsChosen).toBe(true);
+    expect(proposalWith({ ...v1, status: "deleted" }).chosen).toBeNull();
+  });
+
+  it("con versiones está lista aunque el último intento falle, y lo dice", () => {
+    const images = proposalWith(v1, { createdAt: t(10), settledAt: t(11), status: "blocked" });
+    expect(stateOf(PROPUESTA, new Map([[PROPUESTA, images]]))).toBe("lista");
+    const salida = salidaDe(withLiveImages(chat, new Map([[PROPUESTA, images]])));
+    expect(salida).toMatchObject({ estado: "lista", ultimoIntento: "rechazada" });
+    expect(salida.versiones).toBeUndefined();
+    const linea = imageProposalForModel(salida);
+    expect(linea).toContain("Estado hoy: lista");
+    expect(linea).toContain("el filtro del proveedor la rechazó");
+    expect(linea).toContain("su imagen sigue en su Biblioteca");
+  });
+
+  it("cuántas versiones tiene y la descripción es la de la elegida", () => {
+    const images = proposalWith({ ...v1, chosenAt: t(20), description: "Fondo azul" }, v2, {
+      createdAt: t(12),
+      status: "generating",
+    });
+    const salida = salidaDe(withLiveImages(chat, new Map([[PROPUESTA, images]])));
+    expect(salida).toMatchObject({ versiones: 2, descripcionGenerada: "Fondo azul" });
+    // Elegida después del intento en vuelo: el intento ya no se cuenta.
+    expect(salida.ultimoIntento).toBeUndefined();
+    expect(imageProposalForModel(salida)).toContain("Tiene 2 versiones");
+  });
+
+  it("otra versión en vuelo se lee como tal, no como la imagen", () => {
+    const images = proposalWith(v1, { createdAt: t(10), status: "generating" });
+    const salida = salidaDe(withLiveImages(chat, new Map([[PROPUESTA, images]])));
+    expect(salida).toMatchObject({ estado: "lista", ultimoIntento: "generando" });
+    expect(imageProposalForModel(salida)).toContain("pidió otra versión y se está generando");
+  });
+
+  it("el bloque del resumen también cuenta versiones e intento", () => {
+    const block = summarizedImagesBlock(
+      [usuario("u1"), asistente("a1", propuesta(PROPUESTA, "Fondo lila"))],
+      { blocks: [{ summary: "- Pidió un fondo." }], throughMessageId: "a1", cards: [] },
+      new Map([[PROPUESTA, proposalWith(v1, v2, { createdAt: t(20), status: "failed" })]]),
+    );
+    expect(block).toContain("lista: el creator la generó");
+    expect(block).toContain("Tiene 2 versiones");
+    expect(block).toContain("pidió otra versión y falló");
   });
 });

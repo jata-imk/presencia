@@ -4,6 +4,7 @@ import {
   Gauge,
   Hourglass,
   ImageIcon,
+  ImagePlus,
   Library,
   Loader2,
   Pencil,
@@ -16,7 +17,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { assetContentUrl, retryableGenerator, type ImageAspectRatio } from "@presencia/shared";
 import {
-  imageBlockStage,
+  imageBlockState,
   initialValues,
   isEditableStage,
   isValidDescription,
@@ -32,7 +33,9 @@ import { generateButtonLabel, useImagesConfig } from "../../lib/use-images-confi
 import { useChatImageStore } from "../../stores/chat-image-store.js";
 import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
 import { OtherGeneratorButton } from "../images/OtherGenerator.js";
+import { VersionStrip, type VersionStripItem } from "../images/VersionStrip.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
+import { Tooltip } from "../ui/Tooltip.js";
 
 // La imagen que el asistente propone en el chat (F12 PR11a-2; Claude Design
 // "Presencia - Chat", `rd-image.jsx`). Más ligera que una card: un borde, sin
@@ -75,10 +78,24 @@ export interface ImageProposalViewProps {
   dateLabel: string | null;
   /** La imagen, cuando está lista. */
   assetId: string | null;
-  /** El generador de la que falló: "Reintentar" repite ese. */
+  /**
+   * El generador de la que se muestra: "Reintentar" (la que falló) y «Otra
+   * versión» (la elegida) repiten ese.
+   */
   retryGenerator: number;
   /** "Generar" pide el 1; "Reintentar", `retryGenerator`; "Con otro generador", el elegido. */
   onGenerate: (generator: number) => void;
+  /**
+   * Post-F12 PR3: las versiones que salieron y siguen en Biblioteca (id = la
+   * generación), de la más vieja a la más nueva.
+   */
+  versions: VersionStripItem[];
+  /** La elegida (la que se ve en "lista"). */
+  chosenId: string | undefined;
+  /** Tocar una versión en la tira: la vuelve la elegida. */
+  onChoose: (generationId: string) => void;
+  /** «Otra versión» o «Con otro generador» con la imagen lista. */
+  onNewVersion: (generator: number) => void;
 }
 
 /** La vista, sin store: las historias la pintan en cada estado. */
@@ -97,6 +114,10 @@ export function ImageProposalView({
   assetId,
   retryGenerator,
   onGenerate,
+  versions,
+  chosenId,
+  onChoose,
+  onNewVersion,
 }: ImageProposalViewProps) {
   const [viewing, setViewing] = useState(false);
   const editable = isEditableStage(stage);
@@ -162,6 +183,20 @@ export function ImageProposalView({
     </div>
   );
 
+  // Post-F12 PR3: la tira. En "lista", la elegida marcada y con dos o más
+  // (con una no hay de qué elegir). En los demás estados (otra versión en
+  // camino, falló o la rechazaron) desde una, sin marcar: es para volver a
+  // una que sí salió.
+  const strip = (
+    <VersionStrip
+      items={versions}
+      selectedId={stage === "lista" ? chosenId : undefined}
+      onPick={onChoose}
+      disabled={busy || stage === "generando"}
+      minItems={stage === "lista" ? 2 : 1}
+    />
+  );
+
   let body: ReactNode;
   if (stage === "generando") {
     body = (
@@ -171,9 +206,12 @@ export function ImageProposalView({
           className={`flex w-full max-w-full flex-col items-center justify-center gap-2.5 rounded-[10px] border border-line bg-secondary text-sm text-fg-secondary ${FRAME[values.aspectRatio]}`}
         >
           <Loader2 size={18} className="text-accent motion-safe:animate-spin" aria-hidden />
-          <span role="status">Generando tu imagen…</span>
+          <span role="status">
+            {versions.length > 0 ? "Generando otra versión…" : "Generando tu imagen…"}
+          </span>
         </div>
         <Description text={values.description} />
+        {strip}
       </>
     );
   } else if (stage === "lista" && assetId) {
@@ -206,6 +244,44 @@ export function ImageProposalView({
             Descargar
           </a>
         </div>
+        {strip}
+        {/* Post-F12 PR3: otra imagen con la misma descripción. Cambiarla es
+            pedírselo al asistente (otro bloque), así que aquí no se edita. */}
+        {!quota && (
+          <div className="flex flex-wrap items-center justify-center gap-1 sm:justify-end">
+            <Tooltip
+              label={
+                percent === null
+                  ? "Otra imagen con la misma descripción"
+                  : `Otra imagen con la misma descripción · ${percent.toLocaleString("es-MX", { maximumFractionDigits: 1 })}% de tu cuota`
+              }
+            >
+              <button
+                type="button"
+                onClick={() => onNewVersion(retryGenerator)}
+                disabled={busy}
+                aria-busy={busy}
+                className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                {busy ? (
+                  <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden />
+                ) : (
+                  <ImagePlus size={14} aria-hidden />
+                )}
+                Otra versión
+              </button>
+            </Tooltip>
+            <OtherGeneratorButton
+              count={generatorCount}
+              strengths={generatorStrengths}
+              current={retryGenerator}
+              disabled={busy}
+              onPick={onNewVersion}
+              className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
+              iconSize={14}
+            />
+          </div>
+        )}
         {viewing && (
           <ImageViewer
             items={[{ assetId, alt: values.description }]}
@@ -248,6 +324,7 @@ export function ImageProposalView({
             />
           </div>
         )}
+        {strip}
       </>
     );
   } else {
@@ -268,6 +345,7 @@ export function ImageProposalView({
           onChange={(description) => onValues({ ...values, description })}
         />
         {controls}
+        {strip}
       </>
     );
   }
@@ -409,10 +487,19 @@ export function ImageProposalBlock({
   proposal: ImageProposal;
 }) {
   const key = proposal.proposalId;
-  const generation = useChatImageStore((s) => s.byRequest[key]);
+  const batches = useChatImageStore((s) => s.byBatch[key]);
   const outcome = useChatImageStore((s) => s.outcome[key]) ?? null;
   const busy = useChatImageStore((s) => s.sending[key] === true);
   const generate = useChatImageStore((s) => s.generate);
+  const choose = useChatImageStore((s) => s.choose);
+  // Post-F12 PR3: lo que pinta el bloque sale de todas las generaciones de
+  // la propuesta: la elegida o el último intento (lo último que pasó manda).
+  const directa = proposal.directa === true;
+  const state = useMemo(
+    () => imageBlockState(batches ? Object.values(batches) : [], directa),
+    [batches, directa],
+  );
+  const generation = state.shown;
   const config = useImagesConfig();
   const timeZone = useTimezone();
 
@@ -433,7 +520,16 @@ export function ImageProposalBlock({
     if (editingRef.current) setEditing(false);
     setValues(initialValues(proposal, generation));
   }, [batchId]);
-  const stage = imageBlockStage(generation, proposal.directa === true);
+  const stage = state.stage;
+  const versions = useMemo(
+    () =>
+      state.versions.map((version, index) => ({
+        id: version.id,
+        assetId: version.assetId!,
+        label: `Versión ${String(index + 1)}`,
+      })),
+    [state.versions],
+  );
 
   const dateLabel = useMemo(
     () => dayMonthLabel(proposal.proposedAt, timeZone, new Date()),
@@ -462,6 +558,24 @@ export function ImageProposalBlock({
           key,
           { description: values.description.trim(), aspectRatio: values.aspectRatio },
           generator,
+        );
+      }}
+      versions={versions}
+      chosenId={state.chosen?.id}
+      onChoose={(generationId) => {
+        const version = state.versions.find((v) => v.id === generationId);
+        if (version) void choose(chatId, version);
+      }}
+      onNewVersion={(generator) => {
+        // La elegida, tal cual: en "lista" no se edita.
+        const chosen = state.chosen;
+        if (!chosen) return;
+        void generate(
+          chatId,
+          key,
+          { description: chosen.description, aspectRatio: chosen.aspectRatio },
+          generator,
+          true,
         );
       }}
     />

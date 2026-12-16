@@ -19,6 +19,8 @@ const gen = (batchId: string, over: Partial<LibraryGenerationDto> = {}): Library
   generator: 1,
   assetId: null,
   createdAt: "2026-11-30T12:00:00.000Z",
+  settledAt: null,
+  chosenAt: null,
   ...over,
 });
 

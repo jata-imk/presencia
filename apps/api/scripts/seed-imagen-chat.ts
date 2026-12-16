@@ -16,7 +16,10 @@ import { solidPng } from "../src/images/fake-image.provider.js";
 // - una lista, con su imagen en Biblioteca y su chat;
 // - una que falló y una que el proveedor rechazó (no se cobraron);
 // - una que se generó y se borró de Biblioteca (`deleted`);
-// - una propuesta de hace 9 días ("Propuesta del …"), arriba de todo.
+// - una propuesta de hace 9 días ("Propuesta del …"), arriba de todo;
+// - post-F12 PR3: una con tres versiones (la elegida es la 2.ª, hecha con el
+//   generador 2) y otra con una versión y un intento de otra que falló
+//   después (el bloque dice "falló" y la tira deja volver).
 //
 // Son 3 sin generar, y la eliminada se puede generar otra vez: con
 // `IMAGE_FAKE_DELAY_MS` alto, la cuarta seguida da el tope de 3 en vuelo (409).
@@ -35,13 +38,21 @@ const MODELO = "seed-imagen-chat";
 const MINUTO = 60_000;
 
 type Generacion =
-  | { estado: "lista"; color: [number, number, number] }
+  | {
+      estado: "lista";
+      color: [number, number, number];
+      /** El generador que se pidió (1 si no se dice). */
+      generador?: number;
+      /** La eligió el creator en la tira, después de todo lo demás. */
+      elegida?: boolean;
+    }
   | { estado: "fallo" | "rechazada" | "eliminada" };
 
 interface Propuesta {
   descripcion: string;
   proporcion: ImageAspectRatio;
-  generacion?: Generacion;
+  /** Varias = versiones (post-F12 PR3), de la más vieja a la más nueva. */
+  generacion?: Generacion | Generacion[];
 }
 
 interface Turno {
@@ -124,6 +135,35 @@ const TURNOS: Turno[] = [
       },
     ],
   },
+  {
+    pedido: "Una imagen para anunciar el taller de bordado del sábado.",
+    haceMinutos: 15,
+    respuesta: [
+      "Va una con los hilos como protagonistas.",
+      {
+        descripcion:
+          "Bastidor de bordado con hilos de colores sobre una mesa de madera, luz de ventana.",
+        proporcion: "4:5",
+        generacion: [
+          { estado: "lista", color: [214, 120, 140] },
+          { estado: "lista", color: [120, 160, 214], generador: 2, elegida: true },
+          { estado: "lista", color: [140, 190, 120] },
+        ],
+      },
+    ],
+  },
+  {
+    pedido: "Y una de las manos bordando, de cerca.",
+    haceMinutos: 10,
+    respuesta: [
+      "Aquí va, bien de cerca.",
+      {
+        descripcion: "Manos bordando un huipil con hilo rojo, muy de cerca, fondo desenfocado.",
+        proporcion: "1:1",
+        generacion: [{ estado: "lista", color: [200, 90, 80] }, { estado: "fallo" }],
+      },
+    ],
+  },
 ];
 
 export interface ImagenChatSembrada {
@@ -195,14 +235,19 @@ export async function seedImagenChat(
         sinGenerar += 1;
         continue;
       }
-      await sembrarGeneracion(tx, storage, {
-        userId,
-        chatId: chat.id,
-        proposalId,
-        propuesta: pieza,
-        generacion: pieza.generacion,
-        en: new Date(respondidoEn.getTime() + 60_000),
-      });
+      const generaciones = Array.isArray(pieza.generacion) ? pieza.generacion : [pieza.generacion];
+      for (const [k, generacion] of generaciones.entries()) {
+        await sembrarGeneracion(tx, storage, {
+          userId,
+          chatId: chat.id,
+          proposalId,
+          propuesta: pieza,
+          generacion,
+          // Una versión cada 2 minutos; la elegida, después de la última.
+          en: new Date(respondidoEn.getTime() + 60_000 + k * 2 * MINUTO),
+          elegidaEn: new Date(respondidoEn.getTime() + 60_000 + generaciones.length * 2 * MINUTO),
+        });
+      }
     }
     await tx.insert(messages).values([
       {
@@ -228,6 +273,7 @@ async function sembrarGeneracion(
     propuesta,
     generacion,
     en,
+    elegidaEn,
   }: {
     userId: string;
     chatId: string;
@@ -235,6 +281,7 @@ async function sembrarGeneracion(
     propuesta: Propuesta;
     generacion: Generacion;
     en: Date;
+    elegidaEn: Date;
   },
 ): Promise<void> {
   let assetId: string | null = null;
@@ -262,7 +309,7 @@ async function sembrarGeneracion(
     requestId: proposalId,
     batchId: crypto.randomUUID(),
     kind: "generate",
-    providerSlot: "1",
+    providerSlot: String(generacion.estado === "lista" ? (generacion.generador ?? 1) : 1),
     provider: "fake",
     model: MODELO,
     prompt: `Qué se ve: ${propuesta.descripcion}`,
@@ -279,5 +326,6 @@ async function sembrarGeneracion(
     assetId,
     createdAt: en,
     settledAt: en,
+    chosenAt: generacion.estado === "lista" && generacion.elegida ? elegidaEn : null,
   });
 }

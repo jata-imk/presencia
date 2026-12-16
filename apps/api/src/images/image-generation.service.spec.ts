@@ -1332,7 +1332,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         const first = await service.requestFromChat(userId, chatId, b);
         // Salió sin asset: así la ve el DTO cuando el creator la borró de Biblioteca.
         await settleRow(first.id, "succeeded");
-        expect(await service.latestForProposal(userId, chatId, b.requestId)).toMatchObject({
+        expect(await service.currentForProposal(userId, chatId, b.requestId)).toMatchObject({
           status: "deleted",
         });
         await expect(
@@ -1540,6 +1540,119 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       expect(enqueue).not.toHaveBeenCalled();
       expect((await chatRows()).filter((r) => r.requestId === b.requestId)).toHaveLength(1);
       expect(await ledgerFor([dto.id])).toHaveLength(1);
+    });
+
+    // Post-F12 PR3: versiones en el bloque del chat.
+    describe("versiones", () => {
+      it("otra versión con la imagen lista: otra fila y otro job; el GET trae las dos", async () => {
+        const service = make(fake());
+        const b = body();
+        const first = await service.requestFromChat(userId, chatId, b);
+        await service.run({ userId, cardId: null, batchId: first.batchId });
+        enqueue.mockClear();
+
+        const second = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+
+        expect(second.id).not.toBe(first.id);
+        expect(second.status).toBe("generating");
+        expect(enqueue).toHaveBeenCalledTimes(1);
+        await service.run({ userId, cardId: null, batchId: second.batchId });
+        const mine = (await service.chatGenerations(userId, chatId)).filter(
+          (g) => g.requestId === b.requestId,
+        );
+        expect(mine.map((g) => [g.id, g.status])).toEqual([
+          [first.id, "done"],
+          [second.id, "done"],
+        ]);
+        // Cada versión se cobra una vez.
+        expect(await ledgerFor([first.id, second.id])).toHaveLength(2);
+      });
+
+      it("otra versión dos veces a la vez: una fila en vuelo, la misma respuesta", async () => {
+        const service = make(fake());
+        const b = body();
+        const first = await service.requestFromChat(userId, chatId, b);
+        await service.run({ userId, cardId: null, batchId: first.batchId });
+        enqueue.mockClear();
+
+        const [x, y] = await Promise.all([
+          service.requestFromChat(userId, chatId, { ...b, newVersion: true }),
+          service.requestFromChat(userId, chatId, { ...b, newVersion: true }),
+        ]);
+
+        expect(x.id).toBe(y.id);
+        expect(x.id).not.toBe(first.id);
+        expect(enqueue).toHaveBeenCalledTimes(1);
+      });
+
+      it("el GET trae las versiones vivas y el último intento, no las fallidas viejas", async () => {
+        const service = make(fake());
+        const b = body();
+        const v1 = await service.requestFromChat(userId, chatId, b);
+        await service.run({ userId, cardId: null, batchId: v1.batchId });
+        const failedOne = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+        await settleRow(failedOne.id, "failed");
+        const v2 = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+        await service.run({ userId, cardId: null, batchId: v2.batchId });
+        const last = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+        await settleRow(last.id, "failed");
+
+        const ids = (await service.chatGenerations(userId, chatId))
+          .filter((g) => g.requestId === b.requestId)
+          .map((g) => g.id);
+        expect(ids).toEqual([v1.id, v2.id, last.id]);
+      });
+
+      it("con una versión viva, la propuesta anterior la reusa aunque la última fallara o se borrara (review)", async () => {
+        const service = make(fake());
+        const b = body();
+        const v1 = await service.requestFromChat(userId, chatId, b);
+        await service.run({ userId, cardId: null, batchId: v1.batchId });
+        const v2 = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+        await service.run({ userId, cardId: null, batchId: v2.batchId });
+        const [v2row] = await batchRows(v2.batchId);
+        await dbService.runWithTenant(userId, (tx) =>
+          tx.delete(assets).where(eq(assets.id, v2row!.assetId!)),
+        );
+        const failed = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+        await settleRow(failed.id, "failed");
+        enqueue.mockClear();
+
+        expect(await service.currentForProposal(userId, chatId, b.requestId)).toMatchObject({
+          id: v1.id,
+          status: "done",
+        });
+        const result = await service.requestDirect(userId, chatId, b, ["generating", "done"], true);
+        expect(result).toMatchObject({ kind: "reused", generation: { id: v1.id } });
+        expect(enqueue).not.toHaveBeenCalled();
+      });
+
+      it("elegir una versión la guarda y avisa; una ajena, fallida o de otro chat es un 404", async () => {
+        const service = make(fake());
+        const b = body();
+        const v1 = await service.requestFromChat(userId, chatId, b);
+        await service.run({ userId, cardId: null, batchId: v1.batchId });
+        const failed = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+        await settleRow(failed.id, "failed");
+
+        const chosen = await service.chooseChatVersion(userId, chatId, v1.id);
+        expect(chosen).toMatchObject({ id: v1.id, status: "done" });
+        expect(chosen.chosenAt).not.toBeNull();
+
+        await expect(service.chooseChatVersion(userId, chatId, failed.id)).rejects.toThrow(
+          /No encontramos esa versión/,
+        );
+        await expect(service.chooseChatVersion(userId, chatId, randomUUID())).rejects.toThrow(
+          /No encontramos esa versión/,
+        );
+        const otherChat = await dbService.runWithTenant(userId, async (tx) => {
+          const [chat] = await tx.insert(chats).values({ userId }).returning({ id: chats.id });
+          return chat!.id;
+        });
+        await expect(service.chooseChatVersion(userId, otherChat, v1.id)).rejects.toThrow(
+          /No encontramos esa versión/,
+        );
+      });
     });
 
     it("pedir a un chat que ya no existe es un 404, no un 500 por la FK", async () => {

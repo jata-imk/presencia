@@ -1,16 +1,18 @@
-import type {
-  CreateImageOutput,
-  ImageAspectRatio,
-  LibraryGenerationDto,
-  QuotaStatusDto,
+import {
+  proposalImages,
+  type CreateImageOutput,
+  type ImageAspectRatio,
+  type LibraryGenerationDto,
+  type QuotaStatusDto,
 } from "@presencia/shared";
 
 // La imagen que el asistente propone en el chat (F12 PR11a-2): qué pinta su
 // bloque. Puro, para probarlo sin zustand ni React.
 //
 // La propuesta vive en el part de la tool (`crear_imagen`); cómo va su
-// generación, en `image_generations` (la más nueva por propuesta, que trae el
-// GET del chat y actualiza `image-batch`). El bloque cruza las dos.
+// generación, en `image_generations` (el último intento y, desde post-F12
+// PR3, las versiones de cada propuesta, que trae el GET del chat y actualiza
+// `image-batch`). El bloque cruza las dos (`imageBlockState`).
 
 export type ImageProposal = Extract<CreateImageOutput, { proposalId: string }>;
 
@@ -62,6 +64,46 @@ export function imageBlockStage(
   }
 }
 
+/** Lo que pinta el bloque de una propuesta con todas sus generaciones (post-F12 PR3). */
+export interface ImageBlockState {
+  stage: ImageBlockStage;
+  /**
+   * La generación que el bloque muestra: la elegida si manda (shared
+   * `proposalImages`), si no el último intento. De ella salen los valores,
+   * la imagen y "Reintentar".
+   */
+  shown: LibraryGenerationDto | undefined;
+  /** Las que salieron y siguen en Biblioteca, de la más vieja a la más nueva. */
+  versions: LibraryGenerationDto[];
+  /** La elegida (null sin versiones). */
+  chosen: LibraryGenerationDto | null;
+}
+
+/**
+ * El estado del bloque con todas las generaciones de la propuesta. Lo último
+ * que pasó manda (decisión de Jose): si el creator pidió otra versión y falló,
+ * el bloque dice que falló (la tira sigue para volver); si después eligió una,
+ * vuelve a "lista" con ella.
+ */
+export function imageBlockState(
+  generations: readonly LibraryGenerationDto[],
+  directa = false,
+): ImageBlockState {
+  const images = proposalImages(generations);
+  if (!images) {
+    return {
+      stage: imageBlockStage(undefined, directa),
+      shown: undefined,
+      versions: [],
+      chosen: null,
+    };
+  }
+  const { latest, versions, chosen, showsChosen } = images;
+  return showsChosen && chosen
+    ? { stage: "lista", shown: chosen, versions, chosen }
+    : { stage: imageBlockStage(latest, directa), shown: latest, versions, chosen };
+}
+
 /** Los estados donde el creator puede editar la descripción y la proporción. */
 export function isEditableStage(stage: ImageBlockStage): boolean {
   return stage === "propuesta" || stage === "rechazada" || stage === "eliminada";
@@ -106,7 +148,8 @@ const RANK: Record<LibraryGenerationDto["status"], number> = {
  * caminos (el POST, `image-batch` y el GET del chat) en cualquier orden:
  *
  * - del mismo lote, la más avanzada (un "generando" tardío nunca regresa una
- *   lista);
+ *   lista); con el mismo estado, la elegida más tarde (post-F12 PR3: elegir
+ *   una versión avisa con su lote y el mismo estado);
  * - de lotes distintos (reintentar es otra fila con la misma propuesta), la
  *   más nueva.
  */
@@ -116,7 +159,10 @@ export function pickNewer(
 ): LibraryGenerationDto {
   if (!current) return incoming;
   if (current.batchId === incoming.batchId) {
-    return RANK[incoming.status] > RANK[current.status] ? incoming : current;
+    if (RANK[incoming.status] !== RANK[current.status]) {
+      return RANK[incoming.status] > RANK[current.status] ? incoming : current;
+    }
+    return (incoming.chosenAt ?? "") > (current.chosenAt ?? "") ? incoming : current;
   }
   return Date.parse(incoming.createdAt) >= Date.parse(current.createdAt) ? incoming : current;
 }

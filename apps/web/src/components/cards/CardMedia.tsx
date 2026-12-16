@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentType } from "react";
+import { useId, useRef, useState, type ComponentType } from "react";
 import {
   ArrowUp,
   BookOpen,
@@ -46,6 +46,7 @@ import {
   strengthPhrase,
 } from "../images/OtherGenerator.js";
 import { Tooltip } from "../ui/Tooltip.js";
+import { VersionStrip } from "../images/VersionStrip.js";
 import { ChatImagePicker, type ChatImageSource } from "./ChatImagePicker.js";
 import { LibraryPicker, type LibraryImageSource } from "./LibraryPicker.js";
 import { StyleChip } from "./StyleChip.js";
@@ -377,83 +378,6 @@ function versionLabel(version: CardImageVersionDto, index: number): string {
   if (version.source === "uploaded") return "Subida por ti";
   if (version.kind === "edit" && version.instruction) return version.instruction;
   return `Generada ${String(index + 1)}`;
-}
-
-/**
- * Todas las imágenes que tuvo la card (mock A8: las miniaturas bajo la
- * imagen), de la más vieja a la más nueva: lo que sacó cada "Generar" (dos
- * variantes hasta F10.7, una desde entonces), las ediciones y las subidas. Tocar una la vuelve la elegida. Es
- * una fila de botones con scroll horizontal: con teclado se recorre con Tab,
- * y el que recibe el foco se trae a la vista.
- */
-export function VersionStrip({
-  versions,
-  selectedId,
-  onPick,
-  disabled,
-  label = "Versiones",
-}: {
-  versions: CardImageVersionDto[];
-  label?: string;
-  selectedId: string | undefined;
-  onPick: (assetId: string) => void;
-  disabled: boolean;
-}) {
-  // La elegida suele ser la más nueva, al final de la fila: en móvil quedaba
-  // fuera de la vista. Se trae con el scroll de la fila y no con
-  // scrollIntoView, que también movería la página.
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const container = row.current;
-    const button = container?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!container || !button) return;
-    const left = button.offsetLeft - container.offsetLeft;
-    if (
-      left < container.scrollLeft ||
-      left + button.offsetWidth > container.scrollLeft + container.clientWidth
-    ) {
-      container.scrollLeft = left + button.offsetWidth - container.clientWidth;
-    }
-  }, [selectedId, versions.length]);
-  if (versions.length < 2) return null;
-  return (
-    <div className="mt-2.5">
-      <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-fg-muted uppercase">
-        {label} · {versions.length}
-      </p>
-      <div ref={row} className="flex gap-2 overflow-x-auto pb-1">
-        {versions.map((version, index) => {
-          const selected = version.assetId === selectedId;
-          const label = versionLabel(version, index);
-          return (
-            <Tooltip key={version.assetId} label={label}>
-              <button
-                type="button"
-                aria-pressed={selected}
-                aria-label={`${label}${selected ? " (elegida)" : ""}`}
-                disabled={disabled}
-                onFocus={(event) =>
-                  event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })
-                }
-                onClick={() => {
-                  if (!selected) onPick(version.assetId);
-                }}
-                className={`size-14 shrink-0 overflow-hidden rounded-md border-2 disabled:opacity-60 ${
-                  selected ? "border-primary" : "border-line"
-                }`}
-              >
-                <img
-                  src={assetContentUrl(version.assetId)}
-                  alt=""
-                  className="size-full object-cover"
-                />
-              </button>
-            </Tooltip>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -1128,8 +1052,15 @@ export function SelectedImage({
         </div>
       )}
       {generation && (
+        // Todas las imágenes que tuvo la card (mock A8), de la más vieja a la
+        // más nueva: lo que sacó cada "Generar", las ediciones y las subidas.
+        // Tocar una la vuelve la elegida.
         <VersionStrip
-          versions={generation.versions}
+          items={generation.versions.map((version, index) => ({
+            id: version.assetId,
+            assetId: version.assetId,
+            label: versionLabel(version, index),
+          }))}
           label={generation.versionsLabel}
           selectedId={shown}
           onPick={pick}

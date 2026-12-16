@@ -18,6 +18,8 @@ import {
   FIRST_SLIDE_ID,
   imageStyleDef,
   placeImage,
+  proposalImages,
+  type ChatProposalImages,
   type CardContent,
   type CarouselSlide,
   type CardImageJob,
@@ -421,23 +423,34 @@ export class ImageGenerationService {
       userId,
       { description: body.description, aspectRatio: body.aspectRatio, generator: body.generator },
       { kind: CHAT_ORIGIN, chatId, requestId: body.requestId },
+      body.newVersion === true,
     );
   }
 
   /**
-   * F12 PR11b: la más nueva de una propuesta, en cualquier estado (o null si
-   * nunca se pidió). La directa y el botón "Generar" de Telegram la leen
-   * para no cobrar dos veces una imagen que ya va o ya salió.
+   * F12 PR11b: la generación que hoy representa a una propuesta (o null si
+   * nunca se pidió). La directa y el botón "Generar" de Telegram la leen para
+   * no cobrar dos veces una imagen que ya va o ya salió.
+   *
+   * Post-F12 PR3 (review): con versiones, no basta el último intento. Si va
+   * en vuelo, es esa; si no, la elegida, si alguna sigue viva (es la que el
+   * modelo lee como "lista", y la foto que se manda); si no, el último
+   * intento. Sin esto, una versión nueva que falló o se borró hacía cobrar
+   * otra imagen a quien el asistente le acababa de decir que ya la tenía.
    */
-  async latestForProposal(
+  async currentForProposal(
     userId: string,
     chatId: string,
     requestId: string,
   ): Promise<LibraryGenerationDto | null> {
-    const row = await this.dbService.runWithTenant(userId, (tx) =>
-      this.generations.latestForRequest(tx, chatId, requestId),
+    const rows = await this.dbService.runWithTenant(userId, (tx) =>
+      this.generations.forRequest(tx, chatId, requestId),
     );
-    return row ? toLibraryGeneration(row, Date.now()) : null;
+    const now = Date.now();
+    const images = proposalImages(rows.map((row) => toLibraryGeneration(row, now)));
+    if (!images) return null;
+    if (images.latest.status === "generating") return images.latest;
+    return images.chosen ?? images.latest;
   }
 
   /**
@@ -463,19 +476,19 @@ export class ImageGenerationService {
     keepRequested: boolean,
   ): Promise<DirectImageResult> {
     try {
-      const latest = await this.latestForProposal(userId, chatId, body.requestId);
-      if (latest && reuse.includes(latest.status)) return { kind: "reused", generation: latest };
+      const current = await this.currentForProposal(userId, chatId, body.requestId);
+      if (current && reuse.includes(current.status)) return { kind: "reused", generation: current };
       const generation = await this.requestFromChat(
         userId,
         chatId,
-        latest && keepRequested
+        current && keepRequested
           ? {
               requestId: body.requestId,
-              description: latest.description,
-              aspectRatio: latest.aspectRatio,
+              description: current.description,
+              aspectRatio: current.aspectRatio,
               // Si ese generador ya no está en la lista (el .env se acortó),
               // el principal: si no, la propuesta no se podría volver a pedir.
-              generator: this.providerFor(latest.generator) ? latest.generator : 1,
+              generator: this.providerFor(current.generator) ? current.generator : 1,
             }
           : body,
       );
@@ -488,11 +501,11 @@ export class ImageGenerationService {
       if (error instanceof ConflictException) {
         // "Acaba de terminar": otro pedido de la misma propuesta ganó. Si va
         // o ya salió, es esa; si terminó mal, no hay tope que decir.
-        const latest = await this.latestForProposal(userId, chatId, body.requestId).catch(
+        const current = await this.currentForProposal(userId, chatId, body.requestId).catch(
           () => null,
         );
-        if (latest && (latest.status === "generating" || latest.status === "done")) {
-          return { kind: "reused", generation: latest };
+        if (current && (current.status === "generating" || current.status === "done")) {
+          return { kind: "reused", generation: current };
         }
         return { kind: "error" };
       }
@@ -517,14 +530,36 @@ export class ImageGenerationService {
     );
   }
 
-  /** F12 PR11: lo que pinta el bloque de cada propuesta del chat al cargar (o al resync). */
+  /**
+   * F12 PR11: lo que pinta el bloque de cada propuesta del chat al cargar (o
+   * al resync): el último intento y las versiones vivas de cada una.
+   */
   async chatGenerations(userId: string, chatId: string): Promise<LibraryGenerationDto[]> {
     await this.assertChatOwned(userId, chatId);
     const rows = await this.dbService.runWithTenant(userId, (tx) =>
-      this.generations.latestForChat(tx, chatId),
+      this.generations.forChat(tx, chatId),
     );
     const now = Date.now();
     return rows.map((row) => toLibraryGeneration(row, now));
+  }
+
+  /**
+   * Post-F12 PR3: elegir una versión en la tira del bloque del chat. Avisa
+   * al stream con su lote, así las otras pestañas la ven elegida.
+   */
+  async chooseChatVersion(
+    userId: string,
+    chatId: string,
+    generationId: string,
+  ): Promise<LibraryGenerationDto> {
+    await this.assertChatOwned(userId, chatId);
+    const row = await this.dbService.runWithTenant(userId, async (tx) => {
+      const chosen = await this.generations.setChosen(tx, chatId, generationId);
+      if (chosen) await this.generations.notifyBatch(tx, userId, chosen.batchId);
+      return chosen;
+    });
+    if (!row) throw new NotFoundException("No encontramos esa versión de la imagen.");
+    return toLibraryGeneration(row);
   }
 
   /**
@@ -536,16 +571,24 @@ export class ImageGenerationService {
   async forChatContext(
     userId: string,
     chatId: string,
-  ): Promise<Map<string, LibraryGenerationDto> | null> {
+  ): Promise<Map<string, ChatProposalImages> | null> {
     try {
       const rows = await this.dbService.runWithTenant(userId, (tx) =>
-        this.generations.latestForChat(tx, chatId),
+        this.generations.forChat(tx, chatId),
       );
       const now = Date.now();
+      const byRequest = new Map<string, LibraryGenerationDto[]>();
+      for (const row of rows) {
+        if (!row.requestId) continue;
+        const list = byRequest.get(row.requestId) ?? [];
+        list.push(toLibraryGeneration(row, now));
+        byRequest.set(row.requestId, list);
+      }
       return new Map(
-        rows.flatMap((row) =>
-          row.requestId ? [[row.requestId, toLibraryGeneration(row, now)]] : [],
-        ),
+        [...byRequest].flatMap(([requestId, generations]) => {
+          const images = proposalImages(generations);
+          return images ? [[requestId, images] as const] : [];
+        }),
       );
     } catch (error) {
       console.warn("[images] No se pudieron leer las imágenes del chat para el contexto:", error);
@@ -569,6 +612,7 @@ export class ImageGenerationService {
     userId: string,
     body: GenerateLibraryImageBody,
     origin: LooseOrigin,
+    newVersion = false,
   ): Promise<LibraryGenerationDto> {
     const generator = body.generator ?? 1;
     const provider = this.requireProvider(generator);
@@ -591,8 +635,10 @@ export class ImageGenerationService {
     // en el chat, también la propuesta que ya salió (una pestaña vieja o sin
     // stream todavía muestra "Generar": sin esto se dibujaba y cobraba otra
     // vez la misma propuesta). Borrada, falló o rechazada sí piden otra.
+    // Post-F12 PR3: «Otra versión» y «Con otro generador» con la imagen lista
+    // (`newVersion`) sí quieren otra: solo se contesta la que va en vuelo.
     const answerable = async (tx: Tx): Promise<ImageGenerationRow | null> => {
-      if (origin.kind === CHAT_ORIGIN) {
+      if (origin.kind === CHAT_ORIGIN && !newVersion) {
         const latest = await this.generations.latestForRequest(tx, origin.chatId, origin.requestId);
         if (latest?.status === "succeeded" && latest.assetId) return latest;
       }

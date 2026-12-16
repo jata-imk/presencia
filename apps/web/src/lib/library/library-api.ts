@@ -99,9 +99,23 @@ export function requestChatImage(
   );
 }
 
-/** La más nueva por propuesta del chat: al abrirlo, al terminar el turno y al reconectar. */
+/**
+ * Por propuesta del chat, el último intento y sus versiones vivas: al
+ * abrirlo, al terminar el turno y al reconectar.
+ */
 export function fetchChatImages(chatId: string): Promise<ChatImageGenerationsDto> {
   return apiFetch<ChatImageGenerationsDto>(
     `/api/chats/${encodeURIComponent(chatId)}/image-generations`,
+  );
+}
+
+/** Post-F12 PR3: tocar una versión en la tira del bloque la vuelve la elegida. 404 si ya no existe. */
+export function chooseChatImage(
+  chatId: string,
+  generationId: string,
+): Promise<LibraryGenerationDto> {
+  return apiFetch<LibraryGenerationDto>(
+    `/api/chats/${encodeURIComponent(chatId)}/image-generations/${encodeURIComponent(generationId)}/choose`,
+    { method: "POST" },
   );
 }

@@ -1,4 +1,5 @@
 import type { LibraryGenerationDto } from "@presencia/shared";
+import type { VersionStripItem } from "../../components/images/VersionStrip.js";
 import type { ImageProposal } from "../../lib/chat-image/block.js";
 import { LIBRARY_GENERATED_ASSET_ID } from "./library.js";
 
@@ -51,8 +52,20 @@ export const chatGeneration = (
   generator: 1,
   assetId: status === "done" ? LIBRARY_GENERATED_ASSET_ID : null,
   createdAt: new Date().toISOString(),
+  settledAt: null,
+  chosenAt: null,
   ...over,
 });
 
 /** Hace `days` días, para "Propuesta del 9 de nov". */
 export const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+
+/**
+ * Post-F12 PR3: las versiones de una propuesta en la tira del bloque, con
+ * imágenes que sí tienen archivo en `fixtures/assets/`.
+ */
+export const VERSION_ITEMS: VersionStripItem[] = [
+  { id: "gen-v1", assetId: LIBRARY_GENERATED_ASSET_ID, label: "Versión 1" },
+  { id: "gen-v2", assetId: "a1b2c3d4-0006-4a00-8000-000000000006", label: "Versión 2" },
+  { id: "gen-v3", assetId: "a1b2c3d4-0007-4a00-8000-000000000007", label: "Versión 3" },
+];

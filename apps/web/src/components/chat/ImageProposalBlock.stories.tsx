@@ -3,7 +3,7 @@ import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import type { ImageBlockValues } from "../../lib/chat-image/block.js";
 import { IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
-import { DESCRIPCION_CITA } from "../../stories/fixtures/chat-image.js";
+import { DESCRIPCION_CITA, VERSION_ITEMS } from "../../stories/fixtures/chat-image.js";
 import { LIBRARY_GENERATED_ASSET_ID, QUOTA_EXHAUSTED } from "../../stories/fixtures/library.js";
 import { ImageProposalView, type ImageProposalViewProps } from "./ImageProposalBlock.js";
 
@@ -30,6 +30,10 @@ function BlockStory(props: Partial<ImageProposalViewProps> & { initial?: ImageBl
         dateLabel={null}
         assetId={null}
         onGenerate={() => undefined}
+        versions={[]}
+        chosenId={undefined}
+        onChoose={() => undefined}
+        onNewVersion={() => undefined}
         {...props}
         values={values}
         onValues={setValues}
@@ -143,4 +147,68 @@ export const RechazadaTres: Story = {
 export const PropuestaVieja: Story = {
   name: "Propuesta del 9 de nov",
   args: { dateLabel: "9 de nov" },
+};
+
+// ── Post-F12 PR3: versiones ───────────────────────────────────────────────
+
+/** «Otra versión» y «Con otro generador» con la imagen lista; sin tira (una sola). */
+export const ListaUnaVersion: Story = {
+  name: "Lista · otra versión (una sola)",
+  args: {
+    stage: "lista",
+    assetId: VERSION_ITEMS[0]!.assetId,
+    versions: VERSION_ITEMS.slice(0, 1),
+    chosenId: VERSION_ITEMS[0]!.id,
+  },
+};
+
+/** Tres versiones, la elegida es la 2.ª (hecha con el generador 2). */
+export const ListaConVersiones: Story = {
+  name: "Lista · tres versiones, elegida la 2.ª",
+  args: {
+    stage: "lista",
+    assetId: VERSION_ITEMS[1]!.assetId,
+    versions: VERSION_ITEMS,
+    chosenId: VERSION_ITEMS[1]!.id,
+    retryGenerator: 2,
+  },
+};
+
+export const ListaVersionesUnGenerador: Story = {
+  name: "Lista · versiones con un solo generador",
+  args: {
+    stage: "lista",
+    assetId: VERSION_ITEMS[1]!.assetId,
+    versions: VERSION_ITEMS.slice(0, 2),
+    chosenId: VERSION_ITEMS[1]!.id,
+    generatorCount: 1,
+  },
+};
+
+export const PidiendoOtraVersion: Story = {
+  name: "Lista · pidiendo otra versión",
+  args: {
+    stage: "lista",
+    assetId: VERSION_ITEMS[0]!.assetId,
+    versions: VERSION_ITEMS.slice(0, 2),
+    chosenId: VERSION_ITEMS[0]!.id,
+    busy: true,
+  },
+};
+
+/** La tira se ve (deshabilitada) mientras se dibuja la nueva. */
+export const GenerandoOtraVersion: Story = {
+  name: "Generando otra versión",
+  args: { stage: "generando", versions: VERSION_ITEMS.slice(0, 2), chosenId: VERSION_ITEMS[1]!.id },
+};
+
+/** Falló la nueva: el bloque dice que falló y la tira deja volver a una que salió. */
+export const FalloConVersiones: Story = {
+  name: "Falló otra versión · con tira para volver",
+  args: { stage: "fallo", versions: VERSION_ITEMS.slice(0, 1), chosenId: VERSION_ITEMS[0]!.id },
+};
+
+export const RechazadaConVersiones: Story = {
+  name: "Rechazada otra versión · con tira para volver",
+  args: { stage: "rechazada", versions: VERSION_ITEMS.slice(0, 2), chosenId: VERSION_ITEMS[1]!.id },
 };

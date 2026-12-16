@@ -88,8 +88,12 @@ const preview: Preview = {
     // (`parameters.chatImages`), por su propuesta.
     resetChatImageStore();
     const chatImages = (parameters.chatImages ?? []) as LibraryGenerationDto[];
+    // Post-F12 PR3: varias por propuesta (versiones) van en `byBatch`.
+    const byBatch: Record<string, Record<string, LibraryGenerationDto>> = {};
+    for (const g of chatImages) (byBatch[g.requestId ?? g.id] ??= {})[g.batchId] = g;
     useChatImageStore.setState({
       byRequest: Object.fromEntries(chatImages.map((g) => [g.requestId ?? g.id, g])),
+      byBatch,
     });
     const cards = (parameters.cards ?? []) as PublicationCardDto[];
     const chatIds: Record<string, string[]> = {};

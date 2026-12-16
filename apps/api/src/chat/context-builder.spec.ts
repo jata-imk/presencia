@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
 import type { CardContent } from "@presencia/shared";
+import { proposalWith } from "../test-support/proposal-images.js";
 import { assembleContext, cardIdsForContext } from "./context-builder.js";
 import type { LiveCard } from "./context-diet.js";
 
@@ -109,21 +110,19 @@ describe("assembleContext", () => {
       new Map([
         [
           vieja,
-          {
+          proposalWith({
             status: "deleted",
             description: "Fondo de acuarela lila",
             aspectRatio: "4:5",
-            assetId: null,
-          },
+          }),
         ],
         [
           nueva,
-          {
+          proposalWith({
             status: "generating",
             description: "Portada de barbería",
             aspectRatio: "4:5",
-            assetId: null,
-          },
+          }),
         ],
       ]),
     );

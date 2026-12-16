@@ -37,6 +37,8 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
   generator: 1,
   assetId: null,
   createdAt: "2026-12-02T12:00:00.000Z",
+  settledAt: null,
+  chosenAt: null,
   ...over,
 });
 
@@ -235,5 +237,91 @@ describe("load y apply", () => {
     await store().revalidate();
     expect(apiFetch).toHaveBeenCalledTimes(2);
     expect(store().byRequest.p1?.status).toBe("deleted");
+  });
+});
+
+describe("versiones (post-F12 PR3)", () => {
+  const lista = (n: number, over: Partial<LibraryGenerationDto> = {}) =>
+    gen({
+      id: `row-b${String(n)}`,
+      batchId: `b${String(n)}`,
+      status: "done",
+      assetId: `a${String(n)}`,
+      createdAt: `2026-12-02T12:0${String(n)}:00.000Z`,
+      settledAt: `2026-12-02T12:0${String(n)}:30.000Z`,
+      ...over,
+    });
+
+  it("otra versión manda newVersion y guarda las dos por lote", async () => {
+    store().apply(lista(1));
+    apiFetch.mockResolvedValueOnce(
+      gen({ id: "row-b2", batchId: "b2", createdAt: "2026-12-02T12:05:00.000Z" }),
+    );
+    await store().generate(CHAT, "p1", VALUES, 2, true);
+    expect(apiFetch).toHaveBeenCalledWith(PATH, {
+      method: "POST",
+      body: { requestId: "p1", ...VALUES, generator: 2, newVersion: true },
+    });
+    expect(Object.keys(store().byBatch.p1 ?? {})).toEqual(["b1", "b2"]);
+    expect(store().byRequest.p1?.batchId).toBe("b2");
+  });
+
+  it("elegir se ve al instante y guarda lo que contesta el servidor", async () => {
+    store().apply(lista(1));
+    store().apply(lista(2));
+    const answer = deferred<unknown>();
+    apiFetch.mockReturnValueOnce(answer.promise);
+    const done = store().choose(CHAT, lista(1));
+    expect(store().byBatch.p1?.b1?.chosenAt).not.toBeNull();
+    expect(apiFetch).toHaveBeenCalledWith(`${PATH}/row-b1/choose`, { method: "POST" });
+    answer.resolve(lista(1, { chosenAt: "2099-01-01T00:00:00.000Z" }));
+    await done;
+    expect(store().byBatch.p1?.b1?.chosenAt).toBe("2099-01-01T00:00:00.000Z");
+  });
+
+  it("lo que contesta el servidor reemplaza al optimista aunque el reloj del navegador vaya adelantado", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2030-01-01T00:00:00.000Z"));
+    try {
+      store().apply(lista(1));
+      store().apply(lista(2));
+      apiFetch.mockResolvedValueOnce(lista(1, { chosenAt: "2026-12-02T12:10:00.000Z" }));
+      await store().choose(CHAT, lista(1));
+      expect(store().byBatch.p1?.b1?.chosenAt).toBe("2026-12-02T12:10:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("el tope con «Otra versión» sobre una lista deja su aviso (review)", async () => {
+    store().apply(lista(1));
+    apiFetch
+      .mockRejectedValueOnce(
+        new ApiError("Ya tienes 3 imágenes generándose. Espera a que termine una.", 409),
+      )
+      .mockResolvedValueOnce({ generations: [lista(1)] });
+    await store().generate(CHAT, "p1", VALUES, 1, true);
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(store().outcome.p1).toMatchObject({ kind: "conflict" });
+  });
+
+  it("si elegir falla, vuelve la de antes, avisa y relee el chat", async () => {
+    store().apply(lista(1));
+    apiFetch
+      .mockRejectedValueOnce(new ApiError("No encontramos esa versión de la imagen.", 404))
+      .mockResolvedValueOnce({ generations: [lista(1)] });
+    await store().choose(CHAT, lista(1));
+    expect(store().byBatch.p1?.b1?.chosenAt).toBeNull();
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(apiFetch).toHaveBeenLastCalledWith(PATH, undefined);
+  });
+
+  it("el GET quita de la tira la versión que ya no trae (se borró de Biblioteca)", async () => {
+    store().apply(lista(1));
+    store().apply(lista(2));
+    apiFetch.mockResolvedValueOnce({ generations: [lista(2)] });
+    await store().load(CHAT);
+    expect(Object.keys(store().byBatch.p1 ?? {})).toEqual(["b2"]);
   });
 });
