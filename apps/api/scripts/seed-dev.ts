@@ -38,6 +38,7 @@ import {
 import type { CardContent, SocialNetwork } from "@presencia/shared";
 import { seedAnaliticas } from "./seed-analiticas.js";
 import { seedBiblioteca, type BibliotecaSembrada } from "./seed-biblioteca.js";
+import { seedCarpetas, type CarpetasSembradas } from "./seed-carpetas.js";
 import { seedImagenChat, type ImagenChatSembrada } from "./seed-imagen-chat.js";
 import { seedTurnStates } from "./seed-estados.js";
 import { seedRitmo } from "./seed-ritmo.js";
@@ -109,6 +110,8 @@ async function seed(): Promise<void> {
     logAnaliticas(
       await dbService.runWithTenant(yaExiste.id, (tx) => seedAnaliticas(tx, yaExiste.id)),
     );
+    // F12.7: la carpeta con contexto vuelve con sus instrucciones de ejemplo.
+    logCarpetas(await dbService.runWithTenant(yaExiste.id, (tx) => seedCarpetas(tx, yaExiste.id)));
     printCredentials();
     return;
   }
@@ -204,14 +207,16 @@ async function seed(): Promise<void> {
     const biblioteca = await seedBiblioteca(tx, user.id, buildAssetStorage());
     const imagenChat = await seedImagenChat(tx, user.id, buildAssetStorage());
     const analiticas = await seedAnaliticas(tx, user.id);
+    const carpetas = await seedCarpetas(tx, user.id);
 
-    return { rows, ritmo, estados, vozViva, biblioteca, imagenChat, analiticas };
+    return { rows, ritmo, estados, vozViva, biblioteca, imagenChat, analiticas, carpetas };
   });
   logTurnStates(creados.estados);
   logVozViva(creados.vozViva);
   logBiblioteca(creados.biblioteca);
   logImagenChat(creados.imagenChat);
   logAnaliticas(creados.analiticas);
+  logCarpetas(creados.carpetas);
 
   console.log(
     `· Usuario creado con ${String(creados.rows.length)} chats, 1 carpeta y 1 voz de marca.`,
@@ -510,6 +515,13 @@ function logTurnStates(count: number): void {
 }
 
 /** F12.5: las publicaciones editadas de «Aprender de mis ediciones» (scripts/seed-voz-viva.ts). */
+function logCarpetas(sembradas: CarpetasSembradas): void {
+  console.log(
+    `· Carpeta "${sembradas.folder}" con instrucciones (su WhatsApp y su hashtag) y ` +
+      `${String(sembradas.chats)} chat: un post nuevo ahí debe usar los datos del café.`,
+  );
+}
+
 function logVozViva(count: number): void {
   console.log(
     `· Voz viva: ${String(count)} publicaciones sin emojis en "Voz viva: ediciones de ejemplo" ` +

@@ -1,7 +1,12 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import type { FolderDto } from "@presencia/shared";
+import type { FolderDto, UpdateFolderBody } from "@presencia/shared";
 import { DbService, type Tx } from "../db/db.service.js";
-import { FoldersRepository, type FolderWithCount } from "./folders.repository.js";
+import {
+  FoldersRepository,
+  type FolderPatch,
+  type FolderRow,
+  type FolderWithCount,
+} from "./folders.repository.js";
 
 @Injectable()
 export class FoldersService {
@@ -25,11 +30,20 @@ export class FoldersService {
     });
   }
 
-  renameFolder(userId: string, id: string, name: string, icon?: string): Promise<FolderDto> {
+  /**
+   * PATCH parcial (F12.7): lo que no viene no se toca, también el ícono al
+   * renombrar (como antes). Vaciar las instrucciones es borrarlas.
+   */
+  updateFolder(userId: string, id: string, body: UpdateFolderBody): Promise<FolderDto> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const existing = await this.repo.findById(tx, id);
       if (!existing) throw new NotFoundException("Esa carpeta no existe.");
-      await this.repo.rename(tx, id, { name, icon: icon ?? existing.icon });
+      const patch: FolderPatch = {};
+      if (body.name !== undefined) patch.name = body.name;
+      if (body.icon !== undefined) patch.icon = body.icon;
+      if (body.instructions !== undefined) patch.instructions = body.instructions || null;
+      if (body.memoryScope !== undefined) patch.memoryScope = body.memoryScope;
+      await this.repo.update(tx, id, patch);
       // Se relee con el conteo en vez de devolver la fila del UPDATE:
       // folders-store.ts reemplaza la fila entera con esta respuesta, así
       // que sin chatCount el badge desaparecería al renombrar.
@@ -61,6 +75,15 @@ export class FoldersService {
     const row = await this.repo.findById(tx, id);
     if (!row) throw new NotFoundException("Esa carpeta no existe.");
   }
+
+  /**
+   * F12.7: la carpeta del chat para armar su turno (voz, instrucciones,
+   * alcance de la memoria); undefined si no está en una. Dentro de la tx con
+   * tenant de quien la llama, como assertOwnsFolder.
+   */
+  findForChat(tx: Tx, chatId: string): Promise<FolderRow | undefined> {
+    return this.repo.findForChat(tx, chatId);
+  }
 }
 
 function toDto(row: FolderWithCount): FolderDto {
@@ -68,6 +91,8 @@ function toDto(row: FolderWithCount): FolderDto {
     id: row.id,
     name: row.name,
     icon: row.icon,
+    instructions: row.instructions,
+    memoryScope: row.memoryScope,
     chatCount: row.chatCount,
     createdAt: row.createdAt.toISOString(),
   };

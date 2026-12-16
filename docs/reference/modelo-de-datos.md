@@ -55,9 +55,9 @@ Consumida por `chat/system-prompt.ts::buildSystemPrompt` (F4 PR 2/4) en cada tur
 
 **`folders`** — carpetas tipo Projects.
 
-- `id`, `user_id`, `name`, `icon` (emoji), `brand_voice_id` (FK **nullable** → si es NULL usa la voz default del usuario), `position`, timestamps.
+- `id`, `user_id`, `name`, `icon` (emoji), `brand_voice_id` (FK **nullable** → si es NULL usa la voz default del usuario), `instructions` (F12.7, `0076`: text nullable, tope de 4000 en Zod; viaja en el prompt de sus chats, ADR-006 addendum F12.7), `memory_scope` (F12.7, `0076`: enum `folder_memory_scope`, `shared` | `folder`, default `shared`; `folder` aísla su memoria, F12.7 PR4), `position`, timestamps.
 - Así el CM freelance tiene una voz por cliente sin sub-cuentas (decisión de producto V1).
-- Resolución de voz de un chat: `COALESCE(carpeta.brand_voice_id, voz default del usuario)`. Los chats sin carpeta usan siempre la default — por eso el fallback existe de todos modos y la voz por carpeta es opcional, no obligatoria. Mitigación UX: badge "usando tu voz default" en carpetas sin voz propia.
+- Resolución de voz de un chat: `COALESCE(carpeta.brand_voice_id, voz default del usuario)` (`BrandVoiceService.findForPrompt`, F12.7; una voz que ya no existe también cae a la default). Los chats sin carpeta usan siempre la default — por eso el fallback existe de todos modos y la voz por carpeta es opcional, no obligatoria. Mitigación UX: badge "usando tu voz default" en carpetas sin voz propia.
 - **Conteo de chats por carpeta (F6.5):** derivado, no materializado — `FoldersRepository.list` hace un `LEFT JOIN` a `chats` con `count(chats.id)::int` y `groupBy(folders.id)`. Tres detalles que no son cosméticos: el filtro de archivados va en el **ON** del join (en un `WHERE` degradaría el LEFT JOIN a INNER y las carpetas vacías desaparecerían de la lista); `count(chats.id)` y no `count(*)` (con `count(*)` una carpeta vacía devuelve 1, por la fila null-extended); y el `::int` porque `count()` es bigint y node-postgres lo entrega como **string**. Invariante: cuenta exactamente lo mismo que devuelve `GET /chats` (no archivados), para que el badge no contradiga la lista que el acordeón muestra al expandirse.
 
 ### Conversación

@@ -9,7 +9,6 @@ import { convertToModelMessages, stepCountIs, streamText, tool, type UIMessage }
 import {
   MEMORY_TOOL_NAME,
   memorySearchInputSchema,
-  type BrandVoiceForPrompt,
   type CardContent,
   type ChatSummary,
   type ImageAspectRatio,
@@ -60,7 +59,8 @@ import { ChatRepository, type ChatSummaryRow, type MessageRow } from "./chat.rep
 import { cardIdsIn, type CompressedCardOutput, type LiveCard } from "./context-diet.js";
 import { sanitizeInterruptedParts } from "./interrupted-turn.js";
 import { lastTurnOf, storableMessageId } from "./last-user-message.js";
-import { assembleSystemPrompt } from "./system-prompt.js";
+import { readPromptLayers } from "./prompt-layers.js";
+import { assembleSystemPrompt, type PromptLayers } from "./system-prompt.js";
 import { TurnCards } from "./turn-cards.js";
 import { buildReadLinkTool } from "../web/read-link.tool.js";
 import { buildViewAttachmentTool } from "../attachments/view-attachment.tool.js";
@@ -199,9 +199,11 @@ export class ChatService {
     return turn;
   }
 
-  createChat(userId: string, title?: string): Promise<ChatSummary> {
+  createChat(userId: string, title?: string, folderId?: string): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const chat = await this.repo.createChat(tx, userId, title);
+      // F12.7: «Nuevo chat en esta carpeta». El FK no basta (ver moveToFolder).
+      if (folderId) await this.foldersService.assertOwnsFolder(tx, folderId);
+      const chat = await this.repo.createChat(tx, userId, title, folderId);
       return toChatSummary({ ...chat, channels: [] });
     });
   }
@@ -369,7 +371,7 @@ export class ChatService {
     // Bloqueo suave (F5, ADR-012): se rechaza antes de tocar la DB o quemar
     // tokens del proveedor — nunca deja un mensaje user huérfano sin respuesta.
     await this.assertQuotaForTurn(userId);
-    const voicePromise = this.loadVoiceForPrompt(userId);
+    const layersPromise = this.loadPromptLayers(userId, chatId);
     await this.afterTurnInFlight(chatId);
     // Un turno del chat que sigue respondiendo: un reenvío del mismo id no lo
     // reemplaza (sería una segunda respuesta en paralelo).
@@ -466,7 +468,7 @@ export class ChatService {
         history,
         toHistorySummary(summary),
         sink,
-        voicePromise,
+        layersPromise,
         turn,
         retitle,
         options.webSearch === true,
@@ -534,14 +536,25 @@ export class ChatService {
   // paralelo con la carga del historial (no depende de ella) en vez de
   // encadenarse después, para no pagar dos round-trips secuenciales a la
   // DB en el hot path de cada turno.
-  private loadVoiceForPrompt(userId: string): Promise<BrandVoiceForPrompt | null> {
-    return this.brandVoiceService.getDefaultForPrompt(userId).catch((error: unknown) => {
-      console.error(
-        `[chat] No se pudo cargar la voz de marca de ${userId} para este turno:`,
-        error,
-      );
-      return null;
-    });
+  // F12.7: con la carpeta del chat, en la misma tx: su voz (o la default) y
+  // sus instrucciones (ADR-006 addendum F12.7). Si falla, el turno sale sin
+  // las dos, como sin voz: avisarlo en el log basta.
+  private loadPromptLayers(userId: string, chatId: string): Promise<PromptLayers> {
+    return this.dbService
+      .runWithTenant(userId, (tx) =>
+        readPromptLayers(
+          tx,
+          { folders: this.foldersService, voices: this.brandVoiceService },
+          chatId,
+        ),
+      )
+      .catch((error: unknown): PromptLayers => {
+        console.error(
+          `[chat] No se pudieron cargar la voz y la carpeta del chat ${chatId} para este turno:`,
+          error,
+        );
+        return { voice: null, folder: null };
+      });
   }
 
   /**
@@ -578,7 +591,7 @@ export class ChatService {
     options: TurnOptions = {},
   ): Promise<void> {
     await this.assertQuotaForTurn(userId);
-    const voicePromise = this.loadVoiceForPrompt(userId);
+    const layersPromise = this.loadPromptLayers(userId, chatId);
     // "Detener" y luego "Reintentar" de inmediato: la respuesta cortada tiene
     // que estar guardada antes de leer qué se reintenta.
     await this.afterTurnInFlight(chatId);
@@ -615,7 +628,7 @@ export class ChatService {
         history,
         toHistorySummary(summary),
         sink,
-        voicePromise,
+        layersPromise,
         turn,
         false,
         options.webSearch === true,
@@ -639,7 +652,7 @@ export class ChatService {
     history: UIMessage[],
     summary: HistorySummary | null,
     sink: TurnSink,
-    voicePromise: Promise<BrandVoiceForPrompt | null>,
+    layersPromise: Promise<PromptLayers>,
     /** El turno registrado: su corte, y `release` al final de onEnd. */
     turn: TurnInFlight,
     /** F10.9: se rehízo el primer turno; el título automático se rehace. */
@@ -851,14 +864,15 @@ export class ChatService {
         : {}),
     };
 
-    // Voz de marca del usuario (F4): null durante el onboarding, para
-    // cuentas viejas sin voz configurada, o si la carga falló — ver
-    // loadVoiceForPrompt. buildSystemPrompt cae al prompt base en ese caso,
-    // el chat nunca se bloquea por esto.
-    const voice = await voicePromise;
+    // Voz de marca (F4): null durante el onboarding, para cuentas viejas sin
+    // voz configurada, o si la carga falló — ver loadPromptLayers.
+    // buildSystemPrompt cae al prompt base en ese caso, el chat nunca se
+    // bloquea por esto. F12.7: la carpeta del chat, null si no está en una.
+    const layers = await layersPromise;
     // F10.10: la fecha de hoy va al final (today.ts dice por qué). F11: el
-    // apéndice del canal va antes de ella (system-prompt.ts).
-    const system = assembleSystemPrompt(voice, channel, todayInstruction(new Date(), timezone));
+    // apéndice del canal va antes de ella; F12.7: la carpeta, antes del canal
+    // (system-prompt.ts).
+    const system = assembleSystemPrompt(layers, channel, todayInstruction(new Date(), timezone));
     // F10.9: los bytes de los adjuntos que sobrevivieron al techo, al final.
     // F10.10: con las tools, para que las páginas leídas en turnos anteriores
     // pasen por el `toModelOutput` de leer_enlace, que les da forma a lo que la

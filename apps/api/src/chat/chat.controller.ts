@@ -34,8 +34,13 @@ export class ChatController {
   @Post()
   create(@CurrentUser() user: SessionUser, @Body() body: unknown): Promise<ChatSummary> {
     const parsed = createChatBodySchema.safeParse(body ?? {});
-    if (!parsed.success) throw new BadRequestException("El título no es válido.");
-    return this.chatService.createChat(user.id, parsed.data.title);
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[0];
+      throw new BadRequestException(
+        field === "folderId" ? "El id de la carpeta no es válido." : "El título no es válido.",
+      );
+    }
+    return this.chatService.createChat(user.id, parsed.data.title, parsed.data.folderId);
   }
 
   @Get()

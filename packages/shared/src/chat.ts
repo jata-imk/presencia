@@ -8,6 +8,8 @@ export const CHAT_TITLE_MAX = 120;
 
 export const createChatBodySchema = z.object({
   title: z.string().trim().min(1).max(CHAT_TITLE_MAX).optional(),
+  /** F12.7: «Nuevo chat en esta carpeta». Nace ahí, con su contexto desde el primer turno. */
+  folderId: z.uuid().optional(),
 });
 
 export type CreateChatBody = z.infer<typeof createChatBodySchema>;

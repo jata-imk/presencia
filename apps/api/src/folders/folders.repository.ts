@@ -9,6 +9,9 @@ import type { Tx } from "../db/db.service.js";
 
 export type FolderRow = typeof folders.$inferSelect;
 export type FolderWithCount = FolderRow & { chatCount: number };
+export type FolderPatch = Partial<
+  Pick<FolderRow, "name" | "icon" | "instructions" | "memoryScope">
+>;
 
 // INVARIANTE: chatCount cuenta exactamente lo mismo que devuelve
 // GET /chats — no archivados. Si esa lista cambia de criterio (o se
@@ -38,6 +41,8 @@ export class FoldersRepository {
         name: folders.name,
         icon: folders.icon,
         brandVoiceId: folders.brandVoiceId,
+        instructions: folders.instructions,
+        memoryScope: folders.memoryScope,
         position: folders.position,
         createdAt: folders.createdAt,
         updatedAt: folders.updatedAt,
@@ -65,6 +70,8 @@ export class FoldersRepository {
         name: folders.name,
         icon: folders.icon,
         brandVoiceId: folders.brandVoiceId,
+        instructions: folders.instructions,
+        memoryScope: folders.memoryScope,
         position: folders.position,
         createdAt: folders.createdAt,
         updatedAt: folders.updatedAt,
@@ -86,18 +93,28 @@ export class FoldersRepository {
     return row;
   }
 
-  async rename(
-    tx: Tx,
-    id: string,
-    input: { name: string; icon: string | null },
-  ): Promise<FolderRow> {
+  async update(tx: Tx, id: string, patch: FolderPatch): Promise<FolderRow> {
     const [row] = await tx
       .update(folders)
-      .set({ ...input, updatedAt: new Date() })
+      .set({ ...patch, updatedAt: new Date() })
       .where(eq(folders.id, id))
       .returning();
-    if (!row) throw new Error("No se pudo renombrar la carpeta");
+    if (!row) throw new Error("No se pudo actualizar la carpeta");
     return row;
+  }
+
+  /**
+   * F12.7: la carpeta del chat, con lo que su turno necesita para el prompt.
+   * undefined si el chat no está en una carpeta (o no es de este tenant: el
+   * RLS filtra las dos tablas).
+   */
+  async findForChat(tx: Tx, chatId: string): Promise<FolderRow | undefined> {
+    const [row] = await tx
+      .select({ folder: folders })
+      .from(chats)
+      .innerJoin(folders, eq(folders.id, chats.folderId))
+      .where(eq(chats.id, chatId));
+    return row?.folder;
   }
 
   async delete(tx: Tx, id: string): Promise<void> {

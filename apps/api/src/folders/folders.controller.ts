@@ -12,13 +12,26 @@ import {
 } from "@nestjs/common";
 import {
   createFolderBodySchema,
+  FOLDER_INSTRUCTIONS_MAX,
   folderIdParamSchema,
-  renameFolderBodySchema,
+  updateFolderBodySchema,
   type FolderDto,
 } from "@presencia/shared";
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { SessionUser } from "../auth/auth.js";
+import type { ZodError } from "zod";
 import { FoldersService } from "./folders.service.js";
+
+/** Qué campo falló, en palabras del creator (las instrucciones tienen tope). */
+function folderBodyError(error: ZodError): string {
+  const field = error.issues[0]?.path[0];
+  if (field === "instructions") {
+    return `Las instrucciones pueden tener hasta ${FOLDER_INSTRUCTIONS_MAX.toLocaleString("es-MX")} caracteres.`;
+  }
+  if (field === "memoryScope") return "Esa opción de memoria no existe.";
+  if (field === "name" || field === "icon") return "El nombre de la carpeta no es válido.";
+  return "No hay nada que cambiar en la carpeta.";
+}
 
 @Controller("folders")
 export class FoldersController {
@@ -36,16 +49,17 @@ export class FoldersController {
     return this.service.createFolder(user.id, parsed.data.name, parsed.data.icon);
   }
 
+  // F12.7: parcial (nombre e ícono, instrucciones, alcance de la memoria).
   @Patch(":id")
-  rename(
+  update(
     @CurrentUser() user: SessionUser,
     @Param("id") id: string,
     @Body() body: unknown,
   ): Promise<FolderDto> {
     const folderId = this.parseFolderId(id);
-    const parsed = renameFolderBodySchema.safeParse(body);
-    if (!parsed.success) throw new BadRequestException("El nombre de la carpeta no es válido.");
-    return this.service.renameFolder(user.id, folderId, parsed.data.name, parsed.data.icon);
+    const parsed = updateFolderBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(folderBodyError(parsed.error));
+    return this.service.updateFolder(user.id, folderId, parsed.data);
   }
 
   @Delete(":id")

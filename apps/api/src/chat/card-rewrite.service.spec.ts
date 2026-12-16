@@ -8,6 +8,7 @@ import {
   cardVersions,
   chats,
   creditLedger,
+  folders,
   messages,
   publicationCards,
   users,
@@ -141,11 +142,14 @@ describe("CardRewriteService", () => {
     const { CardContentService } = await import("../cards/card-content.service.js");
     const { ChatRepository } = await import("./chat.repository.js");
     const { CardRewriteService } = await import("./card-rewrite.service.js");
+    const { FoldersService } = await import("../folders/folders.service.js");
+    const { FoldersRepository } = await import("../folders/folders.repository.js");
     dbService = new DbService();
     const aiUsage = new AiUsageService(dbService, new AiUsageRepository());
     const credits = new CreditsService(dbService, new CreditsRepository());
     const cardsRepo = new CardsRepository();
     const content = new CardContentService(dbService, cardsRepo, new CardVersionsRepository());
+    const carpetas = new FoldersService(dbService, new FoldersRepository());
 
     crear = (respuesta, capturar, tardaMs) => {
       const ai = {
@@ -156,7 +160,7 @@ describe("CardRewriteService", () => {
           modelName: "mock-adapt",
         }),
       };
-      const voces = { getDefaultForPrompt: () => Promise.resolve(null) };
+      const voces = { findForPrompt: () => Promise.resolve(null) };
       return new CardRewriteService(
         dbService,
         ai as never,
@@ -166,6 +170,7 @@ describe("CardRewriteService", () => {
         cardsRepo,
         content,
         new ChatRepository(),
+        carpetas,
       );
     };
   }, 30_000);
@@ -228,6 +233,31 @@ describe("CardRewriteService", () => {
       expect(usos).toHaveLength(1);
     },
   );
+
+  // F12.7 (review del PR1): la card nacida en una carpeta se reescribe con
+  // sus instrucciones, igual que el chat donde nació.
+  it("reescribe con las instrucciones de la carpeta del chat", { timeout: 20_000 }, async () => {
+    await dbService.runWithTenant(userId, async (tx) => {
+      const [folder] = await tx
+        .insert(folders)
+        .values({
+          userId,
+          name: "Cliente: Café La Ceiba",
+          instructions: "Cierra con #CaféLaCeiba.",
+        })
+        .returning({ id: folders.id });
+      await tx.update(chats).set({ folderId: folder!.id }).where(eq(chats.id, chatId));
+    });
+    const cardId = await createCard();
+    let prompt = "";
+    await crear(
+      JSON.stringify({ caption: "Café rico.", hashtags: ["cafe"] }),
+      (p) => (prompt = p),
+    ).rewrite(userId, cardId, "Hazlo más corto");
+
+    expect(prompt).toContain("instrucciones_de_la_carpeta");
+    expect(prompt).toContain("Cierra con #CaféLaCeiba.");
+  });
 
   it(
     "una respuesta que no es el objeto se cobra pero no deja versión",
