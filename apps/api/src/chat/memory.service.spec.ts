@@ -8,6 +8,7 @@ import type { FoldersService as FoldersServiceType } from "../folders/folders.se
 import type { MemoryService as MemoryServiceType } from "./memory.service.js";
 import { EMBEDDING_DIMENSIONS } from "../ai/provider-registry.js";
 import { embeddingOptions, exchangeText, memoryToolDescription } from "./memory.js";
+import { MemoryEntriesRepository } from "./memory-entries.repository.js";
 
 // Memoria entre chats (F10.8) contra Postgres real con pgvector, con un modelo
 // de embeddings simulado: vectores por tema, así "marquesitas" queda cerca de
@@ -86,6 +87,7 @@ describe("MemoryService", { timeout: 60_000 }, () => {
       new ChatRepository(),
       new AiUsageService(dbService, new AiUsageRepository()),
       {} as never,
+      new MemoryEntriesRepository(),
     );
     // El modelo real se resuelve por env; aquí, el simulado.
     Object.assign(service, { resolve: () => modelo });

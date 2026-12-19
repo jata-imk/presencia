@@ -126,6 +126,9 @@ export const AI_TASK_KINDS = [
   // cada turno y la búsqueda solo cuando el chat la pide.
   "memory_index",
   "memory_search",
+  // F12.7: leer un chat que quedó inactivo y anotar lo que se aprendió del
+  // creator en el Resumen de memoria. No se cobra (credits/rate-card.ts).
+  "memory_distill",
   // F10.9: describir una vez lo que se leyó (un adjunto del chat; en F10.10,
   // una página) para que viaje como descripción cuando ya quedó atrás.
   // Genérica a propósito: el contenido cambia, la tarea es la misma.
@@ -183,6 +186,9 @@ export const MODEL_BY_TASK: Record<RoutedTaskKind, ModelTierEnvVar> = {
   history_compaction: "AI_MODEL_UTILITY",
   post_adapt: "AI_MODEL_ADAPT",
   voice_distill: "AI_MODEL_ADAPT",
+  // F12.7 (decisión de Jose): la cadena que destila la voz, y no la utility.
+  // Nadie espera la respuesta, y un error aquí se queda en la memoria.
+  memory_distill: "AI_MODEL_ADAPT",
   analytics_narration: "AI_MODEL_UTILITY",
   trends_structure: "AI_MODEL_UTILITY",
   // Utility tiene que leer imágenes y PDF: los dos de la cadena lo hacen.

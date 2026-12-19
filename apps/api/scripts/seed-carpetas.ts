@@ -2,7 +2,7 @@
  * La carpeta con contexto de ejemplo (F12.7): "Cliente: Café La Ceiba", el
  * caso del CM que lleva las redes de un cliente. Cada PR de la fase le suma
  * su parte: hoy, sus instrucciones (PR1), su voz propia (PR3), su memoria solo
- * de esta carpeta (PR4) y sus archivos (PR5); después, las entradas del resumen.
+ * de esta carpeta (PR4), sus archivos (PR5) y su Resumen de memoria (PR6).
  *
  * La memoria aislada se prueba preguntando por el frappé de horchata desde un
  * chat de fuera (no lo encuentra) y desde otro de la carpeta (sí). El seed no
@@ -15,6 +15,12 @@
  * un chat de la carpeta prueba que el asistente abre el archivo, y en uno de
  * fuera, que no lo alcanza. Sus descripciones ya vienen escritas y dicen qué
  * hay, no los datos, como las que escribe el modelo.
+ *
+ * El Resumen de memoria trae las dos capas: lo del creator (lo ven todos sus
+ * chats) y lo de la carpeta (solo los suyos), cada una con una entrada escrita
+ * por él, y entre las dos una reemplazada y una quitada para el historial. El
+ * dato que solo está ahí es que la dueña se llama Rosa: se prueba preguntándolo
+ * en un chat nuevo de la carpeta y en uno de fuera.
  *
  * Las instrucciones chocan a propósito con los datos fijos que el creator
  * tenga en su Voz de marca (otro WhatsApp, otro horario): un chat nuevo en la
@@ -44,6 +50,7 @@ import {
   chats,
   folderFiles,
   folders,
+  memoryEntries,
   messages,
   publicationCards,
 } from "../src/db/schema.js";
@@ -132,6 +139,57 @@ const GUIA = [
   "Palabras de la marca: barrio, tostado, sobremesa. Palabra que nunca usamos: gourmet.",
 ];
 
+interface SeedEntry {
+  section: string;
+  text: string;
+  source?: "creator";
+  /** Hace cuántos días se anotó. */
+  days: number;
+  /** Lo que decía antes: queda en el historial como reemplazada. */
+  before?: string;
+  removed?: true;
+}
+
+/** Lo que se sabe del creator, en cualquier chat. */
+const CREATOR_MEMORY: SeedEntry[] = [
+  {
+    section: "Panorama",
+    text: "Vive en Mérida y hace contenido de productividad para creators y freelancers",
+    days: 40,
+  },
+  {
+    section: "Panorama",
+    text: "Publica tres veces por semana",
+    before: "Publica dos veces por semana",
+    days: 12,
+  },
+  { section: "Panorama", text: "Prefiere grabar los martes temprano", source: "creator", days: 20 },
+  {
+    section: "Curso de automatización",
+    text: "Lanza un curso en línea de automatización en febrero de 2027",
+    days: 9,
+  },
+  { section: "Personal", text: "Su gata se llama Canela y a veces sale en sus videos", days: 15 },
+  { section: "Personal", text: "Está a dieta", days: 8, removed: true },
+];
+
+/** Lo que se aprendió en la carpeta: no sale de ella. */
+const FOLDER_MEMORY: SeedEntry[] = [
+  { section: "Café La Ceiba", text: "La dueña se llama Rosa y aprueba cada publicación", days: 6 },
+  {
+    section: "Café La Ceiba",
+    text: "Hasta marzo de 2027 empuja el frappé de horchata",
+    before: "Esta temporada empuja el cold brew",
+    days: 3,
+  },
+  {
+    section: "Café La Ceiba",
+    text: "No quiere memes ni bromas sobre el precio",
+    source: "creator",
+    days: 5,
+  },
+];
+
 /** Lo que distingue a la imagen de este seed en Biblioteca, para recrearla. */
 const IMAGE_SEED = "carpetas";
 
@@ -147,6 +205,44 @@ export interface CarpetasSembradas {
   chats: number;
   edits: number;
   files: number;
+  memory: number;
+}
+
+/** Una capa del Resumen de memoria. `chatId` es de qué chat salió, si se sabe. */
+async function seedMemoria(
+  tx: Tx,
+  userId: string,
+  folderId: string | null,
+  chatId: string | null,
+  entries: SeedEntry[],
+): Promise<number> {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+  for (const { section, text, source, days, before, removed } of entries) {
+    const base = { userId, folderId, section, sourceChatId: source ? null : chatId };
+    const [row] = await tx
+      .insert(memoryEntries)
+      .values({
+        ...base,
+        text,
+        source: source ?? "inferred",
+        createdAt: daysAgo(days),
+        ...(removed ? { status: "removed" as const, endedAt: daysAgo(1) } : {}),
+      })
+      .returning({ id: memoryEntries.id });
+    if (!row) throw new Error(`No se pudo crear la entrada "${text}"`);
+    if (before) {
+      await tx.insert(memoryEntries).values({
+        ...base,
+        text: before,
+        source: "inferred",
+        status: "superseded",
+        createdAt: daysAgo(days + 30),
+        endedAt: daysAgo(days),
+        replacedBy: row.id,
+      });
+    }
+  }
+  return entries.filter((entry) => !entry.removed).length;
 }
 
 /** Los archivos de la carpeta, ya descritos. Los bytes primero, la fila después. */
@@ -270,6 +366,8 @@ export async function seedCarpetas(
       .select({ key: folderFiles.storageKey })
       .from(folderFiles)
       .where(and(inArray(folderFiles.folderId, oldIds), isNotNull(folderFiles.storageKey)));
+    // Antes que la carpeta: el FK es SET NULL y pasarían a la capa del creator.
+    await tx.delete(memoryEntries).where(inArray(memoryEntries.folderId, oldIds));
     await tx.delete(folders).where(inArray(folders.id, oldIds));
     await borrarBytes(
       storage,
@@ -282,6 +380,17 @@ export async function seedCarpetas(
         .where(and(inArray(brandVoices.id, voiceIds), eq(brandVoices.isDefault, false)));
     }
   }
+
+  // Las del creator por su texto: lo que el job anotó probando se queda.
+  await tx.delete(memoryEntries).where(
+    and(
+      eq(memoryEntries.userId, userId),
+      inArray(
+        memoryEntries.text,
+        CREATOR_MEMORY.flatMap((entry) => [entry.text, ...(entry.before ? [entry.before] : [])]),
+      ),
+    ),
+  );
 
   // La imagen del seed, esté o no en la carpeta (se pudo quitar probando).
   const imagenes = await tx
@@ -380,5 +489,9 @@ export async function seedCarpetas(
     ]);
   }
 
-  return { folder: FOLDER, chats: 1, edits: EDITS.length, files };
+  const memory =
+    (await seedMemoria(tx, userId, null, null, CREATOR_MEMORY)) +
+    (await seedMemoria(tx, userId, folder.id, chat.id, FOLDER_MEMORY));
+
+  return { folder: FOLDER, chats: 1, edits: EDITS.length, files, memory };
 }

@@ -419,6 +419,19 @@ pnpm --filter @presencia/api memoria:reindexar
 - Cuesta centavos: ~500 tokens por intercambio a $0.15/M.
 - Si se cambia `AI_MODEL_EMBEDDING`, se corre con `-- --modelo-nuevo`: borra los vectores del modelo anterior y los arma de nuevo.
 
+## Resumen de memoria: leer los chats que ya existían (una vez, F12.7)
+
+La migración `0079` crea `memory_entries` vacía. Desde el deploy, cada chat que se queda quieto se lee solo (job `memory.distill`), pero los que ya existían no, hasta que alguien les vuelva a escribir. Igual que arriba, Jose corre esto una vez desde su máquina:
+
+```bash
+pnpm --filter @presencia/api memoria:destilar
+```
+
+- **No antes de que esté la pantalla (F12.7 PR7):** sin ella, el creator no puede ver ni corregir lo que se anotó.
+- Lee los chats del más viejo al más nuevo. Imprime cuántos revisó y cuántos cambios hizo por usuario, nunca el contenido. Se puede repetir: solo lee lo que falte.
+- Respeta «Recordar entre chats» apagada, «Borrar todo lo que recuerdo» y lo que se olvidó con una carpeta.
+- Es una llamada de `AI_MODEL_ADAPT` por chat (~1,000 tokens más los de la conversación, hasta ~15,000). No se le cobra al creator.
+
 ## Verificar
 
 ```bash

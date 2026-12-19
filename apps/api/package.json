@@ -24,6 +24,8 @@
     "gasto": "tsx --env-file=../../.env scripts/gasto.ts",
     "traza": "tsx --env-file=../../.env scripts/traza.ts",
     "memoria:reindexar": "tsx --env-file=../../.env scripts/memoria-reindexar.ts",
+    "memoria:destilar": "tsx --env-file=../../.env scripts/memoria-destilar.ts",
+    "sonda:memoria": "tsx --env-file=../../.env scripts/memory-probe.ts",
     "start": "node dist/main.js",
     "worker": "node dist/worker.js",
     "db:generate": "drizzle-kit generate",

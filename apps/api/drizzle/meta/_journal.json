@@ -554,6 +554,20 @@
       "when": 1797702098431,
       "tag": "0078_archivos_de_carpeta",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797720618931,
+      "tag": "0079_resumen_de_memoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797722624923,
+      "tag": "0080_memoria_de_varios_chats",
+      "breakpoints": true
     }
   ]
 }

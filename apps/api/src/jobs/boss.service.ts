@@ -63,6 +63,8 @@ const ON_DEMAND_QUEUE_POLICY = "short";
 export interface OnDemandJob<T> {
   queue: string;
   retryLimit?: number;
+  /** Cuánto espera el primer reintento; los siguientes, cada vez más. Default 0: de inmediato. */
+  retryDelaySeconds?: number;
   expireInSeconds: number;
   handler: (data: T) => Promise<void>;
   /**
@@ -243,12 +245,10 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
     }
     const retryLimit = job.retryLimit ?? 0;
     const { expireInSeconds } = job;
-    await this.boss.createQueue(job.queue, {
-      policy: ON_DEMAND_QUEUE_POLICY,
-      retryLimit,
-      expireInSeconds,
-    });
-    await this.boss.updateQueue(job.queue, { retryLimit, expireInSeconds });
+    const retryDelay = job.retryDelaySeconds ?? 0;
+    const options = { retryLimit, retryDelay, retryBackoff: retryDelay > 0, expireInSeconds };
+    await this.boss.createQueue(job.queue, { policy: ON_DEMAND_QUEUE_POLICY, ...options });
+    await this.boss.updateQueue(job.queue, options);
     // La policy es lo único que updateQueue no puede cambiar, y acá es
     // justamente la que decide si el filtro de duplicados existe. En silencio
     // se vería como "el nicho se busca de más".
@@ -345,15 +345,33 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
    * alcanza para garantizar "una vez y nada más".
    *
    * Devuelve `false` si no se encoló (por duplicado o porque la cola no está).
-   * Nunca lanza: esto se llama desde un request de lectura, y no poder encolar
-   * un refresco no puede tumbar la pantalla.
+   * No lanza, salvo con `throwOnError`: esto se llama desde un request de
+   * lectura, y no poder encolar un refresco no puede tumbar la pantalla.
    */
   async enqueue<T extends object>(
     queue: string,
     data: T,
-    options: { singletonKey: string; expireInSeconds: number },
+    options: {
+      singletonKey: string;
+      expireInSeconds: number;
+      /**
+       * F12.7: que espere este rato antes de correr. Mientras espera ocupa su
+       * llave, así que otro encolado igual se descarta y NO lo pospone: quien
+       * necesite "cuando deje de haber actividad" lo revisa en su handler.
+       */
+      startAfterSeconds?: number;
+      /**
+       * F12.7: lanza si la cola falla, en vez de devolver `false`. Para un job
+       * que se encola a sí mismo: ahí un error callado es trabajo perdido. Un
+       * duplicado sigue siendo `false`.
+       */
+      throwOnError?: boolean;
+    },
   ): Promise<boolean> {
-    if (!this.started) return false;
+    if (!this.started) {
+      if (options.throwOnError) throw new Error(`No hay cola para encolar ${queue}`);
+      return false;
+    }
     try {
       // La cola puede no existir todavía en ESTE proceso: quien encola es la
       // API y quien la registra es el worker. `createQueue` es idempotente
@@ -375,9 +393,11 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
       const id = await this.boss.send(queue, data, {
         singletonKey: options.singletonKey,
         expireInSeconds: options.expireInSeconds,
+        ...(options.startAfterSeconds ? { startAfter: options.startAfterSeconds } : {}),
       });
       return id !== null;
     } catch (error) {
+      if (options.throwOnError) throw error;
       console.error(`[jobs] no se pudo encolar ${queue}:`, error);
       return false;
     }

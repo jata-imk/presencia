@@ -42,6 +42,7 @@ import { toChatSummary, toUIMessage } from "./chat-summary.js";
 import { blocksOf, contextTokensOf, textOf } from "./history-compaction.js";
 import { HistoryCompactionService } from "./history-compaction.service.js";
 import { memoryToolDescription } from "./memory.js";
+import { MemoryDistillService } from "./memory-distill.service.js";
 import { MemoryService } from "./memory.service.js";
 import { applySummary, pendingAfterSummary, type HistorySummary } from "./history-window.js";
 import { markUnansweredTurns } from "./unanswered-turns.js";
@@ -135,6 +136,7 @@ export class ChatService {
     @Inject(ChatTitleService) private readonly chatTitle: ChatTitleService,
     @Inject(HistoryCompactionService) private readonly compaction: HistoryCompactionService,
     @Inject(MemoryService) private readonly memory: MemoryService,
+    @Inject(MemoryDistillService) private readonly memoryDistill: MemoryDistillService,
     @Inject(AttachmentsService) private readonly attachments: AttachmentsService,
     @Inject(AttachmentDigestService) private readonly attachmentDigests: AttachmentDigestService,
     @Inject(WebReadsService) private readonly webReads: WebReadsService,
@@ -682,6 +684,10 @@ export class ChatService {
     // al armar las tools. `isEnabled` nunca lanza (una lectura fallida cuenta
     // como apagada: es un interruptor de privacidad).
     const memoryEnabledPromise = this.memory.isEnabled(userId);
+    // F12.7: el Resumen de memoria que ve este chat. Apagada, ni se lee.
+    const memorySummaryPromise = memoryEnabledPromise.then((enabled) =>
+      enabled ? this.memory.summaryForPrompt(userId, chatId) : null,
+    );
 
     // Las cards creadas durante este turno (closure compartido con la tool):
     // onEnd las vincula al mensaje assistant una vez que existe.
@@ -908,7 +914,7 @@ export class ChatService {
     // apéndice del canal va antes de ella; F12.7: la carpeta, antes del canal
     // (system-prompt.ts).
     const system = assembleSystemPrompt(
-      { ...layers, folderFiles },
+      { ...layers, folderFiles, memory: await memorySummaryPromise },
       channel,
       todayInstruction(new Date(), timezone),
     );
@@ -1181,6 +1187,9 @@ export class ChatService {
               );
               // F10.8: el intercambio entra a la memoria entre chats.
               void this.memory.enqueueIndex(userId, chatId, savedId, trace.runId);
+              // F12.7: y cuando el chat quede inactivo, se lee completo para
+              // anotar lo que enseñó del creator.
+              void this.memoryDistill.enqueue(userId, chatId);
             }
           } finally {
             release();

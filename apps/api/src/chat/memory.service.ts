@@ -14,6 +14,8 @@ import { env } from "../env.js";
 import { BossService } from "../jobs/boss.service.js";
 import { toUIMessage } from "./chat-summary.js";
 import { ChatRepository } from "./chat.repository.js";
+import { MemoryEntriesRepository } from "./memory-entries.repository.js";
+import type { MemoryForPrompt } from "./system-prompt.js";
 import {
   MEMORY_RESULTS,
   MIN_SIMILARITY,
@@ -34,6 +36,9 @@ import {
 //
 // Ninguna de las dos se cobra: un intercambio son ~500 tokens de un modelo de
 // $0.15/M, menos de una unidad. Las dos quedan en `ai_usage_events`.
+//
+// F12.7 PR6: la otra mitad de la memoria es el Resumen, que sí se ve y viaja en
+// cada turno. Lo anota memory-distill.service.ts; aquí se lee y se borra.
 
 export const MEMORY_INDEX_QUEUE = "memory.index";
 export const MEMORY_INDEX_EXPIRE_SECONDS = 2 * 60;
@@ -61,6 +66,7 @@ export class MemoryService {
     @Inject(ChatRepository) private readonly repo: ChatRepository,
     @Inject(AiUsageService) private readonly aiUsage: AiUsageService,
     @Inject(BossService) private readonly boss: BossService,
+    @Inject(MemoryEntriesRepository) private readonly entries: MemoryEntriesRepository,
   ) {}
 
   /** Al cerrar un turno guardado. Nunca lanza (`enqueue` tampoco). */
@@ -89,7 +95,7 @@ export class MemoryService {
     // Apagada, la respuesta se marca (`memory_skipped`) en vez de solo
     // saltarla: así tampoco la guarda un `memoria:reindexar` después de
     // volver a prenderla (revisión del PR7).
-    const prefs = await this.preferences(userId);
+    const prefs = await this.readPreferences(userId);
     if (!prefs.enabled) {
       await this.dbService.runWithTenant(userId, (tx) =>
         this.repo.markMemorySkipped(tx, messageId),
@@ -107,9 +113,11 @@ export class MemoryService {
     const said = exchange.previous?.role === "user" ? exchange.previous : undefined;
     if (exchange.reply.memorySkipped || said?.memorySkipped) return;
     // F12.5: un job que ya estaba en cola cuando borró todo no devuelve a la
-    // memoria lo que se dijo antes de borrar.
-    if (prefs.forgottenAt && exchange.reply.createdAt <= prefs.forgottenAt) return;
+    // memoria lo que se dijo antes de borrar. Cuenta cuándo lo dijo el creator:
+    // la respuesta se guarda después, y un borrado a medio turno la dejaba pasar.
     const { reply } = exchange;
+    const saidAt = said?.createdAt ?? reply.createdAt;
+    if (prefs.forgottenAt && saidAt <= prefs.forgottenAt) return;
     const content = exchangeText(said && toUIMessage(said), toUIMessage(reply));
     if (!content) return;
 
@@ -127,7 +135,7 @@ export class MemoryService {
           await this.repo.markMemorySkipped(tx, messageId);
           return;
         }
-        if (ahora.forgottenAt && reply.createdAt <= ahora.forgottenAt) return;
+        if (ahora.forgottenAt && saidAt <= ahora.forgottenAt) return;
         // F12.7: la misma carrera con eliminar su carpeta olvidando lo suyo.
         const ids = said ? [reply.id, said.id] : [reply.id];
         if (await this.repo.lockMemorySkipped(tx, ids)) return;
@@ -190,35 +198,61 @@ export class MemoryService {
   }
 
   /**
-   * F12.5: «Recordar entre chats» y el último «Borrar todo». `users` no tiene
-   * RLS (Better Auth): se filtra por id explícito, como ProfileRepository.
+   * F12.5: ¿«Recordar entre chats» está prendida? `users` no tiene RLS (Better
+   * Auth): se filtra por id explícito, como ProfileRepository.
    *
    * Si la lectura falla, cuenta como APAGADA: es un interruptor de privacidad,
    * y un error de la base no debe buscar ni guardar en contra de lo que el
    * creator eligió (revisión del PR5). El turno sigue, solo sin memoria.
    */
-  async preferences(userId: string): Promise<{ enabled: boolean; forgottenAt: Date | null }> {
+  async isEnabled(userId: string): Promise<boolean> {
     try {
-      const [row] = await this.dbService.db
-        .select({ enabled: users.memoryEnabled, forgottenAt: users.memoryForgottenAt })
-        .from(users)
-        .where(eq(users.id, userId));
-      return { enabled: row?.enabled ?? false, forgottenAt: row?.forgottenAt ?? null };
+      return (await this.readPreferences(userId)).enabled;
     } catch (error) {
       console.error(`[memoria] No se pudo leer la memoria de ${userId}; va apagada:`, error);
-      return { enabled: false, forgottenAt: null };
+      return false;
     }
   }
 
-  /** F12.5: ¿«Recordar entre chats» está prendida? Nunca lanza (ver `preferences`). */
-  async isEnabled(userId: string): Promise<boolean> {
-    return (await this.preferences(userId)).enabled;
+  /**
+   * Lo mismo para los jobs, que sí lanzan: contar un error como apagada haría
+   * que dieran por leído (o marcaran para nunca recordar) algo que el creator
+   * sí quiere que se recuerde. Al fallar no guardan nada, que es lo que importa.
+   */
+  async readPreferences(userId: string): Promise<{ enabled: boolean; forgottenAt: Date | null }> {
+    const [row] = await this.dbService.db
+      .select({ enabled: users.memoryEnabled, forgottenAt: users.memoryForgottenAt })
+      .from(users)
+      .where(eq(users.id, userId));
+    return { enabled: row?.enabled ?? false, forgottenAt: row?.forgottenAt ?? null };
   }
 
   /**
-   * F12.5: «Borrar todo lo que recuerdo». Borra los fragmentos (los chats no
-   * se tocan) y sella el momento, para que un `memory.index` que ya estaba en
-   * cola no devuelva lo de antes.
+   * F12.7 PR6: el Resumen de memoria que ve este chat, para su prompt. Quien
+   * llama ya sabe que la memoria está prendida. Nunca lanza: sin él, el turno
+   * sale igual.
+   */
+  async summaryForPrompt(userId: string, chatId: string): Promise<MemoryForPrompt | null> {
+    try {
+      const rows = await this.dbService.runWithTenant(userId, (tx) =>
+        this.entries.activeForChat(tx, chatId),
+      );
+      return {
+        creator: rows.filter((row) => row.layer === "creator"),
+        folder: rows.filter((row) => row.layer === "folder"),
+      };
+    } catch (error) {
+      console.error(`[memoria] No se pudo leer el resumen para el chat ${chatId}:`, error);
+      return null;
+    }
+  }
+
+  /**
+   * F12.5: «Borrar todo lo que recuerdo». Borra los fragmentos y, desde F12.7,
+   * el Resumen de memoria entero: también lo que escribió el creator y el
+   * historial. Los chats no se tocan. Sella el momento, para que un
+   * `memory.index` o un `memory.distill` en cola no devuelva lo de antes.
+   * Devuelve cuántas cosas borró: la pantalla solo distingue el cero.
    */
   async forgetAll(userId: string): Promise<number> {
     // Sello y borrado en UNA transacción: el `index` bloquea la misma fila de
@@ -229,7 +263,8 @@ export class MemoryService {
         .update(users)
         .set({ memoryForgottenAt: sql`now()` })
         .where(eq(users.id, userId));
-      return this.repo.deleteAllMemoryChunks(tx);
+      const chunks = await this.repo.deleteAllMemoryChunks(tx);
+      return chunks + (await this.entries.deleteAll(tx));
     });
   }
 

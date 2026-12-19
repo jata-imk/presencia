@@ -25,6 +25,8 @@ import {
   MODOS_ESTRATEGIA,
   ATTACHMENT_KINDS,
   FOLDER_MEMORY_SCOPES,
+  MEMORY_ENTRY_SOURCES,
+  MEMORY_ENTRY_STATUSES,
   WEB_READ_STATUSES,
 } from "@presencia/shared";
 import { AI_TASK_KINDS, EMBEDDING_DIMENSIONS } from "../ai/provider-registry.js";
@@ -56,6 +58,10 @@ export const chatTitleSource = pgEnum("chat_title_source", ["default", "auto", "
 
 // F12.7: con quién comparte memoria una carpeta (FOLDER_MEMORY_SCOPES, en shared).
 export const folderMemoryScope = pgEnum("folder_memory_scope", FOLDER_MEMORY_SCOPES);
+
+// F12.7: las entradas del Resumen de memoria (en shared, qué significa cada uno).
+export const memoryEntrySource = pgEnum("memory_entry_source", MEMORY_ENTRY_SOURCES);
+export const memoryEntryStatus = pgEnum("memory_entry_status", MEMORY_ENTRY_STATUSES);
 
 export const publicationArchetype = pgEnum("publication_archetype", [
   "visual_first",
@@ -408,6 +414,10 @@ export const chats = pgTable(
     // necesitaría una columna de posición aparte.
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    // F12.7: hasta qué mensaje leyó este chat el Resumen de memoria; null si
+    // nunca. Se escribe en SQL desde el `created_at` del mensaje: un Date de
+    // JS pierde los microsegundos y el último se volvería a leer siempre.
+    memoryDistilledThrough: timestamp("memory_distilled_through", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -490,6 +500,55 @@ export const memoryChunks = pgTable(
     index("memory_chunks_user").on(t.userId),
     // Coseno, el mismo operador (<=>) que usa la búsqueda.
     index("memory_chunks_embedding").using("hnsw", t.embedding.op("vector_cosine_ops")),
+  ],
+);
+
+// F12.7: el Resumen de memoria, en entradas de una línea (ADR-006, addendum
+// F12.7 PR6). Las escribe el job `memory.distill` (chat/memory-distill.service.ts)
+// y viajan en el prompt agrupadas por sección.
+//
+// El texto de una entrada nunca cambia: actualizarla es escribir otra y pasar
+// esta a `superseded` con `replaced_by`. El historial sale de la misma tabla.
+// Lo que terminó se borra a los 30 días (cron `memory.cleanup`).
+//
+// `folder_id` es la carpeta donde se aprendió, también si comparte su memoria.
+// Quién la ve se deriva al leer, de `folders.memory_scope`, como los
+// fragmentos de arriba: cambiar el interruptor no reescribe nada. Eliminar la
+// carpeta la pasa a la capa del creator (set null); si la estaba olvidando,
+// `forgetFolderMemory` ya las borró.
+//
+// Borrar el chat NO borra lo que se aprendió en él: un hecho ya no es ese chat.
+export const memoryEntries = pgTable(
+  "memory_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
+    section: text("section").notNull(),
+    text: text("text").notNull(),
+    source: memoryEntrySource("source").notNull(),
+    status: memoryEntryStatus("status").notNull().default("active"),
+    sourceChatId: uuid("source_chat_id").references(() => chats.id, { onDelete: "set null" }),
+    // Reemplazó a una de otro chat, así que también dice lo que se habló allá:
+    // al mover el suyo no siempre se va con él (ChatRepository.moveToFolder).
+    mixedSources: boolean("mixed_sources").notNull().default(false),
+    replacedBy: uuid("replaced_by").references((): AnyPgColumn => memoryEntries.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("memory_entries_ended", sql`(${t.status} = 'active') = (${t.endedAt} IS NULL)`),
+    index("memory_entries_user").on(t.userId, t.status),
+    // Mover o borrar un chat busca por él.
+    index("memory_entries_chat").on(t.sourceChatId),
+    index("memory_entries_folder").on(t.folderId),
+    index("memory_entries_ended_at")
+      .on(t.endedAt)
+      .where(sql`${t.endedAt} IS NOT NULL`),
   ],
 );
 

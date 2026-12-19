@@ -20,7 +20,7 @@ import type { SuiteFolderFile } from "./folder-files.js";
 import type { CulturalPrompt } from "./prompts.js";
 
 /** Un CM de Mérida que maneja las redes de sus clientes; sus datos fijos son de su agencia. */
-const voiceAgenciaMerida: BrandVoiceForPrompt = {
+export const voiceAgenciaMerida: BrandVoiceForPrompt = {
   marketCountry: "MX",
   marketRegion: "Yucatán",
   niche: ["agencia de redes sociales"],
@@ -38,7 +38,7 @@ const voiceAgenciaMerida: BrandVoiceForPrompt = {
     "Estudio Pixel, agencia de redes. WhatsApp: 999 100 2000. Horario: lunes a viernes de 9 a 18.",
 };
 
-const cafeLaCeiba = {
+export const cafeLaCeiba = {
   name: "Cliente: Café La Ceiba",
   instructions:
     "Aquí escribes para Café La Ceiba, una cafetería de especialidad en el barrio de Santa Ana, " +

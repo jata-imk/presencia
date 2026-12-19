@@ -524,7 +524,8 @@ function logCarpetas(sembradas: CarpetasSembradas): void {
     `· Carpeta "${sembradas.folder}" con instrucciones (su WhatsApp y su hashtag), voz propia ` +
       `(${String(sembradas.edits)} publicaciones editadas para su propuesta), ` +
       `${String(sembradas.files)} archivos y ${String(sembradas.chats)} chat: un post nuevo ahí debe usar ` +
-      "los datos del café, y el precio de la marquesita de cajeta solo está en su menú.",
+      "los datos del café, y el precio de la marquesita de cajeta solo está en su menú. " +
+      `${String(sembradas.memory)} entradas en el Resumen de memoria: que la dueña se llama Rosa solo se sabe ahí.`,
   );
 }
 

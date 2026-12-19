@@ -86,6 +86,9 @@ const envSchema = z
     // Techo mecánico: lo más que viaja al modelo aunque el resumen no haya
     // corrido. Estimado (~4 caracteres por token), no exacto.
     CHAT_HISTORY_CAP_TOKENS: z.coerce.number().int().min(2_000).default(120_000),
+    // F12.7: cuántos minutos sin mensajes tiene que llevar un chat para que el
+    // Resumen de memoria lo lea. Bájalo en dev para verlo pasar.
+    MEMORY_IDLE_MINUTES: z.coerce.number().min(0).max(1440).default(30),
     // Generación de imágenes (F10, ADR-025). Mismo criterio que
     // AI_MODEL_TRENDS: default propio (DEFAULT_IMAGE_MODEL_ID), nunca AI_MODEL,
     // porque un modelo de texto no dibuja.

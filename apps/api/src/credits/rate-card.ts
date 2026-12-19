@@ -28,12 +28,20 @@ export type CreditReason = (typeof creditReason.enumValues)[number];
  * (`flat.image_generation`, por imagen), sin importar los tokens que el
  * proveedor reporte por ella.
  *
+ * Anotar el Resumen de memoria (F12.7) tampoco: nadie lo pidió, corre solo
+ * cuando un chat queda inactivo, y lo absorbe el negocio.
+ *
  * Ni la búsqueda web ni la transcripción (F11): no son modelos de texto, y
  * cobran con tarifa fija (`flat.web_search`, `flat.audio_transcription`).
  */
 export type TokenBilledTaskKind = Exclude<
   AiTaskKind,
-  "trends_search" | "trends_structure" | NonLanguageTaskKind | ImageTaskKind | MemoryTaskKind
+  | "trends_search"
+  | "trends_structure"
+  | "memory_distill"
+  | NonLanguageTaskKind
+  | ImageTaskKind
+  | MemoryTaskKind
 >;
 
 export interface TokenRate {

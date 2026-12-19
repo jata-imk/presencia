@@ -73,6 +73,7 @@ import { messagesWithAttachments } from "./attachments.js";
 import { messagesWithHistory } from "./history.js";
 import { suiteFolderFileTools, suiteFolderIndex } from "./folder-files.js";
 import { folderPrompts } from "./folder-prompts.js";
+import { memoryPrompts } from "./memory-prompts.js";
 import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
 import { culturalPrompts, type CulturalPrompt } from "./prompts.js";
 import { rereadPrompts } from "./reread-prompts.js";
@@ -939,6 +940,7 @@ async function main(): Promise<void> {
         ...telegramPrompts,
         ...imagePrompts,
         ...folderPrompts,
+        ...memoryPrompts,
       ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
@@ -1113,6 +1115,7 @@ async function main(): Promise<void> {
             voice: voiceFixture?.voice ?? null,
             folder: prompt.folder ?? null,
             folderFiles: suiteFolderIndex(prompt.folderFiles ?? []),
+            memory: prompt.memory,
           },
           forceWeb ? "web" : (prompt.channel ?? "web"),
           todayInstruction(SUITE_TODAY, "America/Merida"),

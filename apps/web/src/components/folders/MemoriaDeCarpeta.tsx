@@ -46,7 +46,7 @@ export function MemoriaDeCarpeta({ folder }: { folder: FolderDto }) {
           <p className="font-display text-sm font-semibold text-fg">Solo esta carpeta</p>
           <p className="mt-0.5 text-[12.5px] leading-snug text-fg-secondary">
             {isolated
-              ? "Sus chats solo se recuerdan entre ellos, y tus otros chats no ven nada de lo que se dice aquí."
+              ? "Lo que se dice y se aprende aquí no sale a tus otros chats. Lo que Presencia ya sabe de ti sí entra."
               : "Apagado: sus chats y los demás se recuerdan entre sí. Préndelo para que lo de este cliente o proyecto no salga de aquí."}
           </p>
         </div>

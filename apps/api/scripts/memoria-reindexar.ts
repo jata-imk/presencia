@@ -22,6 +22,7 @@ async function main(): Promise<void> {
   const { AiUsageRepository } = await import("../src/ai/ai-usage.repository.js");
   const { AiUsageService } = await import("../src/ai/ai-usage.service.js");
   const { ChatRepository } = await import("../src/chat/chat.repository.js");
+  const { MemoryEntriesRepository } = await import("../src/chat/memory-entries.repository.js");
   const { MemoryService } = await import("../src/chat/memory.service.js");
   const { chats, memoryChunks, messages, users } = await import("../src/db/schema.js");
 
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
     repo,
     new AiUsageService(dbService, new AiUsageRepository()),
     {} as never,
+    new MemoryEntriesRepository(),
   );
 
   const usuarios = await dbService.db.select({ id: users.id }).from(users);
