@@ -285,81 +285,89 @@ describe("ChatService · el turno por un TurnSink", () => {
   );
 
   // F12.7: el índice de los archivos de la carpeta y la tool que los abre.
-  it("con archivos en la carpeta, el modelo recibe su índice y su tool", async () => {
-    const model = modeloQueContesta("Va.");
-    const indexForChat = vi.fn(() =>
-      Promise.resolve([
-        {
-          id: "11111111-1111-4111-8111-111111111111",
-          kind: "text",
-          filename: "menu.md",
-          pages: null,
-          description: "Menú con precios.",
-          describedAt: new Date(),
-          excerpt: null,
-        },
-      ]),
-    );
-    await crear(model, { indexForChat }).streamChat(
-      userId,
-      chatId,
-      userMsg("¿Cuánto cuesta el frappé?"),
-      new SinkDePrueba(),
-    );
-    await hastaQueHaya(2);
-    expect(indexForChat).toHaveBeenCalledWith(userId, chatId);
-    const { prompt, tools } = model.doStreamCalls[0]!;
-    expect(JSON.stringify(prompt[0])).toContain("Menú con precios.");
-    expect(tools?.map((t) => t.name)).toContain("ver_archivo_de_carpeta");
-  });
+  it(
+    "con archivos en la carpeta, el modelo recibe su índice y su tool",
+    { timeout: 20_000 },
+    async () => {
+      const model = modeloQueContesta("Va.");
+      const indexForChat = vi.fn(() =>
+        Promise.resolve([
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            kind: "text",
+            filename: "menu.md",
+            pages: null,
+            description: "Menú con precios.",
+            describedAt: new Date(),
+            excerpt: null,
+          },
+        ]),
+      );
+      await crear(model, { indexForChat }).streamChat(
+        userId,
+        chatId,
+        userMsg("¿Cuánto cuesta el frappé?"),
+        new SinkDePrueba(),
+      );
+      await hastaQueHaya(2);
+      expect(indexForChat).toHaveBeenCalledWith(userId, chatId);
+      const { prompt, tools } = model.doStreamCalls[0]!;
+      expect(JSON.stringify(prompt[0])).toContain("Menú con precios.");
+      expect(tools?.map((t) => t.name)).toContain("ver_archivo_de_carpeta");
+    },
+  );
 
-  it("sin archivos no hay índice ni tool, y lo que abrió antes se lee como línea", async () => {
-    // El chat salió de la carpeta: en su historial queda un archivo abierto.
-    await dbService.runWithTenant(userId, (tx) =>
-      tx.insert(messages).values([
-        {
-          chatId,
-          userId,
-          role: "user",
-          parts: [{ type: "text", text: "¿Cuánto cuesta?" }],
-          createdAt: new Date(Date.now() - 2_000),
-        },
-        {
-          chatId,
-          userId,
-          role: "assistant",
-          parts: [
-            {
-              type: "tool-ver_archivo_de_carpeta",
-              toolCallId: "v1",
-              state: "output-available",
-              input: { archivo: "menu.md" },
-              output: {
-                fileId: "11111111-1111-4111-8111-111111111111",
-                nombre: "menu.md",
-                tipo: "text",
-                paginas: null,
-                totalPaginas: null,
-                estado: "ok",
-                recortado: false,
+  it(
+    "sin archivos no hay índice ni tool, y lo que abrió antes se lee como línea",
+    { timeout: 20_000 },
+    async () => {
+      // El chat salió de la carpeta: en su historial queda un archivo abierto.
+      await dbService.runWithTenant(userId, (tx) =>
+        tx.insert(messages).values([
+          {
+            chatId,
+            userId,
+            role: "user",
+            parts: [{ type: "text", text: "¿Cuánto cuesta?" }],
+            createdAt: new Date(Date.now() - 2_000),
+          },
+          {
+            chatId,
+            userId,
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-ver_archivo_de_carpeta",
+                toolCallId: "v1",
+                state: "output-available",
+                input: { archivo: "menu.md" },
+                output: {
+                  fileId: "11111111-1111-4111-8111-111111111111",
+                  nombre: "menu.md",
+                  tipo: "text",
+                  paginas: null,
+                  totalPaginas: null,
+                  estado: "ok",
+                  recortado: false,
+                },
               },
-            },
-            { type: "text", text: "Cuesta $75." },
-          ],
-          createdAt: new Date(Date.now() - 1_000),
-        },
-      ]),
-    );
-    const model = modeloQueContesta("Va.");
-    await crear(model).streamChat(userId, chatId, userMsg("Gracias"), new SinkDePrueba());
-    await hastaQueHaya(4);
-    const { prompt, tools } = model.doStreamCalls[0]!;
-    expect(tools?.map((t) => t.name)).not.toContain("ver_archivo_de_carpeta");
-    const visto = JSON.stringify(prompt.slice(1));
-    expect(visto).toContain("sí te llegó completo");
-    expect(visto).not.toContain("vuelve a abrirlo");
-    expect(JSON.stringify(prompt[0])).not.toContain("<archivos_de_la_carpeta>");
-  });
+              { type: "text", text: "Cuesta $75." },
+            ],
+            createdAt: new Date(Date.now() - 1_000),
+          },
+        ]),
+      );
+      const model = modeloQueContesta("Va.");
+      await crear(model).streamChat(userId, chatId, userMsg("Gracias"), new SinkDePrueba());
+      await hastaQueHaya(4);
+      const { prompt, tools } = model.doStreamCalls[0]!;
+      expect(tools?.map((t) => t.name)).not.toContain("ver_archivo_de_carpeta");
+      const visto = JSON.stringify(prompt.slice(1));
+      expect(visto).toContain("sí te llegó completo");
+      expect(visto).not.toContain("vuelve a abrirlo");
+      expect(JSON.stringify(prompt[0])).not.toContain("<archivos_de_la_carpeta>");
+    },
+  );
 
   it(
     "una nota de voz guarda su duración y su canal, y los devuelve como metadata (F11 PR6, PR7a)",

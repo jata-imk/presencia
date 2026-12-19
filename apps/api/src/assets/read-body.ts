@@ -1,10 +1,23 @@
-import { HttpException, HttpStatus } from "@nestjs/common";
+import type { IncomingMessage } from "node:http";
+import { BadRequestException, HttpException, HttpStatus } from "@nestjs/common";
 import type { Request } from "express";
 import { formatBytes } from "@presencia/shared";
 
 // El cuerpo crudo de una subida (F10). Sin multer ni multipart: el navegador
 // manda el archivo tal cual como body, con su tipo en Content-Type, y esto lo
-// junta con un tope. `express.json()` no lo toca porque no es JSON.
+// junta con un tope. `express.json()` no lo toca: `isJsonBody` deja pasar las
+// subidas, también la de un .json.
+
+/**
+ * Qué cuerpos lee `express.json()` (main.ts): los JSON que no son un archivo.
+ * Un .json adjunto viaja con `Content-Type: application/json`; si el parser se
+ * lo lleva antes, `readRawBody` espera para siempre un `end` que ya pasó y la
+ * subida se queda colgada. Las subidas se distinguen por `X-File-Name`.
+ */
+export function isJsonBody(req: IncomingMessage): boolean {
+  if (req.headers["x-file-name"] !== undefined) return false;
+  return /^application\/json\b/i.test(req.headers["content-type"] ?? "");
+}
 
 export function fileTooLarge(size: number, max: number): HttpException {
   return new HttpException(
@@ -33,6 +46,12 @@ export function readRawBody(req: Request, max: number): Promise<Uint8Array> {
     // de red en vez del 413 con el peso.
     req.resume();
     return Promise.reject(fileTooLarge(declared, max));
+  }
+
+  // Alguien ya leyó el cuerpo (un .json sin `X-File-Name`): esperar el `end`
+  // dejaría la petición abierta para siempre.
+  if (req.readableEnded) {
+    return Promise.reject(new BadRequestException("No llegó ningún archivo."));
   }
 
   return new Promise((resolve, reject) => {

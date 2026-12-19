@@ -105,12 +105,15 @@ const KIND_LABEL: Record<AttachmentKind, string> = {
   text: "el archivo",
 };
 
-const pagesWord = (pages: string) =>
-  pages.includes("-") ? `las páginas ${pages.replace("-", " a ")}` : `la página ${pages}`;
+/** "la página 4", "las páginas 3 a 5"; de un texto largo, "la parte 2" (attachment-view.ts). */
+const pagesWord = (pages: string, kind: AttachmentKind | null) => {
+  const unit = kind === "text" ? "parte" : "página";
+  return pages.includes("-") ? `las ${unit}s ${pages.replace("-", " a ")}` : `la ${unit} ${pages}`;
+};
 
 function pagesLabel(output: FileViewOutput): string {
   if (!output.paginas) return "";
-  const which = pagesWord(output.paginas);
+  const which = pagesWord(output.paginas, output.tipo);
   return output.totalPaginas ? ` (${which} de ${String(output.totalPaginas)})` : ` (${which})`;
 }
 
@@ -142,7 +145,7 @@ export function viewLine(copy: ViewCopy, output: FileViewOutput & DietedView): s
   const what = output.tipo ? KIND_LABEL[output.tipo] : "el archivo";
   if (output.estado === "pagina_no_disponible") {
     return (
-      `[En un turno anterior intentaste ver ${pagesWord(output.paginas ?? "?")} de ${what} "${name}", ` +
+      `[En un turno anterior intentaste ver ${pagesWord(output.paginas ?? "?", output.tipo)} de ${what} "${name}", ` +
       "pero no se podía leer. No inventes lo que decía.]"
     );
   }
@@ -168,6 +171,12 @@ export function viewLine(copy: ViewCopy, output: FileViewOutput & DietedView): s
 function missingPageText(row: ViewableFileRow, asked: string, view: TextView): string {
   const name = safeName(row.filename);
   const page = safeName(asked, 20);
+  if (row.kind === "text") {
+    return (
+      `"${name}" es un archivo de texto con ${String(view.total ?? 1)} partes y no existe la parte "${page}". ` +
+      "Vuelve a pedirla con un número que exista, o sin paginas para verlo desde el inicio."
+    );
+  }
   const total = String(row.pages ?? "?");
   if (view.missing === "no_existe") {
     return (
@@ -199,7 +208,11 @@ function viewText(
   const name = safeName(row.filename);
   const what =
     row.kind === "pdf" ? `PDF de ${String(row.pages ?? "?")} páginas` : "archivo de texto";
-  const seen = view.seen ? ` paginas="${view.seen}"` : "";
+  const seen = !view.seen
+    ? ""
+    : row.kind === "text"
+      ? ` parte="${view.seen} de ${String(view.total ?? "?")}"`
+      : ` paginas="${view.seen}"`;
   return `<${tag} nombre="${name}" tipo="${what}"${seen}>\n${insideTag(view.text, tag)}\n</${tag}>${cutNote(row, view)}`;
 }
 
@@ -210,13 +223,20 @@ function cutNote(row: ViewableFileRow, view: TextView): string {
     return "\n[Solo viste el inicio del archivo: es más largo. Si te preguntan por algo que no está aquí, dilo; no lo inventes.]";
   }
   const last = Number(view.seen.split("-").at(-1));
+  if (row.kind === "text") {
+    const total = view.total ?? last;
+    if (last < total) {
+      return `\n[Viste la parte ${String(last)} de ${String(total)} del archivo. Si lo que buscas no está aquí, vuelve a abrirlo con paginas: "${String(last + 1)}". No inventes lo que no viste.]`;
+    }
+    return "\n[Es la última parte que se guardó: el archivo era más largo y lo de después no se puede ver. Si te preguntan por algo de ahí, pídele el dato al creator; no lo inventes.]";
+  }
   if (view.sliced) {
     return `\n[La página ${String(last)} es muy larga y solo viste su inicio. Si el dato no está aquí, pídele al creator la parte que necesitas; no lo inventes.]`;
   }
   // Lo más lejos que se puede leer: la última página guardada.
   const readable = row.truncated ? (view.lastStored ?? last) : (row.pages ?? last);
   if (last < readable) {
-    return `\n[Viste ${pagesWord(view.seen)} de ${String(row.pages ?? "?")}. Si necesitas otras, vuelve a verlo con paginas (por ejemplo "${String(last + 1)}"). No inventes lo que no viste.]`;
+    return `\n[Viste ${pagesWord(view.seen, row.kind)} de ${String(row.pages ?? "?")}. Si necesitas otras, vuelve a verlo con paginas (por ejemplo "${String(last + 1)}"). No inventes lo que no viste.]`;
   }
   return `\n[De este archivo solo se guardó el texto hasta la página ${String(readable)} de ${String(row.pages ?? "?")}: lo de después no se puede ver. Si te preguntan por algo de ahí, pídele el dato al creator; no lo inventes.]`;
 }
@@ -254,6 +274,7 @@ export function createFileViewer<Row extends ViewableFileRow>(deps: {
     estado: Exclude<ViewAttachmentStatus, "ok">,
     row?: Row,
     paginas?: string,
+    total?: number | null,
   ): FileViewOutput => {
     budget.misses += 1;
     // Así `toModelOutput` no vuelve a ir a la base por la misma fila.
@@ -263,7 +284,7 @@ export function createFileViewer<Row extends ViewableFileRow>(deps: {
       nombre: row?.filename ?? nombre,
       tipo: row?.kind ?? null,
       paginas: paginas ?? null,
-      totalPaginas: row?.pages ?? null,
+      totalPaginas: total ?? row?.pages ?? null,
       // Pasado el tope de intentos, cualquier fallo es el tope.
       estado: budget.misses > ATTACHMENT_VIEWS_PER_TURN ? "limite" : estado,
       recortado: false,
@@ -283,7 +304,7 @@ export function createFileViewer<Row extends ViewableFileRow>(deps: {
         // Las páginas pedidas en su forma canónica ("3-5") si se entienden; si no, tal cual.
         const range = paginas ? parsePageRange(paginas, Number.MAX_SAFE_INTEGER) : null;
         const pages = range ? rangeLabel(range.from, range.to) : paginas;
-        return failed(row.filename, "pagina_no_disponible", row, pages);
+        return failed(row.filename, "pagina_no_disponible", row, pages, text.total);
       }
       const key = `${row.id}|${text?.seen ?? ""}`;
       const already = viewed.get(key);
@@ -303,7 +324,7 @@ export function createFileViewer<Row extends ViewableFileRow>(deps: {
         nombre: row.filename,
         tipo: row.kind,
         paginas: text?.seen ?? null,
-        totalPaginas: row.pages,
+        totalPaginas: text ? text.total : row.pages,
         estado: "ok",
         recortado: text?.cut ?? false,
       };

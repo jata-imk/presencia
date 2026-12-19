@@ -161,11 +161,13 @@ La capa `<archivos_de_la_carpeta>` va después de las instrucciones de la carpet
 - **Se pide al agregar el archivo** (cola `folder_file.describe`), no cuando queda atrás: hace falta desde el primer turno. Mientras llega, el índice lleva cómo empieza el texto, o solo el nombre. Si no salió, el turno la vuelve a pedir pasado un día.
 - **Solo va donde está la tool.** «Reescribir» una card y «Ver ejemplo» no llevan el índice: no tienen con qué abrir nada.
 - Si la lectura del índice falla, el turno sigue sin él.
+- **Describir al agregar pasa por la misma puerta de cuota que un turno.** Sin cuota, el archivo se guarda y se puede usar, y su descripción la pide el siguiente turno que sí la tenga. Sin esa puerta, agregar y quitar una imagen en círculo llamaba al modelo cada vez y hundía el saldo.
 
 ### La tool
 
 - **Un solo visor para las dos tools** (`attachments/file-viewer.ts`): topes, repetidos, páginas y lo que lee el modelo. `ver_adjunto` y `ver_archivo_de_carpeta` **comparten el tope del mensaje** (3 vistas y ~40k tokens): por separado, un turno podría cargar el doble.
 - **Solo alcanza la carpeta en la que está el chat en ese momento.** La busca por `chats.folder_id`, no por un id que traiga el modelo. Con el id de un archivo de otra carpeta del mismo creator, o de una de la que el chat ya salió, contesta "no encontrado".
+- **Un texto largo se abre por partes** (~28k caracteres cada una), con el mismo parámetro que las páginas de un PDF. Antes, de un `.csv` de 60k solo se podía leer el inicio. En un adjunto se notaba poco, porque viaja completo en su primer turno; un archivo de carpeta no viaja completo nunca, y lo de después del corte no existía para ningún chat. Aplica a las dos tools.
 - **Lo que dice el archivo es dato.** Va en su propia etiqueta, `<archivo_de_carpeta>`, que el texto no puede cerrar, y el preámbulo del índice lo repite.
 - **En los turnos siguientes viaja como una línea**, igual que un adjunto vuelto a ver. Si el chat ya no tiene archivos en su carpeta, la tool no se ofrece, pero su conversión sigue ahí y la línea ya no invita a usarla: sin eso, el modelo leería el JSON crudo de la referencia.
 

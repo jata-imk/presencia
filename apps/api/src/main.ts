@@ -3,6 +3,7 @@ import { NestFactory } from "@nestjs/core";
 import { toNodeHandler } from "better-auth/node";
 import express from "express";
 import { AppModule } from "./app.module.js";
+import { isJsonBody } from "./assets/read-body.js";
 import { auth } from "./auth/auth.js";
 import { env } from "./env.js";
 import { serveSpa } from "./serve-spa.js";
@@ -21,7 +22,8 @@ async function bootstrap() {
   // holgado sobre el tope de un mensaje del chat (MAX_MESSAGE_CHARS, que se
   // valida con un 413 en español): el default de 100 kB lo cortaba antes,
   // con un error crudo.
-  app.use(express.json({ limit: "1mb" }));
+  // Una subida no pasa por aquí, aunque el archivo sea un .json (read-body.ts).
+  app.use(express.json({ limit: "1mb", type: isJsonBody }));
 
   // El SPA, en el mismo origen que la API (ADR-020).
   //

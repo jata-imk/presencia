@@ -28,6 +28,7 @@ import {
   processAttachment,
   type ProcessedAttachment,
 } from "../attachments/attachment-content.js";
+import { sliceText } from "../attachments/attachment-digest.js";
 import { sameAttachmentName } from "../attachments/attachment-view.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import { FolderFileDigestService } from "./folder-file-digest.service.js";
@@ -44,6 +45,12 @@ import { readModelBytes } from "./model-bytes.js";
 // dos pasos, como los adjuntos: los bytes primero, la fila después.
 //
 // No importa FoldersModule ni ChatModule: los dos dependen de este.
+
+/**
+ * Cuánto se dice que una descripción viene en camino. Pasado eso no llegó (sin
+ * cuota, o la cola estaba caída) y la pantalla no se queda en «Preparando…».
+ */
+const DESCRIBING_MS = 10 * 60 * 1000;
 
 const NO_FOLDER = "Esa carpeta no existe.";
 const FULL = `Esta carpeta ya tiene ${String(FOLDER_FILES_MAX)} archivos, que es el máximo. Quita alguno para agregar otro.`;
@@ -114,7 +121,7 @@ export class FolderFilesService {
       await this.deleteObjects([storageKey]);
       throw error;
     }
-    await this.digests.enqueue(userId, [id]);
+    await this.digests.enqueueAdded(userId, id);
     return toFolderFileDto(row);
   }
 
@@ -146,7 +153,7 @@ export class FolderFilesService {
       });
       return { row: created, added: true };
     });
-    if (added) await this.digests.enqueue(userId, [row.id]);
+    if (added) await this.digests.enqueueAdded(userId, row.id);
     return toFolderFileDto(row);
   }
 
@@ -293,11 +300,7 @@ function nameOfAsset(asset: AssetRow): string {
   if (originalName?.trim() || !alt?.trim()) return cleanFilename(downloadNameFor(asset), "imagen");
   const extension = extensionFor(asset.mimeType as Parameters<typeof extensionFor>[0]);
   // Las diagonales de un texto no son carpetas (cleanFilename las quita).
-  const name = alt
-    .trim()
-    .replace(/[\\/]/g, "-")
-    .slice(0, 80)
-    .replace(/[.\s]+$/, "");
+  const name = sliceText(alt.trim().replace(/[\\/]/g, "-"), 80).replace(/[.\s]+$/, "");
   return cleanFilename(`${name}.${extension}`, "imagen");
 }
 
@@ -315,7 +318,10 @@ export function toFolderFileDto(row: FolderFileListRow): FolderFileDto {
     scanned: row.scanned,
     truncated: row.truncated,
     description: row.description,
-    describing: row.description === null && row.describedAt === null,
+    describing:
+      row.description === null &&
+      row.describedAt === null &&
+      Date.now() - row.createdAt.getTime() < DESCRIBING_MS,
     createdAt: row.createdAt.toISOString(),
   };
 }

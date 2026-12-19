@@ -72,7 +72,7 @@ export function buildViewAttachmentTool(deps: {
         "nombrado en el resumen. Úsala cuando el creator pregunte por un detalle que esa " +
         "descripción no trae (un texto chico, un precio, un color, una página). No la uses si el " +
         "dato ya está en la descripción o si el adjunto se ve completo en la conversación. " +
-        'Recibe el id que trae la línea del adjunto (o su nombre de archivo) y, de un PDF con texto, las páginas ("4" o "3-5").',
+        'Recibe el id que trae la línea del adjunto (o su nombre de archivo) y, de un PDF con texto, las páginas ("4" o "3-5"); de un texto largo, la parte ("2").',
       inputSchema: viewAttachmentInputSchema,
       execute: async (input, { abortSignal, toolCallId }): Promise<ViewAttachmentOutput> => {
         abortSignal?.throwIfAborted();

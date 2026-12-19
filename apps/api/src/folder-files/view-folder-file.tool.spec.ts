@@ -89,6 +89,22 @@ describe("ver_archivo_de_carpeta", () => {
     expect(model.value.match(/<\/archivo_de_carpeta>/g)).toHaveLength(1);
   });
 
+  it("un texto largo se lee completo por partes", async () => {
+    const { abrir } = setup([
+      file({ filename: "precios.csv", extractedText: "fila,1\n".repeat(5_000) + "Cazón,$145" }),
+    ]);
+    const primera = await abrir("precios.csv", undefined, "a");
+    expect(primera.output).toMatchObject({ paginas: "1", totalPaginas: 2, recortado: true });
+    expect(primera.model.value).toContain('parte="1 de 2"');
+    expect(primera.model.value).toContain('paginas: "2"');
+    const segunda = await abrir("precios.csv", "2", "b");
+    expect(segunda.output).toMatchObject({ paginas: "2", estado: "ok", recortado: false });
+    expect(segunda.model.value).toContain("Cazón,$145");
+    const otra = await abrir("precios.csv", "5", "c");
+    expect(otra.output).toMatchObject({ estado: "pagina_no_disponible", totalPaginas: 2 });
+    expect(otra.model.value).toContain("con 2 partes");
+  });
+
   it("una imagen viaja con el tipo de lo que se cargó, no el de la fila", async () => {
     const { abrir } = setup([
       file({ kind: "image", filename: "local.webp", mimeType: "image/webp", extractedText: null }),

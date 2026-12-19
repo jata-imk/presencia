@@ -10,6 +10,7 @@ import { FOLDER_FILES_MAX } from "@presencia/shared";
 import { LocalAssetStorage } from "../assets/asset-storage.js";
 import type { AssetsService as AssetsServiceType } from "../assets/assets.service.js";
 import { digestDue } from "../attachments/attachment-digest.js";
+import type { CreditsService as CreditsServiceType } from "../credits/credits.service.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import { aiUsageEvents, chats, creditLedger, folderFiles, folders, users } from "../db/schema.js";
 import type { FoldersService as FoldersServiceType } from "../folders/folders.service.js";
@@ -33,6 +34,7 @@ let service: FolderFilesServiceType;
 let foldersService: FoldersServiceType;
 let assets: AssetsServiceType;
 let library: LibraryServiceType;
+let credits: CreditsServiceType;
 let digests: (respuesta: string, vistos: unknown[]) => DigestServiceType;
 const enqueued = vi.fn<(queue: string, job: { fileId: string }) => Promise<void>>(() =>
   Promise.resolve(),
@@ -111,7 +113,7 @@ describe("FolderFilesService", { timeout: 30_000 }, () => {
     assets = new AssetsService(dbService, new AssetsRepository(), storage);
     library = new LibraryService(dbService, new LibraryRepository(), assets, new CardsRepository());
     const aiUsage = new AiUsageService(dbService, new AiUsageRepository());
-    const credits = new CreditsService(dbService, new CreditsRepository());
+    credits = new CreditsService(dbService, new CreditsRepository());
     digests = (respuesta, vistos) => {
       const model = new MockLanguageModelV4({
         doGenerate: (options) => {
@@ -182,6 +184,27 @@ describe("FolderFilesService", { timeout: 30_000 }, () => {
       fileCount: 1,
     });
     expect(enqueued.mock.calls[0]?.[1]).toMatchObject({ userId, fileId: dto.id });
+  });
+
+  it("sin cuota, el archivo se guarda pero no se llama al modelo", async () => {
+    // Abre el ciclo del mes: solo cuenta lo que se gasta después.
+    await credits.getQuotaStatus(userId);
+    await dbService.runWithTenant(userId, (tx) =>
+      tx.insert(creditLedger).values({
+        userId,
+        delta: -1_000_000,
+        reason: "chat_message",
+        rateCardVersion: 2,
+      }),
+    );
+    const assetId = await imagen();
+    for (let i = 0; i < 2; i++) {
+      const { id } = await service.addFromLibrary(userId, folderId, assetId);
+      await service.remove(userId, folderId, id);
+    }
+    const dto = await upload("menu.md", bytes("Latte: $58"));
+    expect(await service.list(userId, folderId)).toMatchObject([{ id: dto.id }]);
+    expect(enqueued).not.toHaveBeenCalled();
   });
 
   it("una imagen subida se manda a Biblioteca, y lo que no se puede leer no deja nada", async () => {

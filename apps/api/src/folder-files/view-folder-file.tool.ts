@@ -61,7 +61,8 @@ export function buildViewFolderFileTool(deps: {
         "documento o una imagen. El índice de archivos de la carpeta dice qué hay en cada uno. Úsala " +
         "cuando necesites un dato que puede estar en uno (un precio, un horario, una regla de la " +
         "marca, cómo se ve algo). No la uses si el dato ya está en la conversación. Recibe el id que " +
-        'trae el índice (o el nombre del archivo) y, de un PDF con texto, las páginas ("4" o "3-5").',
+        'trae el índice (o el nombre del archivo) y, de un PDF con texto, las páginas ("4" o "3-5"); ' +
+        'de un texto largo, la parte ("2").',
       inputSchema: viewFolderFileInputSchema,
       execute: async (input, { abortSignal, toolCallId }): Promise<ViewFolderFileOutput> => {
         abortSignal?.throwIfAborted();

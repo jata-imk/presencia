@@ -5,6 +5,8 @@ import { AiUsageService } from "../ai/ai-usage.service.js";
 import { ASSET_STORAGE, type AssetStorage } from "../assets/asset-storage.js";
 import { digestMessages, runContentDigest } from "../attachments/content-digest.js";
 import { CreditsService } from "../credits/credits.service.js";
+import { InsufficientQuotaError } from "../credits/errors.js";
+import { getRateCard } from "../credits/rate-card.js";
 import { DbService } from "../db/db.service.js";
 import { BossService } from "../jobs/boss.service.js";
 import { FolderFilesRepository } from "./folder-files.repository.js";
@@ -50,6 +52,27 @@ export class FolderFileDigestService {
     @Inject(BossService) private readonly boss: BossService,
     @Inject(ASSET_STORAGE) private readonly storage: AssetStorage,
   ) {}
+
+  /**
+   * La de un archivo recién agregado. Nunca lanza: el archivo ya se guardó.
+   *
+   * Con la misma puerta de cuota que un turno. Sin ella, agregar y quitar una
+   * imagen en círculo llamaría al modelo cada vez con la cuota agotada, porque
+   * cobrar el uso real puede dejar el saldo en negativo. Sin cuota, el archivo
+   * se queda con su nombre o su principio en el índice, y el siguiente turno
+   * del chat, que ya pasó su puerta, la pide (ChatService.runAgentTurn).
+   */
+  async enqueueAdded(userId: string, fileId: string): Promise<void> {
+    try {
+      await this.credits.assertHasQuota(userId, getRateCard().minimumTurnUnits);
+    } catch (error) {
+      if (!(error instanceof InsufficientQuotaError)) {
+        console.error(`[carpetas] No se revisó la cuota para describir ${fileId}:`, error);
+      }
+      return;
+    }
+    await this.enqueue(userId, [fileId]);
+  }
 
   /** Encola la descripción de unos archivos. Nunca lanza. */
   async enqueue(

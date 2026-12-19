@@ -281,14 +281,17 @@ export function dietViewedAttachments(messages: UIMessage[]): UIMessage[] {
 /**
  * Un nombre de archivo (o un extracto) dentro de una etiqueta o una línea: sin
  * comillas que la cierren, sin saltos ni `<>`. Lo escribe quien sube el
- * archivo, así que no puede salirse de su lugar.
+ * archivo, así que no puede salirse de su lugar. Tampoco termina en medio
+ * emoji: un surrogate suelto en el JSON de la petición lo rechazan algunos
+ * proveedores, y con él el turno completo.
  */
 export function safeName(name: string, max = 300): string {
   return name
     .replace(/["<>]/g, "'")
     .replace(/[[\]]/g, (c) => (c === "[" ? "(" : ")"))
     .replace(/\s+/g, " ")
-    .slice(0, max);
+    .slice(0, max)
+    .replace(/[\uD800-\uDBFF]$/, "");
 }
 
 /** Las etiquetas con las que viaja un texto de terceros. */

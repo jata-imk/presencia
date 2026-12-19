@@ -450,6 +450,14 @@ describe("folderFilesLayer (F12.7)", () => {
     );
   });
 
+  it("un emoji en el corte no deja medio surrogate en el prompt", () => {
+    const layer = folderFilesLayer([
+      archivo({ description: null, excerpt: "x".repeat(299) + "🌮 tacos" }),
+    ])!;
+    expect(layer).toContain("x".repeat(299));
+    expect(layer).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
   it("ni el nombre ni la descripción pueden cerrar el bloque o abrir otra línea", () => {
     const layer = folderFilesLayer([
       archivo({

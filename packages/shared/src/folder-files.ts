@@ -59,7 +59,7 @@ export const VIEW_FOLDER_FILE_TOOL_NAME = "ver_archivo_de_carpeta";
 export const viewFolderFileInputSchema = z.object({
   /** El id que trae la lista de archivos, o su nombre. */
   archivo: z.string().trim().min(1).max(300),
-  /** Solo para un PDF con texto: una página ("4") o un rango ("3-5"). */
+  /** Un PDF con texto: una página ("4") o un rango ("3-5"). Un texto largo: la parte ("2"). */
   paginas: z.string().trim().max(20).optional(),
 });
 export type ViewFolderFileInput = z.infer<typeof viewFolderFileInputSchema>;
