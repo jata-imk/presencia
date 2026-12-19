@@ -3,6 +3,7 @@ import type { FileUIPart } from "ai";
 import { ArrowDown } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { BannerDeCarpeta } from "../components/chat/BannerDeCarpeta.js";
 import { Composer } from "../components/chat/Composer.js";
 import { DropOverlay } from "../components/chat/DropOverlay.js";
 import { attachmentsState, useAttachments } from "../lib/attachments/use-attachments.js";
@@ -655,6 +656,7 @@ function ChatView({
         {drag && <DropOverlay verdict={drag.verdict} count={drag.count} />}
         <SelectionBar chatId={chatId} />
         {/* El título y el menú del chat viven en la Topbar (ChatCrumb, F10.6.2). */}
+        <BannerDeCarpeta chatId={chatId} />
 
         <div className="relative min-h-0 flex-1">
           {/* `relative` aquí y no solo afuera: lo absoluto del contenido (el

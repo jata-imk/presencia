@@ -1332,10 +1332,23 @@ una lista de recuerdos sueltos.
 recuerdos sueltos (son pedazos de conversación, no hechos
 como los de ChatGPT, y una lista de fragmentos no se lee).
 Borrar un chat borra su memoria; archivarlo no. No se cobra:
-buscar e indexar cuestan menos de una unidad. La memoria es
-global: un CM que lleva varios clientes la tiene compartida
-entre todos, y "Solo esta carpeta" llega con las carpetas con
-contexto (F12.7).
+buscar e indexar cuestan menos de una unidad.
+
+**Memoria solo de una carpeta (F12.7 PR4):** por default la
+memoria es una sola: cualquier chat puede recordar a otro. Un
+CM que lleva varios clientes puede aislar la de cada uno con
+«Solo esta carpeta», en la pantalla de la carpeta. Aislada,
+funciona en los dos sentidos: sus chats solo se recuerdan
+entre ellos, y los demás no ven nada de ella. Si no encuentra
+algo, la nota dice "Busqué en los chats de esta carpeta, sin
+coincidencias", y el asistente no afirma que nunca lo
+hablaron: puede estar en un chat de fuera. Lo que sí entra a
+la carpeta es la capa del creator: su Voz de marca, si la
+carpeta no tiene la suya.
+
+Se puede cambiar cuando sea, y vale también para lo que ya se
+dijo. Lo único que no se deshace es lo que un chat ya había
+recordado antes: quedó escrito en esa respuesta.
 
 ### Leer enlaces y buscar en la web (F10.10)
 
@@ -1493,22 +1506,34 @@ sin inventar datos.
   estilo del creator y sin sus datos, y se edita en
   `/carpetas/:id/voz`. El detalle vive en
   `presencia-configuracion-voz-de-marca.md`, sección 15.
+- **Su memoria** (F12.7 PR4): compartida con los demás chats
+  (el default) o «Solo esta carpeta». Ver "La memoria entre
+  chats".
+- **Mover un chat** lleva su memoria con él, también lo
+  viejo. Si entra a una carpeta con memoria propia, los demás
+  chats dejan de recordarlo; si sale, ya lo pueden recordar.
+  El modal lo dice antes de mover, y regresarlo lo deshace.
 - **Eliminar la carpeta** (F12.7 PR2), desde el «···» de su
   pantalla y con confirmación: se borran la carpeta, sus
   instrucciones y su voz propia, y sus chats no: vuelven a
-  Recientes y ya no usan su contexto.
+  Recientes y ya no usan su contexto. Si su memoria era solo
+  de la carpeta, el modal trae un switch, "Olvidar lo que se
+  dijo en sus chats", prendido (decisión de Jose,
+  2026-12-19): borrar la carpeta no abre lo que estaba
+  aislado. Olvidar no se deshace y no borra los chats; lo que
+  se escriba en ellos después se recuerda como en cualquier
+  otro. Apagado, esa memoria pasa a ser compartida.
 
-**Lo que llega en F12.7:** la memoria "solo esta carpeta", con su
-interruptor en la pantalla y el banner (PR4; el interruptor
-no sale antes, para no mostrar uno que todavía no hace nada),
-sus archivos: documentos subidos e imágenes de Biblioteca
-(PR5), y el resumen de memoria por carpeta (PR6 y PR7).
+**Lo que llega en F12.7:** sus archivos: documentos subidos
+e imágenes de Biblioteca (PR5), y el resumen de memoria por carpeta (PR6 y PR7).
 
 ### El banner de contexto en conversaciones de carpeta
 
-**Qué es:** El banner sutil que aparece arriba del primer
-mensaje cuando una conversación está dentro de una carpeta
-con contexto.
+**Qué es:** Una línea fija arriba del hilo cuando la
+conversación está dentro de una carpeta (F12.7 PR4): "☕ Café
+La Ceiba · voz propia · memoria solo de esta carpeta". En el
+cel queda el nombre, con un candado si la memoria es solo de
+la carpeta. Sin carpeta no aparece, y en Telegram no hay.
 
 **Por qué existe:** Para que el usuario sea consciente de
 qué contexto está usando esta conversación. Sin este banner,
@@ -1517,8 +1542,16 @@ olvidar que tiene contexto activo y confundirse cuando la
 IA aplica el tono específico de ese cliente.
 
 **Por qué es expandible:** Click muestra qué exactamente
-tiene la carpeta (docs, instrucciones). Transparencia
-total.
+tiene la carpeta: un extracto de sus instrucciones, qué voz
+usa, qué memoria, y «Ver carpeta». Transparencia total. Sus
+archivos se suman en el PR5.
+
+**Por qué siempre entra plegado:** un chat nace al mandar su
+primer mensaje, así que nunca se ve vacío, y abierto le
+quitaría alto a la conversación. Antes de ese primer mensaje,
+la pantalla de nuevo chat ya dice en qué carpeta va a nacer.
+Va fuera de lo que se desplaza: el chat abre hasta abajo, y
+arriba del primer mensaje no se vería en uno largo.
 
 ---
 

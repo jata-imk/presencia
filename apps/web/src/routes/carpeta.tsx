@@ -18,6 +18,7 @@ import {
 } from "@presencia/shared";
 import { FOLDER_ICONS } from "../components/folders/FolderIconPicker.js";
 import { CarpetaQueNoExiste, NoCargo } from "../components/folders/EstadosDeCarpeta.js";
+import { MemoriaDeCarpeta } from "../components/folders/MemoriaDeCarpeta.js";
 import { ModalDeleteFolder } from "../components/folders/ModalDeleteFolder.js";
 import { VozDeCarpeta } from "../components/folders/VozDeCarpeta.js";
 import { Campo, Seccion, SkeletonDePagina } from "../components/configuracion/primitivas.js";
@@ -32,8 +33,8 @@ import { useFoldersStore } from "../stores/folders-store.js";
 
 // La pantalla de una carpeta (F12.7 PR2): su nombre e ícono, las
 // instrucciones que viajan en cada turno de sus chats (PR1), con qué voz
-// escriben (la del creator o una propia, PR3), sus chats y «Nuevo chat en esta
-// carpeta». La memoria «solo esta carpeta», con su interruptor, llega en el PR4.
+// escriben (la del creator o una propia, PR3), con quién comparten memoria
+// (PR4), sus chats y «Nuevo chat en esta carpeta».
 //
 // Se arma con las piezas de Configuración (Seccion, Campo, autoguardado):
 // es el mismo tipo de pantalla, ajustar algo que se guarda solo, aunque vive
@@ -102,6 +103,7 @@ export function CarpetaPage() {
           folderName={deleting.name}
           chatCount={deleting.chatCount}
           hasVoice={deleting.brandVoiceId !== null}
+          isolated={deleting.memoryScope === "folder"}
           onClose={() => setDeleting(null)}
           onDeleted={() => void navigate("/chats", { replace: true })}
         />
@@ -175,6 +177,8 @@ function PantallaDeCarpeta({
       </Seccion>
 
       <VozDeCarpeta folder={folder} />
+
+      <MemoriaDeCarpeta folder={folder} />
 
       <Seccion
         icono={MessageSquare}

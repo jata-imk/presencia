@@ -6,6 +6,17 @@ import { IMAGES_CONFIG } from "../src/stories/fixtures/cards.js";
 // llamada real ni pase en silencio. Sin MSW: son dos rutas.
 
 const RESPUESTAS: Record<string, unknown> = {
+  // F12.7: la pantalla de carpeta y el banner del chat leen si la memoria está
+  // prendida.
+  "/api/me": {
+    id: "usuario-demo",
+    name: "Dev Presencia",
+    email: "dev@presencia.local",
+    displayName: "Dev Presencia",
+    timezone: "America/Merida",
+    onboardingCompletedAt: "2026-11-01T00:00:00.000Z",
+    memoryEnabled: true,
+  },
   "/api/images/config": IMAGES_CONFIG,
   // La sesión de Better Auth: CompactCard la lee para la zona horaria.
   "/api/auth/get-session": {

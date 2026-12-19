@@ -28,7 +28,9 @@ import {
 //   intercambio (mensaje del creator + respuesta) en un embedding de
 //   documento y lo guarda en `memory_chunks`.
 // - Buscar: el chat llama la tool `buscar_en_memoria` cuando el creator alude
-//   a otra conversación; se busca por significado en sus OTROS chats.
+//   a otra conversación; se busca por significado en sus OTROS chats. Desde
+//   F12.7, solo en los que comparten memoria con este: una carpeta puede tener
+//   la suya aparte (ChatRepository.searchMemory).
 //
 // Ninguna de las dos se cobra: un intercambio son ~500 tokens de un modelo de
 // $0.15/M, menos de una unidad. Las dos quedan en `ai_usage_events`.
@@ -99,15 +101,16 @@ export class MemoryService {
       done: await this.repo.hasMemoryChunk(tx, messageId),
     }));
     if (done || !exchange || exchange.reply.role !== "assistant") return;
-    if (exchange.reply.memorySkipped) return;
+    // Se dijo con la memoria apagada (F12.5), o en una carpeta aislada que se
+    // eliminó olvidando lo suyo (F12.7): esa marca también los mensajes del
+    // creator, y cubre una respuesta que terminó después de eliminarla.
+    const said = exchange.previous?.role === "user" ? exchange.previous : undefined;
+    if (exchange.reply.memorySkipped || said?.memorySkipped) return;
     // F12.5: un job que ya estaba en cola cuando borró todo no devuelve a la
     // memoria lo que se dijo antes de borrar.
     if (prefs.forgottenAt && exchange.reply.createdAt <= prefs.forgottenAt) return;
-    const { reply, previous } = exchange;
-    const content = exchangeText(
-      previous?.role === "user" ? toUIMessage(previous) : undefined,
-      toUIMessage(reply),
-    );
+    const { reply } = exchange;
+    const content = exchangeText(said && toUIMessage(said), toUIMessage(reply));
     if (!content) return;
 
     const vector = await this.embed(userId, chatId, content, "document", runId);
@@ -125,6 +128,9 @@ export class MemoryService {
           return;
         }
         if (ahora.forgottenAt && reply.createdAt <= ahora.forgottenAt) return;
+        // F12.7: la misma carrera con eliminar su carpeta olvidando lo suyo.
+        const ids = said ? [reply.id, said.id] : [reply.id];
+        if (await this.repo.lockMemorySkipped(tx, ids)) return;
         await this.repo.insertMemoryChunk(tx, {
           userId,
           chatId,
@@ -144,7 +150,7 @@ export class MemoryService {
 
   /**
    * La tool: los recuerdos más parecidos a `consulta` en los otros chats del
-   * usuario y, desde F10.8.1, en la parte de este chat anterior a
+   * usuario (F12.7: los que comparten memoria con este) y, desde F10.8.1, en la parte de este chat anterior a
    * `visibleFromMessageId` (la que el modelo ya solo ve resumida; `null` si
    * la ve completa). Nunca lanza: una memoria que no respondió deja al chat
    * seguir sin ella, no tumba el turno.

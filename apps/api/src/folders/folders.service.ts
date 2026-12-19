@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import type { FolderDto, UpdateFolderBody } from "@presencia/shared";
+import type { FolderDeleteMemory, FolderDto, UpdateFolderBody } from "@presencia/shared";
 import { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
+import { forgetFolderMemory } from "../chat/forget-folder-memory.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import {
   FoldersRepository,
@@ -95,10 +96,21 @@ export class FoldersService {
     return toDto(row);
   }
 
-  deleteFolder(userId: string, id: string): Promise<void> {
+  /**
+   * `memory` (F12.7 PR4): `forget` se cumple siempre, también si otra pestaña
+   * la volvió compartida mientras tanto, porque el creator lo confirmó. Si no
+   * dijo qué hacer, una aislada se olvida (ver `deleteFolderQuerySchema`), y si
+   * lo está se lee aquí, con la fila bloqueada.
+   */
+  deleteFolder(userId: string, id: string, memory?: FolderDeleteMemory): Promise<void> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const existing = await this.repo.lockById(tx, id);
       if (!existing) throw new NotFoundException("Esa carpeta no existe.");
+      // Antes de borrarla: después sus chats ya no dicen de qué carpeta eran.
+      const isolated = existing.memoryScope === "folder";
+      if (memory === "forget" || (isolated && memory !== "share")) {
+        await forgetFolderMemory(tx, id);
+      }
       // Los chats de la carpeta no se borran — chats.folder_id es
       // onDelete:"set null" (schema.ts), quedan sin carpeta.
       await this.repo.delete(tx, id);

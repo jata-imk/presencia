@@ -31,4 +31,6 @@ export interface MemoryHit {
 
 export interface MemorySearchOutput {
   resultados: MemoryHit[];
+  /** F12.7: el chat está en una carpeta aislada y solo se buscó en los chats de ella. */
+  soloCarpeta?: boolean;
 }

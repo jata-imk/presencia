@@ -6,8 +6,9 @@ import { z } from "zod";
 
 /**
  * F12.7: con quién comparte memoria una carpeta. `shared` (el default): sus
- * chats recuerdan y se recuerdan como cualquier otro. `folder`: lo del creator
- * entra y lo de la carpeta no sale (presencia-chat.md, ADR-006 addendum F12.7).
+ * chats recuerdan y se recuerdan como cualquier otro. `folder`: sus chats solo
+ * se recuerdan entre ellos, y los de fuera no ven nada de ella
+ * (presencia-chat.md, ADR-006 addendum F12.7 PR4).
  */
 export const FOLDER_MEMORY_SCOPES = ["shared", "folder"] as const;
 export type FolderMemoryScope = (typeof FOLDER_MEMORY_SCOPES)[number];
@@ -65,6 +66,20 @@ export const updateFolderBodySchema = z
 export type UpdateFolderBody = z.infer<typeof updateFolderBodySchema>;
 
 export const folderIdParamSchema = z.object({ id: z.uuid() });
+
+/**
+ * F12.7 PR4: qué pasa con la memoria al eliminar una carpeta aislada. `forget`:
+ * sus chats se conservan, pero lo dicho ahí ya no se recuerda en ninguno.
+ * `share`: pasan a recordarse como cualquier otro chat. Sin el parámetro, una
+ * aislada se olvida (lo aislado no se abre porque una pestaña vieja no
+ * preguntó) y una compartida se queda como estaba.
+ */
+export const FOLDER_DELETE_MEMORY = ["forget", "share"] as const;
+export type FolderDeleteMemory = (typeof FOLDER_DELETE_MEMORY)[number];
+
+export const deleteFolderQuerySchema = z.object({
+  memory: z.enum(FOLDER_DELETE_MEMORY).optional(),
+});
 
 export const moveChatBodySchema = z.object({
   // null = sacar el chat de cualquier carpeta ("Sin carpeta").

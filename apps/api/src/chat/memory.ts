@@ -32,6 +32,44 @@ export function exchangeText(user: UIMessage | undefined, assistant: UIMessage):
 }
 
 /**
+ * Lo que el modelo sabe de la tool `buscar_en_memoria`.
+ *
+ * F12.5: con «Recordar entre chats» apagada la tool sigue registrada (el
+ * prompt base y la nota del historial la nombran: sin ella hablarían de una
+ * herramienta que no existe) y la descripción dice que no devuelve nada.
+ *
+ * F12.7: en una carpeta aislada dice que solo busca ahí. Sin eso, al no
+ * encontrar algo de otro chat el modelo contestaba que nunca se había hablado.
+ */
+export function memoryToolDescription(input: { enabled: boolean; folderOnly: boolean }): string {
+  if (!input.enabled) {
+    return (
+      "El creator apagó la memoria entre chats: esta herramienta no devuelve nada. No " +
+      "puedes ver sus otras conversaciones ni los detalles viejos de esta que el resumen " +
+      "no trae. Si se refiere a algo que no ves, dile con naturalidad que no lo tienes a " +
+      "la mano y pídele que te cuente lo que necesitas."
+    );
+  }
+  const where = input.folderOnly
+    ? "Busca en las conversaciones anteriores de esta carpeta (solo sus chats: el creator " +
+      "eligió que su memoria sea solo de esta carpeta) y en la parte vieja de esta " +
+      "conversación que ya solo ves resumida. "
+    : "Busca en las conversaciones anteriores del creator (otros chats) y en la parte " +
+      "vieja de esta conversación que ya solo ves resumida. ";
+  const notFound = input.folderOnly
+    ? " Si no aparece, dile que no lo encuentras en los chats de esta carpeta, sin afirmar " +
+      "que no lo han hablado: puede estar en un chat de fuera, que aquí no ves."
+    : "";
+  return (
+    where +
+    "Úsala cuando se refiera a algo que no ves completo aquí: de otra conversación, o un " +
+    "detalle de antes en esta que el resumen no trae. Devuelve fragmentos con el título del " +
+    "chat, la fecha y si son de esta misma conversación." +
+    notFound
+  );
+}
+
+/**
  * El SDK no reporta los tokens de los embeddings de Google: se estiman con
  * ~4 caracteres por token, que alcanza para la telemetría de gasto.
  */

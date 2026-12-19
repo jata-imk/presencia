@@ -174,6 +174,42 @@ export const VozPropiaSinDatos: Story = {
   parameters: { folders: conVoz, api: { [RUTA_VOZ]: { body: VOZ_RECIEN_CREADA } } },
 };
 
+// F12.7 PR4: con quién comparten memoria sus chats, y qué hacer con ella al
+// eliminar la carpeta.
+const aislada = [carpeta({ memoryScope: "folder" })];
+
+export const MemoriaSoloDeLaCarpeta: Story = {
+  name: "Memoria solo de esta carpeta",
+  parameters: { folders: aislada },
+};
+
+/** «Recordar entre chats» apagada manda: la sección lo dice. */
+export const MemoriaApagadaEnGeneral: Story = {
+  name: "Memoria (apagada en general)",
+  parameters: {
+    folders: aislada,
+    api: { "/api/me": { body: { memoryEnabled: false } } },
+  },
+};
+
+/** El PATCH falla: el switch regresa a como estaba. */
+export const ErrorAlCambiarMemoria: Story = {
+  name: "Error al cambiar la memoria",
+  parameters: {
+    api: {
+      [`/api/folders/${ID}`]: {
+        status: 503,
+        body: { message: "No pudimos guardar. Vuelve a intentarlo." },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("switch", { name: "Memoria solo de esta carpeta" }),
+    );
+  },
+};
+
 const elegirPropia: Story["play"] = async ({ canvasElement }) => {
   await userEvent.click(
     await within(canvasElement).findByRole("radio", { name: /Voz propia de esta carpeta/ }),
@@ -234,4 +270,11 @@ export const Eliminar: Story = {
       await within(document.body).findByRole("menuitem", { name: "Eliminar carpeta" }),
     );
   },
+};
+
+/** Con memoria propia, el modal pregunta qué hacer con ella; olvidar es el default. */
+export const EliminarConMemoriaPropia: Story = {
+  name: "Eliminar (memoria solo de la carpeta)",
+  parameters: { folders: aislada },
+  play: Eliminar.play,
 };

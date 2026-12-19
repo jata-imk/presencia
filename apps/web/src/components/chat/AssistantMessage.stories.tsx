@@ -153,3 +153,24 @@ export const IntentoSinCorregir: Story = {
   },
   parameters: { cards: [card(LI, { network: "linkedin", content: CONTENIDO.linkedin })] },
 };
+
+/** F12.7: en una carpeta con memoria propia, la nota dice que solo buscó ahí. */
+export const MemoriaSoloDeLaCarpeta: Story = {
+  name: "Memoria: sin coincidencias en la carpeta",
+  args: {
+    message: respuesta([
+      {
+        type: "tool-buscar_en_memoria",
+        toolCallId: "memoria-1",
+        state: "output-available",
+        input: { consulta: "la promo del frappé" },
+        output: { resultados: [], soloCarpeta: true },
+      },
+      {
+        type: "text",
+        text: "No encuentro esa promo en los chats de esta carpeta. ¿Me cuentas en qué consiste?",
+        state: "done",
+      },
+    ]),
+  },
+};

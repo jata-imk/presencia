@@ -42,10 +42,39 @@ describe("folders-store · update", () => {
     expect(folders?.[1]?.instructions).toBe("Tutea siempre.");
   });
 
+  it("dos respuestas cruzadas no se pisan", async () => {
+    let contestar: (f: FolderDto) => void = () => {};
+    apiFetch.mockReturnValueOnce(new Promise<FolderDto>((resolve) => (contestar = resolve)));
+    const lento = useFoldersStore.getState().update("a", { instructions: "Tutea." });
+    apiFetch.mockResolvedValueOnce(folder("a", { memoryScope: "folder" }));
+    await useFoldersStore.getState().update("a", { memoryScope: "folder" });
+    // Se leyó antes de que se guardara el alcance, y llega al final.
+    contestar(folder("a", { instructions: "Tutea.", memoryScope: "shared" }));
+    await lento;
+    expect(useFoldersStore.getState().folders?.[0]).toMatchObject({
+      instructions: "Tutea.",
+      memoryScope: "folder",
+    });
+  });
+
   it("si el PATCH falla, la lista no cambia", async () => {
     apiFetch.mockRejectedValueOnce(new Error("503"));
     await expect(useFoldersStore.getState().update("a", { name: "Otra" })).rejects.toThrow();
     expect(useFoldersStore.getState().folders?.[0]?.name).toBe("Carpeta");
+  });
+});
+
+// F12.7 PR4: al eliminar una carpeta con memoria propia viaja qué hacer con ella.
+describe("folders-store · remove", () => {
+  it("manda qué hacer con la memoria solo si se eligió, y la saca de la lista", async () => {
+    apiFetch.mockReset();
+    apiFetch.mockResolvedValue(undefined);
+    useFoldersStore.setState({ folders: [folder("a"), folder("b"), folder("c")] });
+    await useFoldersStore.getState().remove("a");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/folders/a", { method: "DELETE" });
+    await useFoldersStore.getState().remove("b", "share");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/folders/b?memory=share", { method: "DELETE" });
+    expect(useFoldersStore.getState().folders?.map((f) => f.id)).toEqual(["c"]);
   });
 });
 

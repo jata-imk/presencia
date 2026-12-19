@@ -381,7 +381,8 @@ export const folders = pgTable("folders", {
   // carpeta. Viaja en el prompt (system-prompt.ts, folderLayer); el tope
   // (FOLDER_INSTRUCTIONS_MAX) lo pone Zod.
   instructions: text("instructions"),
-  // F12.7: `folder` aísla la memoria de la carpeta (F12.7 PR4 la aplica).
+  // F12.7: `folder` aísla la memoria de la carpeta. Lo aplica la búsqueda
+  // (ChatRepository.searchMemory), sin marcar los fragmentos.
   memoryScope: folderMemoryScope("memory_scope").notNull().default("shared"),
   position: bigint("position", { mode: "number" }).notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -454,7 +455,8 @@ export const chatSummaries = pgTable("chat_summaries", {
 // F10.8: la memoria entre chats. Un fragmento por intercambio (el mensaje del
 // creator y la respuesta), con su embedding de documento. El chat busca aquí
 // con la tool `buscar_en_memoria` (chat/memory.service.ts), excluyendo la
-// conversación actual. Borrar el chat o el mensaje borra su memoria (cascade);
+// conversación actual. El fragmento no dice de qué carpeta es: una con memoria
+// propia (`folders.memory_scope`) se aísla al buscar, por su chat. Borrar el chat o el mensaje borra su memoria (cascade);
 // archivarlo no.
 //
 // `message_id` es la RESPUESTA del intercambio, y único: indexar dos veces el
