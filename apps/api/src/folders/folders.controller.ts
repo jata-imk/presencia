@@ -9,9 +9,11 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import {
   createFolderBodySchema,
+  deleteFolderQuerySchema,
   FOLDER_INSTRUCTIONS_MAX,
   folderIdParamSchema,
   updateFolderBodySchema,
@@ -62,10 +64,18 @@ export class FoldersController {
     return this.service.updateFolder(user.id, folderId, parsed.data);
   }
 
+  // F12.7: `?memory=forget|share`, para una carpeta con memoria propia.
   @Delete(":id")
   @HttpCode(204)
-  async delete(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<void> {
-    await this.service.deleteFolder(user.id, this.parseFolderId(id));
+  async delete(
+    @CurrentUser() user: SessionUser,
+    @Param("id") id: string,
+    @Query() query: unknown,
+  ): Promise<void> {
+    const folderId = this.parseFolderId(id);
+    const parsed = deleteFolderQuerySchema.safeParse(query);
+    if (!parsed.success) throw new BadRequestException("Esa opción de memoria no existe.");
+    await this.service.deleteFolder(user.id, folderId, parsed.data.memory);
   }
 
   // F12.7: la voz propia de la carpeta. Aquí se crea y se quita; se edita en

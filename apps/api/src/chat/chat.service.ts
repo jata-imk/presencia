@@ -12,6 +12,7 @@ import {
   type CardContent,
   type ChatSummary,
   type ImageAspectRatio,
+  type MemorySearchOutput,
   type MessageStatus,
 } from "@presencia/shared";
 import { randomUUID } from "node:crypto";
@@ -37,6 +38,7 @@ import { ChatTitleService } from "./chat-title.service.js";
 import { toChatSummary, toUIMessage } from "./chat-summary.js";
 import { blocksOf, contextTokensOf, textOf } from "./history-compaction.js";
 import { HistoryCompactionService } from "./history-compaction.service.js";
+import { memoryToolDescription } from "./memory.js";
 import { MemoryService } from "./memory.service.js";
 import { applySummary, pendingAfterSummary, type HistorySummary } from "./history-window.js";
 import { markUnansweredTurns } from "./unanswered-turns.js";
@@ -59,8 +61,8 @@ import { ChatRepository, type ChatSummaryRow, type MessageRow } from "./chat.rep
 import { cardIdsIn, type CompressedCardOutput, type LiveCard } from "./context-diet.js";
 import { sanitizeInterruptedParts } from "./interrupted-turn.js";
 import { lastTurnOf, storableMessageId } from "./last-user-message.js";
-import { readPromptLayers } from "./prompt-layers.js";
-import { assembleSystemPrompt, type PromptLayers } from "./system-prompt.js";
+import { readPromptLayers, type ChatLayers } from "./prompt-layers.js";
+import { assembleSystemPrompt } from "./system-prompt.js";
 import { TurnCards } from "./turn-cards.js";
 import { buildReadLinkTool } from "../web/read-link.tool.js";
 import { buildViewAttachmentTool } from "../attachments/view-attachment.tool.js";
@@ -539,7 +541,7 @@ export class ChatService {
   // F12.7: con la carpeta del chat, en la misma tx: su voz (o la default) y
   // sus instrucciones (ADR-006 addendum F12.7). Si falla, el turno sale sin
   // las dos, como sin voz: avisarlo en el log basta.
-  private loadPromptLayers(userId: string, chatId: string): Promise<PromptLayers> {
+  private loadPromptLayers(userId: string, chatId: string): Promise<ChatLayers> {
     return this.dbService
       .runWithTenant(userId, (tx) =>
         readPromptLayers(
@@ -548,7 +550,7 @@ export class ChatService {
           chatId,
         ),
       )
-      .catch((error: unknown): PromptLayers => {
+      .catch((error: unknown): ChatLayers => {
         console.error(
           `[chat] No se pudieron cargar la voz y la carpeta del chat ${chatId} para este turno:`,
           error,
@@ -652,7 +654,7 @@ export class ChatService {
     history: UIMessage[],
     summary: HistorySummary | null,
     sink: TurnSink,
-    layersPromise: Promise<PromptLayers>,
+    layersPromise: Promise<ChatLayers>,
     /** El turno registrado: su corte, y `release` al final de onEnd. */
     turn: TurnInFlight,
     /** F10.9: se rehízo el primer turno; el título automático se rehace. */
@@ -766,6 +768,13 @@ export class ChatService {
     );
     const modelHistory = context.messages;
     const memoryEnabled = await memoryEnabledPromise;
+    // Voz de marca (F4): null durante el onboarding, para cuentas viejas sin
+    // voz configurada, o si la carga falló — ver loadPromptLayers.
+    // buildSystemPrompt cae al prompt base en ese caso, el chat nunca se
+    // bloquea por esto. F12.7: la carpeta del chat, null si no está en una;
+    // va antes de las tools porque la de memoria dice dónde busca.
+    const layers = await layersPromise;
+    const folderOnly = layers.folder?.memoryScope === "folder";
     const tools = {
       ...buildPublicationCardTools({
         userId,
@@ -781,33 +790,27 @@ export class ChatService {
       // resumida (antes de `oldestVisibleMessageId`). Nunca lanza: sin
       // memoria, el turno sigue igual.
       //
-      // F12.5: con «Recordar entre chats» apagada, la tool sigue registrada
-      // (el prompt base y la nota del historial la nombran: sin ella hablarían
-      // de una herramienta que no existe), pero no busca nada ni paga el
+      // F12.5: con «Recordar entre chats» apagada no busca nada ni paga el
       // embedding, y su descripción se lo dice al modelo. Apagada es apagada:
       // tampoco la parte vieja de este chat, que se queda con su resumen.
+      //
+      // F12.7: en qué chats busca (los de una carpeta aislada, o todos menos
+      // esos) lo decide la consulta. `folderOnly` solo lo cuenta: al modelo en
+      // la descripción y a la web en el resultado.
       [MEMORY_TOOL_NAME]: tool({
-        description: memoryEnabled
-          ? "Busca en las conversaciones anteriores del creator (otros chats) y en la parte " +
-            "vieja de esta conversación que ya solo ves resumida. Úsala cuando se refiera a " +
-            "algo que no ves completo aquí: de otra conversación, o un detalle de antes en " +
-            "esta que el resumen no trae. Devuelve fragmentos con el título del chat, la " +
-            "fecha y si son de esta misma conversación."
-          : "El creator apagó la memoria entre chats: esta herramienta no devuelve nada. No " +
-            "puedes ver sus otras conversaciones ni los detalles viejos de esta que el resumen " +
-            "no trae. Si se refiere a algo que no ves, dile con naturalidad que no lo tienes a " +
-            "la mano y pídele que te cuente lo que necesitas.",
+        description: memoryToolDescription({ enabled: memoryEnabled, folderOnly }),
         inputSchema: memorySearchInputSchema,
-        execute: ({ consulta }) =>
-          memoryEnabled
-            ? this.memory.search(
-                userId,
-                chatId,
-                consulta,
-                trace.runId,
-                context.oldestVisibleMessageId,
-              )
-            : Promise.resolve({ resultados: [] }),
+        execute: async ({ consulta }): Promise<MemorySearchOutput> => {
+          if (!memoryEnabled) return { resultados: [] };
+          const found = await this.memory.search(
+            userId,
+            chatId,
+            consulta,
+            trace.runId,
+            context.oldestVisibleMessageId,
+          );
+          return folderOnly ? { ...found, soloCarpeta: true } : found;
+        },
       }),
       // F10.10 (ADR-028): leer un enlace. Nunca lanza por la página: lo que
       // salga mal es un `estado` que el modelo le dice al creator.
@@ -864,11 +867,6 @@ export class ChatService {
         : {}),
     };
 
-    // Voz de marca (F4): null durante el onboarding, para cuentas viejas sin
-    // voz configurada, o si la carga falló — ver loadPromptLayers.
-    // buildSystemPrompt cae al prompt base en ese caso, el chat nunca se
-    // bloquea por esto. F12.7: la carpeta del chat, null si no está en una.
-    const layers = await layersPromise;
     // F10.10: la fecha de hoy va al final (today.ts dice por qué). F11: el
     // apéndice del canal va antes de ella; F12.7: la carpeta, antes del canal
     // (system-prompt.ts).

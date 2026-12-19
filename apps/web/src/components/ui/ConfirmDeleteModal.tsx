@@ -24,6 +24,7 @@ export function ConfirmDeleteModal({
   confirmLabel = "Eliminar",
   confirmingLabel = "Eliminando…",
   errorFallback,
+  children,
   onClose,
   onConfirm,
   onConfirmed,
@@ -36,6 +37,8 @@ export function ConfirmDeleteModal({
   confirmLabel?: string;
   confirmingLabel?: string;
   errorFallback: string;
+  /** Algo que elegir antes de confirmar (F12.7: qué hacer con la memoria). */
+  children?: ReactNode;
   onClose: () => void;
   onConfirm: () => Promise<void>;
   onConfirmed: () => void;
@@ -72,6 +75,7 @@ export function ConfirmDeleteModal({
           <p className="text-xs text-fg-secondary">{warning}</p>
         </div>
       )}
+      {children}
       {error && <p className="mt-3 text-sm text-error">{error}</p>}
       <div className="mt-4 flex gap-2">
         <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">

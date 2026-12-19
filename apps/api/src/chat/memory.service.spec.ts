@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { MockEmbeddingModelV4 } from "ai/test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { aiUsageEvents, chats, memoryChunks, messages, users } from "../db/schema.js";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { aiUsageEvents, chats, folders, memoryChunks, messages, users } from "../db/schema.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
+import type { FoldersService as FoldersServiceType } from "../folders/folders.service.js";
 import type { MemoryService as MemoryServiceType } from "./memory.service.js";
 import { EMBEDDING_DIMENSIONS } from "../ai/provider-registry.js";
-import { embeddingOptions, exchangeText } from "./memory.js";
+import { embeddingOptions, exchangeText, memoryToolDescription } from "./memory.js";
 
 // Memoria entre chats (F10.8) contra Postgres real con pgvector, con un modelo
 // de embeddings simulado: vectores por tema, así "marquesitas" queda cerca de
@@ -27,6 +28,21 @@ describe("lo puro de la memoria", () => {
     });
     expect(embeddingOptions("google", "query").google?.taskType).toBe("RETRIEVAL_QUERY");
     expect(embeddingOptions("openai", "query")).toEqual({ openai: { dimensions: 1536 } });
+  });
+});
+
+describe("lo que el modelo sabe de buscar_en_memoria", () => {
+  it("dice dónde busca: en todos sus chats, solo en la carpeta, o en nada", () => {
+    const todos = memoryToolDescription({ enabled: true, folderOnly: false });
+    const carpeta = memoryToolDescription({ enabled: true, folderOnly: true });
+    expect(todos).toContain("(otros chats)");
+    expect(todos).not.toContain("carpeta");
+    expect(carpeta).toContain("solo sus chats");
+    expect(carpeta).toContain("sin afirmar que no lo han hablado");
+    // Apagada manda sobre el alcance.
+    expect(memoryToolDescription({ enabled: false, folderOnly: true })).toContain(
+      "no devuelve nada",
+    );
   });
 });
 
@@ -420,6 +436,177 @@ describe("MemoryService", { timeout: 60_000 }, () => {
     it("isEnabled lee la preferencia del usuario", async () => {
       expect(await service.isEnabled(apagado)).toBe(false);
       expect(await service.isEnabled(userId)).toBe(true);
+    });
+  });
+
+  // F12.7 PR4: las carpetas con memoria «solo esta carpeta».
+  describe("memoria de una carpeta (F12.7)", () => {
+    let dueno: string;
+    let folderService: FoldersServiceType;
+
+    beforeAll(async () => {
+      const { FoldersRepository } = await import("../folders/folders.repository.js");
+      const { FoldersService } = await import("../folders/folders.service.js");
+      // Sin voz propia en estas carpetas: el servicio de voz no se usa.
+      folderService = new FoldersService(dbService, new FoldersRepository(), {} as never);
+    });
+
+    beforeEach(async () => {
+      const [u] = await dbService.db
+        .insert(users)
+        .values({ name: "CM", email: `cm-${randomUUID()}@test.local` })
+        .returning({ id: users.id });
+      dueno = u!.id;
+    });
+
+    afterEach(async () => {
+      await dbService.db.delete(users).where(eq(users.id, dueno));
+    });
+
+    async function carpeta(memoryScope: "shared" | "folder"): Promise<string> {
+      const [row] = await dbService.runWithTenant(dueno, (tx) =>
+        tx
+          .insert(folders)
+          .values({ userId: dueno, name: `Carpeta ${memoryScope}`, memoryScope })
+          .returning({ id: folders.id }),
+      );
+      return row!.id;
+    }
+
+    const mover = (chatId: string, folderId: string | null) =>
+      dbService.runWithTenant(dueno, (tx) =>
+        tx.update(chats).set({ folderId }).where(eq(chats.id, chatId)),
+      );
+
+    /** Un chat que habló de hashtags, ya indexado, en esa carpeta. */
+    async function chatEn(folderId: string | null, hashtag: string, base = Date.now()) {
+      const chat = await chatCon(dueno, "¿Qué hashtag uso?", `Usa ${hashtag}.`, base);
+      await mover(chat.chatId, folderId);
+      await service.index({ userId: dueno, ...chat });
+      return chat;
+    }
+
+    /** Los hashtags que recuerda un chat, en orden alfabético. */
+    async function recuerda(chatId: string): Promise<string[]> {
+      const { resultados } = await service.search(dueno, chatId, "el hashtag que me dijiste");
+      return resultados.map((r) => /#\w+/.exec(r.fragmento)![0]).sort();
+    }
+
+    it("aislada: adentro solo se ve lo de adentro, y afuera nada de ella", async () => {
+      const [cafe, taller, compartida] = [
+        await carpeta("folder"),
+        await carpeta("folder"),
+        await carpeta("shared"),
+      ];
+      const enCafe = await chatEn(cafe, "#Cafe");
+      const enCafe2 = await chatEn(cafe, "#Cafe2");
+      const enTaller = await chatEn(taller, "#Taller");
+      const suelto = await chatEn(null, "#Suelto");
+      const enCompartida = await chatEn(compartida, "#Compartida");
+
+      expect(await recuerda(enCafe.chatId)).toEqual(["#Cafe2"]);
+      expect(await recuerda(enCafe2.chatId)).toEqual(["#Cafe"]);
+      expect(await recuerda(enTaller.chatId)).toEqual([]);
+      // La compartida es como no tener carpeta, en los dos sentidos.
+      expect(await recuerda(suelto.chatId)).toEqual(["#Compartida"]);
+      expect(await recuerda(enCompartida.chatId)).toEqual(["#Suelto"]);
+    });
+
+    it("el interruptor y mover un chat surten efecto sin reindexar", async () => {
+      const cafe = await carpeta("shared");
+      const enCafe = await chatEn(cafe, "#Cafe");
+      const suelto = await chatEn(null, "#Suelto");
+      expect(await recuerda(suelto.chatId)).toEqual(["#Cafe"]);
+
+      await folderService.updateFolder(dueno, cafe, { memoryScope: "folder" });
+      expect(await recuerda(suelto.chatId)).toEqual([]);
+      expect(await recuerda(enCafe.chatId)).toEqual([]);
+
+      // Sacarlo lleva su memoria con él, también lo que se dijo adentro.
+      await mover(enCafe.chatId, null);
+      expect(await recuerda(suelto.chatId)).toEqual(["#Cafe"]);
+      // Y meter otro lo esconde de los de afuera.
+      await mover(suelto.chatId, cafe);
+      expect(await recuerda(enCafe.chatId)).toEqual([]);
+
+      await folderService.updateFolder(dueno, cafe, { memoryScope: "shared" });
+      expect(await recuerda(enCafe.chatId)).toEqual(["#Suelto"]);
+    });
+
+    it("en una aislada, la parte resumida del mismo chat se sigue encontrando", async () => {
+      const cafe = await carpeta("folder");
+      const viejo = await chatEn(cafe, "#Viejo", Date.now() - 3_600_000);
+      const [frontera] = await dbService.runWithTenant(dueno, (tx) =>
+        tx
+          .insert(messages)
+          .values({
+            chatId: viejo.chatId,
+            userId: dueno,
+            role: "user",
+            parts: [{ type: "text", text: "Sigamos" }],
+          })
+          .returning({ id: messages.id }),
+      );
+      const r = await service.search(
+        dueno,
+        viejo.chatId,
+        "el hashtag que me dijiste",
+        undefined,
+        frontera!.id,
+      );
+      expect(r.resultados).toMatchObject([{ mismoChat: true }]);
+    });
+
+    it("eliminar una aislada olvida lo suyo, también lo archivado y al reindexar", async () => {
+      const cafe = await carpeta("folder");
+      const enCafe = await chatEn(cafe, "#Cafe");
+      const archivado = await chatEn(cafe, "#Archivado");
+      await dbService.runWithTenant(dueno, (tx) =>
+        tx.update(chats).set({ archivedAt: new Date() }).where(eq(chats.id, archivado.chatId)),
+      );
+      const suelto = await chatEn(null, "#Suelto");
+
+      // Sin decir qué hacer con la memoria: lo aislado no se abre.
+      await folderService.deleteFolder(dueno, cafe);
+      await service.index({ userId: dueno, ...enCafe });
+      await service.index({ userId: dueno, ...archivado });
+      expect(await recuerda(suelto.chatId)).toEqual([]);
+      // Los chats siguen, y desde ahora recuerdan como cualquier otro.
+      expect(await recuerda(enCafe.chatId)).toEqual(["#Suelto"]);
+    });
+
+    it("eliminar una aislada compartiendo, o una compartida, no olvida nada", async () => {
+      const suelto = await chatEn(null, "#Suelto");
+      const cafe = await carpeta("folder");
+      await chatEn(cafe, "#Cafe");
+      await folderService.deleteFolder(dueno, cafe, "share");
+      expect(await recuerda(suelto.chatId)).toEqual(["#Cafe"]);
+
+      const compartida = await carpeta("shared");
+      await chatEn(compartida, "#Compartida");
+      await folderService.deleteFolder(dueno, compartida, "forget");
+      expect(await recuerda(suelto.chatId)).toEqual(["#Cafe", "#Compartida"]);
+    });
+
+    it("eliminarla durante el embedding no deja el fragmento", async () => {
+      const cafe = await carpeta("folder");
+      const chat = await chatCon(dueno, "¿Qué hashtag uso?", "Usa #Cafe.");
+      await mover(chat.chatId, cafe);
+      const lento = new MockEmbeddingModelV4({
+        doEmbed: async ({ values }) => {
+          await folderService.deleteFolder(dueno, cafe);
+          return { embeddings: values.map((v) => vectorDe(String(v))), warnings: [] };
+        },
+      });
+      Object.assign(service, { resolve: () => lento });
+      try {
+        await service.index({ userId: dueno, ...chat });
+      } finally {
+        Object.assign(service, { resolve: () => modelo });
+      }
+      expect(await dbService.runWithTenant(dueno, (tx) => tx.select().from(memoryChunks))).toEqual(
+        [],
+      );
     });
   });
 });

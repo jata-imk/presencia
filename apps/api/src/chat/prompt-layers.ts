@@ -1,7 +1,18 @@
 import type { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
+import type { FolderMemoryScope } from "@presencia/shared";
 import type { Tx } from "../db/db.service.js";
 import type { FoldersService } from "../folders/folders.service.js";
-import type { PromptLayers } from "./system-prompt.js";
+import type { FolderForPrompt, PromptLayers } from "./system-prompt.js";
+
+/**
+ * Las capas del prompt más lo que el turno necesita de la carpeta y no va en
+ * él: con quién comparte memoria (F12.7 PR4). Solo sirve para decírselo al
+ * modelo; el aislamiento lo aplica la búsqueda (ChatRepository.searchMemory),
+ * que no depende de que esta lectura haya salido bien.
+ */
+export interface ChatLayers extends PromptLayers {
+  folder: (FolderForPrompt & { memoryScope: FolderMemoryScope }) | null;
+}
 
 /**
  * F12.7 (ADR-006 addendum F12.7): las capas del creator para el prompt de un
@@ -14,11 +25,17 @@ export async function readPromptLayers(
   tx: Tx,
   services: { folders: FoldersService; voices: BrandVoiceService },
   chatId: string | null,
-): Promise<PromptLayers> {
+): Promise<ChatLayers> {
   const folder = chatId ? await services.folders.findForChat(tx, chatId) : undefined;
   const voice = await services.voices.findForPrompt(tx, folder?.brandVoiceId ?? null);
   return {
     voice,
-    folder: folder ? { name: folder.name, instructions: folder.instructions } : null,
+    folder: folder
+      ? {
+          name: folder.name,
+          instructions: folder.instructions,
+          memoryScope: folder.memoryScope,
+        }
+      : null,
   };
 }

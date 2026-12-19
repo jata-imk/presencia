@@ -362,7 +362,10 @@ function MemoryNote({ parts, streaming }: { parts: MemoryToolPart[]; streaming: 
       : done.length === 0
         ? "No pude buscar en lo que hemos hablado"
         : hits.length === 0
-          ? "Busqué en lo que hemos hablado, sin coincidencias"
+          ? // F12.7: en una carpeta con memoria propia solo se buscó ahí.
+            done.some((p) => p.output.soloCarpeta)
+            ? "Busqué en los chats de esta carpeta, sin coincidencias"
+            : "Busqué en lo que hemos hablado, sin coincidencias"
           : aqui
             ? `Recordé lo que hablamos antes en este chat${otros.length > 0 ? ` y ${enOtros}` : ""}`
             : `Recordé lo que hablamos ${enOtros}`;

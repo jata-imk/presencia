@@ -16,7 +16,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { ExternalChannel, MessageStatus } from "@presencia/shared";
-import { chatSummaries, chats, memoryChunks, messages, users } from "../db/schema.js";
+import { chatSummaries, chats, folders, memoryChunks, messages, users } from "../db/schema.js";
 import { replaceableTitleSources } from "./chat-title.js";
 import type { Tx } from "../db/db.service.js";
 import { CHAT_CHANGED_CHANNEL, encodeChatChanged } from "../realtime/card-events.js";
@@ -265,6 +265,21 @@ export class ChatRepository {
   }
 
   /**
+   * F12.7 PR4: ¿alguno de estos mensajes quedó marcado para no recordarse? Con
+   * las filas bloqueadas (FOR SHARE) hasta el fin de la transacción: eliminar
+   * una carpeta los marca y luego borra sus fragmentos, así que o esto ve la
+   * marca, o ese borrado espera y se lleva lo que se insertó.
+   */
+  async lockMemorySkipped(tx: Tx, messageIds: string[]): Promise<boolean> {
+    const rows = await tx
+      .select({ skipped: messages.memorySkipped })
+      .from(messages)
+      .where(inArray(messages.id, messageIds))
+      .for("share");
+    return rows.some((row) => row.skipped);
+  }
+
+  /**
    * F12.5: esta respuesta se dijo con la memoria apagada. `memory.index` y
    * `memoria:reindexar` ya no la guardan nunca.
    */
@@ -282,8 +297,9 @@ export class ChatRepository {
 
   /**
    * F10.8: los fragmentos más parecidos a `embedding` en los OTROS chats del
-   * usuario (RLS), del modelo vigente. Con `hnsw.iterative_scan`: el índice
-   * es global y el filtro por usuario y chat se aplica después, así que sin
+   * usuario (RLS) que comparten memoria con este (`sameMemorySpace`, F12.7),
+   * del modelo vigente. Con `hnsw.iterative_scan`: el índice
+   * es global y el filtro por usuario, chat y carpeta se aplica después, así que sin
    * esto podría devolver menos resultados de los que hay (pgvector ≥ 0.8).
    */
   async searchMemory(
@@ -318,7 +334,10 @@ export class ChatRepository {
       .from(memoryChunks)
       .innerJoin(chats, eq(chats.id, memoryChunks.chatId))
       .innerJoin(messages, eq(messages.id, memoryChunks.messageId))
-      .where(and(eq(memoryChunks.model, input.model), memoryScope(input)))
+      .leftJoin(folders, eq(folders.id, chats.folderId))
+      .where(
+        and(eq(memoryChunks.model, input.model), memoryScope(input), sameMemorySpace(input.chatId)),
+      )
       .orderBy(distance)
       .limit(input.limit);
     // relaxed_order puede devolverlos casi en orden: se ordena aquí de nuevo.
@@ -449,6 +468,27 @@ export class ChatRepository {
   async deleteChat(tx: Tx, chatId: string): Promise<void> {
     await tx.delete(chats).where(eq(chats.id, chatId));
   }
+}
+
+/**
+ * F12.7 PR4: el aislamiento de las carpetas con memoria propia. Cada chat tiene
+ * un "espacio" de memoria: su carpeta si está aislada (`memory_scope =
+ * 'folder'`), o ninguno (NULL) si es compartida o no está en una. Un chat solo
+ * ve fragmentos de su mismo espacio, y con esa sola regla salen los dos
+ * sentidos: uno de una carpeta aislada busca solo ahí, y los demás no ven nada
+ * de ella.
+ *
+ * Se deriva al buscar, del `folder_id` que los chats tienen en ese momento:
+ * mover un chat o cambiar el interruptor surte efecto sin reindexar. Va en la
+ * misma consulta, y no en una lectura previa, para que las dos puntas salgan de
+ * la misma foto de la base. Cuenta con el leftJoin a `folders` de searchMemory.
+ */
+function sameMemorySpace(chatId: string): SQL {
+  return sql`(case when ${folders.memoryScope} = 'folder' then ${folders.id} end) is not distinct from (
+    select f.id from chats c
+    join folders f on f.id = c.folder_id and f.memory_scope = 'folder'
+    where c.id = ${chatId}
+  )`;
 }
 
 /**

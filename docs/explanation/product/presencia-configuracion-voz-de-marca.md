@@ -731,7 +731,8 @@ la lista de chats).
   como sus chats) y «Aprender de mis ediciones», que solo mira las publicaciones
   que nacieron con esa voz.
 - **Lo que su editor no tiene:** Categoría y Objetivo (Tendencias y Ritmo cuelgan
-  de la Voz de marca) y la memoria (la de la carpeta es del PR4). El estilo de
+  de la Voz de marca) y la memoria, que se elige en la pantalla de la carpeta
+  (`presencia-chat.md`, "La memoria entre chats"). El estilo de
   imagen sí va ahí, plegado; el del creator sigue en Configuración › Estilo
   visual.
 - **Las propuestas de voz de Analíticas** siguen solo en la Voz de marca: su

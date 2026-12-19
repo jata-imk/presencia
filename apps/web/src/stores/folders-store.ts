@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { FolderDto, UpdateFolderBody } from "@presencia/shared";
+import type { FolderDeleteMemory, FolderDto, UpdateFolderBody } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
 import { forgetImagesConfig } from "../lib/use-images-config.js";
 
@@ -19,7 +19,8 @@ interface FoldersState {
   create: (name: string, icon?: string) => Promise<FolderDto>;
   /** F12.7: PATCH parcial (nombre, ícono, instrucciones, alcance de la memoria). */
   update: (id: string, patch: UpdateFolderBody) => Promise<FolderDto>;
-  remove: (id: string) => Promise<void>;
+  /** `memory` (F12.7): qué hacer con la memoria de una carpeta aislada. */
+  remove: (id: string, memory?: FolderDeleteMemory) => Promise<void>;
   /** F12.7: «Voz propia de esta carpeta» (idempotente) y volver a la del creator. */
   createVoice: (id: string) => Promise<FolderDto>;
   removeVoice: (id: string) => Promise<FolderDto>;
@@ -82,8 +83,9 @@ export const useFoldersStore = create<FoldersState>()(
         set(replaceFolder(updated), false, "folders/update");
         return updated;
       },
-      remove: async (id) => {
-        await apiFetch<undefined>(`/api/folders/${id}`, { method: "DELETE" });
+      remove: async (id, memory) => {
+        const query = memory ? `?memory=${memory}` : "";
+        await apiFetch<undefined>(`/api/folders/${id}${query}`, { method: "DELETE" });
         set(
           (state) => ({ folders: state.folders?.filter((f) => f.id !== id) ?? null }),
           false,

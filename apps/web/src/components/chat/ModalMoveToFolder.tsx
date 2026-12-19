@@ -1,9 +1,10 @@
-import { FolderPlus } from "lucide-react";
+import { FolderPlus, Info } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Modal } from "../ui/Modal.js";
 import { Button } from "../ui/Button.js";
 import { ModalNewFolder } from "../folders/ModalNewFolder.js";
 import { ApiError } from "../../lib/api.js";
+import { avisoDeMemoriaAlMover } from "../../lib/aviso-al-mover.js";
 import { useChatsStore } from "../../stores/chats-store.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
 
@@ -35,6 +36,13 @@ export function ModalMoveToFolder({
   useEffect(() => {
     if (!folders) void refreshFolders();
   }, [folders, refreshFolders]);
+
+  // F12.7: la memoria del chat va con él. Entrar o salir de una carpeta con
+  // memoria propia cambia quién lo recuerda: se dice antes de mover.
+  const aviso = avisoDeMemoriaAlMover(
+    folders?.find((f) => f.id === currentFolderId),
+    folders?.find((f) => f.id === selected),
+  );
 
   async function handleMove() {
     setSubmitting(true);
@@ -106,6 +114,15 @@ export function ModalMoveToFolder({
         <span className="text-sm font-semibold text-accent">Nueva carpeta…</span>
       </button>
 
+      {aviso && (
+        <div
+          role="status"
+          className="mt-3 flex gap-2 rounded-lg border border-line-focus bg-tint-plum p-3"
+        >
+          <Info size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+          <p className="text-xs text-fg-secondary">{aviso}</p>
+        </div>
+      )}
       {error && <p className="mt-3 text-sm text-error">{error}</p>}
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">

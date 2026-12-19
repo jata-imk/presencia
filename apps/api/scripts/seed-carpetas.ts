@@ -1,8 +1,12 @@
 /**
  * La carpeta con contexto de ejemplo (F12.7): "Cliente: Café La Ceiba", el
  * caso del CM que lleva las redes de un cliente. Cada PR de la fase le suma
- * su parte: hoy, sus instrucciones (PR1) y su voz propia (PR3); después, sus
- * archivos, la memoria aislada y las entradas del resumen.
+ * su parte: hoy, sus instrucciones (PR1), su voz propia (PR3) y su memoria solo
+ * de esta carpeta (PR4); después, sus archivos y las entradas del resumen.
+ *
+ * La memoria aislada se prueba preguntando por el frappé de horchata desde un
+ * chat de fuera (no lo encuentra) y desde otro de la carpeta (sí). El seed no
+ * calcula embeddings: antes hay que correr `memoria:reindexar`.
  *
  * Las instrucciones chocan a propósito con los datos fijos que el creator
  * tenga en su Voz de marca (otro WhatsApp, otro horario): un chat nuevo en la
@@ -146,6 +150,7 @@ export async function seedCarpetas(tx: Tx, userId: string): Promise<CarpetasSemb
       icon: "☕",
       instructions: INSTRUCTIONS,
       brandVoiceId: voice.id,
+      memoryScope: "folder",
     })
     .returning({ id: folders.id });
   if (!folder) throw new Error(`No se pudo crear la carpeta "${FOLDER}"`);

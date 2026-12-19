@@ -49,6 +49,20 @@ describe("folders-store · update", () => {
   });
 });
 
+// F12.7 PR4: al eliminar una carpeta con memoria propia viaja qué hacer con ella.
+describe("folders-store · remove", () => {
+  it("manda qué hacer con la memoria solo si se eligió, y la saca de la lista", async () => {
+    apiFetch.mockReset();
+    apiFetch.mockResolvedValue(undefined);
+    useFoldersStore.setState({ folders: [folder("a"), folder("b"), folder("c")] });
+    await useFoldersStore.getState().remove("a");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/folders/a", { method: "DELETE" });
+    await useFoldersStore.getState().remove("b", "share");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/folders/b?memory=share", { method: "DELETE" });
+    expect(useFoldersStore.getState().folders?.map((f) => f.id)).toEqual(["c"]);
+  });
+});
+
 // F12.7 PR3: la voz propia.
 describe("folders-store · voz propia", () => {
   beforeEach(() => {
