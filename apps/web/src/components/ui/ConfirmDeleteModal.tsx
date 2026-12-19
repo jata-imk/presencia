@@ -75,7 +75,12 @@ export function ConfirmDeleteModal({
           <p className="text-xs text-fg-secondary">{warning}</p>
         </div>
       )}
-      {children}
+      {/* Deshabilitado mientras viaja: cambiar la opción ya no tendría efecto. */}
+      {children && (
+        <fieldset disabled={submitting} className="contents">
+          {children}
+        </fieldset>
+      )}
       {error && <p className="mt-3 text-sm text-error">{error}</p>}
       <div className="mt-4 flex gap-2">
         <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">

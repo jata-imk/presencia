@@ -33,10 +33,19 @@ interface FoldersState {
   voiceEdited: (voiceId: string) => void;
 }
 
-/** La carpeta que devolvió el servidor, en su lugar de la lista. */
-const replaceFolder = (updated: FolderDto) => (state: FoldersState) => ({
-  folders: state.folders?.map((f) => (f.id === updated.id ? updated : f)) ?? null,
-});
+/**
+ * Lo que cambió una petición, en la carpeta de la lista. Solo esos campos, no la
+ * fila entera: las instrucciones se autoguardan y el interruptor de la memoria
+ * va por su lado, así que dos respuestas se pueden cruzar, y la que llega al
+ * final regresaba lo que guardó la otra (revisión del PR4 de F12.7).
+ */
+const mergeFolder =
+  (updated: FolderDto, changed: readonly (keyof FolderDto)[]) => (state: FoldersState) => {
+    const fields = Object.fromEntries(changed.map((key) => [key, updated[key]]));
+    return {
+      folders: state.folders?.map((f) => (f.id === updated.id ? { ...f, ...fields } : f)) ?? null,
+    };
+  };
 
 export const useFoldersStore = create<FoldersState>()(
   devtools(
@@ -80,7 +89,11 @@ export const useFoldersStore = create<FoldersState>()(
           method: "PATCH",
           body: patch,
         });
-        set(replaceFolder(updated), false, "folders/update");
+        set(
+          mergeFolder(updated, Object.keys(patch) as (keyof UpdateFolderBody)[]),
+          false,
+          "folders/update",
+        );
         return updated;
       },
       remove: async (id, memory) => {
@@ -96,13 +109,13 @@ export const useFoldersStore = create<FoldersState>()(
       },
       createVoice: async (id) => {
         const updated = await apiFetch<FolderDto>(`/api/folders/${id}/voz`, { method: "POST" });
-        set(replaceFolder(updated), false, "folders/createVoice");
+        set(mergeFolder(updated, ["brandVoiceId"]), false, "folders/createVoice");
         forgetImagesConfig();
         return updated;
       },
       removeVoice: async (id) => {
         const updated = await apiFetch<FolderDto>(`/api/folders/${id}/voz`, { method: "DELETE" });
-        set(replaceFolder(updated), false, "folders/removeVoice");
+        set(mergeFolder(updated, ["brandVoiceId"]), false, "folders/removeVoice");
         forgetImagesConfig();
         return updated;
       },

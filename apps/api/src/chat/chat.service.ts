@@ -398,6 +398,7 @@ export class ChatService {
           // (PR7a) el canal por el que llegó el mensaje.
           let resentVoiceSeconds: number | null = null;
           let resentChannel: MessageRow["channel"] | null = null;
+          let resentMemorySkipped = false;
           if (all.some((m) => m.id === userMessage.id)) {
             const last = lastTurnOf(all, userMessage.id);
             // Un mensaje viejo con el mismo id, o el turno sigue corriendo: un
@@ -420,6 +421,8 @@ export class ChatService {
             if (textOf(toUIMessage(old)) === textOf(userMessage)) {
               resentVoiceSeconds = old.voiceSeconds;
               resentChannel = old.channel;
+              // F12.7: lo que se olvidó al eliminar su carpeta sigue olvidado.
+              resentMemorySkipped = old.memorySkipped;
             }
             await this.dropStaleReply(tx, last.staleReply);
             await this.repo.deleteMessage(tx, userMessage.id);
@@ -445,6 +448,7 @@ export class ChatService {
             parts: attached.parts,
             channel: resentChannel ?? channel,
             voiceSeconds: options.voiceSeconds ?? resentVoiceSeconds,
+            memorySkipped: resentMemorySkipped,
           });
           // Ya con el id guardado. Un reintento o una edición borraron el
           // mensaje arriba, y el SET NULL de la FK los dejó sueltos un instante.

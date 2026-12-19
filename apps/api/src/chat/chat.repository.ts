@@ -152,6 +152,8 @@ export class ChatRepository {
       channel?: MessageChannel;
       /** F11: duración de la nota de voz transcrita; null si se escribió. */
       voiceSeconds?: number | null;
+      /** F12.7: no se recuerda en otros chats (ver `messages.memory_skipped`). */
+      memorySkipped?: boolean;
     },
   ): Promise<MessageRow> {
     const [message] = await tx.insert(messages).values(input).returning();

@@ -70,9 +70,9 @@ export const folderIdParamSchema = z.object({ id: z.uuid() });
 /**
  * F12.7 PR4: qué pasa con la memoria al eliminar una carpeta aislada. `forget`:
  * sus chats se conservan, pero lo dicho ahí ya no se recuerda en ninguno.
- * `share`: pasan a recordarse como cualquier otro chat. Sin el parámetro se
- * olvida: lo aislado no se abre porque una pestaña vieja no preguntó. En una
- * carpeta compartida no cambia nada.
+ * `share`: pasan a recordarse como cualquier otro chat. Sin el parámetro, una
+ * aislada se olvida (lo aislado no se abre porque una pestaña vieja no
+ * preguntó) y una compartida se queda como estaba.
  */
 export const FOLDER_DELETE_MEMORY = ["forget", "share"] as const;
 export type FolderDeleteMemory = (typeof FOLDER_DELETE_MEMORY)[number];

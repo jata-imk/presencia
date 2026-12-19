@@ -575,7 +575,7 @@ describe("MemoryService", { timeout: 60_000 }, () => {
       expect(await recuerda(enCafe.chatId)).toEqual(["#Suelto"]);
     });
 
-    it("eliminar una aislada compartiendo, o una compartida, no olvida nada", async () => {
+    it("eliminar una aislada compartiendo, o una compartida sin pedirlo, no olvida nada", async () => {
       const suelto = await chatEn(null, "#Suelto");
       const cafe = await carpeta("folder");
       await chatEn(cafe, "#Cafe");
@@ -584,8 +584,18 @@ describe("MemoryService", { timeout: 60_000 }, () => {
 
       const compartida = await carpeta("shared");
       await chatEn(compartida, "#Compartida");
-      await folderService.deleteFolder(dueno, compartida, "forget");
+      await folderService.deleteFolder(dueno, compartida);
       expect(await recuerda(suelto.chatId)).toEqual(["#Cafe", "#Compartida"]);
+    });
+
+    // Revisión del PR4: el modal la vio aislada y el creator confirmó olvidar,
+    // pero otra pestaña ya la había vuelto compartida.
+    it("pedir que se olvide se cumple aunque ya sea compartida", async () => {
+      const suelto = await chatEn(null, "#Suelto");
+      const compartida = await carpeta("shared");
+      await chatEn(compartida, "#Compartida");
+      await folderService.deleteFolder(dueno, compartida, "forget");
+      expect(await recuerda(suelto.chatId)).toEqual([]);
     });
 
     it("eliminarla durante el embedding no deja el fragmento", async () => {

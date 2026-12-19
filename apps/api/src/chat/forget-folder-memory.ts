@@ -9,16 +9,26 @@ import { chats, memoryChunks, messages } from "../db/schema.js";
  * chats ya no dicen de qué carpeta eran. Una función y no un servicio: el
  * módulo del chat importa el de carpetas, y al revés sería un ciclo.
  *
+ * Los chats se leen una sola vez y con candado: sacar uno de la carpeta a media
+ * eliminación dejaba sus mensajes marcados y sus fragmentos vivos (revisión del
+ * PR4).
+ *
  * El orden importa. Primero se marcan los mensajes (`memory_skipped`, la marca
  * de F12.5) y luego se borran los fragmentos: `memory.index` bloquea esos
  * mensajes antes de insertar, así que o ve la marca, o su fragmento ya está
  * cuando se borra. La marca también frena un `memoria:reindexar` posterior.
  */
 export async function forgetFolderMemory(tx: Tx, folderId: string): Promise<void> {
-  const folderChats = tx.select({ id: chats.id }).from(chats).where(eq(chats.folderId, folderId));
+  const rows = await tx
+    .select({ id: chats.id })
+    .from(chats)
+    .where(eq(chats.folderId, folderId))
+    .for("update");
+  if (rows.length === 0) return;
+  const chatIds = rows.map((chat) => chat.id);
   await tx
     .update(messages)
     .set({ memorySkipped: true })
-    .where(and(inArray(messages.chatId, folderChats), eq(messages.memorySkipped, false)));
-  await tx.delete(memoryChunks).where(inArray(memoryChunks.chatId, folderChats));
+    .where(and(inArray(messages.chatId, chatIds), eq(messages.memorySkipped, false)));
+  await tx.delete(memoryChunks).where(inArray(memoryChunks.chatId, chatIds));
 }

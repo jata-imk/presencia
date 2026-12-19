@@ -335,6 +335,26 @@ describe("ChatService · el turno por un TurnSink", () => {
     },
   );
 
+  it(
+    "reintentar un mensaje olvidado lo deja olvidado; editarlo, no (F12.7, revisión del PR4)",
+    { timeout: 30_000 },
+    async () => {
+      const mensaje = userMsg("mi promo es 2x1 los martes");
+      const enviar = async (m: typeof mensaje) => {
+        await crear(modeloQueContesta("Va.")).streamChat(userId, chatId, m, new SinkDePrueba());
+        await hastaQueHaya(2);
+        return (await filas())[0]!.memorySkipped;
+      };
+      expect(await enviar(mensaje)).toBe(false);
+      await dbService.runWithTenant(userId, (tx) =>
+        tx.update(messages).set({ memorySkipped: true }).where(eq(messages.chatId, chatId)),
+      );
+      expect(await enviar(mensaje)).toBe(true);
+      const editado = { ...mensaje, parts: [{ type: "text" as const, text: "ya no hay promo" }] };
+      expect(await enviar(editado)).toBe(false);
+    },
+  );
+
   it("sin canal, el turno es de la web", { timeout: 20_000 }, async () => {
     await crear(modeloQueContesta("Listo.")).streamChat(
       userId,

@@ -97,16 +97,18 @@ export class FoldersService {
   }
 
   /**
-   * `memory` (F12.7 PR4) solo cuenta si la carpeta está aislada, y eso se lee
-   * aquí, con la fila bloqueada: si quien la elimina no dijo qué hacer, se
-   * olvida (ver `deleteFolderQuerySchema`).
+   * `memory` (F12.7 PR4): `forget` se cumple siempre, también si otra pestaña
+   * la volvió compartida mientras tanto, porque el creator lo confirmó. Si no
+   * dijo qué hacer, una aislada se olvida (ver `deleteFolderQuerySchema`), y si
+   * lo está se lee aquí, con la fila bloqueada.
    */
   deleteFolder(userId: string, id: string, memory?: FolderDeleteMemory): Promise<void> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const existing = await this.repo.lockById(tx, id);
       if (!existing) throw new NotFoundException("Esa carpeta no existe.");
       // Antes de borrarla: después sus chats ya no dicen de qué carpeta eran.
-      if (existing.memoryScope === "folder" && memory !== "share") {
+      const isolated = existing.memoryScope === "folder";
+      if (memory === "forget" || (isolated && memory !== "share")) {
         await forgetFolderMemory(tx, id);
       }
       // Los chats de la carpeta no se borran — chats.folder_id es
