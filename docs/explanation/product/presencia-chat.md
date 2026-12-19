@@ -1474,14 +1474,31 @@ sin inventar datos.
   caracteres. Viajan en cada turno de sus chats, también por
   Telegram si el tema está en la carpeta. Una carpeta sin
   instrucciones no cambia nada.
-- **Nuevo chat en esta carpeta** (F12.7 PR1, en la API): el
-  chat nace dentro y usa su contexto desde el primer mensaje.
+- **Nuevo chat en esta carpeta** (F12.7 PR1 en la API, PR2 en
+  la web): abre la pantalla de nuevo chat con una pastilla
+  "En ☕ Café La Ceiba" (con ✕ para empezar fuera), y el chat
+  nace dentro al mandar el primer mensaje, con su contexto
+  desde ese turno. No se crea un chat vacío.
+- **Su pantalla** (F12.7 PR2, `/carpetas/:id`): se abre con
+  un clic en el nombre de la carpeta en el sidebar (el
+  chevron solo la expande), en el "Carpeta /" del título de
+  un chat o desde el buscador. Ahí se cambian el nombre y el
+  ícono, se escriben las instrucciones (se guardan solas,
+  con "✓ Guardado"), se ve con qué voz escriben sus chats
+  (hoy, tu Voz de marca), la lista de sus chats y «Nuevo chat
+  en esta carpeta». Crear una carpeta desde el sidebar abre
+  su pantalla, para escribirle las instrucciones de una vez.
+- **Eliminar la carpeta** (F12.7 PR2), desde el «···» de su
+  pantalla y con confirmación: se borran la carpeta y sus
+  instrucciones, y sus chats no: vuelven a Recientes y ya no
+  usan su contexto.
 
-**Lo que llega en F12.7:** la pantalla de la carpeta (PR2),
-una Voz de marca propia por carpeta (PR3), la memoria "solo
-esta carpeta" con el banner (PR4), sus archivos: documentos
-subidos e imágenes de Biblioteca (PR5), y el resumen de
-memoria por carpeta (PR6 y PR7).
+**Lo que llega en F12.7:** una Voz de marca propia por
+carpeta (PR3), la memoria "solo esta carpeta", con su
+interruptor en la pantalla y el banner (PR4; el interruptor
+no sale antes, para no mostrar uno que todavía no hace nada),
+sus archivos: documentos subidos e imágenes de Biblioteca
+(PR5), y el resumen de memoria por carpeta (PR6 y PR7).
 
 ### El banner de contexto en conversaciones de carpeta
 

@@ -1,0 +1,180 @@
+import type { ChatSummary, FolderDto } from "@presencia/shared";
+import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { userEvent, within } from "storybook/test";
+import { useChatsStore } from "../stores/chats-store.js";
+import { useFoldersStore } from "../stores/folders-store.js";
+import { CarpetaPage } from "./carpeta.js";
+
+// La pantalla de una carpeta (F12.7 PR2): completa, vacía, guardando, error
+// al guardar, cargando, una que ya no existe, el menú de íconos y la
+// confirmación de eliminar. El menú y el modal viven en un portal: revísalos
+// con el tema "Oscuro", no "Lado a lado".
+
+const ID = "carpeta-ceiba";
+const HACE_UNA_HORA = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+const AYER = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString();
+const HACE_UNA_SEMANA = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+const carpeta = (over: Partial<FolderDto> = {}): FolderDto => ({
+  id: ID,
+  name: "Cliente: Café La Ceiba",
+  icon: "☕",
+  instructions:
+    "Es la cuenta de Café La Ceiba, una cafetería de especialidad en el centro de Mérida. Escribe cercano y con orgullo local, sin exagerar.\n\nSu WhatsApp es 999 555 0101: úsalo en vez del mío. Cierra cada post con #CaféLaCeiba.",
+  memoryScope: "shared",
+  chatCount: 3,
+  createdAt: "2026-12-15T17:00:00.000Z",
+  ...over,
+});
+
+const chat = (id: string, title: string, lastMessageAt: string): ChatSummary => ({
+  id,
+  title,
+  folderId: ID,
+  archivedAt: null,
+  pinnedAt: null,
+  lastMessageAt,
+  createdAt: lastMessageAt,
+  channels: [],
+});
+
+const CHATS = [
+  chat("chat-1", "Lanzamiento del cold brew de temporada", HACE_UNA_HORA),
+  chat("chat-2", "Carrusel: cómo tostamos nuestro café", AYER),
+  chat("chat-3", "Promo de diciembre para el WhatsApp", HACE_UNA_SEMANA),
+];
+
+/**
+ * Los stores que lee la pantalla: `parameters.folders` y `parameters.chats`
+ * (null = todavía cargando). El preview no los resetea, así que cada historia
+ * los pone.
+ */
+const conStores: Decorator = (Story, { parameters }) => {
+  const { folders, chats } = parameters as {
+    folders?: FolderDto[] | null;
+    chats?: ChatSummary[] | null;
+  };
+  useFoldersStore.setState({
+    folders: folders === undefined ? [carpeta()] : folders,
+    loadFailed: false,
+  });
+  useChatsStore.setState({ chats: chats === undefined ? CHATS : chats, error: null });
+  return (
+    <MemoryRouter initialEntries={[`/carpetas/${ID}`]}>
+      <Routes>
+        <Route path="/carpetas/:id" element={<Story />} />
+        <Route path="*" element={<p className="p-6 text-sm text-fg-muted">Otra pantalla.</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+};
+
+const meta = {
+  title: "Carpetas/Pantalla de carpeta",
+  component: CarpetaPage,
+  decorators: [conStores],
+  parameters: {
+    layout: "fullscreen",
+    api: { [`/api/folders/${ID}`]: { body: carpeta() } },
+  },
+} satisfies Meta<typeof CarpetaPage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Completa: Story = {};
+
+/** Recién creada: sin instrucciones ni chats. */
+export const Vacia: Story = {
+  name: "Vacía",
+  parameters: {
+    folders: [carpeta({ icon: null, name: "Cliente Acme", instructions: null, chatCount: 0 })],
+    chats: [],
+  },
+};
+
+const escribir: Story["play"] = async ({ canvasElement }) => {
+  const caja = await within(canvasElement).findByLabelText("Instrucciones de la carpeta");
+  await userEvent.type(caja, " Los domingos no abren.");
+};
+
+/** El PATCH nunca vuelve: «Guardando…» junto al label. */
+export const Guardando: Story = {
+  parameters: { api: { [`/api/folders/${ID}`]: { body: null, pending: true } } },
+  play: escribir,
+};
+
+/** El PATCH falla: el aviso junto al label y el mensaje debajo de la caja. */
+export const ErrorAlGuardar: Story = {
+  name: "Error al guardar",
+  parameters: {
+    api: {
+      [`/api/folders/${ID}`]: {
+        status: 503,
+        body: { message: "No pudimos guardar. Vuelve a intentarlo." },
+      },
+    },
+  },
+  play: escribir,
+};
+
+/** La lista de carpetas todavía no llega. */
+export const Cargando: Story = {
+  parameters: { folders: null, api: { "/api/folders": { body: null, pending: true } } },
+};
+
+/** Los chats todavía no llegan; la carpeta sí. */
+export const ChatsCargando: Story = {
+  name: "Chats cargando",
+  parameters: { chats: null, api: { "/api/chats": { body: null, pending: true } } },
+};
+
+/** La lista de carpetas no cargó: «Reintentar» en vez de esqueleto para siempre. */
+export const ErrorAlCargar: Story = {
+  name: "Error al cargar",
+  parameters: {
+    folders: null,
+    api: { "/api/folders": { status: 503, body: { message: "Servicio no disponible" } } },
+  },
+};
+
+/** La carpeta sí, sus chats no. */
+export const ChatsConError: Story = {
+  name: "Chats con error",
+  parameters: {
+    chats: null,
+    api: { "/api/chats": { status: 503, body: { message: "Servicio no disponible" } } },
+  },
+};
+
+/** El id no está en la lista: se borró en otra pestaña, o el enlace es viejo. */
+export const NoExiste: Story = {
+  name: "No existe",
+  parameters: { folders: [] },
+};
+
+export const Movil: Story = {
+  name: "Móvil",
+  globals: { viewport: { value: "movil" } },
+};
+
+export const MenuDeIconos: Story = {
+  name: "Menú de íconos",
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Cambiar ícono de la carpeta" }),
+    );
+  },
+};
+
+export const Eliminar: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Opciones de la carpeta" }),
+    );
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "Eliminar carpeta" }),
+    );
+  },
+};

@@ -54,7 +54,8 @@ interface ChatsState {
   error: string | null;
   refresh: () => Promise<void>;
   refreshArchived: () => Promise<void>;
-  create: (title?: string) => Promise<ChatSummary>;
+  /** F12.7: con `folderId`, el chat nace dentro de la carpeta y usa su contexto. */
+  create: (title?: string, folderId?: string) => Promise<ChatSummary>;
   rename: (id: string, title: string) => Promise<ChatSummary>;
   moveToFolder: (id: string, folderId: string | null) => Promise<ChatSummary>;
   setPinned: (id: string, pinned: boolean) => Promise<ChatSummary>;
@@ -145,14 +146,18 @@ export const useChatsStore = create<ChatsState>()(
           );
         }
       },
-      create: async (title) => {
-        const chat = await apiFetch<ChatSummary>("/api/chats", { method: "POST", body: { title } });
+      create: async (title, folderId) => {
+        const chat = await apiFetch<ChatSummary>("/api/chats", {
+          method: "POST",
+          body: { title, folderId },
+        });
         // Sin duplicar: el aviso en vivo de este mismo chat pudo llegar antes.
         set(
           { chats: [chat, ...(get().chats ?? []).filter((c) => c.id !== chat.id)] },
           false,
           "chats/create",
         );
+        if (folderId) refreshFolderCounts();
         return chat;
       },
       rename: async (id, title) => {

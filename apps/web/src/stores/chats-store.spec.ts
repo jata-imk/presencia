@@ -2,10 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatSummary } from "@presencia/shared";
 import { useChatsStore } from "./chats-store.js";
 
-// Borrar un chat llama a la API y recalcula las carpetas: ambos de mentira.
-vi.mock("../lib/api.js", () => ({ apiFetch: () => Promise.resolve(undefined) }));
+// Borrar o crear un chat llama a la API y recalcula las carpetas: ambos de
+// mentira, y espiados para ver qué se mandó.
+const { apiFetch, refreshFolders } = vi.hoisted(() => ({
+  apiFetch: vi.fn<(path: string, init?: unknown) => Promise<unknown>>(() =>
+    Promise.resolve(undefined),
+  ),
+  refreshFolders: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("../lib/api.js", () => ({ apiFetch }));
 vi.mock("./folders-store.js", () => ({
-  useFoldersStore: { getState: () => ({ refresh: () => Promise.resolve() }) },
+  useFoldersStore: { getState: () => ({ refresh: refreshFolders }) },
 }));
 
 // F11: el evento en vivo de un chat trae el id de su último mensaje. La
@@ -73,5 +80,32 @@ describe("chats-store · applyRemote y el último mensaje", () => {
     useChatsStore.getState().applyRemote(chat("a", { title: "Otro" }));
     expect(useChatsStore.getState().lastMessageIdByChat).toEqual({ a: "m-2" });
     expect(useChatsStore.getState().chats?.[0]?.title).toBe("Otro");
+  });
+});
+
+// F12.7: «Nuevo chat en esta carpeta». El chat nace dentro (folderId en el
+// POST), y el conteo de la carpeta en el sidebar se pide de nuevo.
+describe("chats-store · create en una carpeta", () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+    refreshFolders.mockClear();
+    useChatsStore.setState({ chats: [chat("a")] });
+  });
+
+  it("manda el folderId y recalcula las carpetas", async () => {
+    apiFetch.mockResolvedValueOnce(chat("n", { folderId: "f-1" }));
+    await useChatsStore.getState().create(undefined, "f-1");
+    expect(apiFetch).toHaveBeenCalledWith("/api/chats", {
+      method: "POST",
+      body: { title: undefined, folderId: "f-1" },
+    });
+    expect(refreshFolders).toHaveBeenCalledOnce();
+    expect(useChatsStore.getState().chats?.map((c) => c.id)).toEqual(["n", "a"]);
+  });
+
+  it("sin carpeta no toca las carpetas", async () => {
+    apiFetch.mockResolvedValueOnce(chat("n"));
+    await useChatsStore.getState().create();
+    expect(refreshFolders).not.toHaveBeenCalled();
   });
 });

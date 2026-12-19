@@ -1,17 +1,14 @@
 import { useId, useState } from "react";
 import { Modal } from "../ui/Modal.js";
 import { Button } from "../ui/Button.js";
+import { FolderIconGrid } from "./FolderIconPicker.js";
 import { ApiError } from "../../lib/api.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
 
 // Portado de ModalNewFolder (Chat Part 3.html). El mockup trae un toggle
 // "Agregar contexto ahora" (documentos/instrucciones de la carpeta) — no se
-// pinta: folders.brand_voice_id existe en el schema pero no hay UI de
-// Voz de marca por carpeta todavía (fuera de F6 PR8), y el resto de
-// "contexto compartido" (documentos) depende de Biblioteca/assets, que
-// tampoco existen. Los emojis son un subconjunto curado del grid del
-// mockup, no los 16 completos — suficiente variedad sin saturar.
-const ICONS = ["📌", "🎯", "💡", "📅", "🎨", "🚀", "💼", "📸", "✨", "🔥", "⭐", "📚"];
+// pinta: el contexto se escribe en la pantalla de la carpeta (F12.7), que se
+// abre sola al crearla desde el sidebar.
 
 export function ModalNewFolder({
   onClose,
@@ -61,21 +58,7 @@ export function ModalNewFolder({
       <p className="mt-4 mb-2 text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
         Ícono (opcional)
       </p>
-      <div className="grid grid-cols-6 gap-1.5">
-        {ICONS.map((e) => (
-          <button
-            key={e}
-            type="button"
-            onClick={() => setIcon(icon === e ? null : e)}
-            aria-pressed={icon === e}
-            className={`flex aspect-square items-center justify-center rounded-lg text-lg ${
-              icon === e ? "bg-primary" : "bg-tint-plum"
-            }`}
-          >
-            {e}
-          </button>
-        ))}
-      </div>
+      <FolderIconGrid value={icon} onChange={setIcon} />
       {error && <p className="mt-3 text-sm text-error">{error}</p>}
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">

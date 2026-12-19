@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useId } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { ChatSummary, FolderDto } from "@presencia/shared";
 import { ChatListItem } from "./ChatListItem.js";
 import { collapseSection } from "../../lib/motion.js";
@@ -19,45 +19,76 @@ export function SidebarFolderItem({
   chats,
   expanded,
   onToggle,
+  onOpen,
   onNavigate,
 }: {
   folder: FolderDto;
   chats: ChatSummary[];
   expanded: boolean;
   onToggle: () => void;
+  /** Al abrir su pantalla: la carpeta queda expandida. */
+  onOpen: () => void;
   onNavigate?: () => void;
 }) {
   const location = useLocation();
   const listId = useId();
 
+  // F12.7: en su pantalla no hay chat abierto, así que la carpeta sí se pinta
+  // como "estás aquí" (no se encima con el resaltado de un chat).
+  const here = location.pathname === `/carpetas/${folder.id}`;
+
   return (
     <li>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        aria-controls={listId}
-        // F10.6.2: la carpeta abierta ya no se pinta (era bg-tint-plum, el
+      {/* F12.7: dos blancos en la fila, como los proyectos de ChatGPT. El
+          chevron solo expande o pliega; el nombre abre la pantalla de la
+          carpeta (y la expande, para ver sus chats debajo). Mismo manejo de
+          anillo de foco que ChatListItem: uno por fila, en el Link. */}
+      <div
+        // F10.6.2: la carpeta expandida no se pinta (era bg-tint-plum, el
         // mismo del chat activo, y los dos fondos se encimaban). Como en
-        // ChatGPT: la carpeta es un encabezado, y el resaltado es solo del
-        // chat activo. Mismo tamaño de letra que sus chats.
-        className="flex w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-fg transition-colors hover:bg-secondary-hover"
+        // ChatGPT: la carpeta es un encabezado, y el resaltado es del chat
+        // activo, o de la carpeta cuando estás en su pantalla. Mismo tamaño
+        // de letra que sus chats.
+        className={`flex items-center rounded-md text-[13px] font-medium transition-colors has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-line-focus ${
+          here ? "bg-tint-plum text-brand" : "text-fg hover:bg-secondary-hover"
+        }`}
       >
-        <ChevronRight
-          size={12}
-          strokeWidth={2.25}
-          aria-hidden="true"
-          className={`shrink-0 text-fg-muted transition-transform duration-(--duration-fast) ease-(--ease-out) ${
-            expanded ? "rotate-90" : ""
-          }`}
-        />
-        {/* Los emojis de carpeta los elige el usuario: son iconos
-            personalizables, no cromo de navegación (overview §"Nunca
-            emojis en chrome de navegación"). */}
-        <span className="shrink-0">{folder.icon ?? "📁"}</span>
-        <span className="flex-1 truncate">{folder.name}</span>
-        <span className="shrink-0 text-[10px] text-fg-muted tabular-nums">{folder.chatCount}</span>
-      </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          aria-label={expanded ? `Plegar ${folder.name}` : `Expandir ${folder.name}`}
+          className="flex shrink-0 items-center self-stretch rounded-md py-1.5 pr-1 pl-2.5 text-fg-muted transition-colors hover:text-fg"
+        >
+          <ChevronRight
+            size={12}
+            strokeWidth={2.25}
+            aria-hidden="true"
+            className={`transition-transform duration-(--duration-fast) ease-(--ease-out) ${
+              expanded ? "rotate-90" : ""
+            }`}
+          />
+        </button>
+        <Link
+          to={`/carpetas/${folder.id}`}
+          onClick={() => {
+            onOpen();
+            onNavigate?.();
+          }}
+          aria-current={here ? "page" : undefined}
+          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 pl-0.5 focus-visible:shadow-none"
+        >
+          {/* Los emojis de carpeta los elige el usuario: son iconos
+              personalizables, no cromo de navegación (overview §"Nunca
+              emojis en chrome de navegación"). */}
+          <span className="shrink-0">{folder.icon ?? "📁"}</span>
+          <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+          <span className="shrink-0 text-[10px] text-fg-muted tabular-nums">
+            {folder.chatCount}
+          </span>
+        </Link>
+      </div>
 
       <AnimatePresence initial={false}>
         {expanded && (

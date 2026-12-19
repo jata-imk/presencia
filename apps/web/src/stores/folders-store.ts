@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { FolderDto } from "@presencia/shared";
+import type { FolderDto, UpdateFolderBody } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
 
 // F6 PR8 — Sidebar (sección "Carpetas") y ModalMoveToFolder comparten esto.
@@ -8,9 +8,16 @@ import { apiFetch } from "../lib/api.js";
 
 interface FoldersState {
   folders: FolderDto[] | null;
+  /**
+   * F12.7: la última carga falló. El sidebar lo ignora (las carpetas ahí son
+   * un extra), pero la pantalla de una carpeta no tiene nada que pintar sin
+   * la lista: con esto ofrece «Reintentar» en vez de cargar para siempre.
+   */
+  loadFailed: boolean;
   refresh: () => Promise<void>;
   create: (name: string, icon?: string) => Promise<FolderDto>;
-  rename: (id: string, name: string, icon?: string) => Promise<FolderDto>;
+  /** F12.7: PATCH parcial (nombre, ícono, instrucciones, alcance de la memoria). */
+  update: (id: string, patch: UpdateFolderBody) => Promise<FolderDto>;
   remove: (id: string) => Promise<void>;
 }
 
@@ -18,12 +25,14 @@ export const useFoldersStore = create<FoldersState>()(
   devtools(
     (set, get) => ({
       folders: null,
+      loadFailed: false,
       refresh: async () => {
         try {
           const rows = await apiFetch<FolderDto[]>("/api/folders");
-          set({ folders: rows }, false, "folders/refresh");
+          set({ folders: rows, loadFailed: false }, false, "folders/refresh");
         } catch {
           // Las carpetas del sidebar son un extra, no bloquean el chat si esto falla.
+          set({ loadFailed: true }, false, "folders/refreshFailed");
         }
       },
       create: async (name, icon) => {
@@ -34,17 +43,17 @@ export const useFoldersStore = create<FoldersState>()(
         set({ folders: [...(get().folders ?? []), folder] }, false, "folders/create");
         return folder;
       },
-      rename: async (id, name, icon) => {
+      update: async (id, patch) => {
         const updated = await apiFetch<FolderDto>(`/api/folders/${id}`, {
           method: "PATCH",
-          body: { name, icon },
+          body: patch,
         });
         set(
           (state) => ({
             folders: state.folders?.map((f) => (f.id === id ? updated : f)) ?? null,
           }),
           false,
-          "folders/rename",
+          "folders/update",
         );
         return updated;
       },
