@@ -66,7 +66,6 @@ export function CommandPalette() {
 function PaletteDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const setExpandedFolder = useSidebarStore((s) => s.setExpandedFolder);
-  const openMobile = useSidebarStore((s) => s.openMobile);
   const [query, setQuery] = useState("");
   const { results, loading, error, tooShort } = useSearch(query, true);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -115,13 +114,11 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         key: `folder-${f.id}`,
         label: `${f.icon ?? "📁"}  ${f.name}`,
         icon: Folder,
-        // No hay ruta por carpeta: la acción es expandirla en el sidebar.
-        // Este es el pago de haber puesto expandedFolderId en el store.
+        // F12.7: abre la pantalla de la carpeta, y la deja expandida en el
+        // sidebar para ver sus chats.
         run: () => {
           setExpandedFolder(f.id);
-          if (window.innerWidth < 768) openMobile();
-          void navigate("/chats");
-          onClose();
+          go(`/carpetas/${f.id}`)();
         },
       });
     }
@@ -146,7 +143,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
     items.push(...nav.filter((n) => !q || n.label.toLowerCase().includes(q)));
 
     return items;
-  }, [results, query, navigate, onClose, setExpandedFolder, openMobile]);
+  }, [results, query, navigate, onClose, setExpandedFolder]);
 
   const sections = useMemo(() => {
     const bounds: { title: string; prefix: string }[] = [

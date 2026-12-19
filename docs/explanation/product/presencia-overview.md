@@ -444,10 +444,14 @@ todas". Las carpetas son tipo Projects (no solo agrupaciones
 visuales — comparten contexto entre los chats que contienen).
 El usuario las usa para organizar chats por proyecto, cliente,
 o tema. Cada una muestra su emoji, su nombre y **cuántos chats
-tiene**; hacer click la **expande en su lugar** (acordeón, una
-abierta a la vez) en vez de reemplazar la lista. Si el chat
-abierto vive en una carpeta, esa carpeta se expande sola — si
-no, desaparecería del sidebar y se perdería el "estás aquí".
+tiene**. La fila tiene dos blancos (F12.7): el chevron la
+**expande en su lugar** (acordeón, una abierta a la vez) en vez
+de reemplazar la lista, y el nombre abre **la pantalla de la
+carpeta** (sus instrucciones, su voz y sus chats) y la deja
+expandida. Si el chat abierto vive en una carpeta, esa carpeta
+se expande sola — si no, desaparecería del sidebar y se
+perdería el "estás aquí". En la pantalla de una carpeta, su
+fila queda resaltada como un chat activo.
 
 **Sección Recientes.** Los últimos chats del usuario que **no
 están fijados ni dentro de una carpeta** — cada chat aparece en

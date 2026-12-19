@@ -29,6 +29,7 @@ const SECTION_LABEL: Record<string, string> = {
   analiticas: "Analíticas",
   biblioteca: "Biblioteca",
   configuracion: "Configuración",
+  carpetas: "Carpeta",
 };
 
 const ITEM_CLASS =

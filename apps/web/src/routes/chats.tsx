@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { parseDate } from "@internationalized/date";
@@ -12,6 +13,7 @@ import { useTendencias } from "../lib/use-ritmo.js";
 import { formatDayLong } from "../lib/calendar/tz.js";
 import { authClient } from "../lib/auth-client.js";
 import { useChatsStore } from "../stores/chats-store.js";
+import { useFoldersStore } from "../stores/folders-store.js";
 
 // Pantalla de "nuevo chat" (Chat Module.html, ChatEmptyState) — reemplaza
 // la lista cruda de F1. La lista de chats existentes se mudó al Sidebar
@@ -90,7 +92,7 @@ const TARJETAS_DE_TENDENCIA = 2;
 
 export function ChatsPage() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { data: session } = authClient.useSession();
   const createChat = useChatsStore((s) => s.create);
   const [input, setInput] = useState("");
@@ -109,6 +111,13 @@ export function ChatsPage() {
   // Que la fecha viaje además al contexto del modelo es trabajo del Chat,
   // no de esta pantalla — todavía no existe y no se finge acá.
   const requestedDay = parseDayParam(params.get("fecha"));
+  // F12.7: «Nuevo chat en esta carpeta» llega como ?carpeta=<id>. El chat
+  // nace dentro al mandar el primer mensaje, y usa su contexto desde ese
+  // turno. Una carpeta que no está en la lista (borrada, de otra cuenta) se
+  // ignora: el chat nace suelto, como siempre.
+  const folders = useFoldersStore((s) => s.folders);
+  const folderParam = params.get("carpeta");
+  const folder = folderParam ? folders?.find((f) => f.id === folderParam) : undefined;
   const destacadas = (tendencias?.items ?? []).slice(0, TARJETAS_DE_TENDENCIA);
 
   /**
@@ -166,7 +175,7 @@ export function ChatsPage() {
     setError(null);
     setStarting(true);
     try {
-      const chat = await createChat();
+      const chat = await createChat(undefined, folder?.id);
       void navigate(`/chats/${chat.id}`, {
         state: { initialPrompt: trimmed, initialFiles: pending.parts, initialWebSearch: webSearch },
       });
@@ -191,6 +200,26 @@ export function ChatsPage() {
             Hola{name ? `, ${name}` : ""}
           </h1>
           <p className="mt-2 text-base text-fg-secondary">¿Qué quieres publicar hoy?</p>
+          {folder && (
+            <div className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-tint-plum py-1 pr-1 pl-3 text-xs text-fg">
+              <span className="text-fg-muted">En</span>
+              <span aria-hidden>{folder.icon ?? "📁"}</span>
+              <span className="min-w-0 truncate font-semibold">{folder.name}</span>
+              <button
+                type="button"
+                aria-label="Empezar fuera de la carpeta"
+                title="Empezar fuera de la carpeta"
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.delete("carpeta");
+                  setParams(next, { replace: true });
+                }}
+                className="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-secondary-hover hover:text-fg"
+              >
+                <X size={12} strokeWidth={2} />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="mb-5">

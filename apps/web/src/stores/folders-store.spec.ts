@@ -1,0 +1,48 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { FolderDto } from "@presencia/shared";
+import { useFoldersStore } from "./folders-store.js";
+
+const { apiFetch } = vi.hoisted(() => ({
+  apiFetch: vi.fn<(path: string, init?: unknown) => Promise<unknown>>(() =>
+    Promise.resolve(undefined),
+  ),
+}));
+vi.mock("../lib/api.js", () => ({ apiFetch }));
+
+const folder = (id: string, extra: Partial<FolderDto> = {}): FolderDto => ({
+  id,
+  name: "Carpeta",
+  icon: null,
+  instructions: null,
+  memoryScope: "shared",
+  chatCount: 0,
+  createdAt: "2026-12-15T10:00:00.000Z",
+  ...extra,
+});
+
+// F12.7: la pantalla de carpeta guarda por partes (nombre, ícono,
+// instrucciones) con un PATCH parcial.
+describe("folders-store · update", () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+    useFoldersStore.setState({ folders: [folder("a"), folder("b")] });
+  });
+
+  it("manda solo lo que cambió y reemplaza la carpeta en la lista", async () => {
+    apiFetch.mockResolvedValueOnce(folder("b", { instructions: "Tutea siempre." }));
+    await useFoldersStore.getState().update("b", { instructions: "Tutea siempre." });
+    expect(apiFetch).toHaveBeenCalledWith("/api/folders/b", {
+      method: "PATCH",
+      body: { instructions: "Tutea siempre." },
+    });
+    const folders = useFoldersStore.getState().folders;
+    expect(folders?.map((f) => f.id)).toEqual(["a", "b"]);
+    expect(folders?.[1]?.instructions).toBe("Tutea siempre.");
+  });
+
+  it("si el PATCH falla, la lista no cambia", async () => {
+    apiFetch.mockRejectedValueOnce(new Error("503"));
+    await expect(useFoldersStore.getState().update("a", { name: "Otra" })).rejects.toThrow();
+    expect(useFoldersStore.getState().folders?.[0]?.name).toBe("Carpeta");
+  });
+});

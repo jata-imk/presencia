@@ -142,8 +142,10 @@ export function SidebarNav({ collapsed, onToggleCollapsed, onNavigate }: Sidebar
   // desaparecería del sidebar entero y se perdería el "estás aquí". Abrir
   // su carpeta también da una expansión inicial con sentido en vez de
   // arrancar todo cerrado.
+  // F12.7: en la pantalla de una carpeta, "estás aquí" es esa carpeta.
+  const folderRouteId = /^\/carpetas\/([^/]+)$/.exec(location.pathname)?.[1] ?? null;
   const activeChatFolderId =
-    chats?.find((c) => location.pathname === `/chats/${c.id}`)?.folderId ?? null;
+    folderRouteId ?? chats?.find((c) => location.pathname === `/chats/${c.id}`)?.folderId ?? null;
   useEffect(() => {
     if (!activeChatFolderId) return;
     setExpandedFolder(activeChatFolderId);
@@ -335,14 +337,16 @@ export function SidebarNav({ collapsed, onToggleCollapsed, onNavigate }: Sidebar
                         folder={f}
                         chats={chatsByFolder.get(f.id) ?? []}
                         expanded={expandedFolderId === f.id}
+                        onOpen={() => setExpandedFolder(f.id)}
                         onToggle={() => setExpandedFolder(expandedFolderId === f.id ? null : f.id)}
                         onNavigate={onNavigate}
                       />
                     ))}
                   </ul>
                   {/* "Hasta 5 visibles + Ver todas" (overview §5) resuelto como
-                  toggle en el lugar: una ruta /carpetas dedicada no existe
-                  y nadie la pidió todavía. */}
+                  toggle en el lugar: una ruta /carpetas con la lista no existe
+                  y nadie la pidió todavía (cada carpeta sí tiene la suya desde
+                  F12.7, /carpetas/:id). */}
                   {folders.length > FOLDERS_PREVIEW && (
                     <button
                       type="button"
@@ -450,7 +454,13 @@ export function SidebarNav({ collapsed, onToggleCollapsed, onNavigate }: Sidebar
       {showNewFolder && (
         <ModalNewFolder
           onClose={() => setShowNewFolder(false)}
-          onCreated={() => setShowNewFolder(false)}
+          // F12.7: la carpeta nueva abre su pantalla, donde se le escriben
+          // las instrucciones (como un proyecto nuevo en ChatGPT o Claude).
+          onCreated={(folderId) => {
+            setShowNewFolder(false);
+            void navigate(`/carpetas/${folderId}`);
+            onNavigate?.();
+          }}
         />
       )}
     </>

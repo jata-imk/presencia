@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useChatsStore } from "../../stores/chats-store.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
 import { ChatOptionsMenu } from "./ChatOptionsMenu.js";
@@ -75,10 +76,14 @@ export function ChatCrumb({ chatId }: { chatId: string }) {
     <nav aria-label="Conversación" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
       {folder && (
         <>
-          <span className="hidden max-w-40 shrink-0 items-center gap-1 truncate text-fg-muted sm:flex">
+          {/* F12.7: lleva a la pantalla de la carpeta. */}
+          <Link
+            to={`/carpetas/${folder.id}`}
+            className="hidden max-w-40 shrink-0 items-center gap-1 rounded-sm text-fg-muted transition-colors hover:text-fg sm:flex"
+          >
             {folder.icon && <span aria-hidden>{folder.icon}</span>}
             <span className="truncate">{folder.name}</span>
-          </span>
+          </Link>
           <span className="hidden text-fg-muted sm:inline" aria-hidden>
             /
           </span>

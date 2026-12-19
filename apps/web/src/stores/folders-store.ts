@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { FolderDto } from "@presencia/shared";
+import type { FolderDto, UpdateFolderBody } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
 
 // F6 PR8 — Sidebar (sección "Carpetas") y ModalMoveToFolder comparten esto.
@@ -10,7 +10,8 @@ interface FoldersState {
   folders: FolderDto[] | null;
   refresh: () => Promise<void>;
   create: (name: string, icon?: string) => Promise<FolderDto>;
-  rename: (id: string, name: string, icon?: string) => Promise<FolderDto>;
+  /** F12.7: PATCH parcial (nombre, ícono, instrucciones, alcance de la memoria). */
+  update: (id: string, patch: UpdateFolderBody) => Promise<FolderDto>;
   remove: (id: string) => Promise<void>;
 }
 
@@ -34,17 +35,17 @@ export const useFoldersStore = create<FoldersState>()(
         set({ folders: [...(get().folders ?? []), folder] }, false, "folders/create");
         return folder;
       },
-      rename: async (id, name, icon) => {
+      update: async (id, patch) => {
         const updated = await apiFetch<FolderDto>(`/api/folders/${id}`, {
           method: "PATCH",
-          body: { name, icon },
+          body: patch,
         });
         set(
           (state) => ({
             folders: state.folders?.map((f) => (f.id === id ? updated : f)) ?? null,
           }),
           false,
-          "folders/rename",
+          "folders/update",
         );
         return updated;
       },
