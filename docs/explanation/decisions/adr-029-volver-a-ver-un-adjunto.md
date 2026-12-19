@@ -187,6 +187,10 @@ La capa `<archivos_de_la_carpeta>` va después de las instrucciones de la carpet
 - Un chat que salió de la carpeta ya no pudo volver a abrirlo.
 - La descripción costó 1 unidad por archivo, en un solo asiento; abrirlos no agregó ninguno.
 
-### Lo que queda para el PR5b
+### La pantalla (PR5b)
 
-La pantalla: la sección Archivos de la carpeta, «Elegir de Biblioteca», los pasos del chat, el conteo en el banner y los avisos al eliminar.
+La sección Archivos de la carpeta, «Elegir de Biblioteca», los pasos del chat, el conteo en el banner y los avisos al eliminar. Cómo se comportan vive en `presencia-chat.md` ("Las carpetas tipo Projects") y `presencia-biblioteca.md`. Lo que toca a este ADR:
+
+- **Sus palabras son otras que las de un adjunto:** "Abrí menu.md", no "Volví a ver". El archivo nunca pasó por la conversación, así que no hay un "volver". Los topes en la lista siguen sin decir cuál fue (archivos, tokens o intentos).
+- **El id nunca se enseña, tampoco a medias.** El modelo pide el archivo por su id y el input llega en pedazos: "fec5c366" todavía no parece un id y la línea decía "Abriendo fec5c366…" por un instante. Mientras el input se escribe, el paso dice "un archivo de la carpeta". `ver_adjunto` tenía lo mismo y se arregló igual.
+- **La descripción se espera preguntando.** La pantalla vuelve a pedir la lista cada 5 segundos mientras alguna venga en camino y la pestaña esté a la vista. Termina sola: la API deja de decir `describing` a los 10 minutos. Un evento de tiempo real para esto no se justifica: solo importa con esa pantalla abierta.

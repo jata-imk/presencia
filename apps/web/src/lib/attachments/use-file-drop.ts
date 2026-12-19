@@ -17,7 +17,8 @@ export type DropVerdict = "accept" | "type" | "limit";
 const IMAGE_TYPES = new Set<string>(ATTACHMENT_IMAGE_MIME_TYPES);
 const ARCHIVE = /zip|rar|7z|tar|gzip|compressed/;
 
-function surelyRejected(type: string): boolean {
+/** Lo que ninguna zona acepta, con solo ver su tipo. */
+export function surelyRejected(type: string): boolean {
   if (type.startsWith("video/") || type.startsWith("audio/")) return true;
   if (type.startsWith("image/")) return !IMAGE_TYPES.has(type);
   return ARCHIVE.test(type);

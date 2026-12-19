@@ -428,6 +428,14 @@ export const EliminarPublicada: Story = {
   render: () => <DeleteStory assets={[asset(5)]} />,
 };
 
+/** F12.7: entre los archivos de una carpeta. Se elimina igual y sale de ella. */
+export const EliminarDeCarpeta: Story = {
+  name: "Eliminar · en una carpeta",
+  render: () => (
+    <DeleteStory assets={[{ ...asset(4), folders: [{ id: "f1", name: "Café La Ceiba" }] }]} />
+  ),
+};
+
 export const EliminarProgramada: Story = {
   name: "Eliminar · programada (no se puede)",
   render: () => <DeleteStory assets={[asset(3)]} />,

@@ -10,6 +10,7 @@ import {
   VOZ_ID,
   VOZ_RECIEN_CREADA,
 } from "../stories/fixtures/voz-de-carpeta.js";
+import { ARCHIVOS, CARPETA_ID, GUIA, RUTA_ARCHIVOS } from "../stories/fixtures/folder-files.js";
 import { CarpetaPage } from "./carpeta.js";
 
 // La pantalla de una carpeta (F12.7 PR2): completa, vacía, guardando, error
@@ -18,7 +19,7 @@ import { CarpetaPage } from "./carpeta.js";
 // error al crearla y la confirmación de volver a la del creator. El menú y el modal viven en un portal: revísalos
 // con el tema "Oscuro", no "Lado a lado".
 
-const ID = "carpeta-ceiba";
+const ID = CARPETA_ID;
 const HACE_UNA_HORA = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const AYER = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString();
 const HACE_UNA_SEMANA = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -32,7 +33,7 @@ const carpeta = (over: Partial<FolderDto> = {}): FolderDto => ({
   memoryScope: "shared",
   brandVoiceId: null,
   chatCount: 3,
-  fileCount: 0,
+  fileCount: ARCHIVOS.length,
   createdAt: "2026-12-15T17:00:00.000Z",
   ...over,
 });
@@ -85,7 +86,10 @@ const meta = {
   decorators: [conStores],
   parameters: {
     layout: "fullscreen",
-    api: { [`/api/folders/${ID}`]: { body: carpeta() } },
+    api: {
+      [`/api/folders/${ID}`]: { body: carpeta() },
+      [RUTA_ARCHIVOS]: { body: ARCHIVOS },
+    },
   },
 } satisfies Meta<typeof CarpetaPage>;
 
@@ -94,12 +98,21 @@ type Story = StoryObj<typeof meta>;
 
 export const Completa: Story = {};
 
-/** Recién creada: sin instrucciones ni chats. */
+/** Recién creada: sin instrucciones, archivos ni chats. */
 export const Vacia: Story = {
   name: "Vacía",
   parameters: {
-    folders: [carpeta({ icon: null, name: "Cliente Acme", instructions: null, chatCount: 0 })],
+    folders: [
+      carpeta({
+        icon: null,
+        name: "Cliente Acme",
+        instructions: null,
+        chatCount: 0,
+        fileCount: 0,
+      }),
+    ],
     chats: [],
+    api: { [RUTA_ARCHIVOS]: { body: [] } },
   },
 };
 
@@ -271,6 +284,22 @@ export const Eliminar: Story = {
       await within(document.body).findByRole("menuitem", { name: "Eliminar carpeta" }),
     );
   },
+};
+
+/** Un solo documento: las imágenes se quedan en Biblioteca y no se cuentan. */
+export const EliminarConUnDocumento: Story = {
+  name: "Eliminar (un documento)",
+  parameters: { api: { [RUTA_ARCHIVOS]: { body: [GUIA] } } },
+  play: Eliminar.play,
+};
+
+/** La lista no cargó: el aviso va sin número. */
+export const EliminarSinSaberCuantos: Story = {
+  name: "Eliminar (no se sabe cuántos documentos)",
+  parameters: {
+    api: { [RUTA_ARCHIVOS]: { status: 503, body: { message: "Servicio no disponible" } } },
+  },
+  play: Eliminar.play,
 };
 
 /** Con memoria propia, el modal pregunta qué hacer con ella; olvidar es el default. */

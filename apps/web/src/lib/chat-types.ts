@@ -14,8 +14,11 @@ import {
   type ReadLinkInput,
   type ReadLinkOutput,
   VIEW_ATTACHMENT_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
   type ViewAttachmentInput,
   type ViewAttachmentOutput,
+  type ViewFolderFileInput,
+  type ViewFolderFileOutput,
   WEB_SEARCH_TOOL_NAME,
   type WebSearchInput,
   type WebSearchOutput,
@@ -51,6 +54,11 @@ export type AttachmentUITools = {
   [VIEW_ATTACHMENT_TOOL_NAME]: { input: ViewAttachmentInput; output: ViewAttachmentOutput };
 };
 
+/** F12.7: abrir un archivo de la carpeta del chat. Como la de arriba, solo una referencia. */
+export type FolderFileUITools = {
+  [VIEW_FOLDER_FILE_TOOL_NAME]: { input: ViewFolderFileInput; output: ViewFolderFileOutput };
+};
+
 /**
  * F12 PR11a-2: la imagen que el asistente propone. Su output es la propuesta
  * (descripción y proporción); cómo va la generación vive en chat-image-store.
@@ -63,12 +71,17 @@ export type ImageUITools = {
 export type ChatUIMessage = UIMessage<
   ChatMessageMetadata,
   never,
-  CardArchetypeUITools & MemoryUITools & WebUITools & AttachmentUITools & ImageUITools
+  CardArchetypeUITools &
+    MemoryUITools &
+    WebUITools &
+    AttachmentUITools &
+    FolderFileUITools &
+    ImageUITools
 >;
 export type CardToolPart = ToolUIPart<CardArchetypeUITools>;
 export type MemoryToolPart = ToolUIPart<MemoryUITools>;
 export type WebToolPart = ToolUIPart<WebUITools>;
-export type ViewToolPart = ToolUIPart<AttachmentUITools>;
+export type ViewToolPart = ToolUIPart<AttachmentUITools & FolderFileUITools>;
 export type ImageToolPart = ToolUIPart<ImageUITools>;
 
 type ChatPart = ChatUIMessage["parts"][number];
@@ -107,9 +120,15 @@ export function isMemoryToolPart(part: ChatPart): part is MemoryToolPart {
   return part.type === `tool-${MEMORY_TOOL_NAME}`;
 }
 
-/** F10.11: volver a ver un adjunto. Es un paso más de la lista, como leer. */
+/**
+ * Abrir un archivo: un adjunto que ya no viaja completo (F10.11) o uno de la
+ * carpeta del chat (F12.7). Es un paso más de la lista, como leer.
+ */
 export function isViewToolPart(part: ChatPart): part is ViewToolPart {
-  return part.type === `tool-${VIEW_ATTACHMENT_TOOL_NAME}`;
+  return (
+    part.type === `tool-${VIEW_ATTACHMENT_TOOL_NAME}` ||
+    part.type === `tool-${VIEW_FOLDER_FILE_TOOL_NAME}`
+  );
 }
 
 /** F10.10: una lectura de enlace o una búsqueda web. */

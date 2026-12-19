@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, ImageIcon, Loader2, Search, Upload, X } from "lucide-react";
 import {
   ASSET_UPLOAD_MIME_TYPES,
@@ -11,6 +11,7 @@ import {
   assetName,
   NO_FILTERS,
   ORIGIN_LABELS,
+  plural,
   queryString,
   toQuery,
 } from "../../lib/library/library.js";
@@ -23,6 +24,9 @@ import { Modal } from "../ui/Modal.js";
 // pantalla, sin los filtros de red y estado: aquí se busca una imagen, no se
 // administra la Biblioteca. Modal centrado, igual que "Usar una que
 // adjuntaste", por la misma razón (ver ChatImagePicker).
+//
+// F12.7 PR5b: también la abre la pantalla de una carpeta, y ahí se marcan
+// varias (`LibraryMultiSource`).
 
 /** Lo que la card ofrece para traer una imagen de Biblioteca. */
 export interface LibraryImageSource {
@@ -32,6 +36,26 @@ export interface LibraryImageSource {
   use: (assetId: string) => Promise<boolean>;
   /** Una línea para el pie: qué le pasa a la imagen (el recorte de un carrusel). */
   note?: string;
+}
+
+/**
+ * F12.7 PR5b: lo que ofrece una carpeta. Aquí se marcan varias a la vez: el
+ * material de un cliente son varias fotos, y abrir el modal por cada una cansa
+ * (Jose, 2026-12-19).
+ */
+export interface LibraryMultiSource {
+  subtitle: string;
+  /** Las que ya están en la carpeta: salen marcadas y no se pueden quitar desde aquí. */
+  already: ReadonlySet<string>;
+  /** Cuántas caben todavía. */
+  room: number;
+  /**
+   * Las agrega en orden. Resuelve con el motivo si alguna no entró, o null.
+   * Cerrar el modal aborta `signal`: las que faltan ya no se agregan.
+   */
+  add: (assets: LibraryAssetDto[], signal: AbortSignal) => Promise<string | null>;
+  /** "Subir desde tu equipo": a Biblioteca y, de ahí, a la carpeta. */
+  upload: (files: File[]) => void;
 }
 
 type Tab = "all" | LibraryOrigin;
@@ -53,19 +77,26 @@ export function LibraryPicker({
   onUploadOwn,
   onClose,
 }: {
-  source: LibraryImageSource;
+  source: LibraryImageSource | LibraryMultiSource;
   /** La card está ocupada (generando, subiendo): no se puede cambiar la imagen ahora. */
   busy?: boolean;
-  /** "Subir desde tu equipo": el mismo camino que "Subir la mía" (nace en la card). */
-  onUploadOwn: (file: File) => void;
+  /**
+   * "Subir desde tu equipo" en una card: el mismo camino que "Subir la mía"
+   * (nace en la card). Una carpeta trae el suyo en `source.upload`.
+   */
+  onUploadOwn?: (file: File) => void;
   onClose: () => void;
 }) {
+  const multi = "add" in source ? source : null;
   const titleId = useId();
   const [text, setText] = useState("");
   const [tab, setTab] = useState<Tab>("all");
-  const [selected, setSelected] = useState<LibraryAssetDto | null>(null);
+  const [marked, setMarked] = useState<LibraryAssetDto[]>([]);
   const [using, setUsing] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const adding = useRef<AbortController | null>(null);
+  useEffect(() => () => adding.current?.abort(), []);
 
   const debounced = useDebouncedValue(text, 250);
   const list = useLibraryItems(pickerQuery(tab, debounced));
@@ -74,13 +105,41 @@ export function LibraryPicker({
   const { scroller, sentinel } = useLoadMore(canLoadMore, list.loadMore, items);
   const filtered = text.trim() !== "" || tab !== "all";
 
-  function use(asset = selected) {
+  // Lo que se va agregando deja de contar como marcado: si una falla, lo que
+  // queda marcado es lo que falta.
+  const selected = multi ? marked.filter((asset) => !multi.already.has(asset.id)) : marked;
+  const [only] = selected;
+  const roomLeft = multi ? Math.max(multi.room - selected.length, 0) : 0;
+  const full = multi !== null && roomLeft === 0;
+
+  function use(asset = only) {
     if (!asset || using || busy) return;
     setUsing(true);
-    void source.use(asset.id).then((ok) => {
+    if ("use" in source) {
+      void source.use(asset.id).then((ok) => {
+        setUsing(false);
+        if (ok) onClose();
+      });
+      return;
+    }
+    setAddError(null);
+    const { signal } = (adding.current = new AbortController());
+    void source.add(selected, signal).then((error) => {
+      // Se cerró a medias: este modal ya no está, y otro pudo abrirse.
+      if (signal.aborted) return;
       setUsing(false);
-      if (ok) onClose();
+      setAddError(error);
+      if (!error) onClose();
     });
+  }
+
+  function toggle(asset: LibraryAssetDto) {
+    if (using) return;
+    const isMarked = selected.some((item) => item.id === asset.id);
+    setAddError(null);
+    if (isMarked) setMarked(selected.filter((item) => item.id !== asset.id));
+    else if (!multi) setMarked([asset]);
+    else if (!full) setMarked([...selected, asset]);
   }
 
   function uploadOwn() {
@@ -98,16 +157,18 @@ export function LibraryPicker({
         ref={fileInput}
         type="file"
         accept={ASSET_UPLOAD_MIME_TYPES.join(",")}
+        multiple={multi !== null}
         className="hidden"
         aria-hidden
         tabIndex={-1}
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = Array.from(event.target.files ?? []);
           event.target.value = "";
-          if (file) {
-            onUploadOwn(file);
-            onClose();
-          }
+          const [file] = files;
+          if (!file) return;
+          if (multi) multi.upload(files);
+          else onUploadOwn?.(file);
+          onClose();
         }}
       />
 
@@ -218,7 +279,7 @@ export function LibraryPicker({
               </p>
               <p className="max-w-[300px] text-xs leading-relaxed text-fg-secondary">
                 Aquí aparece cada imagen que generas o subes. Sube una desde tu equipo para usarla
-                en esta publicación.
+                en {multi ? "esta carpeta" : "esta publicación"}.
               </p>
             </div>
           )
@@ -243,32 +304,41 @@ export function LibraryPicker({
               </div>
             )}
             <div
-              role="radiogroup"
+              role={multi ? "group" : "radiogroup"}
               aria-labelledby={titleId}
               className={`grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2.5 pt-3.5 transition-opacity sm:grid-cols-[repeat(auto-fill,minmax(108px,1fr))] ${
                 list.stale ? "opacity-60" : ""
               }`}
             >
               {items.map((asset) => {
-                const checked = asset.id === selected?.id;
+                const added = multi?.already.has(asset.id) ?? false;
+                const checked = selected.some((item) => item.id === asset.id);
                 const name = assetName(asset);
                 return (
                   <button
                     key={asset.id}
                     type="button"
-                    role="radio"
-                    aria-checked={checked}
-                    aria-label={name}
-                    title={name}
-                    onClick={() => setSelected(checked ? null : asset)}
-                    onDoubleClick={() => {
-                      setSelected(asset);
-                      use(asset);
-                    }}
-                    className={`relative flex aspect-square items-center justify-center rounded-md transition-[padding,background-color] duration-150 ease-out ${
+                    role={multi ? "checkbox" : "radio"}
+                    aria-checked={checked || added}
+                    aria-label={added ? `${name}, ya está en la carpeta` : name}
+                    title={added ? `${name} (ya está en la carpeta)` : name}
+                    disabled={added || (full && !checked)}
+                    onClick={() => toggle(asset)}
+                    // Con varias, dos clics son marcar y desmarcar.
+                    onDoubleClick={
+                      multi
+                        ? undefined
+                        : () => {
+                            setMarked([asset]);
+                            use(asset);
+                          }
+                    }
+                    className={`relative flex aspect-square items-center justify-center rounded-md transition-[padding,background-color] duration-150 ease-out disabled:cursor-not-allowed ${
                       checked
                         ? "bg-tint-plum p-3.5 ring-2 ring-accent"
-                        : "bg-lib-tile p-2 hover:ring-1 hover:ring-accent"
+                        : added || full
+                          ? "bg-lib-tile p-2 opacity-60"
+                          : "bg-lib-tile p-2 hover:ring-1 hover:ring-accent"
                     }`}
                   >
                     <img
@@ -282,6 +352,14 @@ export function LibraryPicker({
                     {checked && (
                       <span className="absolute top-1.5 left-1.5 flex size-5.5 items-center justify-center rounded-full bg-primary text-primary-fg">
                         <Check size={13} strokeWidth={3} aria-hidden />
+                      </span>
+                    )}
+                    {added && (
+                      <span
+                        aria-hidden
+                        className="absolute inset-x-1 bottom-1 truncate rounded-sm bg-card px-1 py-0.5 text-center text-[10px] font-semibold text-fg"
+                      >
+                        En la carpeta
                       </span>
                     )}
                   </button>
@@ -317,12 +395,29 @@ export function LibraryPicker({
         <div className="flex min-w-0 flex-[1_1_200px] items-center">
           {busy && !using ? (
             <span className="text-xs text-fg-muted">Espera a que termine la imagen en curso</span>
-          ) : selected ? (
+          ) : addError ? (
+            <p role="alert" className="text-xs leading-snug text-error-fg">
+              {addError}
+            </p>
+          ) : multi && only ? (
+            <p className="text-[13px] text-fg-secondary" aria-live="polite">
+              <span className="font-medium text-fg">
+                {plural(selected.length, "elegida", "elegidas")}
+              </span>
+              {roomLeft === 0
+                ? " · ya no caben más en la carpeta"
+                : ` · ${roomLeft === 1 ? "cabe" : "caben"} ${String(roomLeft)} más`}
+            </p>
+          ) : multi?.room === 0 ? (
+            <p className="text-xs leading-snug text-fg-secondary">
+              La carpeta está llena. Quita algún archivo para agregar otro.
+            </p>
+          ) : only ? (
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium text-fg">{assetName(selected)}</p>
+              <p className="truncate text-[13px] font-medium text-fg">{assetName(only)}</p>
               <p className="truncate text-xs text-fg-secondary">
-                {`${String(selected.width)} × ${String(selected.height)} · ${ORIGIN_LABELS[selected.origin]}`}
-                {source.note ? ` · ${source.note}` : ""}
+                {`${String(only.width)} × ${String(only.height)} · ${ORIGIN_LABELS[only.origin]}`}
+                {"note" in source && source.note ? ` · ${source.note}` : ""}
               </p>
             </div>
           ) : (
@@ -347,11 +442,19 @@ export function LibraryPicker({
           <button
             type="button"
             onClick={() => use()}
-            disabled={!selected || using || busy}
+            disabled={!only || using || busy}
             className="flex h-9.5 items-center gap-1.5 rounded-md bg-primary px-4 font-display text-[13px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-secondary disabled:text-fg-muted"
           >
             {using && <Loader2 size={14} className="animate-spin" aria-hidden />}
-            {using ? "Usando…" : "Usar esta imagen"}
+            {multi
+              ? using
+                ? "Agregando…"
+                : selected.length > 1
+                  ? `Agregar ${String(selected.length)} imágenes`
+                  : "Agregar imagen"
+              : using
+                ? "Usando…"
+                : "Usar esta imagen"}
           </button>
         </div>
       </div>

@@ -17,6 +17,7 @@ import {
   type UpdateFolderBody,
 } from "@presencia/shared";
 import { FOLDER_ICONS } from "../components/folders/FolderIconPicker.js";
+import { ArchivosDeCarpeta } from "../components/folders/ArchivosDeCarpeta.js";
 import { CarpetaQueNoExiste, NoCargo } from "../components/folders/EstadosDeCarpeta.js";
 import { MemoriaDeCarpeta } from "../components/folders/MemoriaDeCarpeta.js";
 import { ModalDeleteFolder } from "../components/folders/ModalDeleteFolder.js";
@@ -32,16 +33,17 @@ import { useChatsStore } from "../stores/chats-store.js";
 import { useFoldersStore } from "../stores/folders-store.js";
 
 // La pantalla de una carpeta (F12.7 PR2): su nombre e ícono, las
-// instrucciones que viajan en cada turno de sus chats (PR1), con qué voz
-// escriben (la del creator o una propia, PR3), con quién comparten memoria
-// (PR4), sus chats y «Nuevo chat en esta carpeta».
+// instrucciones que viajan en cada turno de sus chats (PR1), los archivos que
+// el asistente puede abrir (PR5b), con qué voz escriben (la del creator o una
+// propia, PR3), con quién comparten memoria (PR4), sus chats y «Nuevo chat en
+// esta carpeta».
 //
 // Se arma con las piezas de Configuración (Seccion, Campo, autoguardado):
 // es el mismo tipo de pantalla, ajustar algo que se guarda solo, aunque vive
 // dentro del shell de la app, con el sidebar donde está la carpeta.
 //
 // La carpeta sale de la lista que ya tiene el sidebar (GET /folders trae
-// todo), y sus chats, de la de chats. Lo único que se pide aparte es la voz
+// todo), y sus chats, de la de chats. Aparte se piden sus archivos y la voz
 // propia, si la tiene, para resumirla.
 
 const TOPE = FOLDER_INSTRUCTIONS_MAX.toLocaleString("es-MX");
@@ -102,6 +104,7 @@ export function CarpetaPage() {
           folderId={deleting.id}
           folderName={deleting.name}
           chatCount={deleting.chatCount}
+          fileCount={deleting.fileCount}
           hasVoice={deleting.brandVoiceId !== null}
           isolated={deleting.memoryScope === "folder"}
           onClose={() => setDeleting(null)}
@@ -175,6 +178,8 @@ function PantallaDeCarpeta({
           />
         </Campo>
       </Seccion>
+
+      <ArchivosDeCarpeta folder={folder} />
 
       <VozDeCarpeta folder={folder} />
 

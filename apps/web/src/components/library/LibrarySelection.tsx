@@ -6,6 +6,7 @@ import { ConfirmDeleteModal } from "../ui/ConfirmDeleteModal.js";
 import { Modal } from "../ui/Modal.js";
 import { deleteLibraryAsset, deleteLibraryAssets } from "../../lib/library/library-api.js";
 import { deleteDialogCopy, deletePlan } from "../../lib/library/library.js";
+import { useFoldersStore } from "../../stores/folders-store.js";
 
 // Selección múltiple y eliminar de Biblioteca (F12 PR 4, lore doc §3 y §5).
 
@@ -112,6 +113,8 @@ export function LibraryDeleteDialog({
     } else {
       result.current = await deleteLibraryAssets(ids);
     }
+    // Las carpetas que la tenían ya cuentan un archivo menos (banner, pantalla).
+    if (plan.folders > 0) void useFoldersStore.getState().refresh();
   }
 
   return (

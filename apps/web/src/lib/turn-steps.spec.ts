@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { ReadLinkOutput, ViewAttachmentOutput, WebSearchOutput } from "@presencia/shared";
+import type {
+  ReadLinkOutput,
+  ViewAttachmentOutput,
+  ViewFolderFileOutput,
+  WebSearchOutput,
+} from "@presencia/shared";
 import type { CardToolPart, ViewToolPart, WebToolPart } from "./chat-types.js";
 import {
   domainOfUrl,
@@ -384,6 +389,116 @@ describe("F10.11: volver a ver un adjunto", () => {
       state: "limit",
       label: "Llegué a los topes de este mensaje",
     });
+  });
+});
+
+const open = (
+  archivo: string,
+  output?: Partial<ViewFolderFileOutput>,
+  state: ViewToolPart["state"] = "output-available",
+) =>
+  ({
+    type: "tool-ver_archivo_de_carpeta",
+    toolCallId: `f-${archivo}`,
+    state,
+    input: { archivo },
+    output: {
+      fileId: "a1",
+      nombre: "menu.md",
+      tipo: "text",
+      paginas: null,
+      totalPaginas: null,
+      estado: "ok",
+      recortado: false,
+      ...output,
+    },
+  }) as unknown as ViewToolPart;
+
+describe("F12.7: abrir un archivo de la carpeta", () => {
+  it("abriendo y abrió, con su nombre y nunca con su id", () => {
+    expect(turnSteps([open(ID, {}, "input-available")], true)[0]!.text).toBe(
+      "Abriendo un archivo de la carpeta…",
+    );
+    expect(turnSteps([open("menu.md", {}, "input-available")], true)[0]!.text).toBe(
+      "Abriendo menu.md…",
+    );
+    // A medio escribir, el id todavía no parece uno.
+    for (const part of [
+      open("fec5c366", {}, "input-streaming"),
+      open("men", {}, "input-streaming"),
+    ]) {
+      expect(turnSteps([part], true)[0]!.text).toBe("Abriendo un archivo de la carpeta…");
+    }
+    expect(turnSteps([view("fec5c366", {}, "input-streaming")], true)[0]!.text).toBe(
+      "Volviendo a ver un adjunto…",
+    );
+    expect(stepsHeader(turnSteps([open(ID)], false))).toEqual({
+      state: "done",
+      label: "Abrí menu.md",
+    });
+  });
+
+  it("la página o la parte va al lado", () => {
+    const steps = turnSteps(
+      [
+        open(ID, { nombre: "guia.pdf", tipo: "pdf", paginas: "4", totalPaginas: 6 }),
+        open("precios.csv", { fileId: "a2", nombre: "precios.csv", paginas: "2", totalPaginas: 4 }),
+      ],
+      false,
+    );
+    expect(steps.map((s) => s.meta)).toEqual(["pág. 4 de 6", "parte 2 de 4"]);
+    expect(stepsHeader(steps)?.label).toBe("Abrí 2 archivos");
+    const [parte] = turnSteps(
+      [open(ID, { paginas: "1", totalPaginas: 3, recortado: true })],
+      false,
+    );
+    expect(parte).toMatchObject({ state: "part", meta: "parte 1 de 3" });
+  });
+
+  it("lo que no se pudo abrir dice por qué, sin enseñar el id que pidió el modelo", () => {
+    const steps = turnSteps(
+      [
+        open("promo.md", { estado: "no_encontrado", fileId: null, nombre: "promo.md" }),
+        open(ID, { estado: "no_encontrado", fileId: null, nombre: ID }),
+        open(ID, {
+          estado: "pagina_no_disponible",
+          nombre: "guia.pdf",
+          tipo: "pdf",
+          paginas: "9",
+          totalPaginas: 6,
+        }),
+        open(ID, { estado: "pagina_no_disponible", paginas: "7", totalPaginas: 4 }),
+        open("menu.md", {}, "output-error"),
+      ],
+      false,
+    );
+    expect(steps.map((s) => s.text)).toEqual([
+      "No encontré promo.md en la carpeta",
+      "No encontré ese archivo en la carpeta",
+      "No pude ver pág. 9 de guia.pdf (tiene 6)",
+      "No pude ver parte 7 de menu.md (tiene 4)",
+      "No pude abrir menu.md",
+    ]);
+    expect(steps.every((s) => s.state === "fail")).toBe(true);
+  });
+
+  it("el tope y el detenido", () => {
+    const tope = turnSteps(
+      [open(ID), open("guia.pdf", { estado: "limite", fileId: null, nombre: "guia.pdf" })],
+      false,
+    );
+    expect(tope[1]!.text).toBe("No abrí guia.pdf: llegué al tope de este mensaje");
+    expect(stepsHeader(tope)?.label).toBe("Llegué al tope de archivos en este mensaje");
+    expect(stepsHeader(turnSteps([open("menu.md", {}, "input-available")], false))).toEqual({
+      state: "stop",
+      label: "Detuviste cuando abría menu.md",
+    });
+  });
+
+  it("el mismo dos veces cuenta una; un adjunto con el mismo id es otra cosa", () => {
+    const steps = turnSteps([open(ID), open("menu.md"), view(ID)], false);
+    expect(steps).toHaveLength(2);
+    expect(stepsHeader(steps)?.label).toBe("Volví a ver 1 adjunto y abrí 1 archivo");
   });
 });
 
