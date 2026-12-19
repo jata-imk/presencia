@@ -337,9 +337,9 @@ export const brandVoices = pgTable(
     styleNotes: text("style_notes").array().notNull().default([]),
     // F12.5: «Datos fijos de tu marca» — horario, dirección, WhatsApp, link de
     // reservas, precios base. Lo que el chat nunca debe inventar. Entra al
-    // prompt como DATO delimitado. Vive en la voz y no en el usuario: cuando
-    // una carpeta tenga su propia voz (fase "Carpetas con contexto"), cada
-    // cliente tendrá sus datos.
+    // prompt como DATO delimitado. Vive en la voz y no en el usuario: una
+    // carpeta con voz propia (F12.7) tiene los datos de su cliente, que nacen
+    // vacíos.
     businessFacts: text("business_facts"),
     // F12.5: el último "Ver ejemplo de tu voz", `{ text, generatedAt }`. Solo
     // el último, sin historial: no es un borrador ni va a Biblioteca.
@@ -374,7 +374,8 @@ export const folders = pgTable("folders", {
   name: text("name").notNull(),
   icon: text("icon"),
   // NULL → el chat resuelve a la voz default del usuario
-  // (BrandVoiceService.findForPrompt). F12.7 PR3 le da UI.
+  // (BrandVoiceService.findForPrompt). Con valor, es SU voz: se crea y se
+  // borra con la carpeta (FoldersService, F12.7), nunca la comparten dos.
   brandVoiceId: uuid("brand_voice_id").references(() => brandVoices.id, { onDelete: "set null" }),
   // F12.7: lo que el creator le pide al asistente en los chats de esta
   // carpeta. Viaja en el prompt (system-prompt.ts, folderLayer); el tope

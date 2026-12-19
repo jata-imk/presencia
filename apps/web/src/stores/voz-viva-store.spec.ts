@@ -10,7 +10,7 @@ vi.mock("../lib/api.js", () => ({
   apiFetch: (path: string, init?: unknown) => apiFetch(path, init),
 }));
 
-const { useVozVivaStore, resetVozVivaStore, juntarPropuestas } =
+const { crearVozVivaStore, useVozVivaStore, resetVozVivaStore, juntarPropuestas } =
   await import("./voz-viva-store.js");
 
 // Lo que responde Analíticas en cada prueba. Los `…Once` del mock los toma la
@@ -179,6 +179,27 @@ describe("juntarPropuestas", () => {
     expect(juntarPropuestas([regla], [metrica("m-emojis-con-tiktok", "Usa emojis")])).toEqual([
       regla,
     ]);
+  });
+});
+
+// F12.7: cada voz tiene su store.
+describe("voz-viva-store de una carpeta", () => {
+  it("no se mezcla con el de la Voz de marca ni lee Analíticas", async () => {
+    const carpeta = crearVozVivaStore({ ruta: "/api/brand-voices/voz-1", conAnaliticas: false });
+    const deCarpeta = () => carpeta.getState().datos?.propuestas.map((p) => p.id);
+    await carpeta.getState().cargar();
+    expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([
+      "/api/brand-voices/voz-1/propuestas",
+    ]);
+
+    await useVozVivaStore.getState().cargar();
+    // Decidir y revisar en una no toca la otra, aunque la llave sea la misma.
+    carpeta.getState().quitar("emojis");
+    carpeta.getState().ponerRevision([ia]);
+    expect(deCarpeta()).toEqual(["ia-1"]);
+    expect(ids()).toEqual(["emojis"]);
+    await useVozVivaStore.getState().cargar();
+    expect(ids()).toEqual(["emojis"]);
   });
 });
 

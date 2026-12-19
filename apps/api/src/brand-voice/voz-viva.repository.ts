@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notExists, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   textoDePublicacion,
   type DecisionDeVoz,
@@ -21,6 +22,9 @@ import { ahoraIso } from "../db/reloj.js";
  */
 const PUBLICACIONES_LEIDAS = 40;
 
+/** `folders` con otro nombre: la subconsulta no es sobre la carpeta de la card. */
+const carpetasConVoz = alias(folders, "carpetas_con_voz");
+
 @Injectable()
 export class VozVivaRepository {
   /**
@@ -35,16 +39,35 @@ export class VozVivaRepository {
    *   restaurar su PROPIA edición no la vuelve texto de la IA (revisión de la
    *   fase). Sin versiones, la card nunca cambió: original y final son lo
    *   mismo, y cuenta igual (programar el borrador tal cual también dice algo).
-   * - Solo las de chats que escriben con esta voz: sin carpeta, o en una
-   *   carpeta sin voz propia o con esta. Las de una carpeta con otra voz
-   *   hablan de otra voz (fase "Carpetas con contexto"). Las huérfanas (su
-   *   chat se borró) cuentan como de la voz default: en V1 ninguna carpeta
-   *   tiene voz propia, y borrar el chat no deshace lo que el creator editó
-   *   (revisión de la fase). Cuando las carpetas tengan voz, esto se revisa.
+   * - Solo las de chats que escriben con esta voz (F12.7). La de una carpeta,
+   *   las de sus chats; la default, las de chats sin carpeta o en una carpeta
+   *   sin voz propia.
+   * - Las huérfanas (su chat se borró) cuentan para la default solo mientras
+   *   ninguna carpeta tenga voz propia: borrar el chat no deshace lo que el
+   *   creator editó. Con una voz de carpeta ya no se sabe de quién eran, y no
+   *   cuentan para nadie: proponerle la voz de un cliente es peor que perder
+   *   una señal.
    * - Una sola por grupo multi-red: la misma edición hecha en Instagram y en
    *   Facebook es una decisión, no dos.
    */
-  async ediciones(tx: Tx, brandVoiceId: string): Promise<EdicionDePublicacion[]> {
+  async ediciones(
+    tx: Tx,
+    voz: { id: string; isDefault: boolean },
+  ): Promise<EdicionDePublicacion[]> {
+    const deEstaVoz = eq(folders.brandVoiceId, voz.id);
+    const deLaDefault = or(
+      deEstaVoz,
+      and(isNotNull(publicationCards.chatId), isNull(folders.brandVoiceId)),
+      and(
+        isNull(publicationCards.chatId),
+        notExists(
+          tx
+            .select({ uno: sql`1` })
+            .from(carpetasConVoz)
+            .where(isNotNull(carpetasConVoz.brandVoiceId)),
+        ),
+      ),
+    );
     const momento = sql<Date>`coalesce(
       (select max(${cardVersions.updatedAt}) from ${cardVersions} where ${cardVersions.cardId} = ${publicationCards.id}),
       ${publicationCards.createdAt}
@@ -69,7 +92,7 @@ export class VozVivaRepository {
       .where(
         and(
           inArray(publicationCards.status, ["scheduled", "published", "failed"]),
-          or(isNull(folders.brandVoiceId), eq(folders.brandVoiceId, brandVoiceId)),
+          voz.isDefault ? deLaDefault : deEstaVoz,
         ),
       )
       .orderBy(desc(momento))
@@ -92,11 +115,8 @@ export class VozVivaRepository {
   }
 
   /** Prende o apaga «Aprender de mis ediciones». No mueve `updated_at`: no cambia cómo suena la voz. */
-  async setAprender(tx: Tx, aprender: boolean): Promise<void> {
-    await tx
-      .update(brandVoices)
-      .set({ learnFromEdits: aprender })
-      .where(eq(brandVoices.isDefault, true));
+  async setAprender(tx: Tx, id: string, aprender: boolean): Promise<void> {
+    await tx.update(brandVoices).set({ learnFromEdits: aprender }).where(eq(brandVoices.id, id));
   }
 
   /**
@@ -105,7 +125,12 @@ export class VozVivaRepository {
    * mueve `updated_at`: el rasgo aceptado llega por el PATCH de «Así escribes»,
    * que sí lo mueve.
    */
-  async guardarDecision(tx: Tx, regla: IdDePropuestaDeVoz, decision: DecisionDeVoz): Promise<void> {
+  async guardarDecision(
+    tx: Tx,
+    id: string,
+    regla: IdDePropuestaDeVoz,
+    decision: DecisionDeVoz,
+  ): Promise<void> {
     // `at` con el reloj de Postgres, el mismo que fecha las versiones contra
     // las que se compara: con el de la app, un desfase entre servidores haría
     // que una edición anterior al "No" contara como posterior.
@@ -115,6 +140,6 @@ export class VozVivaRepository {
       .set({
         voiceProposalDecisions: sql`${brandVoices.voiceProposalDecisions} || jsonb_build_object(${regla}::text, jsonb_build_object('decision', ${decision}::text, 'at', ${at}))`,
       })
-      .where(eq(brandVoices.isDefault, true));
+      .where(eq(brandVoices.id, id));
   }
 }

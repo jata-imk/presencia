@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import type { ChatSummary } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
+import { forgetImagesConfig } from "../lib/use-images-config.js";
 import { useFoldersStore } from "./folders-store.js";
 
 // FolderDto.chatCount cuenta los chats NO archivados de cada carpeta
@@ -187,6 +188,8 @@ export const useChatsStore = create<ChatsState>()(
           "chats/moveToFolder",
         );
         refreshFolderCounts();
+        // F12.7: la carpeta puede tener su voz, y con ella otro estilo.
+        forgetImagesConfig();
         return updated;
       },
       setPinned: async (id, pinned) => {

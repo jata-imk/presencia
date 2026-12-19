@@ -1,12 +1,13 @@
 import {
   Check,
+  ChevronDown,
   CircleAlert,
   Info,
   LoaderCircle,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { EstadoDeCampo } from "../../lib/autoguardado.js";
 
 // Las piezas con las que se arman las páginas de Configuración (F9.7, mock de
@@ -54,6 +55,61 @@ export function Seccion({ icono: Icono, titulo, subtitulo, accion, children }: S
       </div>
       {subtitulo && <p className="mb-4 text-[12.5px] text-fg-muted md:ml-10">{subtitulo}</p>}
       <div className="flex flex-col gap-4">{children}</div>
+    </section>
+  );
+}
+
+interface SeccionPlegableProps {
+  icono: LucideIcon;
+  titulo: string;
+  /** Qué hay adentro, en una línea: se lee sin abrirla. */
+  resumen: ReactNode;
+  /** Algo de adentro que no se guardó: plegada, el error quedaba escondido. */
+  error?: string | null;
+  abierta: boolean;
+  onAlternar: () => void;
+  children: ReactNode;
+}
+
+/** Una sección que se abre a pedido, con su resumen a la vista («Ajustes finos»). */
+export function SeccionPlegable({
+  icono: Icono,
+  titulo,
+  resumen,
+  error,
+  abierta,
+  onAlternar,
+  children,
+}: SeccionPlegableProps) {
+  const id = useId();
+  return (
+    <section className="mb-4 rounded-lg border border-line bg-card">
+      <button
+        type="button"
+        aria-expanded={abierta}
+        aria-controls={id}
+        onClick={onAlternar}
+        className="flex w-full items-center gap-2.5 rounded-lg p-4 text-left md:px-5"
+      >
+        <span className="flex size-7.5 shrink-0 items-center justify-center rounded-md bg-secondary">
+          <Icono size={16} strokeWidth={1.5} className="text-accent" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-md font-semibold text-fg">{titulo}</span>
+          {error && <span className="block text-[12.5px] text-error-fg">{error}</span>}
+          <span className="block truncate text-[12.5px] text-fg-muted">{resumen}</span>
+        </span>
+        <ChevronDown
+          size={17}
+          className={`shrink-0 text-fg-muted transition-transform ${abierta ? "rotate-180" : ""}`}
+          aria-hidden
+        />
+      </button>
+      {abierta && (
+        <div id={id} className="flex flex-col gap-4 border-t border-line-subtle p-4 md:p-5">
+          {children}
+        </div>
+      )}
     </section>
   );
 }

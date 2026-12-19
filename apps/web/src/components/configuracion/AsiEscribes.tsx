@@ -13,9 +13,11 @@ interface AsiEscribesProps {
   rasgos: string[];
   onCambiar: (rasgos: string[]) => void;
   estado: EstadoDeCampo | undefined;
+  /** F12.7: son los rasgos de la voz de una carpeta, no los del creator. */
+  deCarpeta?: boolean;
 }
 
-export function AsiEscribes({ rasgos, onCambiar, estado }: AsiEscribesProps) {
+export function AsiEscribes({ rasgos, onCambiar, estado, deCarpeta = false }: AsiEscribesProps) {
   // El índice que se edita; `rasgos.length` = uno nuevo que todavía no existe.
   const [editando, setEditando] = useState<number | null>(null);
   // Enter y Escape ya cerraron la edición: el blur que llega cuando el input
@@ -68,7 +70,9 @@ export function AsiEscribes({ rasgos, onCambiar, estado }: AsiEscribesProps) {
             <MarcaDeGuardado estado={estado} />
           </div>
           <p className="mt-0.5 text-[12.5px] text-fg-secondary">
-            Es lo que más pesa cuando escribimos por ti.
+            {deCarpeta
+              ? "Es lo que más pesa en los chats de esta carpeta."
+              : "Es lo que más pesa cuando escribimos por ti."}
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 font-display text-[11.5px] font-semibold text-fg-secondary">
@@ -79,7 +83,8 @@ export function AsiEscribes({ rasgos, onCambiar, estado }: AsiEscribesProps) {
       {filas.length === 0 ? (
         <p className="mt-3 rounded-lg border border-dashed border-line-focus bg-surface px-3.5 py-3 text-[12.5px] leading-normal text-fg-secondary">
           Todavía no hay rasgos. Escribe cómo suenas («Frases cortas», «Sin emojis», «Nunca: ¡Hola,
-          familia!») o pega una publicación tuya en «Tus ejemplos».
+          familia!») o pega una publicación
+          {deCarpeta ? " en «Ejemplos»" : " tuya en «Tus ejemplos»"}.
         </p>
       ) : (
         <ul className="mt-3 border-t border-line-subtle">

@@ -119,7 +119,10 @@ export function useCardController(
   const applyCards = useCardsStore((s) => s.apply);
   const card = useCard(cardId);
   const chatCards = useChatCards(card?.chatId ?? undefined);
-  const imagesConfig = useImagesConfig();
+  // Con la card ya cargada: el estilo por defecto es el de la voz de SU chat.
+  const imagesConfig = useImagesConfig(card?.chatId ?? null, {
+    enabled: withMedia && card !== undefined,
+  });
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [requestingImage, setRequestingImage] = useState(false);

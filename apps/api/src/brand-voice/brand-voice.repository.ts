@@ -7,7 +7,7 @@ import type {
   BrandVoiceRegister,
   ModoEstrategia,
 } from "@presencia/shared";
-import { brandVoices, publicationCards } from "../db/schema.js";
+import { brandVoices, chats, folders, publicationCards } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { omitUndefined } from "../db/omit-undefined.js";
 
@@ -16,8 +16,9 @@ import { omitUndefined } from "../db/omit-undefined.js";
 // filtrar solo por is_default alcanza porque un tenant nunca ve la fila de
 // otro (docs/reference/modelo-de-datos.md, ADR-003).
 //
-// F4 solo trabaja con la voz default (una por usuario, índice único
-// parcial en el schema). Voz por carpeta (folders.brand_voice_id) es V2.
+// Hay una voz default por usuario (índice único parcial en el schema) y,
+// desde F12.7, una por carpeta que la pida (`folders.brand_voice_id`). Todo lo
+// que escribe recibe el id de la voz: nunca "la default" por omisión.
 
 export type BrandVoiceRow = typeof brandVoices.$inferSelect;
 
@@ -95,6 +96,53 @@ export class BrandVoiceRepository {
     return row;
   }
 
+  /**
+   * F12.7: la voz con la que escribe un chat: la de su carpeta o, si no tiene
+   * (o la card ya no tiene chat), la default. Es lectura: quien ESCRIBE en una
+   * voz pasa por `resolveVoice`, que no cae a la default.
+   */
+  async findForChat(tx: Tx, chatId: string | null): Promise<BrandVoiceRow | undefined> {
+    if (chatId) {
+      const [row] = await tx
+        .select({ voice: brandVoices })
+        .from(chats)
+        .innerJoin(folders, eq(folders.id, chats.folderId))
+        .innerJoin(brandVoices, eq(brandVoices.id, folders.brandVoiceId))
+        .where(eq(chats.id, chatId));
+      if (row) return row.voice;
+    }
+    return this.findDefault(tx);
+  }
+
+  /**
+   * F12.7: la carpeta dueña de una voz, para que «Ver ejemplo» lleve sus
+   * instrucciones. Lee la tabla directo, sin `FoldersModule`, que ya importa
+   * este módulo.
+   */
+  async findFolderOf(
+    tx: Tx,
+    voiceId: string,
+  ): Promise<{ name: string; instructions: string | null } | undefined> {
+    const [row] = await tx
+      .select({ name: folders.name, instructions: folders.instructions })
+      .from(folders)
+      .where(eq(folders.brandVoiceId, voiceId));
+    return row;
+  }
+
+  async insert(tx: Tx, values: typeof brandVoices.$inferInsert): Promise<BrandVoiceRow> {
+    const [row] = await tx.insert(brandVoices).values(values).returning();
+    if (!row) throw new Error("No se pudo crear la voz");
+    return row;
+  }
+
+  /** Nunca borra la default: sin ella el usuario se queda sin voz. */
+  async deleteOwn(tx: Tx, id: string): Promise<void> {
+    await tx
+      .delete(brandVoices)
+      .where(and(eq(brandVoices.id, id), eq(brandVoices.isDefault, false)));
+  }
+
   // UPSERT atómico en una sola sentencia (hallazgo del code review de
   // PR 1): find-then-insert dejaba una ventana de carrera entre dos PUT
   // concurrentes (doble-click en el paso "Voz" del onboarding) — el
@@ -136,11 +184,8 @@ export class BrandVoiceRepository {
    * ejemplo no es editar la voz, y así la pantalla puede comparar
    * `generatedAt` contra `updatedAt` para avisar que la voz cambió después.
    */
-  async saveLastExample(tx: Tx, example: BrandVoiceExampleDto): Promise<void> {
-    await tx
-      .update(brandVoices)
-      .set({ lastVoiceExample: example })
-      .where(eq(brandVoices.isDefault, true));
+  async saveLastExample(tx: Tx, id: string, example: BrandVoiceExampleDto): Promise<void> {
+    await tx.update(brandVoices).set({ lastVoiceExample: example }).where(eq(brandVoices.id, id));
   }
 
   /**
@@ -166,22 +211,23 @@ export class BrandVoiceRepository {
    * autoguardado que reenvía lo mismo no cambian cómo escribe, y movían el
    * aviso en falso (revisión de la fase y del PR7).
    */
-  async updateDefault(
+  async update(
     tx: Tx,
+    id: string,
     patch: UpdateBrandVoicePatch,
     opciones: { suena: boolean },
   ): Promise<BrandVoiceRow> {
     const set = omitUndefined(patch);
     // Sin nada que escribir (un PATCH `{}`), un UPDATE sin SET no es SQL.
     if (!opciones.suena && Object.keys(set).length === 0) {
-      const actual = await this.findDefault(tx);
+      const actual = await this.findById(tx, id);
       if (!actual) throw new Error("No se pudo actualizar la voz de marca");
       return actual;
     }
     const [row] = await tx
       .update(brandVoices)
       .set(opciones.suena ? { ...set, updatedAt: sql`now()` } : set)
-      .where(eq(brandVoices.isDefault, true))
+      .where(eq(brandVoices.id, id))
       .returning();
     if (!row) throw new Error("No se pudo actualizar la voz de marca");
     return row;

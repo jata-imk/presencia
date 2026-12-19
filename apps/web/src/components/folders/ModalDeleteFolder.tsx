@@ -4,17 +4,20 @@ import { useFoldersStore } from "../../stores/folders-store.js";
 
 // F12.7: eliminar una carpeta desde su pantalla. Sus chats no se borran:
 // `chats.folder_id` es onDelete "set null" (schema.ts), así que vuelven a
-// Recientes. Las instrucciones sí se van con la carpeta.
+// Recientes. Las instrucciones y la voz propia sí se van con la carpeta.
 export function ModalDeleteFolder({
   folderId,
   folderName,
   chatCount,
+  hasVoice,
   onClose,
   onDeleted,
 }: {
   folderId: string;
   folderName: string;
   chatCount: number;
+  /** Tiene voz propia: se borra con ella. */
+  hasVoice: boolean;
   onClose: () => void;
   onDeleted: () => void;
 }) {
@@ -25,7 +28,11 @@ export function ModalDeleteFolder({
     <ConfirmDeleteModal
       titleId="delete-folder-title"
       title={`¿Eliminar «${folderName}»?`}
-      description="Se borran la carpeta y sus instrucciones."
+      description={
+        hasVoice
+          ? "Se borran la carpeta, sus instrucciones y su voz propia."
+          : "Se borran la carpeta y sus instrucciones."
+      }
       warning={
         chatCount === 0
           ? undefined

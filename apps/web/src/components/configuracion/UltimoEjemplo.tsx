@@ -4,6 +4,7 @@ import type { BrandVoiceExampleDto, QuotaStatusDto } from "@presencia/shared";
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { cuotaAgotadaDe } from "../../lib/cuota-agotada.js";
 import { haceCuanto } from "../../lib/relative-time.js";
+import { RUTA_DE_MI_VOZ, type RutaDeVoz } from "../../lib/voz/ruta-de-voz.js";
 import { QuotaExhaustedModal } from "../QuotaExhaustedModal.js";
 
 // "Ver ejemplo de tu voz" (F9.7), en línea desde F12.5 (Claude Design "Voz de
@@ -24,9 +25,18 @@ interface UltimoEjemploProps {
   /** Manda y espera lo pendiente del autoguardado; `false` si algo no se guardó. */
   antesDePedir: () => Promise<boolean>;
   onNuevo: (ejemplo: BrandVoiceExampleDto) => void;
+  /** F12.7: de qué voz; sin ella, la Voz de marca. */
+  ruta?: RutaDeVoz;
 }
 
-export function UltimoEjemplo({ ultimo, vozCambio, antesDePedir, onNuevo }: UltimoEjemploProps) {
+export function UltimoEjemplo({
+  ultimo,
+  vozCambio,
+  antesDePedir,
+  onNuevo,
+  ruta = RUTA_DE_MI_VOZ,
+}: UltimoEjemploProps) {
+  const esMia = ruta === RUTA_DE_MI_VOZ;
   const [generando, setGenerando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cuota, setCuota] = useState<QuotaStatusDto | null>(null);
@@ -41,12 +51,12 @@ export function UltimoEjemplo({ ultimo, vozCambio, antesDePedir, onNuevo }: Ulti
       if (!(await antesDePedir())) {
         if (mio === turno.current) {
           setError(
-            "No pudimos guardar tus últimos cambios, así que el ejemplo no sonaría a tu voz actual. Revisa los campos marcados y vuelve a intentarlo.",
+            "No pudimos guardar tus últimos cambios, así que el ejemplo no sonaría a la voz actual. Revisa los campos marcados y vuelve a intentarlo.",
           );
         }
         return;
       }
-      const ejemplo = await apiFetch<BrandVoiceExampleDto>("/api/brand-voice/ejemplo", {
+      const ejemplo = await apiFetch<BrandVoiceExampleDto>(`${ruta}/ejemplo`, {
         method: "POST",
       });
       if (mio === turno.current) onNuevo(ejemplo);
@@ -65,7 +75,13 @@ export function UltimoEjemplo({ ultimo, vozCambio, antesDePedir, onNuevo }: Ulti
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 font-display text-sm font-semibold text-fg">
           <Sparkles size={16} strokeWidth={1.6} className="text-accent" aria-hidden />
-          {ultimo ? "Tu último ejemplo" : "Escucha cómo suenas"}
+          {ultimo
+            ? esMia
+              ? "Tu último ejemplo"
+              : "Último ejemplo"
+            : esMia
+              ? "Escucha cómo suenas"
+              : "Escucha cómo suena"}
           {ultimo && (
             <span className="font-body text-xs font-normal text-fg-muted">
               · {haceCuanto(ultimo.generatedAt)}
@@ -84,7 +100,7 @@ export function UltimoEjemplo({ ultimo, vozCambio, antesDePedir, onNuevo }: Ulti
             className={generando ? "motion-safe:animate-spin" : ""}
             aria-hidden
           />
-          {ultimo ? "Regenerar" : "Ver ejemplo de tu voz"}
+          {ultimo ? "Regenerar" : esMia ? "Ver ejemplo de tu voz" : "Ver ejemplo de esta voz"}
         </button>
       </div>
 
@@ -95,14 +111,15 @@ export function UltimoEjemplo({ ultimo, vozCambio, antesDePedir, onNuevo }: Ulti
               <div key={ancho} className={`skeleton mb-2.5 h-3.5 rounded-md ${ancho}`} />
             ))}
             <p className="mt-3 font-display text-xs font-medium text-accent">
-              Escribiendo con tu voz…
+              {esMia ? "Escribiendo con tu voz…" : "Escribiendo con esta voz…"}
             </p>
           </div>
         ) : ultimo ? (
           <>
             {vozCambio && (
               <p className="mb-2 text-xs text-warning-fg">
-                Tu voz cambió desde este ejemplo. Regenéralo para escuchar cómo suena ahora.
+                {esMia ? "Tu voz" : "Esta voz"} cambió desde este ejemplo. Regenéralo para escuchar
+                cómo suena ahora.
               </p>
             )}
             <p className="rounded-lg border border-line-subtle bg-surface px-3.5 py-3 text-sm leading-relaxed whitespace-pre-wrap text-fg">
@@ -111,7 +128,9 @@ export function UltimoEjemplo({ ultimo, vozCambio, antesDePedir, onNuevo }: Ulti
           </>
         ) : (
           <p className="text-sm text-fg-muted">
-            Escribimos un post de muestra con tu voz tal como está guardada, para que la escuches.
+            {esMia
+              ? "Escribimos un post de muestra con tu voz tal como está guardada, para que la escuches."
+              : "Escribimos un post de muestra con esta voz y las instrucciones de la carpeta, como lo haría uno de sus chats."}
           </p>
         )}
         {error && (

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FolderDto } from "@presencia/shared";
+import { loadImagesConfig } from "../lib/use-images-config.js";
 import { useFoldersStore } from "./folders-store.js";
 
 const { apiFetch } = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const folder = (id: string, extra: Partial<FolderDto> = {}): FolderDto => ({
   icon: null,
   instructions: null,
   memoryScope: "shared",
+  brandVoiceId: null,
   chatCount: 0,
   createdAt: "2026-12-15T10:00:00.000Z",
   ...extra,
@@ -44,6 +46,35 @@ describe("folders-store · update", () => {
     apiFetch.mockRejectedValueOnce(new Error("503"));
     await expect(useFoldersStore.getState().update("a", { name: "Otra" })).rejects.toThrow();
     expect(useFoldersStore.getState().folders?.[0]?.name).toBe("Carpeta");
+  });
+});
+
+// F12.7 PR3: la voz propia.
+describe("folders-store · voz propia", () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+    useFoldersStore.setState({ folders: [folder("a"), folder("b")] });
+  });
+
+  it("crearla y quitarla reemplazan la carpeta y olvidan el estilo por defecto", async () => {
+    apiFetch.mockResolvedValue({ defaultStyle: "foto" });
+    await loadImagesConfig("chat-1");
+    await loadImagesConfig("chat-1");
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+
+    apiFetch.mockResolvedValueOnce(folder("b", { brandVoiceId: "voz-b" }));
+    await useFoldersStore.getState().createVoice("b");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/folders/b/voz", { method: "POST" });
+    expect(useFoldersStore.getState().folders?.map((f) => f.brandVoiceId)).toEqual([null, "voz-b"]);
+    await loadImagesConfig("chat-1");
+    expect(apiFetch).toHaveBeenCalledTimes(3);
+
+    apiFetch.mockResolvedValueOnce(folder("b"));
+    await useFoldersStore.getState().removeVoice("b");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/folders/b/voz", { method: "DELETE" });
+    expect(useFoldersStore.getState().folders?.[1]?.brandVoiceId).toBeNull();
+    await loadImagesConfig("chat-1");
+    expect(apiFetch).toHaveBeenCalledTimes(5);
   });
 });
 

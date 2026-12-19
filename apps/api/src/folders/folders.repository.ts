@@ -10,7 +10,7 @@ import type { Tx } from "../db/db.service.js";
 export type FolderRow = typeof folders.$inferSelect;
 export type FolderWithCount = FolderRow & { chatCount: number };
 export type FolderPatch = Partial<
-  Pick<FolderRow, "name" | "icon" | "instructions" | "memoryScope">
+  Pick<FolderRow, "name" | "icon" | "instructions" | "memoryScope" | "brandVoiceId">
 >;
 
 // INVARIANTE: chatCount cuenta exactamente lo mismo que devuelve
@@ -56,6 +56,12 @@ export class FoldersRepository {
 
   async findById(tx: Tx, id: string): Promise<FolderRow | undefined> {
     const [row] = await tx.select().from(folders).where(eq(folders.id, id));
+    return row;
+  }
+
+  /** F12.7: con candado, para que dos «Voz propia» a la vez no creen dos voces. */
+  async lockById(tx: Tx, id: string): Promise<FolderRow | undefined> {
+    const [row] = await tx.select().from(folders).where(eq(folders.id, id)).for("update");
     return row;
   }
 

@@ -11,6 +11,7 @@ import {
   type RasgoDeTexto,
 } from "@presencia/shared";
 import { apiFetch } from "../api.js";
+import { RUTA_DE_MI_VOZ, type RutaDeVoz } from "./ruta-de-voz.js";
 
 // Sumar un rasgo a «Así escribes» (voz de marca §14). Hay dos puertas: «Aprender
 // de mis ediciones» en Configuración, que va por el autoguardado de la página,
@@ -72,8 +73,12 @@ export function ladoOpuesto({ rasgo, direccion }: LadoDeRasgo): LadoDeRasgo {
  * Anota "Agregar" o "No" de una propuesta: una regla de voz viva (`emojis`…) o
  * un hallazgo de Analíticas (`m-emojis-sin-tiktok`).
  */
-export async function decidirPropuesta(id: string, decision: DecisionDeVoz): Promise<void> {
-  await apiFetch(`/api/brand-voice/propuestas/${encodeURIComponent(id)}/decision`, {
+export async function decidirPropuesta(
+  id: string,
+  decision: DecisionDeVoz,
+  ruta: RutaDeVoz = RUTA_DE_MI_VOZ,
+): Promise<void> {
+  await apiFetch(`${ruta}/propuestas/${encodeURIComponent(id)}/decision`, {
     method: "POST",
     body: { decision },
   });

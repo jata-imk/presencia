@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import {
   asVerticalId,
   brandVoiceExampleSchema,
@@ -24,6 +24,7 @@ import {
   type BrandVoiceRow,
   type UpdateBrandVoicePatch,
 } from "./brand-voice.repository.js";
+import { resolveVoice } from "./resolve-voice.js";
 
 @Injectable()
 export class BrandVoiceService {
@@ -32,35 +33,61 @@ export class BrandVoiceService {
     @Inject(BrandVoiceRepository) private readonly repo: BrandVoiceRepository,
   ) {}
 
-  getDefault(userId: string): Promise<BrandVoiceDto> {
-    return this.dbService.runWithTenant(userId, async (tx) => {
-      const row = await this.repo.findDefault(tx);
-      if (!row) throw new NotFoundException("Aún no configuras tu voz de marca.");
-      return this.toDto(row);
-    });
-  }
-
-  // Usado por chat/system-prompt assembly (PR 2). null si el usuario
-  // todavía no tiene voz (a medio onboarding) — el prompt cae a
-  // BASE_SYSTEM_PROMPT sin romper el chat.
-  getDefaultForPrompt(userId: string): Promise<BrandVoiceForPrompt | null> {
-    return this.dbService.runWithTenant(userId, async (tx) => {
-      const row = await this.repo.findDefault(tx);
-      return row ? this.toPromptShape(row) : null;
-    });
+  /** `voiceId` null = la default; el id de una voz de carpeta desde F12.7. */
+  get(userId: string, voiceId: string | null): Promise<BrandVoiceDto> {
+    return this.dbService.runWithTenant(userId, async (tx) =>
+      this.toDto(await resolveVoice(this.repo, tx, voiceId)),
+    );
   }
 
   /**
    * F12.7: la voz efectiva de un chat, dentro de la tx con tenant de quien
    * llama (ChatService la lee junto con la carpeta del chat): la de su carpeta
    * (`folders.brand_voice_id`) o, si no tiene, la default. Una voz que ya no
-   * existe o no es del tenant (el RLS la filtra) también cae a la default.
+   * existe o no es del tenant (el RLS la filtra) también cae a la default. null si el
+   * usuario todavía no tiene voz (a medio onboarding): el prompt cae a
+   * BASE_SYSTEM_PROMPT sin romper el chat.
    */
   async findForPrompt(tx: Tx, voiceId: string | null): Promise<BrandVoiceForPrompt | null> {
     const row =
       (voiceId ? await this.repo.findById(tx, voiceId) : undefined) ??
       (await this.repo.findDefault(tx));
     return row ? this.toPromptShape(row) : null;
+  }
+
+  /**
+   * F12.7: la voz propia de una carpeta, dentro de la tx de FoldersService.
+   * Nace con el ESTILO de la del creator y nada de lo que es suyo: los datos
+   * fijos, los ejemplos, la audiencia y los temas quedan vacíos (decisión de
+   * Jose, 2026-12-18), para que un post del cliente no salga con el WhatsApp
+   * del creator. El nicho sí pasa porque es obligatorio. Lo de Tendencias, la
+   * categoría y el Modo no se copian: cuelgan siempre de la default.
+   */
+  async createFromDefault(tx: Tx, userId: string, name: string): Promise<string> {
+    const base = await resolveVoice(this.repo, tx, null);
+    const row = await this.repo.insert(tx, {
+      userId,
+      name,
+      isDefault: false,
+      marketCountry: base.marketCountry,
+      marketRegion: base.marketRegion,
+      niche: base.niche,
+      register: base.register,
+      formality: base.formality,
+      allowedExpressions: base.allowedExpressions,
+      bannedExpressions: base.bannedExpressions,
+      useAnglicisms: base.useAnglicisms,
+      preferredCtas: base.preferredCtas,
+      styleNotes: base.styleNotes,
+      imageStyle: base.imageStyle,
+      learnFromEdits: base.learnFromEdits,
+    });
+    return row.id;
+  }
+
+  /** F12.7: borra la voz propia de una carpeta. La default no se borra nunca. */
+  deleteOwn(tx: Tx, voiceId: string): Promise<void> {
+    return this.repo.deleteOwn(tx, voiceId);
   }
 
   // PUT — paso "Voz" del onboarding: crea la default con los 3 campos
@@ -83,11 +110,14 @@ export class BrandVoiceService {
     });
   }
 
-  // PATCH — Configuración > Voz de marca: parcial, sobre los 4 bloques.
-  updateDefault(userId: string, body: UpdateBrandVoiceBody): Promise<BrandVoiceDto> {
+  // PATCH — el editor de voz: parcial, sobre los 4 bloques.
+  update(
+    userId: string,
+    voiceId: string | null,
+    body: UpdateBrandVoiceBody,
+  ): Promise<BrandVoiceDto> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const existing = await this.repo.findDefault(tx);
-      if (!existing) throw new NotFoundException("Aún no configuras tu voz de marca.");
+      const existing = await resolveVoice(this.repo, tx, voiceId);
 
       // Copia: reconcileFormality puede devolver el body tal cual, y no se
       // muta lo que mandó el controller.
@@ -118,7 +148,7 @@ export class BrandVoiceService {
         const nuevo = (patch as Record<string, unknown>)[campo];
         return nuevo !== undefined && JSON.stringify(nuevo) !== JSON.stringify(existing[campo]);
       });
-      const updated = await this.repo.updateDefault(tx, patch, { suena });
+      const updated = await this.repo.update(tx, existing.id, patch, { suena });
       return this.toDto(updated);
     });
   }
@@ -224,7 +254,8 @@ export class BrandVoiceService {
     };
   }
 
-  private toPromptShape(row: BrandVoiceRow): BrandVoiceForPrompt {
+  /** Lo que de una fila viaja al prompt. */
+  toPromptShape(row: BrandVoiceRow): BrandVoiceForPrompt {
     return {
       marketCountry: row.marketCountry,
       marketRegion: row.marketRegion,

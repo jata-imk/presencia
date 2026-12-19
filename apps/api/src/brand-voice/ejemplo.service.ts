@@ -1,10 +1,10 @@
-import { Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { generateText } from "ai";
 import { sql } from "drizzle-orm";
 import type { BrandVoiceExampleDto } from "@presencia/shared";
 import { AiUsageService } from "../ai/ai-usage.service.js";
 import { AiService } from "../ai/ai.service.js";
-import { buildSystemPrompt } from "../chat/system-prompt.js";
+import { buildLayeredPrompt } from "../chat/system-prompt.js";
 import { CreditsService } from "../credits/credits.service.js";
 import { chargeUsageOf, getRateCard } from "../credits/rate-card.js";
 import { DbService } from "../db/db.service.js";
@@ -12,6 +12,7 @@ import { ahoraIso } from "../db/reloj.js";
 import { BrandVoiceRepository } from "./brand-voice.repository.js";
 import { BrandVoiceService } from "./brand-voice.service.js";
 import { promptDeEjemplo } from "./ejemplo.js";
+import { resolveVoice } from "./resolve-voice.js";
 
 // "Ver ejemplo de tu voz" (F9.7, doc de Voz de marca §5): un post de muestra
 // escrito con la voz que el usuario tiene GUARDADA.
@@ -41,9 +42,16 @@ export class EjemploDeVozService {
     @Inject(BrandVoiceRepository) private readonly repo: BrandVoiceRepository,
   ) {}
 
-  async generar(userId: string): Promise<BrandVoiceExampleDto> {
-    const voz = await this.voices.getDefaultForPrompt(userId);
-    if (!voz) throw new NotFoundException("Aún no configuras tu voz de marca.");
+  /** `voiceId` null = la default; el de una voz de carpeta desde F12.7. */
+  async generar(userId: string, voiceId: string | null): Promise<BrandVoiceExampleDto> {
+    const { id, voz, carpeta } = await this.dbService.runWithTenant(userId, async (tx) => {
+      const fila = await resolveVoice(this.repo, tx, voiceId);
+      return {
+        id: fila.id,
+        voz: this.voices.toPromptShape(fila),
+        carpeta: fila.isDefault ? undefined : await this.repo.findFolderOf(tx, fila.id),
+      };
+    });
 
     // El mismo piso que un turno de chat: lo que se genera es del mismo
     // tamaño y con el mismo modelo.
@@ -63,8 +71,9 @@ export class EjemploDeVozService {
     const respuesta = await generateText({
       model: modelo.model,
       // El MISMO system prompt que el chat: si el ejemplo se escribiera con
-      // otro, podría sonar distinto a lo que el chat produce después.
-      system: buildSystemPrompt(voz),
+      // otro, podría sonar distinto a lo que el chat produce después. Por eso
+      // el de una carpeta lleva también sus instrucciones (F12.7).
+      system: buildLayeredPrompt({ voice: voz, folder: carpeta ?? null }),
       prompt: promptDeEjemplo(voz),
     });
 
@@ -104,7 +113,7 @@ export class EjemploDeVozService {
         taskKind: TASK_KIND,
         reason: "voice_preview",
       });
-      await this.repo.saveLastExample(tx, ejemplo);
+      await this.repo.saveLastExample(tx, id, ejemplo);
     });
 
     return ejemplo;

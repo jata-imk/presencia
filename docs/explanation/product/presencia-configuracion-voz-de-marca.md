@@ -378,16 +378,19 @@ pueda anticipar con opciones fijas.
 
 ### Aclaración de un solapamiento existente (no nuevo, pero vale documentarlo)
 
-`presencia-chat.md` ya establece que las carpetas tipo Projects
-pueden tener **instrucciones personalizadas (system prompt específico
-por carpeta)** — esto es cómo un CM freelance maneja voces distintas
-por cliente. Voz de marca en Configuración es la **voz default/
-personal** del usuario; las instrucciones de carpeta son un **override
-parcial** para ese contexto específico. No son el mismo sistema, y no
-hace falta que lo sean — pero vale la pena que el prompt de diseño
-para Claude Design deje una nota de que Voz de marca es "tu voz
-cuando no estás en una carpeta con contexto propio", para que no
-parezca que compiten.
+Una carpeta (`presencia-chat.md`, "Las carpetas tipo Projects")
+cambia cómo se escribe en sus chats de dos formas, y no compiten:
+
+- **Sus instrucciones** son lo que el creator le pide al asistente
+  ahí ("es la cuenta de Café La Ceiba, su WhatsApp es…"). Suman a la
+  voz y, si chocan, mandan ellas.
+- **Su voz propia** (F12.7 PR3) es otra Voz de marca completa, con
+  los mismos campos que esta página, para quien lleva la cuenta de un
+  cliente que suena distinto. Reemplaza a la del creator en los chats
+  de esa carpeta. Ver la sección 15.
+
+Voz de marca en Configuración es la voz del creator: la de todo chat
+sin carpeta, o en una carpeta sin voz propia.
 
 ---
 
@@ -538,7 +541,7 @@ marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
   marca visual, pero nada de eso es V1.
 
 Lo que NO está (V1): estilos propios o subir una referencia, mezclar dos
-estilos, un estilo por carpeta o por red, y **3D**: venía en el diseño, pero
+estilos, un estilo por red, y **3D**: venía en el diseño, pero
 el generador no lo entrega con comida ni con lugares (ADR-025).
 
 ---
@@ -611,7 +614,8 @@ sabe Presencia de cómo escribe, no un formulario.
    dirección, WhatsApp, link de reservas, precios base, hasta 1000
    caracteres. Llegan al chat en su propio bloque, como dato, con la regla de
    usarlos tal cual y preguntar lo que falte. La nota "En una carpeta, sus
-   instrucciones mandan sobre esto" anticipa las carpetas con contexto.
+   instrucciones mandan sobre esto" pasó en F12.7 a decir que ahí mandan sus
+   instrucciones y, si la tiene, su voz propia.
 4. **Memoria.** "Recordar entre chats" (on/off) y "Borrar todo lo que
    recuerdo" con confirmación. Ver `presencia-chat.md`, "La memoria entre
    chats". Apagada, la pantalla lo dice: no busca en sus chats anteriores y
@@ -633,9 +637,10 @@ algo de su voz. Nada cambia sin que diga que sí.
   quitar), en al menos 4 se ve el cambio. Las programadas sin tocar también
   cuentan, en contra: dejar los emojis es decir que estaban bien. Se miran las
   programadas, publicadas y fallidas (no borradores ni canceladas), una por
-  grupo multi-red, y solo de chats que escriben con esta voz (las de un chat
-  ya borrado cuentan como de la voz default: en V1 ninguna carpeta tiene voz
-  propia). "Lo que escribió la IA" es su última versión escrita por la IA: si
+  grupo multi-red, y solo de chats que escriben con esta voz. Las de un chat
+  ya borrado cuentan para la Voz de marca mientras ninguna carpeta tenga voz
+  propia; si alguna la tiene, no cuentan para ninguna (F12.7): no se sabe de
+  quién eran, y proponerte la voz de un cliente es peor que perder una señal. "Lo que escribió la IA" es su última versión escrita por la IA: si
   el creator le pidió "Más corto", lo que recortó la IA no cuenta como recorte
   suyo, y restaurar su propia edición no la vuelve texto de la IA. Quitar ™ o
   © de una marca no cuenta como quitar emojis.
@@ -699,3 +704,38 @@ calculado: campos y botones de 36.6 px con `text-sm` (13 px), igual que un
 campo de Configuración; chips de 30.8; título de 22 px; ayudas de 11.5 y
 errores de 12. En "Así suenas" el botón de cierre va en su propio renglón,
 porque junto a ← y "Ajustar" se partía en dos y estiraba los tres a ~55 px.
+
+---
+
+## 15. La voz propia de una carpeta (F12.7 PR3)
+
+Para el CM que lleva varios clientes: cada carpeta puede escribir con la voz de
+su cliente, sin sub-cuentas. Se elige en la tarjeta **Voz** de la pantalla de la
+carpeta y se edita en su propia página, `/carpetas/:id/voz`, con el mismo editor
+de esta sección (decisión de Jose, 2026-12-18: embebido en la carpeta, enterraba
+la lista de chats).
+
+- **Dos opciones:** «Usar mi Voz de marca» (el default) y «Voz propia de esta
+  carpeta». Elegir la propia la crea y abre el editor. La tarjeta la resume:
+  registro, cuántos rasgos, en qué estilo salen sus imágenes y, si faltan, sus
+  datos fijos.
+- **Nace con el estilo del creator y sin sus datos.** Se copian «Así escribes»,
+  registro y formalidad, modismos, anglicismos, CTAs, estilo de imagen, mercado y
+  nicho (el nicho es obligatorio). Nacen vacíos los datos fijos, los ejemplos, la
+  audiencia y los temas: son del creator, y copiados saldrían en las
+  publicaciones de un cliente. Donde van los datos fijos, la pantalla lo dice.
+- **Volver a la del creator borra la propia**, y se confirma. Eliminar la carpeta
+  también la borra. Sus chats y sus instrucciones no cambian.
+- **Todo lo que cuelga de una voz usa la que toca:** el turno del chat (también
+  por Telegram), «Reescribir», el estilo y el nicho de las imágenes de sus chats,
+  «Ver ejemplo» (que aquí incluye las instrucciones de la carpeta, para sonar
+  como sus chats) y «Aprender de mis ediciones», que solo mira las publicaciones
+  de sus chats.
+- **Lo que su editor no tiene:** Categoría y Objetivo (Tendencias y Ritmo cuelgan
+  de la Voz de marca) y la memoria (la de la carpeta es del PR4). El estilo de
+  imagen sí va ahí, plegado; el del creator sigue en Configuración › Estilo
+  visual.
+- **Las propuestas de voz de Analíticas** siguen solo en la Voz de marca: su
+  análisis mezcla todas las cuentas, y no dice de qué cliente es cada hallazgo.
+- **Una voz que ya no existe no se edita en silencio:** si se quitó en otra
+  pestaña, guardar contesta que ya no existe y nunca escribe en la del creator.

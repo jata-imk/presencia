@@ -103,6 +103,27 @@ async function publicada(opts: {
   });
 }
 
+/** Una carpeta con un chat adentro, con voz propia o sin ella. */
+function carpetaConChat({ conVoz }: { conVoz: boolean }) {
+  return dbService.runWithTenant(userId, async (tx) => {
+    const [propia] = conVoz
+      ? await tx
+          .insert(brandVoices)
+          .values({ userId, name: "Cliente", isDefault: false, niche: ["x"] })
+          .returning({ id: brandVoices.id })
+      : [];
+    const [carpeta] = await tx
+      .insert(folders)
+      .values({ userId, name: "Cliente", brandVoiceId: propia?.id })
+      .returning({ id: folders.id });
+    const [c] = await tx
+      .insert(chats)
+      .values({ userId, folderId: carpeta!.id })
+      .returning({ id: chats.id });
+    return { voz: propia?.id ?? null, chat: c!.id };
+  });
+}
+
 function voz() {
   return dbService.runWithTenant(userId, async (tx) => {
     const [fila] = await tx.select().from(brandVoices).where(eq(brandVoices.id, vozId));
@@ -183,7 +204,7 @@ describe("VozVivaService", () => {
     for (let i = 0; i < 4; i++) await publicada({ original: BORRADOR, final: EDITADO });
     await publicada({ final: BORRADOR }); // programada sin tocar: emojis intactos
 
-    const { aprender, propuestas, edicionesParaRevisar } = await crear().propuestas(userId);
+    const { aprender, propuestas, edicionesParaRevisar } = await crear().propuestas(userId, null);
     expect(aprender).toBe(true);
     expect(edicionesParaRevisar).toBe(4);
     expect(propuestas).toHaveLength(1);
@@ -194,42 +215,63 @@ describe("VozVivaService", () => {
   });
 
   it(
-    "no cuenta borradores, canceladas, otra voz ni el mismo grupo dos veces; sí las huérfanas",
+    "no cuenta borradores, canceladas ni el mismo grupo dos veces; sí las huérfanas",
     { timeout: 20_000 },
     async () => {
       await publicada({ original: BORRADOR, final: EDITADO, status: "draft" });
       await publicada({ original: BORRADOR, final: EDITADO, status: "canceled" });
-      // Una card huérfana (su chat se borró) SÍ cuenta: en V1 ninguna carpeta
-      // tiene voz propia, y borrar el chat no deshace la edición.
+      // Una card huérfana (su chat se borró) SÍ cuenta mientras ninguna
+      // carpeta tenga voz propia: borrar el chat no deshace la edición.
       await publicada({ original: BORRADOR, final: EDITADO, chat: null });
-      // Un chat en una carpeta con otra voz.
-      const otroChat = await dbService.runWithTenant(userId, async (tx) => {
-        const [otra] = await tx
-          .insert(brandVoices)
-          .values({ userId, name: "Cliente", isDefault: false, niche: ["x"] })
-          .returning({ id: brandVoices.id });
-        const [carpeta] = await tx
-          .insert(folders)
-          .values({ userId, name: "Cliente", brandVoiceId: otra?.id })
-          .returning({ id: folders.id });
-        const [c] = await tx
-          .insert(chats)
-          .values({ userId, folderId: carpeta?.id })
-          .returning({ id: chats.id });
-        return c?.id ?? null;
-      });
-      await publicada({ original: BORRADOR, final: EDITADO, chat: otroChat });
+      // Un chat en una carpeta sin voz propia escribe con la default.
+      const { chat: sinVoz } = await carpetaConChat({ conVoz: false });
+      await publicada({ original: BORRADOR, final: EDITADO, chat: sinVoz });
       // El mismo post en dos redes: una decisión, no dos.
       const grupo = randomUUID();
       await publicada({ original: BORRADOR, final: EDITADO, groupId: grupo });
       await publicada({ original: BORRADOR, final: EDITADO, groupId: grupo, status: "published" });
       await publicada({ original: BORRADOR, final: EDITADO, status: "failed" });
 
-      const { propuestas, edicionesParaRevisar } = await crear().propuestas(userId);
-      expect(edicionesParaRevisar).toBe(3);
-      expect(propuestas).toEqual([]);
+      const { propuestas, edicionesParaRevisar } = await crear().propuestas(userId, null);
+      expect(edicionesParaRevisar).toBe(4);
+      expect(propuestas.map((p) => p.id)).toEqual(["emojis"]);
     },
   );
+
+  // F12.7: cada voz aprende de lo suyo.
+  it(
+    "la voz de una carpeta aprende solo de sus chats, y la default no las cuenta",
+    { timeout: 30_000 },
+    async () => {
+      const { voz: cliente, chat: suyo } = await carpetaConChat({ conVoz: true });
+      for (let i = 0; i < 4; i++) {
+        await publicada({ original: BORRADOR, final: EDITADO, chat: suyo });
+      }
+      await publicada({ original: BORRADOR, final: EDITADO });
+      // Huérfana: con una voz de carpeta ya no se sabe de quién era.
+      await publicada({ original: BORRADOR, final: EDITADO, chat: null });
+
+      const servicio = crear();
+      const deCliente = await servicio.propuestas(userId, cliente);
+      expect(deCliente.edicionesParaRevisar).toBe(4);
+      expect(deCliente.propuestas.map((p) => p.id)).toEqual(["emojis"]);
+      const propias = await servicio.propuestas(userId, null);
+      expect(propias.edicionesParaRevisar).toBe(1);
+      expect(propias.propuestas).toEqual([]);
+
+      // Decidir y apagar en la carpeta no tocan la Voz de marca.
+      await servicio.decidir(userId, cliente, "emojis", "descartada");
+      await servicio.aprender(userId, cliente, false);
+      expect(await voz()).toMatchObject({ learnFromEdits: true, voiceProposalDecisions: {} });
+    },
+  );
+
+  it("una voz que ya no existe da 404, no la default", { timeout: 20_000 }, async () => {
+    await expect(crear().aprender(userId, randomUUID(), false)).rejects.toThrow(
+      "Esa voz ya no existe",
+    );
+    expect((await voz()).learnFromEdits).toBe(true);
+  });
 
   it(
     "decidir y apagar no mueven updated_at; apagado no hay propuestas",
@@ -239,23 +281,23 @@ describe("VozVivaService", () => {
       const servicio = crear();
       const antes = (await voz()).updatedAt;
 
-      await servicio.decidir(userId, "emojis", "descartada");
+      await servicio.decidir(userId, null, "emojis", "descartada");
       const despues = await voz();
       expect(despues.updatedAt).toEqual(antes);
       expect(despues.voiceProposalDecisions).toMatchObject({ emojis: { decision: "descartada" } });
       // El "No" se respeta: las 4 de antes ya no cuentan.
-      expect((await servicio.propuestas(userId)).propuestas).toEqual([]);
+      expect((await servicio.propuestas(userId, null)).propuestas).toEqual([]);
 
       for (let i = 0; i < 4; i++) await publicada({ original: BORRADOR, final: EDITADO });
-      expect((await servicio.propuestas(userId)).propuestas).toHaveLength(1);
+      expect((await servicio.propuestas(userId, null)).propuestas).toHaveLength(1);
 
-      expect(await servicio.aprender(userId, false)).toEqual({
+      expect(await servicio.aprender(userId, null, false)).toEqual({
         aprender: false,
         propuestas: [],
         edicionesParaRevisar: 0,
       });
       expect((await voz()).updatedAt).toEqual(antes);
-      expect((await servicio.aprender(userId, true)).propuestas).toHaveLength(1);
+      expect((await servicio.aprender(userId, null, true)).propuestas).toHaveLength(1);
     },
   );
 
@@ -267,7 +309,7 @@ describe("VozVivaService", () => {
       for (let i = 0; i < 4; i++) {
         await publicada({ original: BORRADOR, reescrita: EDITADO, final: EDITADO });
       }
-      const { propuestas, edicionesParaRevisar } = await crear().propuestas(userId);
+      const { propuestas, edicionesParaRevisar } = await crear().propuestas(userId, null);
       expect(propuestas).toEqual([]);
       expect(edicionesParaRevisar).toBe(0);
     },
@@ -277,7 +319,7 @@ describe("VozVivaService", () => {
     for (let i = 0; i < 4; i++) {
       await publicada({ original: BORRADOR, final: EDITADO, restauraSuEdicion: true });
     }
-    const { propuestas, edicionesParaRevisar } = await crear().propuestas(userId);
+    const { propuestas, edicionesParaRevisar } = await crear().propuestas(userId, null);
     expect(edicionesParaRevisar).toBe(4);
     expect(propuestas.map((p) => p.id)).toEqual(["emojis"]);
   });
@@ -289,8 +331,10 @@ describe("VozVivaService", () => {
       await publicada({ original: BORRADOR, final: EDITADO });
       await publicada({ original: "Qué chido verte", final: "Qué padre verte" });
       const servicio = crear();
-      await servicio.aprender(userId, false);
-      await expect(servicio.revisar(userId)).rejects.toThrow("Prende «Aprender de mis ediciones»");
+      await servicio.aprender(userId, null, false);
+      await expect(servicio.revisar(userId, null)).rejects.toThrow(
+        "Prende «Aprender de mis ediciones»",
+      );
       const cobros = await dbService.runWithTenant(userId, (tx) =>
         tx.select().from(creditLedger).where(eq(creditLedger.reason, "voice_distill")),
       );
@@ -300,7 +344,7 @@ describe("VozVivaService", () => {
 
   it("revisar: con menos de 2 editadas avisa sin cobrar", { timeout: 20_000 }, async () => {
     await publicada({ original: BORRADOR, final: EDITADO });
-    await expect(crear().revisar(userId)).rejects.toThrow("Todavía no hay suficientes");
+    await expect(crear().revisar(userId, null)).rejects.toThrow("Todavía no hay suficientes");
     const cobros = await dbService.runWithTenant(userId, (tx) =>
       tx.select().from(creditLedger).where(eq(creditLedger.reason, "voice_distill")),
     );
@@ -324,7 +368,7 @@ describe("VozVivaService", () => {
         ],
       });
 
-      const { propuestas } = await crear(salida).revisar(userId);
+      const { propuestas } = await crear(salida).revisar(userId, null);
       expect(propuestas).toEqual([
         {
           id: "ia-1",
