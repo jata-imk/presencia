@@ -14,6 +14,7 @@ export const CARPETA_CON_VOZ: FolderDto = {
   memoryScope: "shared",
   brandVoiceId: VOZ_ID,
   chatCount: 3,
+  fileCount: 0,
   createdAt: "2026-12-15T17:00:00.000Z",
 };
 

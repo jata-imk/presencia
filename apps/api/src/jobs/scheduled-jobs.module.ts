@@ -9,6 +9,8 @@ import { ChatJobs } from "../chat/chat.jobs.js";
 import { ChatModule } from "../chat/chat.module.js";
 import { CreditsJobs } from "../credits/credits.jobs.js";
 import { CreditsModule } from "../credits/credits.module.js";
+import { FolderFilesJobs } from "../folder-files/folder-files.jobs.js";
+import { FolderFilesModule } from "../folder-files/folder-files.module.js";
 import { ImagesJobs } from "../images/images.jobs.js";
 import { ImagesModule } from "../images/images.module.js";
 import { MetricsJobs } from "../metrics/metrics.jobs.js";
@@ -36,6 +38,7 @@ import { JobsModule } from "./jobs.module.js";
     ImagesModule,
     ChatModule,
     AttachmentsModule,
+    FolderFilesModule,
     WebModule,
     OpsModule,
   ],
@@ -48,6 +51,7 @@ import { JobsModule } from "./jobs.module.js";
     ImagesJobs,
     ChatJobs,
     AttachmentsJobs,
+    FolderFilesJobs,
     WebJobs,
     OpsJobs,
   ],

@@ -10,6 +10,7 @@ import {
   channelLinks,
   chatSummaries,
   chats,
+  folderFiles,
   folders,
   imageGenerations,
   memoryChunks,
@@ -246,6 +247,78 @@ describe("RLS tenant_isolation", () => {
         tx.delete(chats).where(eq(chats.folderId, folderA)),
       );
     });
+  });
+
+  // F12.7: los archivos de una carpeta. El FK de folder_id es físico: lo que
+  // frena a otro tenant es el RLS de la tabla, no el de folders.
+  describe("folder_files", () => {
+    let folderA: string;
+    let fileA: string;
+
+    const documento = (userId: string, folderId: string) => ({
+      userId,
+      folderId,
+      kind: "text" as const,
+      filename: "menu.md",
+      mimeType: "text/markdown",
+      sizeBytes: 1,
+      storageKey: `${userId}/carpetas/menu.md`,
+    });
+
+    beforeAll(async () => {
+      [folderA, fileA] = await dbService.runWithTenant(userA, async (tx) => {
+        const [folder] = await tx
+          .insert(folders)
+          .values({ userId: userA, name: "Con archivos" })
+          .returning({ id: folders.id });
+        const [file] = await tx
+          .insert(folderFiles)
+          .values(documento(userA, folder!.id))
+          .returning({ id: folderFiles.id });
+        return [folder!.id, file!.id] as const;
+      });
+    }, 15_000);
+
+    it("otro tenant no lee, no cambia ni borra el archivo ajeno", { timeout: 15_000 }, async () => {
+      const visto = await dbService.runWithTenant(userB, async (tx) => ({
+        leidos: await tx.select().from(folderFiles).where(eq(folderFiles.id, fileA)),
+        cambiados: await tx
+          .update(folderFiles)
+          .set({ description: "mío" })
+          .where(eq(folderFiles.id, fileA))
+          .returning(),
+        borrados: await tx.delete(folderFiles).where(eq(folderFiles.id, fileA)).returning(),
+      }));
+      expect(visto).toEqual({ leidos: [], cambiados: [], borrados: [] });
+      const suyos = await dbService.runWithTenant(userA, (tx) => tx.select().from(folderFiles));
+      expect(suyos).toMatchObject([{ id: fileA, description: null }]);
+    });
+
+    it("otro tenant no inserta un archivo a nombre ajeno", { timeout: 15_000 }, async () => {
+      const error: unknown = await dbService
+        .runWithTenant(userB, (tx) => tx.insert(folderFiles).values(documento(userA, folderA)))
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect(error).toBeInstanceOf(Error);
+      expect(String((error as Error).cause)).toMatch(/row-level security/);
+    });
+
+    it(
+      "uno suyo colado en una carpeta ajena no se ve desde ella",
+      { timeout: 15_000 },
+      async () => {
+        await dbService.runWithTenant(userB, (tx) =>
+          tx.insert(folderFiles).values(documento(userB, folderA)),
+        );
+        const deA = await dbService.runWithTenant(userA, (tx) =>
+          tx.select().from(folderFiles).where(eq(folderFiles.folderId, folderA)),
+        );
+        expect(deA.map((f) => f.id)).toEqual([fileA]);
+        await dbService.runWithTenant(userB, (tx) => tx.delete(folderFiles));
+      },
+    );
   });
 
   // F6.5: fijar chats. El pin es una columna nueva sobre una tabla que ya

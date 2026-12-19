@@ -391,6 +391,11 @@ otra pantalla (demasiado daño para un gesto de limpieza) o borrar y dejar que
 se publique (el aviso tendría que decir "igual va a salir"). Bloquear y decir
 qué hacer es lo único que no sorprende.
 
+**Si una carpeta la tiene entre sus archivos** (F12.7), se elimina igual y sale
+de esa carpeta: sus chats ya no la pueden abrir. La confirmación va a decir
+cuántas carpetas dejan de tenerla (el dato ya lo da la API; el aviso llega con
+la pantalla de archivos, PR5b).
+
 En una selección múltiple, las bloqueadas se quedan y las demás se eliminan;
 el diálogo avisa cuántas se quedan antes de confirmar, y el resultado dice
 cuántas se fueron y por qué se quedaron las otras.
@@ -443,9 +448,8 @@ F10.6 solo tienen la instrucción completa, y eso es lo que muestran.
 ## 7. Lo que conscientemente NO incluye en V1
 
 - **Video y audio.** Solo imágenes (sección 4).
-- **Documentos (PDF, texto).** Los adjuntos del chat siguen viviendo en su
-  chat. Los archivos de referencia de una carpeta llegan con las carpetas con
-  contexto (F12.7).
+- **Documentos (PDF, texto).** Los adjuntos del chat viven en su chat, y los
+  documentos de una carpeta, en su carpeta (F12.7). Ninguno aparece aquí.
 - **Carpetas, etiquetas o álbumes dentro de Biblioteca.** La organización es
   la búsqueda y los filtros.
 - **Publicaciones de texto.** Biblioteca guarda medios (sección 1).
@@ -482,9 +486,12 @@ a las imágenes sueltas. El botón de «Tus ejemplos» que decía "Elegir de
 Biblioteca" pasa a "Elegir de tus publicadas": un ejemplo de voz es un post,
 no una imagen (ver `presencia-configuracion-voz-de-marca.md`).
 
-**Con Carpetas (F12.7):** los archivos de una carpeta van a salir de aquí. Por
-eso desde F12 una imagen no depende de ningún chat ni de ninguna card para
-existir. Las carpetas no se construyen en esta fase.
+**Con Carpetas (F12.7):** las imágenes de una carpeta salen de aquí. La carpeta
+las cita, no las copia: quitar una de la carpeta la deja en Biblioteca, y
+eliminarla de Biblioteca la saca de la carpeta. Estar en una carpeta no la pone
+"en uso": ese estado habla de publicaciones. Los documentos (PDF, .md, .txt,
+.csv, .json) se suben a la carpeta y no pasan por Biblioteca. Ver
+`presencia-chat.md`, "Las carpetas tipo Projects".
 
 ---
 

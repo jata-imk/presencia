@@ -3,6 +3,7 @@ import {
   parsePageRange,
   sameAttachmentName,
   pdfPages,
+  textParts,
   textView,
   viewCost,
   VIEW_TEXT_CHARS,
@@ -17,7 +18,6 @@ const pdf = (pages: string[], over: Partial<ViewableAttachment> = {}): ViewableA
   scanned: false,
   extractedText: pages.map((text, i) => `[Página ${String(i + 1)}]\n${text}`).join("\n\n"),
   truncated: false,
-  tokenEstimate: 100,
   ...over,
 });
 
@@ -103,19 +103,51 @@ describe("textView", () => {
     expect(textView(MENU, "4").missing).toBeNull();
   });
 
-  it("un texto sin páginas: el inicio, hasta el tope", () => {
-    const csv: ViewableAttachment = {
+  describe("un texto sin páginas", () => {
+    const texto = (extractedText: string, truncated = false): ViewableAttachment => ({
       kind: "text",
       pages: null,
       scanned: false,
-      extractedText: "mes,piezas\n".repeat(5_000),
-      truncated: false,
-      tokenEstimate: 15_000,
-    };
-    const view = textView(csv);
-    expect(view.text.length).toBe(VIEW_TEXT_CHARS);
-    expect(view.seen).toBeNull();
-    expect(view.cut).toBe(true);
+      extractedText,
+      truncated,
+    });
+
+    it("si cabe, completo, aunque le pidan una página", () => {
+      for (const pages of [undefined, "1", "9"]) {
+        expect(textView(texto("Latte: $58"), pages)).toMatchObject({
+          text: "Latte: $58",
+          seen: null,
+          total: null,
+          cut: false,
+          missing: null,
+        });
+      }
+    });
+
+    it("si no cabe, se abre por partes y entre todas está completo", () => {
+      const csv = texto("mes,piezas\n".repeat(6_000) + "última,fila");
+      const primera = textView(csv);
+      expect(primera).toMatchObject({ seen: "1", total: 3, cut: true });
+      expect(primera.text.length).toBeLessThanOrEqual(VIEW_TEXT_CHARS);
+      // Ninguna fila queda partida entre dos partes.
+      expect(primera.text.endsWith("mes,piezas\n")).toBe(true);
+      const ultima = textView(csv, "3");
+      expect(ultima).toMatchObject({ seen: "3", total: 3, cut: false });
+      expect(ultima.text).toContain("última,fila");
+      expect(["1", "2", "3"].map((p) => textView(csv, p).text).join("")).toBe(csv.extractedText);
+      expect(textView(csv, "7")).toMatchObject({ missing: "no_existe", total: 3 });
+    });
+
+    it("la última parte de uno que se guardó recortado lo dice", () => {
+      expect(textView(texto("a\n".repeat(20_000), true), "2").cut).toBe(true);
+    });
+
+    it("una sola línea larguísima no parte un emoji", () => {
+      const linea = "x".repeat(VIEW_TEXT_CHARS - 1) + "🌮".repeat(10);
+      const parts = textParts(linea);
+      expect(parts.join("")).toBe(linea);
+      expect(parts[0]).toBe("x".repeat(VIEW_TEXT_CHARS - 1));
+    });
   });
 });
 
@@ -130,7 +162,6 @@ describe("viewCost", () => {
           scanned: false,
           extractedText: null,
           truncated: false,
-          tokenEstimate: 1_600,
         },
         null,
       ),
@@ -143,7 +174,6 @@ describe("viewCost", () => {
           scanned: true,
           extractedText: null,
           truncated: false,
-          tokenEstimate: 36_000,
         },
         null,
       ),

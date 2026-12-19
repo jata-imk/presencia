@@ -19,6 +19,7 @@ const CARPETA: FolderDto = {
   memoryScope: "folder",
   brandVoiceId: "voz-ceiba",
   chatCount: 1,
+  fileCount: 0,
   createdAt: "2026-12-15T17:00:00.000Z",
 };
 

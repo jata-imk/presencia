@@ -58,6 +58,7 @@ const asset = (over: Partial<LibraryAssetDto> = {}): LibraryAssetDto => ({
   bornInCard: card(),
   bornInLibrary: false,
   uses: [],
+  folders: [],
   state: "discarded",
   ...over,
 });

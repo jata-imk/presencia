@@ -448,7 +448,15 @@ describe("MemoryService", { timeout: 60_000 }, () => {
       const { FoldersRepository } = await import("../folders/folders.repository.js");
       const { FoldersService } = await import("../folders/folders.service.js");
       // Sin voz propia en estas carpetas: el servicio de voz no se usa.
-      folderService = new FoldersService(dbService, new FoldersRepository(), {} as never);
+      folderService = new FoldersService(
+        dbService,
+        new FoldersRepository(),
+        {} as never,
+        {
+          documentKeys: () => Promise.resolve([]),
+          deleteObjects: () => Promise.resolve(),
+        } as never,
+      );
     });
 
     beforeEach(async () => {

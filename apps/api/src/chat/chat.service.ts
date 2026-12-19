@@ -30,6 +30,9 @@ import { chargeUsageOf, getRateCard } from "../credits/rate-card.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import { isUniqueViolation } from "../db/pg-error.js";
 import { env } from "../env.js";
+import { FolderFileDigestService } from "../folder-files/folder-file-digest.service.js";
+import { FolderFilesService } from "../folder-files/folder-files.service.js";
+import { buildViewFolderFileTool } from "../folder-files/view-folder-file.tool.js";
 import { FoldersService } from "../folders/folders.service.js";
 import { ImageGenerationService } from "../images/image-generation.service.js";
 import { buildCreateImageTool } from "../images/image.tool.js";
@@ -65,6 +68,7 @@ import { readPromptLayers, type ChatLayers } from "./prompt-layers.js";
 import { assembleSystemPrompt } from "./system-prompt.js";
 import { TurnCards } from "./turn-cards.js";
 import { buildReadLinkTool } from "../web/read-link.tool.js";
+import { createViewBudget } from "../attachments/file-viewer.js";
 import { buildViewAttachmentTool } from "../attachments/view-attachment.tool.js";
 import { WebReadDigestService } from "../web/web-read-digest.service.js";
 import { WebReadsService } from "../web/web-reads.service.js";
@@ -81,7 +85,8 @@ import type { MessageChannel } from "./chat.repository.js";
 // Los topes por turno de cada tool (no este número) acotan el costo: un paso
 // que no se usa no cuesta. F10.11: volver a ver adjuntos (hasta 3) no sube el
 // número: en la práctica comparte paso (varias en paralelo) o va solo, sin
-// búsquedas, y el tope de esa tool acota su costo igual que los otros.
+// búsquedas, y el tope de esa tool acota su costo igual que los otros. F12.7:
+// abrir archivos de la carpeta tampoco: comparte ese mismo tope (file-viewer.ts).
 // Si el modelo agota este presupuesto a mitad de una tool call, onEnd lo
 // detecta (steps.length === MAX_AGENT_STEPS + finishReason "tool-calls") y
 // lo loguea — el turno se persiste igual, truncado, sin bloquear al usuario.
@@ -136,6 +141,8 @@ export class ChatService {
     @Inject(WebReadDigestService) private readonly webReadDigests: WebReadDigestService,
     @Inject(WebSearchService) private readonly webSearch: WebSearchService,
     @Inject(ImageGenerationService) private readonly images: ImageGenerationService,
+    @Inject(FolderFilesService) private readonly folderFiles: FolderFilesService,
+    @Inject(FolderFileDigestService) private readonly folderFileDigests: FolderFileDigestService,
     @Inject(ChatEvents) private readonly events: ChatEvents,
   ) {}
 
@@ -710,19 +717,22 @@ export class ChatService {
     // del resumen y las de la ventana se leen de una sola vez. `history` no
     // se toca: la UI y lo que se persiste siguen siendo la conversación
     // completa.
-    const [liveCards, attachmentRows, webReadRows, imageGenerations] = await Promise.all([
-      this.loadLiveCardsByIds(userId, cardIdsForContext(history, summary)),
-      // F10.9: las filas de los adjuntos de la ventana (sin bytes todavía).
-      this.attachments.forContext(userId, attachmentIdsForContext(history, summary)),
-      // F10.10: las de las páginas leídas, de una sola vez.
-      this.webReads.forContext(userId, webReadIdsForContext(history, summary)),
-      // F12 PR11a-2b: el estado de hoy de las imágenes propuestas (también las
-      // del tramo resumido). Solo si el chat tiene alguna: los demás no pagan
-      // la lectura.
-      imageProposalIdsIn(history).length > 0
-        ? this.images.forChatContext(userId, chatId)
-        : Promise.resolve(new Map<string, ImageForContext>()),
-    ]);
+    const [liveCards, attachmentRows, webReadRows, imageGenerations, folderFiles] =
+      await Promise.all([
+        this.loadLiveCardsByIds(userId, cardIdsForContext(history, summary)),
+        // F10.9: las filas de los adjuntos de la ventana (sin bytes todavía).
+        this.attachments.forContext(userId, attachmentIdsForContext(history, summary)),
+        // F10.10: las de las páginas leídas, de una sola vez.
+        this.webReads.forContext(userId, webReadIdsForContext(history, summary)),
+        // F12 PR11a-2b: el estado de hoy de las imágenes propuestas (también las
+        // del tramo resumido). Solo si el chat tiene alguna: los demás no pagan
+        // la lectura.
+        imageProposalIdsIn(history).length > 0
+          ? this.images.forChatContext(userId, chatId)
+          : Promise.resolve(new Map<string, ImageForContext>()),
+        // F12.7: el índice de los archivos de la carpeta del chat, si está en una.
+        this.folderFiles.indexForChat(userId, chatId),
+      ]);
     const context = assembleContext(
       history,
       summary,
@@ -770,6 +780,13 @@ export class ChatService {
         .map((row) => row.id),
       trace.runId,
     );
+    // F12.7: la de un archivo de la carpeta se pide al agregarlo; aquí, la que
+    // no se encoló o no salió, con la misma espera de un día.
+    void this.folderFileDigests.enqueue(
+      userId,
+      folderFiles.filter((file) => digestDue(file)).map((file) => file.id),
+      { chatId, runId: trace.runId },
+    );
     const modelHistory = context.messages;
     const memoryEnabled = await memoryEnabledPromise;
     // Voz de marca (F4): null durante el onboarding, para cuentas viejas sin
@@ -779,6 +796,15 @@ export class ChatService {
     // va antes de las tools porque la de memoria dice dónde busca.
     const layers = await layersPromise;
     const folderOnly = layers.folder?.memoryScope === "folder";
+    // ADR-029: un solo tope por mensaje para las dos tools que abren archivos.
+    const viewBudget = createViewBudget();
+    const folderFileTool = buildViewFolderFileTool({
+      userId,
+      chatId,
+      service: this.folderFiles,
+      budget: viewBudget,
+      offered: folderFiles.length > 0,
+    });
     const tools = {
       ...buildPublicationCardTools({
         userId,
@@ -867,21 +893,35 @@ export class ChatService {
       // ni tienta al modelo. Sin fee propio: los bytes se cobran como tokens
       // de entrada del turno.
       ...(context.hiddenAttachments
-        ? buildViewAttachmentTool({ userId, chatId, service: this.attachments })
+        ? buildViewAttachmentTool({
+            userId,
+            chatId,
+            service: this.attachments,
+            budget: viewBudget,
+          })
         : {}),
+      // F12.7: abrir un archivo de la carpeta. Solo si tiene alguno.
+      ...(folderFiles.length > 0 ? folderFileTool : {}),
     };
 
     // F10.10: la fecha de hoy va al final (today.ts dice por qué). F11: el
     // apéndice del canal va antes de ella; F12.7: la carpeta, antes del canal
     // (system-prompt.ts).
-    const system = assembleSystemPrompt(layers, channel, todayInstruction(new Date(), timezone));
+    const system = assembleSystemPrompt(
+      { ...layers, folderFiles },
+      channel,
+      todayInstruction(new Date(), timezone),
+    );
     // F10.9: los bytes de los adjuntos que sobrevivieron al techo, al final.
     // F10.10: con las tools, para que las páginas leídas en turnos anteriores
     // pasen por el `toModelOutput` de leer_enlace, que les da forma a lo que la
-    // dieta (web-read-context.ts) ya les pegó: el texto o una línea.
+    // dieta (web-read-context.ts) ya les pegó: el texto o una línea. F12.7: la
+    // de los archivos de la carpeta va siempre aquí, aunque este turno no la
+    // ofrezca: un chat que salió de la carpeta conserva lo que abrió antes, y
+    // sin su `toModelOutput` el modelo leería el JSON crudo de la referencia.
     const modelMessages = await convertToModelMessages(
       await this.attachments.materialize(modelHistory, attachmentRows),
-      { tools },
+      { tools: { ...tools, ...folderFileTool } },
     );
 
     // Cortado mientras se armaba el turno (F10.8.2): no hay a quién responder.

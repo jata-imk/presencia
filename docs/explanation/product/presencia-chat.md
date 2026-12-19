@@ -1509,14 +1509,27 @@ sin inventar datos.
 - **Su memoria** (F12.7 PR4): compartida con los demás chats
   (el default) o «Solo esta carpeta». Ver "La memoria entre
   chats".
+- **Sus archivos** (F12.7 PR5a, por ahora solo en la API; la
+  pantalla llega en el PR5b): hasta 20 por carpeta, entre
+  documentos que se suben (PDF, .md, .txt, .csv, .json, de
+  hasta 25 MB) e imágenes que se eligen de Biblioteca. El
+  asistente ve en cada turno la lista, con una línea de qué
+  hay en cada uno, y abre el que necesita: "¿en cuánto está
+  la marquesita?" lo contesta leyendo el menú. Solo alcanza
+  los de la carpeta en la que está el chat; si el chat sale,
+  ya no los puede abrir. También por Telegram. Un archivo se
+  puede usar en cuanto termina de subir; su descripción se
+  prepara después y cuenta para la cuota una sola vez.
 - **Mover un chat** lleva su memoria con él, también lo
   viejo. Si entra a una carpeta con memoria propia, los demás
   chats dejan de recordarlo; si sale, ya lo pueden recordar.
   El modal lo dice antes de mover, y regresarlo lo deshace.
 - **Eliminar la carpeta** (F12.7 PR2), desde el «···» de su
   pantalla y con confirmación: se borran la carpeta, sus
-  instrucciones y su voz propia, y sus chats no: vuelven a
-  Recientes y ya no usan su contexto. Si su memoria era solo
+  instrucciones, su voz propia y los documentos que se
+  subieron a ella (sus imágenes se quedan en Biblioteca), y
+  sus chats no: vuelven a Recientes y ya no usan su contexto.
+  Si su memoria era solo
   de la carpeta, el modal trae un switch, "Olvidar lo que se
   dijo en sus chats", prendido (decisión de Jose,
   2026-12-19): borrar la carpeta no abre lo que estaba
@@ -1524,8 +1537,8 @@ sin inventar datos.
   se escriba en ellos después se recuerda como en cualquier
   otro. Apagado, esa memoria pasa a ser compartida.
 
-**Lo que llega en F12.7:** sus archivos: documentos subidos
-e imágenes de Biblioteca (PR5), y el resumen de memoria por carpeta (PR6 y PR7).
+**Lo que llega en F12.7:** la pantalla de sus archivos
+(PR5b) y el resumen de memoria por carpeta (PR6 y PR7).
 
 ### El banner de contexto en conversaciones de carpeta
 
@@ -1544,7 +1557,7 @@ IA aplica el tono específico de ese cliente.
 **Por qué es expandible:** Click muestra qué exactamente
 tiene la carpeta: un extracto de sus instrucciones, qué voz
 usa, qué memoria, y «Ver carpeta». Transparencia total. Sus
-archivos se suman en el PR5.
+archivos se suman en el PR5b.
 
 **Por qué siempre entra plegado:** un chat nace al mandar su
 primer mensaje, así que nunca se ve vacío, y abierto le

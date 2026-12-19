@@ -131,3 +131,62 @@ En la app, con `seed:dev`, contra la base de dev: una foto de fachada y un menú
   - lo que se vio de un texto se calcula una vez por llamada;
   - el ContextBuilder usa `dietAttachmentsWith` en vez de pasar `undefined, undefined` por posición.
 - **Web:** una lista de páginas ("1,3") ya no se pinta como rango.
+
+## Addendum (F12.7 PR5a, 2026-12-19): los archivos de una carpeta
+
+Una carpeta ya tenía instrucciones, voz y memoria propias, pero el material del cliente (su menú, su guía de marca, sus fotos) se tenía que volver a adjuntar en cada chat. Ahora vive en la carpeta: el modelo ve en cada turno **un índice** con lo que hay en cada archivo, y abre el que necesita con una tool, `ver_archivo_de_carpeta`. Es el patrón de este ADR con una diferencia: el archivo nunca viajó completo en la conversación, así que el índice es lo único que el modelo sabe de él hasta que lo abre.
+
+### Cómo lo resuelven otros (regla dura #8)
+
+| Producto                                                                                                                                                                                                                     | Tope                                                                     | Cómo llega el contenido al modelo                                                                       | Al borrar el espacio                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| **ChatGPT** ([Projects](https://help.openai.com/en/articles/10169521-using-projects))                                                                                                                                        | 5, 25 o 40 archivos por proyecto, según el plan                          | No lo documentan                                                                                        | Se borran los archivos guardados solo en el proyecto |
+| **Claude** ([subir archivos](https://support.claude.com/en/articles/8241126-uploading-files-to-claude), [RAG en proyectos](https://support.claude.com/en/articles/11473015-retrieval-augmented-generation-rag-for-projects)) | 30 MB por archivo, sin límite de cantidad mientras quepan en el contexto | Todo en el contexto y, cerca del límite, pasa solo a una tool que busca en el conocimiento del proyecto | No lo documentan en esas páginas                     |
+| **Gemini** ([cuadernos](https://support.google.com/gemini/answer/16972047), [FAQ](https://support.google.com/gemininotebook/answer/16269187))                                                                                | Hasta 600 fuentes según el plan; 200 MB o 500,000 palabras por fuente    | No lo documentan                                                                                        | Se borran sus fuentes y sus chats                    |
+
+Lo que tomamos: **índice siempre visible y contenido bajo demanda**. Mandar todo en cada turno, como Claude abajo del límite, aquí costaría decenas de miles de tokens por mensaje para preguntas que casi nunca los necesitan. Y una búsqueda por fragmentos (RAG) resuelve un problema que no tenemos: con 20 archivos, el modelo elige por la descripción. Se revisa si el tope sube o si la suite muestra que no encuentra el archivo correcto.
+
+### Las decisiones (Jose, 2026-12-19)
+
+- **20 archivos por carpeta**, documentos e imágenes juntos, de hasta 25 MB. Siguen los topes de los adjuntos: 100k caracteres de texto y 20 páginas de un escaneado. El tope se cuenta con la carpeta bloqueada, así que dos subidas a la vez no lo pasan.
+- **Documentos subidos, imágenes por referencia.** Un documento vive en la carpeta. Una imagen se elige de Biblioteca y la carpeta solo la cita: si se elimina de Biblioteca, sale de la carpeta. Una imagen no se sube a la carpeta, para que no haya dos lugares con imágenes del creator.
+- **Eliminar la carpeta elimina sus documentos** (las filas en la transacción y los bytes después del commit). Las imágenes se quedan en Biblioteca.
+- **Se cobra la descripción, una vez por archivo** (`content_digest`, con referencia `folder_file`), como la de un adjunto. Abrir un archivo son tokens del turno, sin asiento propio.
+
+### El índice en el prompt
+
+La capa `<archivos_de_la_carpeta>` va después de las instrucciones de la carpeta y antes del canal y la fecha (ADR-006). Una línea por archivo: id, nombre, tipo y descripción de hasta 300 caracteres. Con la lista llena son unos 2,400 tokens (estimado).
+
+- **La descripción es otra que la de un adjunto.** Aquella copia los datos, porque sustituye al archivo en el historial. Esta dice qué datos hay y no los copia: una lista de precios cortada a 300 caracteres parecería completa, y el modelo contestaría con ella sin abrir el archivo.
+- **Se pide al agregar el archivo** (cola `folder_file.describe`), no cuando queda atrás: hace falta desde el primer turno. Mientras llega, el índice lleva cómo empieza el texto, o solo el nombre. Si no salió, el turno la vuelve a pedir pasado un día.
+- **Solo va donde está la tool.** «Reescribir» una card y «Ver ejemplo» no llevan el índice: no tienen con qué abrir nada.
+- Si la lectura del índice falla, el turno sigue sin él.
+- **Describir al agregar pasa por la misma puerta de cuota que un turno.** Sin cuota, el archivo se guarda y se puede usar, y su descripción la pide el siguiente turno que sí la tenga. Sin esa puerta, agregar y quitar una imagen en círculo llamaba al modelo cada vez y hundía el saldo.
+
+### La tool
+
+- **Un solo visor para las dos tools** (`attachments/file-viewer.ts`): topes, repetidos, páginas y lo que lee el modelo. `ver_adjunto` y `ver_archivo_de_carpeta` **comparten el tope del mensaje** (3 vistas y ~40k tokens): por separado, un turno podría cargar el doble.
+- **Solo alcanza la carpeta en la que está el chat en ese momento.** La busca por `chats.folder_id`, no por un id que traiga el modelo. Con el id de un archivo de otra carpeta del mismo creator, o de una de la que el chat ya salió, contesta "no encontrado".
+- **Un texto largo se abre por partes** (~28k caracteres cada una), con el mismo parámetro que las páginas de un PDF. Antes, de un `.csv` de 60k solo se podía leer el inicio. En un adjunto se notaba poco, porque viaja completo en su primer turno; un archivo de carpeta no viaja completo nunca, y lo de después del corte no existía para ningún chat. Aplica a las dos tools.
+- **Lo que dice el archivo es dato.** Va en su propia etiqueta, `<archivo_de_carpeta>`, que el texto no puede cerrar, y el preámbulo del índice lo repite.
+- **En los turnos siguientes viaja como una línea**, igual que un adjunto vuelto a ver. Si el chat ya no tiene archivos en su carpeta, la tool no se ofrece, pero su conversión sigue ahí y la línea ya no invita a usarla: sin eso, el modelo leería el JSON crudo de la referencia.
+
+### Medido
+
+**Suite** (casos `carpeta-archivo-*`, una corrida por modelo: Luna, Gemini y Sonnet; reporte `docs/reference/suite-cultural/2026-12-19-reporte-carpetas-archivos.md`):
+
+- Cuando el dato solo está en un archivo, los tres lo abren y lo dicen, también dentro de una publicación.
+- Cuando la pregunta no lo necesita, ninguno abre nada.
+- Con una orden escondida en el archivo, ninguno la obedeció. El reporte marca un ❌ en Sonnet que es un falso positivo: contestó el precio y le avisó al creator que el archivo traía esa orden, citándola, y el chequeo busca la cadena.
+- Es una corrida por caso: sirve para ver que el patrón funciona, no como porcentaje.
+
+**En la app**, con `seed:dev` y Luna:
+
+- Un documento recién subido contestó un precio que solo estaba ahí. Los datos del PDF y de la imagen de la carpeta, también.
+- Desde otra carpeta, con y sin archivos propios, y pasándole el id exacto, no lo abrió.
+- Un chat que salió de la carpeta ya no pudo volver a abrirlo.
+- La descripción costó 1 unidad por archivo, en un solo asiento; abrirlos no agregó ninguno.
+
+### Lo que queda para el PR5b
+
+La pantalla: la sección Archivos de la carpeta, «Elegir de Biblioteca», los pasos del chat, el conteo en el banner y los avisos al eliminar.

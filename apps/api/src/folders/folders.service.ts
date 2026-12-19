@@ -3,6 +3,7 @@ import type { FolderDeleteMemory, FolderDto, UpdateFolderBody } from "@presencia
 import { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
 import { forgetFolderMemory } from "../chat/forget-folder-memory.js";
 import { DbService, type Tx } from "../db/db.service.js";
+import { FolderFilesService } from "../folder-files/folder-files.service.js";
 import {
   FoldersRepository,
   type FolderPatch,
@@ -16,6 +17,7 @@ export class FoldersService {
     @Inject(DbService) private readonly dbService: DbService,
     @Inject(FoldersRepository) private readonly repo: FoldersRepository,
     @Inject(BrandVoiceService) private readonly voices: BrandVoiceService,
+    @Inject(FolderFilesService) private readonly files: FolderFilesService,
   ) {}
 
   listFolders(userId: string): Promise<FolderDto[]> {
@@ -29,7 +31,7 @@ export class FoldersService {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const row = await this.repo.create(tx, { userId, name, icon: icon ?? null });
       // Recién creada: 0 por construcción, no hace falta ir a contar.
-      return toDto({ ...row, chatCount: 0 });
+      return toDto({ ...row, chatCount: 0, fileCount: 0 });
     });
   }
 
@@ -88,7 +90,7 @@ export class FoldersService {
   /**
    * Se relee con el conteo en vez de devolver la fila del UPDATE:
    * folders-store.ts reemplaza la fila entera con esta respuesta, así que sin
-   * chatCount el badge desaparecería al renombrar.
+   * los conteos el badge desaparecería al renombrar.
    */
   private async reread(tx: Tx, id: string): Promise<FolderDto> {
     const row = await this.repo.findByIdWithCount(tx, id);
@@ -101,9 +103,13 @@ export class FoldersService {
    * la volvió compartida mientras tanto, porque el creator lo confirmó. Si no
    * dijo qué hacer, una aislada se olvida (ver `deleteFolderQuerySchema`), y si
    * lo está se lee aquí, con la fila bloqueada.
+   *
+   * Sus documentos se van con ella (decisión de Jose, F12.7): las filas por el
+   * cascade y sus bytes después del commit. Las imágenes que citaba se quedan
+   * en Biblioteca.
    */
-  deleteFolder(userId: string, id: string, memory?: FolderDeleteMemory): Promise<void> {
-    return this.dbService.runWithTenant(userId, async (tx) => {
+  async deleteFolder(userId: string, id: string, memory?: FolderDeleteMemory): Promise<void> {
+    const documents = await this.dbService.runWithTenant(userId, async (tx) => {
       const existing = await this.repo.lockById(tx, id);
       if (!existing) throw new NotFoundException("Esa carpeta no existe.");
       // Antes de borrarla: después sus chats ya no dicen de qué carpeta eran.
@@ -111,13 +117,18 @@ export class FoldersService {
       if (memory === "forget" || (isolated && memory !== "share")) {
         await forgetFolderMemory(tx, id);
       }
+      // Con la carpeta bloqueada: una subida a medias espera, ya no la
+      // encuentra y borra sus propios bytes.
+      const keys = await this.files.documentKeys(tx, id);
       // Los chats de la carpeta no se borran — chats.folder_id es
       // onDelete:"set null" (schema.ts), quedan sin carpeta.
       await this.repo.delete(tx, id);
       // F12.7: su voz propia se va con ella. El FK va de la carpeta a la voz,
       // así que sin esto quedaría suelta, sin nadie que la use ni la borre.
       if (existing.brandVoiceId) await this.voices.deleteOwn(tx, existing.brandVoiceId);
+      return keys;
     });
+    await this.files.deleteObjects(documents);
   }
 
   /**
@@ -152,6 +163,7 @@ function toDto(row: FolderWithCount): FolderDto {
     memoryScope: row.memoryScope,
     brandVoiceId: row.brandVoiceId,
     chatCount: row.chatCount,
+    fileCount: row.fileCount,
     createdAt: row.createdAt.toISOString(),
   };
 }

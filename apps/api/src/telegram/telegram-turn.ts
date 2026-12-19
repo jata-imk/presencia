@@ -6,6 +6,7 @@ import {
   NETWORK_LABELS,
   READ_LINK_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
   domainOfUrl,
   normalizeAttachmentRef,
@@ -70,6 +71,10 @@ export function stepLine(name: string, input: unknown): string {
   if (name === VIEW_ATTACHMENT_TOOL_NAME) {
     const ref = normalizeAttachmentRef(field(input, "adjunto") ?? "");
     return `Volviendo a ver ${ref && !LOOKS_LIKE_ID.test(ref) ? ref : "un adjunto"}…`;
+  }
+  if (name === VIEW_FOLDER_FILE_TOOL_NAME) {
+    const ref = normalizeAttachmentRef(field(input, "archivo") ?? "");
+    return `Abriendo ${ref && !LOOKS_LIKE_ID.test(ref) ? ref : "un archivo de la carpeta"}…`;
   }
   if (name === MEMORY_TOOL_NAME) return "Buscando en tus otros chats…";
   if (CARD_TOOLS.has(name)) {

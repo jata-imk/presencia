@@ -13,6 +13,7 @@ import {
 } from "./attachments.js";
 import type { BrandVoiceForPrompt } from "@presencia/shared";
 import type { FolderForPrompt } from "../../src/chat/system-prompt.js";
+import type { SuiteFolderFile } from "./folder-files.js";
 import type { SuiteConversation, SuiteFile } from "./history.js";
 
 export interface CulturalPrompt {
@@ -98,6 +99,16 @@ export interface CulturalPrompt {
    * (`folderLayer`), como en producción (folder-prompts.ts).
    */
   folder?: FolderForPrompt;
+  /**
+   * F12.7: los archivos de esa carpeta. El sistema lleva su índice y el caso,
+   * la tool ver_archivo_de_carpeta (folder-files.ts).
+   */
+  folderFiles?: SuiteFolderFile[];
+  /**
+   * F12.7: si debe abrir un archivo de la carpeta (true) o no (false). Sin el
+   * campo, no se mide.
+   */
+  expectsFolderFile?: boolean;
   /**
    * F12.7: la voz del caso, cuando lo que mide depende de ella (los datos
    * fijos contra las instrucciones de la carpeta). Corre solo con ella, sin

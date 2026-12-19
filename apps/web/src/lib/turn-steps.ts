@@ -230,9 +230,17 @@ function viewName(part: StepPart): string {
   return asked && !LOOKS_LIKE_ID.test(asked) ? asked : "un adjunto";
 }
 
-/** "pág. 4", "págs. 3–5"; con el total si se sabe ("pág. 9 de 6"). */
-function pagesMeta(pages: string | null | undefined, total?: number | null): string | undefined {
+/**
+ * "pág. 4", "págs. 3–5"; con el total si se sabe ("pág. 9 de 6"). Un texto
+ * largo no tiene páginas: se abre por partes ("parte 2 de 4", F12.7).
+ */
+function pagesMeta(
+  pages: string | null | undefined,
+  total?: number | null,
+  kind?: ViewAttachmentOutput["tipo"],
+): string | undefined {
   if (!pages) return undefined;
+  if (kind === "text") return `parte ${pages.trim()}${total ? ` de ${String(total)}` : ""}`;
   // Una lista ("1,3") no es un rango: va tal cual.
   const range = /^\s*(\d+)\s*(?:-|–|—|a|al)\s*(\d+)\s*$/i.exec(pages);
   const label = range ? `págs. ${range[1]!}–${range[2]!}` : `pág. ${pages.trim()}`;
@@ -244,7 +252,7 @@ function viewStep(part: StepPart, streaming: boolean): TurnStep {
   if (part.state === "output-available") {
     const out = part.output as ViewAttachmentOutput;
     if (out.estado === "ok") {
-      const pages = pagesMeta(out.paginas, out.totalPaginas);
+      const pages = pagesMeta(out.paginas, out.totalPaginas, out.tipo);
       return out.recortado
         ? {
             kind: "view",
@@ -258,7 +266,7 @@ function viewStep(part: StepPart, streaming: boolean): TurnStep {
       return {
         kind: "view",
         state: "fail",
-        text: `No pude ver ${pagesMeta(out.paginas) ?? "esa página"} de ${name}${out.totalPaginas ? ` (tiene ${String(out.totalPaginas)})` : ""}`,
+        text: `No pude ver ${pagesMeta(out.paginas, null, out.tipo) ?? "esa página"} de ${name}${out.totalPaginas ? ` (tiene ${String(out.totalPaginas)})` : ""}`,
         reason: "sin_pagina",
       };
     }

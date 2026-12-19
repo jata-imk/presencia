@@ -149,7 +149,12 @@ describe("CardRewriteService", () => {
     const credits = new CreditsService(dbService, new CreditsRepository());
     const cardsRepo = new CardsRepository();
     const content = new CardContentService(dbService, cardsRepo, new CardVersionsRepository());
-    const carpetas = new FoldersService(dbService, new FoldersRepository(), {} as never);
+    const carpetas = new FoldersService(
+      dbService,
+      new FoldersRepository(),
+      {} as never,
+      { documentKeys: () => Promise.resolve([]), deleteObjects: () => Promise.resolve() } as never,
+    );
 
     crear = (respuesta, capturar, tardaMs) => {
       const ai = {

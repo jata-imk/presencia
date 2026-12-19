@@ -110,8 +110,12 @@ async function seed(): Promise<void> {
     logAnaliticas(
       await dbService.runWithTenant(yaExiste.id, (tx) => seedAnaliticas(tx, yaExiste.id)),
     );
-    // F12.7: la carpeta con contexto vuelve con sus instrucciones y su voz de ejemplo.
-    logCarpetas(await dbService.runWithTenant(yaExiste.id, (tx) => seedCarpetas(tx, yaExiste.id)));
+    // F12.7: la carpeta con contexto vuelve con sus instrucciones, su voz y sus archivos de ejemplo.
+    logCarpetas(
+      await dbService.runWithTenant(yaExiste.id, (tx) =>
+        seedCarpetas(tx, yaExiste.id, buildAssetStorage()),
+      ),
+    );
     printCredentials();
     return;
   }
@@ -207,7 +211,7 @@ async function seed(): Promise<void> {
     const biblioteca = await seedBiblioteca(tx, user.id, buildAssetStorage());
     const imagenChat = await seedImagenChat(tx, user.id, buildAssetStorage());
     const analiticas = await seedAnaliticas(tx, user.id);
-    const carpetas = await seedCarpetas(tx, user.id);
+    const carpetas = await seedCarpetas(tx, user.id, buildAssetStorage());
 
     return { rows, ritmo, estados, vozViva, biblioteca, imagenChat, analiticas, carpetas };
   });
@@ -518,8 +522,9 @@ function logTurnStates(count: number): void {
 function logCarpetas(sembradas: CarpetasSembradas): void {
   console.log(
     `· Carpeta "${sembradas.folder}" con instrucciones (su WhatsApp y su hashtag), voz propia ` +
-      `(${String(sembradas.edits)} publicaciones editadas para su propuesta) y ` +
-      `${String(sembradas.chats)} chat: un post nuevo ahí debe usar los datos del café.`,
+      `(${String(sembradas.edits)} publicaciones editadas para su propuesta), ` +
+      `${String(sembradas.files)} archivos y ${String(sembradas.chats)} chat: un post nuevo ahí debe usar ` +
+      "los datos del café, y el precio de la marquesita de cajeta solo está en su menú.",
   );
 }
 

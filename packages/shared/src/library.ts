@@ -99,6 +99,12 @@ export interface LibraryAssetDto {
   bornInLibrary: boolean;
   /** Las cards que hoy la tienen puesta (ella o un recorte suyo). */
   uses: LibraryCardRef[];
+  /**
+   * F12.7: las carpetas que la tienen entre sus archivos. No es un uso en una
+   * publicación (no cambia `state`): eliminarla la saca de ellas, y la
+   * confirmación lo avisa.
+   */
+  folders: { id: string; name: string }[];
   state: LibraryState;
 }
 

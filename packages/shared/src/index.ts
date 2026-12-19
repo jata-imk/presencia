@@ -8,6 +8,7 @@ export * from "./channels.js";
 export * from "./chat-image-versions.js";
 export * from "./chat.js";
 export * from "./credits.js";
+export * from "./folder-files.js";
 export * from "./folders.js";
 export * from "./frases-de-hallazgo.js";
 export * from "./image-styles.js";

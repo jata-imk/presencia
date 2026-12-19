@@ -112,6 +112,7 @@ export function toLibraryDto(row: LibraryRow): LibraryAssetDto {
     bornInCard,
     bornInLibrary: row.gen_origin === "library",
     uses: row.usos,
+    folders: row.carpetas,
     state: stateOf(row),
   };
 }
@@ -208,7 +209,8 @@ export class LibraryService {
    * - Con una edición en curso que parte de ella, tampoco: la edición la
    *   necesita hasta que termina.
    *
-   * Los recortes de carrusel se van con su original. Los archivos de R2 se
+   * Si una carpeta la tiene entre sus archivos, sale de ella (F12.7, el cascade
+   * de `folder_files.asset_id`). Los recortes de carrusel se van con su original. Los archivos de R2 se
    * borran después del commit, sin hacer fallar nada.
    */
   async remove(userId: string, ids: readonly string[]): Promise<LibraryDeleteResultDto> {

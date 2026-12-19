@@ -18,6 +18,7 @@ const folder = (id: string, extra: Partial<FolderDto> = {}): FolderDto => ({
   memoryScope: "shared",
   brandVoiceId: null,
   chatCount: 0,
+  fileCount: 0,
   createdAt: "2026-12-15T10:00:00.000Z",
   ...extra,
 });

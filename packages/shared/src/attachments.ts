@@ -128,7 +128,7 @@ export const ATTACHMENT_VIEWS_PER_TURN = 3;
 export const viewAttachmentInputSchema = z.object({
   /** El id que trae la línea del adjunto, o su nombre de archivo. */
   adjunto: z.string().trim().min(1).max(300),
-  /** Solo para un PDF con texto: una página ("4") o un rango ("3-5"). */
+  /** Un PDF con texto: una página ("4") o un rango ("3-5"). Un texto largo: la parte ("2"). */
   paginas: z.string().trim().max(20).optional(),
 });
 export type ViewAttachmentInput = z.infer<typeof viewAttachmentInputSchema>;

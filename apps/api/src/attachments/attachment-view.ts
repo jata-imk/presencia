@@ -7,11 +7,14 @@
 // - Un PDF con texto se puede pedir por páginas ("4", "3-5"): el texto ya
 //   trae las marcas `[Página N]` (attachment-content.ts). Sin rango, desde el
 //   inicio hasta el tope, por páginas enteras.
-// - Un texto sin páginas (.csv, .txt, .md, .json): el inicio, hasta el tope.
+// - Un texto sin páginas (.csv, .txt, .md, .json) que pasa del tope se parte
+//   en partes, que se piden igual (F12.7): si no, lo de después del tope no
+//   se podría leer nunca, y un archivo de carpeta no viaja completo ni una vez.
 
 import { normalizeAttachmentRef } from "@presencia/shared";
 import { safeName } from "../chat/attachment-context.js";
 import { IMAGE_TOKEN_ESTIMATE, PDF_PAGE_TOKEN_ESTIMATE } from "./attachment-content.js";
+import { sliceText } from "./attachment-digest.js";
 
 /** Lo más que se ve de un texto al volver a verlo: ~8k tokens a 3.5 caracteres por token. */
 export const VIEW_TEXT_CHARS = 28_000;
@@ -25,14 +28,13 @@ export const VIEW_TURN_TOKENS = 40_000;
 
 const CHARS_PER_TOKEN = 3.5;
 
-/** Lo que la tool necesita de una fila de message_attachments. */
+/** Lo que abrir un archivo necesita de su fila (message_attachments o folder_files). */
 export interface ViewableAttachment {
   kind: "image" | "text" | "pdf";
   pages: number | null;
   scanned: boolean;
   extractedText: string | null;
   truncated: boolean;
-  tokenEstimate: number;
 }
 
 export interface PageRange {
@@ -68,10 +70,35 @@ export function pdfPages(text: string): { page: number; text: string }[] {
   return pages;
 }
 
+/**
+ * Un texto sin páginas en partes de hasta `VIEW_TEXT_CHARS`, cortadas en un
+ * salto de línea para no partir una fila de una tabla. Juntas son el texto
+ * completo. Una sola si cabe.
+ */
+export function textParts(text: string): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > VIEW_TEXT_CHARS) {
+    const line = rest.lastIndexOf("\n", VIEW_TEXT_CHARS - 1) + 1;
+    // Sin un salto en la segunda mitad (un .json en una línea), se corta donde toque.
+    const part =
+      line > VIEW_TEXT_CHARS / 2 ? rest.slice(0, line) : sliceText(rest, VIEW_TEXT_CHARS);
+    parts.push(part);
+    rest = rest.slice(part.length);
+  }
+  if (rest.length > 0 || parts.length === 0) parts.push(rest);
+  return parts;
+}
+
 export interface TextView {
   text: string;
-  /** Las páginas que se ven ("4", "1-5"); null si el texto no tiene páginas. */
+  /**
+   * Las páginas de un PDF que se ven ("4", "1-5"), o la parte de un texto
+   * largo ("2"); null si el texto se ve de una vez.
+   */
   seen: string | null;
+  /** Cuántas páginas o partes tiene; null si el texto se ve de una vez. */
+  total: number | null;
   /** Hay más que no se ve: pasó del tope, o el archivo se guardó recortado. */
   cut: boolean;
   /** La última página que se ve va cortada: ella sola pasa del tope. */
@@ -82,7 +109,7 @@ export interface TextView {
    * texto se recortó en la subida antes de llegar a ella). null si hay algo.
    */
   missing: "no_existe" | "sin_texto" | "no_guardada" | null;
-  /** Hasta qué página se guardó el texto de un PDF; null si no es un PDF. */
+  /** Hasta qué página se guardó el texto de un PDF, o cuántas partes hay de un texto. */
   lastStored: number | null;
 }
 
@@ -97,7 +124,14 @@ export function textView(row: ViewableAttachment, pages?: string): TextView {
     const all = pdfPages(text);
     const lastStored = all.at(-1)?.page ?? 0;
     const range = pages ? parsePageRange(pages, row.pages) : null;
-    const empty = { text: "", seen: null, cut: false, sliced: false, lastStored };
+    const empty = {
+      text: "",
+      seen: null,
+      total: row.pages,
+      cut: false,
+      sliced: false,
+      lastStored,
+    };
     if (pages && !range) return { ...empty, missing: "no_existe" };
     const wanted = range ? all.filter((p) => p.page >= range.from && p.page <= range.to) : all;
     if (wanted.length === 0) {
@@ -112,7 +146,7 @@ export function textView(row: ViewableAttachment, pages?: string): TextView {
       const block = `[Página ${String(page.page)}]\n${page.text}`;
       if (kept.length > 0 && used + block.length > VIEW_TEXT_CHARS) break;
       sliced = block.length > VIEW_TEXT_CHARS;
-      kept.push({ page: page.page, text: block.slice(0, VIEW_TEXT_CHARS) });
+      kept.push({ page: page.page, text: sliceText(block, VIEW_TEXT_CHARS) });
       used += block.length + 2;
     }
     const first = kept[0]!.page;
@@ -120,6 +154,7 @@ export function textView(row: ViewableAttachment, pages?: string): TextView {
     return {
       text: kept.map((p) => p.text).join("\n\n"),
       seen: rangeLabel(first, last),
+      total: row.pages,
       // Quedaron páginas fuera por el tope, o se pidió más allá de lo guardado.
       cut:
         sliced ||
@@ -132,13 +167,20 @@ export function textView(row: ViewableAttachment, pages?: string): TextView {
       lastStored,
     };
   }
+  const parts = textParts(text);
+  const base = { sliced: false, missing: null, lastStored: parts.length };
+  // Cabe completo: las "páginas" que haya pedido el modelo no importan.
+  if (parts.length === 1) return { ...base, text, seen: null, total: null, cut: row.truncated };
+  const range = pages ? parsePageRange(pages, parts.length) : { from: 1, to: 1 };
+  const total = parts.length;
+  if (!range) return { ...base, text: "", seen: null, total, cut: false, missing: "no_existe" };
+  // De una en una: cada parte llega al tope. Si pidió "2-3", la nota dice cuál sigue.
   return {
-    text: text.slice(0, VIEW_TEXT_CHARS),
-    seen: null,
-    cut: row.truncated || text.length > VIEW_TEXT_CHARS,
-    sliced: false,
-    missing: null,
-    lastStored: null,
+    ...base,
+    text: parts[range.from - 1]!,
+    seen: String(range.from),
+    total,
+    cut: range.from < total || row.truncated,
   };
 }
 

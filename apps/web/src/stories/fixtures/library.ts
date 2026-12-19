@@ -44,6 +44,7 @@ const base = (n: number, over: Partial<LibraryAssetDto>): LibraryAssetDto => ({
   bornInCard: null,
   bornInLibrary: false,
   uses: [],
+  folders: [],
   state: "unused",
   ...over,
 });

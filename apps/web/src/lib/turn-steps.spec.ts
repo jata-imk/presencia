@@ -290,6 +290,11 @@ describe("F10.11: volver a ver un adjunto", () => {
       false,
     );
     expect(corto).toMatchObject({ state: "part", meta: "págs. 1–8, solo una parte" });
+    const [texto] = turnSteps(
+      [view(ID, { nombre: "precios.csv", tipo: "text", paginas: "2", totalPaginas: 4 })],
+      false,
+    );
+    expect(texto).toMatchObject({ state: "ok", meta: "parte 2 de 4" });
   });
 
   it("lo que no se pudo ver dice por qué, sin rojo", () => {

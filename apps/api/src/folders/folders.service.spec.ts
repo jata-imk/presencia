@@ -42,7 +42,13 @@ describe("FoldersService — voz propia", { timeout: 20_000 }, () => {
     const { FoldersService } = await import("./folders.service.js");
     dbService = new DbService();
     voices = new BrandVoiceService(dbService, new BrandVoiceRepository());
-    service = new FoldersService(dbService, new FoldersRepository(), voices);
+    service = new FoldersService(
+      dbService,
+      new FoldersRepository(),
+      voices,
+      // Sus archivos se prueban en folder-files.service.spec.ts.
+      { documentKeys: () => Promise.resolve([]), deleteObjects: () => Promise.resolve() } as never,
+    );
   }, 30_000);
 
   beforeEach(async () => {
