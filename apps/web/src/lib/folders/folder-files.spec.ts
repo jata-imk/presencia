@@ -9,10 +9,35 @@ import {
   filesLabel,
   folderDropVerdict,
   folderRoom,
+  savedDocument,
   uploadLine,
 } from "./folder-files.js";
+import { documento } from "../../stories/fixtures/folder-files.js";
 
 const file = (name: string, type = "", size = 1000) => ({ name, type, size });
+
+describe("savedDocument", () => {
+  const sent = file("menu.md", "", 4200);
+  const row = documento("menu.md", { id: "nuevo", sizeBytes: 4200 });
+
+  it("reconoce el que sí se guardó aunque la respuesta no llegara", () => {
+    expect(savedDocument([row], new Set(), sent)?.id).toBe("nuevo");
+    const largo = "a".repeat(300);
+    expect(
+      savedDocument([{ ...row, filename: largo.slice(0, 200) }], new Set(), {
+        name: largo,
+        size: 4200,
+      }),
+    ).toBeDefined();
+  });
+
+  it("no confunde uno igual que ya estaba, otro archivo ni una imagen", () => {
+    expect(savedDocument([row], new Set(["nuevo"]), sent)).toBeUndefined();
+    expect(savedDocument([{ ...row, sizeBytes: 4201 }], new Set(), sent)).toBeUndefined();
+    expect(savedDocument([{ ...row, filename: "otro.md" }], new Set(), sent)).toBeUndefined();
+    expect(savedDocument([{ ...row, assetId: "a" }], new Set(), sent)).toBeUndefined();
+  });
+});
 
 describe("documentProblem", () => {
   it("pasan los documentos, aunque el navegador no sepa su tipo", () => {

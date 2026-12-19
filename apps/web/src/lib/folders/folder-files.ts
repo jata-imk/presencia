@@ -47,6 +47,27 @@ export function documentProblem(file: Pick<File, "name" | "type" | "size">): str
   return null;
 }
 
+/**
+ * El documento de un intento que falló sin respuesta, si la API sí lo guardó:
+ * la red se puede cortar cuando ya solo faltaba contestar. Es uno que no estaba
+ * al empezar (`known`), con el mismo nombre y peso. La API limpia el nombre y
+ * lo corta a 200 caracteres (`cleanFilename`).
+ */
+export function savedDocument(
+  files: readonly FolderFileDto[],
+  known: ReadonlySet<string>,
+  sent: Pick<File, "name" | "size">,
+): FolderFileDto | undefined {
+  const name = sent.name.trim().slice(0, 200);
+  return files.find(
+    (file) =>
+      file.assetId === null &&
+      !known.has(file.id) &&
+      file.filename === name &&
+      file.sizeBytes === sent.size,
+  );
+}
+
 /** Cuántos caben todavía, contando lo que va subiendo. */
 export function folderRoom(taken: number): number {
   return Math.max(FOLDER_FILES_MAX - taken, 0);

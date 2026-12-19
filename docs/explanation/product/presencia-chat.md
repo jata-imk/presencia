@@ -1526,8 +1526,11 @@ sin inventar datos.
     vez. Cada uno dice cómo va ("Subiendo 40%", "Leyendo…",
     "Preparando la descripción…") y se puede ver, descargar y
     quitar. Uno que no se puede leer dice por qué; si falló la
-    red, ofrece «Reintentar». Salir de la pantalla cancela lo
-    que no terminó de subir.
+    red, ofrece «Reintentar», que antes revisa si el documento
+    ya había quedado, para no guardarlo dos veces. Salir de la
+    pantalla cancela lo que no terminó de subir; lo que ya
+    subió completo se guarda. Cerrar el selector mientras
+    agrega varias imágenes deja fuera las que faltan.
   - **Una foto que no está en Biblioteca** se sube desde el
     mismo selector: queda en Biblioteca y en la carpeta.
   - **Quitar siempre se confirma** (decisión de Jose,
@@ -1546,10 +1549,9 @@ sin inventar datos.
   subieron a ella (sus imágenes se quedan en Biblioteca), y
   sus chats no: vuelven a Recientes y ya no usan su contexto.
   El modal dice cuántos documentos se pierden ("También se
-  eliminan sus 3 documentos").
-  Si su memoria era solo
-  de la carpeta, el modal trae un switch, "Olvidar lo que se
-  dijo en sus chats", prendido (decisión de Jose,
+  eliminan sus 3 documentos"). Si su memoria era solo de la
+  carpeta, el modal trae un switch, "Olvidar lo que se dijo
+  en sus chats", prendido (decisión de Jose,
   2026-12-19): borrar la carpeta no abre lo que estaba
   aislado. Olvidar no se deshace y no borra los chats; lo que
   se escriba en ellos después se recuerda como en cualquier

@@ -13,7 +13,13 @@ import {
   removeFolderFile,
   uploadFolderFile,
 } from "./folder-files-api.js";
-import { RETRYABLE_ERROR, documentProblem, folderRoom, type FolderUpload } from "./folder-files.js";
+import {
+  RETRYABLE_ERROR,
+  documentProblem,
+  folderRoom,
+  savedDocument,
+  type FolderUpload,
+} from "./folder-files.js";
 
 // Los archivos de una carpeta en su pantalla (F12.7 PR5b): la lista que da la
 // API y, encima, lo que va subiendo. Suben de uno en uno: el tope de la
@@ -29,7 +35,19 @@ interface Task {
   image: boolean;
   /** Ya está en Biblioteca: al reintentar solo falta agregarla. */
   assetId?: string;
+  /** Ids que la carpeta tenía al mandar el documento por primera vez. */
+  known?: ReadonlySet<string>;
 }
+
+interface Run {
+  key: string;
+  abort: (() => void) | null;
+  /** El archivo ya viajó completo: la API lo guarda aunque nadie espere. */
+  sent: boolean;
+}
+
+/** Se canceló mientras se revisaba la lista: no hay petición que abortar. */
+class Cancelled extends Error {}
 
 export interface FolderFilesController {
   /** null: todavía no llega la lista. */
@@ -43,8 +61,14 @@ export interface FolderFilesController {
   addDocuments: (files: File[]) => void;
   /** «Subir desde tu equipo» en el selector: a Biblioteca y a la carpeta. */
   addImages: (files: File[]) => void;
-  /** Agrega imágenes de Biblioteca. Resuelve con el motivo si alguna no entró. */
-  addFromLibrary: (assets: readonly LibraryAssetDto[]) => Promise<string | null>;
+  /**
+   * Agrega imágenes de Biblioteca, en orden. Resuelve con el motivo si alguna no
+   * entró. Con `signal` abortada deja de agregar; las que ya entraron se quedan.
+   */
+  addFromLibrary: (
+    assets: readonly LibraryAssetDto[],
+    signal: AbortSignal,
+  ) => Promise<string | null>;
   remove: (fileId: string) => Promise<void>;
   /** Cancela una subida o descarta una que falló. */
   dismiss: (key: string) => void;
@@ -59,9 +83,22 @@ export function useFolderFiles(folderId: string): FolderFilesController {
 
   const tasks = useRef(new Map<string, Task>());
   const queue = useRef<string[]>([]);
-  const current = useRef<{ key: string; abort: (() => void) | null } | null>(null);
-  const latest = useRef(files);
-  latest.current = files;
+  const current = useRef<Run | null>(null);
+  const gone = useRef(false);
+
+  // La lista también en un ref, al día antes del siguiente render. El sidebar y
+  // el banner del chat leen el conteo de la lista de carpetas: se actualiza
+  // aquí y no en un efecto, porque una subida puede terminar con la pantalla ya
+  // cerrada.
+  const latest = useRef<FolderFileDto[] | null>(null);
+  const commit = useCallback(
+    (rows: FolderFileDto[]) => {
+      latest.current = rows;
+      setFiles(rows);
+      setFileCount(folderId, rows.length);
+    },
+    [folderId, setFileCount],
+  );
 
   // Guarda de carrera: una lista que se pidió antes de agregar o quitar algo no
   // lo sabe, y al llegar lo desharía en pantalla. Cada cambio la invalida.
@@ -74,24 +111,18 @@ export function useFolderFiles(folderId: string): FolderFilesController {
     try {
       const rows = await fetchFolderFiles(folderId);
       if (token !== version.current) return;
-      setFiles(rows);
+      commit(rows);
       setFailed(false);
     } catch {
       if (token === version.current) setFailed(true);
     } finally {
       loading.current -= 1;
     }
-  }, [folderId]);
+  }, [commit, folderId]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  // El sidebar y el banner del chat leen el conteo de la lista de carpetas.
-  const count = files?.length;
-  useEffect(() => {
-    if (count !== undefined) setFileCount(folderId, count);
-  }, [count, folderId, setFileCount]);
 
   // La descripción se prepara después de subir. La API deja de decir
   // `describing` a los 10 minutos, así que esto siempre termina.
@@ -104,14 +135,18 @@ export function useFolderFiles(folderId: string): FolderFilesController {
     return () => clearInterval(timer);
   }, [describing, reload]);
 
-  const landed = useCallback((file: FolderFileDto) => {
-    version.current += 1;
-    setFiles((list) =>
-      list?.some((f) => f.id === file.id)
-        ? list.map((f) => (f.id === file.id ? file : f))
-        : [...(list ?? []), file],
-    );
-  }, []);
+  const landed = useCallback(
+    (file: FolderFileDto) => {
+      version.current += 1;
+      const list = latest.current ?? [];
+      commit(
+        list.some((f) => f.id === file.id)
+          ? list.map((f) => (f.id === file.id ? file : f))
+          : [...list, file],
+      );
+    },
+    [commit],
+  );
 
   const patch = useCallback((key: string, change: Partial<FolderUpload>) => {
     setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...change } : u)));
@@ -122,14 +157,25 @@ export function useFolderFiles(folderId: string): FolderFilesController {
     const key = queue.current.shift();
     const task = key ? tasks.current.get(key) : undefined;
     if (!key || !task) return;
-    const run: { key: string; abort: (() => void) | null } = { key, abort: null };
+    const run: Run = { key, abort: null, sent: false };
     current.current = run;
 
-    const onProgress = (percent: number) =>
-      patch(key, { percent, status: percent >= 100 ? "reading" : "uploading" });
+    const onProgress = (percent: number) => {
+      run.sent = percent >= 100;
+      patch(key, { percent, status: run.sent ? "reading" : "uploading" });
+    };
+
+    /** Subir un documento no es idempotente: antes de repetir, ¿ya quedó? */
+    async function alreadySaved({ file, known }: Task): Promise<FolderFileDto | undefined> {
+      return known && savedDocument(await fetchFolderFiles(folderId), known, file);
+    }
 
     async function send(sent: Task): Promise<FolderFileDto> {
       if (!sent.image) {
+        const saved = await alreadySaved(sent);
+        if (saved) return saved;
+        if (tasks.current.get(run.key) !== sent) throw new Cancelled();
+        sent.known ??= new Set(latest.current?.map((file) => file.id));
         const upload = uploadFolderFile(folderId, sent.file, onProgress);
         run.abort = upload.abort;
         return upload.promise;
@@ -145,15 +191,28 @@ export function useFolderFiles(folderId: string): FolderFilesController {
 
     patch(key, { status: task.assetId ? "reading" : "uploading", percent: 0 });
     send(task)
+      .catch(async (error: unknown) => {
+        // La red se cortó, pero el documento pudo guardarse. Si la lista tampoco
+        // contesta, vale el primer error.
+        if (!task.image && failureOf(error).retryable) {
+          const saved = await alreadySaved(task).catch(() => undefined);
+          if (saved) return saved;
+        }
+        throw error;
+      })
       .then((file) => {
         tasks.current.delete(key);
         setUploads((list) => list.filter((u) => u.key !== key));
         landed(file);
       })
       .catch((error: unknown) => {
+        const { message, retryable } = failureOf(error);
+        // Nadie ve la fila, y se fue creyendo que ya había subido.
+        if (gone.current && run.sent) {
+          showToast({ title: `No se guardó ${task.file.name}`, description: message });
+        }
         // Cancelada: su fila ya no existe.
         if (!tasks.current.has(key)) return;
-        const { message, retryable } = failureOf(error);
         patch(key, { status: "error", error: message, retryable });
         if (!retryable) {
           tasks.current.delete(key);
@@ -221,8 +280,9 @@ export function useFolderFiles(folderId: string): FolderFilesController {
   const addImages = useCallback((incoming: File[]) => enqueue(incoming, true), [enqueue]);
 
   const addFromLibrary = useCallback(
-    async (assets: readonly LibraryAssetDto[]) => {
+    async (assets: readonly LibraryAssetDto[], signal: AbortSignal) => {
       for (const asset of assets) {
+        if (signal.aborted) return null;
         try {
           landed(await addFolderFileFromLibrary(folderId, asset.id));
         } catch (error) {
@@ -241,9 +301,9 @@ export function useFolderFiles(folderId: string): FolderFilesController {
     async (fileId: string) => {
       await removeFolderFile(folderId, fileId);
       version.current += 1;
-      setFiles((list) => list?.filter((f) => f.id !== fileId) ?? null);
+      commit((latest.current ?? []).filter((f) => f.id !== fileId));
     },
-    [folderId],
+    [commit, folderId],
   );
 
   const dismiss = useCallback((key: string) => {
@@ -264,15 +324,17 @@ export function useFolderFiles(folderId: string): FolderFilesController {
   );
 
   // Al salir de la pantalla se cancela lo que no terminó de subir, como en el
-  // composer.
-  useEffect(
-    () => () => {
+  // composer. Lo que ya viajó completo sigue: la API lo guarda de todos modos, y
+  // al contestar se actualiza el conteo de la carpeta.
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       queue.current = [];
       tasks.current.clear();
-      current.current?.abort?.();
-    },
-    [],
-  );
+      if (!current.current?.sent) current.current?.abort?.();
+    };
+  }, []);
 
   const pending = uploads.filter((u) => u.status !== "error").length;
   return {

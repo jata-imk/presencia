@@ -115,67 +115,71 @@ export function SeccionDeArchivos({
 
   const addButton = `${buttonClass("secondary")} inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap sm:flex-none`;
 
+  // Los modales van fuera de la zona de arrastre: React burbujea los eventos por
+  // el portal, y soltar un archivo sobre un modal lo subía a la carpeta de atrás.
   return (
-    <div className="relative" {...handlers}>
-      <Seccion
-        icono={Files}
-        titulo="Archivos"
-        subtitulo="Lo que el asistente puede abrir en los chats de esta carpeta cuando le haga falta."
-        accion={
-          files && files.length > 0 ? (
-            <span className="shrink-0 text-xs text-fg-muted tabular-nums">
-              {files.length} de {FOLDER_FILES_MAX}
-            </span>
-          ) : undefined
-        }
-      >
-        {list}
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={files === null || full}
-              aria-describedby={hintId}
-              onClick={() => input.current?.click()}
-              className={addButton}
-            >
-              <Upload size={15} aria-hidden />
-              Subir documento
-            </button>
-            <button
-              type="button"
-              disabled={files === null || full}
-              aria-describedby={hintId}
-              onClick={() => setPicking(true)}
-              className={addButton}
-            >
-              <Images size={15} aria-hidden />
-              Elegir de Biblioteca
-            </button>
+    <>
+      <div className="relative" {...handlers}>
+        <Seccion
+          icono={Files}
+          titulo="Archivos"
+          subtitulo="Lo que el asistente puede abrir en los chats de esta carpeta cuando le haga falta."
+          accion={
+            files && files.length > 0 ? (
+              <span className="shrink-0 text-xs text-fg-muted tabular-nums">
+                {files.length} de {FOLDER_FILES_MAX}
+              </span>
+            ) : undefined
+          }
+        >
+          {list}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={files === null || full}
+                aria-describedby={hintId}
+                onClick={() => input.current?.click()}
+                className={addButton}
+              >
+                <Upload size={15} aria-hidden />
+                Subir documento
+              </button>
+              <button
+                type="button"
+                disabled={files === null || full}
+                aria-describedby={hintId}
+                onClick={() => setPicking(true)}
+                className={addButton}
+              >
+                <Images size={15} aria-hidden />
+                Elegir de Biblioteca
+              </button>
+            </div>
+            <p id={hintId} className="text-[12.5px] leading-snug text-fg-muted">
+              {full
+                ? `Llegaste al máximo de ${String(FOLDER_FILES_MAX)} archivos. Quita alguno para agregar otro.`
+                : `${ACCEPTED}. Las imágenes se eligen de tu Biblioteca.`}
+            </p>
           </div>
-          <p id={hintId} className="text-[12.5px] leading-snug text-fg-muted">
-            {full
-              ? `Llegaste al máximo de ${String(FOLDER_FILES_MAX)} archivos. Quita alguno para agregar otro.`
-              : `${ACCEPTED}. Las imágenes se eligen de tu Biblioteca.`}
-          </p>
-        </div>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept={FOLDER_FILE_EXTENSIONS.join(",")}
-          aria-label="Subir documento a la carpeta"
-          className="hidden"
-          tabIndex={-1}
-          onChange={(event) => {
-            const chosen = Array.from(event.target.files ?? []);
-            // Vaciarlo deja volver a elegir el mismo archivo.
-            event.target.value = "";
-            if (chosen.length > 0) archivos.addDocuments(chosen);
-          }}
-        />
-      </Seccion>
-      {drag && <VeloDeArchivos verdict={drag.verdict} />}
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept={FOLDER_FILE_EXTENSIONS.join(",")}
+            aria-label="Subir documento a la carpeta"
+            className="hidden"
+            tabIndex={-1}
+            onChange={(event) => {
+              const chosen = Array.from(event.target.files ?? []);
+              // Vaciarlo deja volver a elegir el mismo archivo.
+              event.target.value = "";
+              if (chosen.length > 0) archivos.addDocuments(chosen);
+            }}
+          />
+        </Seccion>
+        {drag && <VeloDeArchivos verdict={drag.verdict} />}
+      </div>
 
       {picking && files && (
         <LibraryPicker
@@ -223,7 +227,7 @@ export function SeccionDeArchivos({
           onClose={() => setRemoving(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 

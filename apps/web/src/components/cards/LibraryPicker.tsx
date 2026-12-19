@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, ImageIcon, Loader2, Search, Upload, X } from "lucide-react";
 import {
   ASSET_UPLOAD_MIME_TYPES,
@@ -49,8 +49,11 @@ export interface LibraryMultiSource {
   already: ReadonlySet<string>;
   /** Cuántas caben todavía. */
   room: number;
-  /** Las agrega en orden. Resuelve con el motivo si alguna no entró, o null. */
-  add: (assets: LibraryAssetDto[]) => Promise<string | null>;
+  /**
+   * Las agrega en orden. Resuelve con el motivo si alguna no entró, o null.
+   * Cerrar el modal aborta `signal`: las que faltan ya no se agregan.
+   */
+  add: (assets: LibraryAssetDto[], signal: AbortSignal) => Promise<string | null>;
   /** "Subir desde tu equipo": a Biblioteca y, de ahí, a la carpeta. */
   upload: (files: File[]) => void;
 }
@@ -92,6 +95,8 @@ export function LibraryPicker({
   const [using, setUsing] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const adding = useRef<AbortController | null>(null);
+  useEffect(() => () => adding.current?.abort(), []);
 
   const debounced = useDebouncedValue(text, 250);
   const list = useLibraryItems(pickerQuery(tab, debounced));
@@ -118,7 +123,10 @@ export function LibraryPicker({
       return;
     }
     setAddError(null);
-    void source.add(selected).then((error) => {
+    const { signal } = (adding.current = new AbortController());
+    void source.add(selected, signal).then((error) => {
+      // Se cerró a medias: este modal ya no está, y otro pudo abrirse.
+      if (signal.aborted) return;
       setUsing(false);
       setAddError(error);
       if (!error) onClose();
