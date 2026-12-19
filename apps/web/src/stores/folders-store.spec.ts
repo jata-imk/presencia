@@ -46,3 +46,23 @@ describe("folders-store · update", () => {
     expect(useFoldersStore.getState().folders?.[0]?.name).toBe("Carpeta");
   });
 });
+
+// Review del PR2: la pantalla de carpeta necesita saber que la carga falló
+// para ofrecer «Reintentar» en vez de un esqueleto eterno.
+describe("folders-store · refresh", () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+    useFoldersStore.setState({ folders: null, loadFailed: false });
+  });
+
+  it("marca la falla y la limpia al cargar", async () => {
+    apiFetch.mockRejectedValueOnce(new Error("503"));
+    await useFoldersStore.getState().refresh();
+    expect(useFoldersStore.getState()).toMatchObject({ folders: null, loadFailed: true });
+
+    apiFetch.mockResolvedValueOnce([folder("a")]);
+    await useFoldersStore.getState().refresh();
+    expect(useFoldersStore.getState().loadFailed).toBe(false);
+    expect(useFoldersStore.getState().folders?.map((f) => f.id)).toEqual(["a"]);
+  });
+});

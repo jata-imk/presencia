@@ -47,6 +47,7 @@ export function CarpetaPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const folders = useFoldersStore((s) => s.folders);
+  const loadFailed = useFoldersStore((s) => s.loadFailed);
   const refreshFolders = useFoldersStore((s) => s.refresh);
   const chats = useChatsStore((s) => s.chats);
   const refreshChats = useChatsStore((s) => s.refresh);
@@ -66,8 +67,17 @@ export function CarpetaPage() {
   const folderChats = chats?.filter((c) => c.folderId === id) ?? null;
 
   let content;
-  if (folders === null) content = <SkeletonDePagina />;
-  else if (folder) {
+  if (folders === null) {
+    content = loadFailed ? (
+      <NoCargo
+        mensaje="No pudimos cargar tus carpetas."
+        onRetry={refreshFolders}
+        className="rounded-lg border border-line bg-card p-6"
+      />
+    ) : (
+      <SkeletonDePagina />
+    );
+  } else if (folder) {
     content = (
       // key: el autoguardado y lo escrito son de UNA carpeta. Pasar de una a
       // otra (sidebar, buscador) sin desmontar mandaría lo pendiente de la
@@ -93,6 +103,40 @@ export function CarpetaPage() {
           onDeleted={() => void navigate("/chats", { replace: true })}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Una carga que falló, con «Reintentar». Sin esto la pantalla se quedaba en
+ * esqueleto para siempre: los stores no vuelven a pedir solos.
+ */
+function NoCargo({
+  mensaje,
+  onRetry,
+  className = "",
+}: {
+  mensaje: string;
+  onRetry: () => Promise<void>;
+  className?: string;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
+      <p role="alert" className="text-sm text-error-fg">
+        {mensaje}
+      </p>
+      <button
+        type="button"
+        disabled={retrying}
+        onClick={() => {
+          setRetrying(true);
+          void onRetry().finally(() => setRetrying(false));
+        }}
+        className={buttonClass("secondary")}
+      >
+        {retrying ? "Reintentando…" : "Reintentar"}
+      </button>
     </div>
   );
 }
@@ -369,6 +413,11 @@ function Encabezado({
 }
 
 function ListaDeChats({ chats }: { chats: ChatSummary[] | null }) {
+  const chatsError = useChatsStore((s) => s.error);
+  const refreshChats = useChatsStore((s) => s.refresh);
+  if (chats === null && chatsError) {
+    return <NoCargo mensaje={chatsError} onRetry={refreshChats} />;
+  }
   if (chats === null) {
     return (
       <div aria-busy="true" aria-label="Cargando los chats" className="flex flex-col gap-2">

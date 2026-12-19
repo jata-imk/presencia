@@ -115,9 +115,18 @@ export function ChatsPage() {
   // nace dentro al mandar el primer mensaje, y usa su contexto desde ese
   // turno. Una carpeta que no está en la lista (borrada, de otra cuenta) se
   // ignora: el chat nace suelto, como siempre.
+  //
+  // La lista la carga el sidebar, pero en móvil el sidebar es un drawer que
+  // no se monta hasta abrirlo: tras recargar, aquí no habría lista, ni
+  // pastilla, y el chat nacería suelto sin decir nada (review del PR2). Por
+  // eso esta pantalla la pide si le hace falta, y `startChat` la espera.
   const folders = useFoldersStore((s) => s.folders);
+  const refreshFolders = useFoldersStore((s) => s.refresh);
   const folderParam = params.get("carpeta");
   const folder = folderParam ? folders?.find((f) => f.id === folderParam) : undefined;
+  useEffect(() => {
+    if (folderParam && !folders) void refreshFolders();
+  }, [folderParam, folders, refreshFolders]);
   const destacadas = (tendencias?.items ?? []).slice(0, TARJETAS_DE_TENDENCIA);
 
   /**
@@ -175,7 +184,18 @@ export function ChatsPage() {
     setError(null);
     setStarting(true);
     try {
-      const chat = await createChat(undefined, folder?.id);
+      // Si la lista todavía no llega, se espera: crear sin ella dejaría el
+      // chat fuera de la carpeta que pidió el creator.
+      if (folderParam && !useFoldersStore.getState().folders) await refreshFolders();
+      const target = folderParam
+        ? useFoldersStore.getState().folders?.find((f) => f.id === folderParam)
+        : undefined;
+      if (folderParam && !target && useFoldersStore.getState().loadFailed) {
+        setError("No pudimos cargar la carpeta. Inténtalo de nuevo.");
+        setStarting(false);
+        return;
+      }
+      const chat = await createChat(undefined, target?.id);
       void navigate(`/chats/${chat.id}`, {
         state: { initialPrompt: trimmed, initialFiles: pending.parts, initialWebSearch: webSearch },
       });

@@ -55,8 +55,11 @@ const conStores: Decorator = (Story, { parameters }) => {
     folders?: FolderDto[] | null;
     chats?: ChatSummary[] | null;
   };
-  useFoldersStore.setState({ folders: folders === undefined ? [carpeta()] : folders });
-  useChatsStore.setState({ chats: chats === undefined ? CHATS : chats });
+  useFoldersStore.setState({
+    folders: folders === undefined ? [carpeta()] : folders,
+    loadFailed: false,
+  });
+  useChatsStore.setState({ chats: chats === undefined ? CHATS : chats, error: null });
   return (
     <MemoryRouter initialEntries={[`/carpetas/${ID}`]}>
       <Routes>
@@ -125,6 +128,24 @@ export const Cargando: Story = {
 export const ChatsCargando: Story = {
   name: "Chats cargando",
   parameters: { chats: null, api: { "/api/chats": { body: null, pending: true } } },
+};
+
+/** La lista de carpetas no cargó: «Reintentar» en vez de esqueleto para siempre. */
+export const ErrorAlCargar: Story = {
+  name: "Error al cargar",
+  parameters: {
+    folders: null,
+    api: { "/api/folders": { status: 503, body: { message: "Servicio no disponible" } } },
+  },
+};
+
+/** La carpeta sí, sus chats no. */
+export const ChatsConError: Story = {
+  name: "Chats con error",
+  parameters: {
+    chats: null,
+    api: { "/api/chats": { status: 503, body: { message: "Servicio no disponible" } } },
+  },
 };
 
 /** El id no está en la lista: se borró en otra pestaña, o el enlace es viejo. */
