@@ -3,7 +3,7 @@ import type { FileUIPart } from "ai";
 import { useState } from "react";
 import { middleEllipsis } from "../../lib/attachments/attachments.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
-import { AttachmentDocViewer } from "./AttachmentDocViewer.js";
+import { AttachmentDocViewer, type ViewableDoc } from "./AttachmentDocViewer.js";
 import { FileTile } from "./FileTile.js";
 
 // Los adjuntos de un mensaje enviado, dentro de su burbuja (F10.9, Claude
@@ -18,6 +18,18 @@ import { FileTile } from "./FileTile.js";
  */
 export function kindOfPart(part: FileUIPart): AttachmentKind {
   return attachmentKindFor({ name: part.filename ?? "", type: part.mediaType }) ?? "text";
+}
+
+/** El archivo de un mensaje, como lo abre el visor. */
+function docOfPart(part: FileUIPart): ViewableDoc {
+  const id = attachmentIdFromUrl(part.url);
+  return {
+    name: part.filename ?? "archivo",
+    mediaType: part.mediaType,
+    url: part.url,
+    textUrl: id ? `/api/attachments/${id}/text` : null,
+    origin: "de tu mensaje",
+  };
 }
 
 const TYPE_LABEL: Record<AttachmentKind, string> = {
@@ -73,7 +85,7 @@ export function MessageAttachments({ files }: { files: FileUIPart[] }) {
           onClose={() => setViewing(null)}
         />
       )}
-      {doc && <AttachmentDocViewer part={doc} onClose={() => setDoc(null)} />}
+      {doc && <AttachmentDocViewer doc={docOfPart(doc)} onClose={() => setDoc(null)} />}
     </>
   );
 }

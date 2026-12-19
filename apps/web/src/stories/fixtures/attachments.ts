@@ -175,7 +175,34 @@ export function vista(
   };
 }
 
-/** Lo mismo, mientras corre: todavía sin output. */
+/** F12.7: la parte de `ver_archivo_de_carpeta`, con las mismas opciones que `vista`. */
+export function abierto(nombre: string, over: Parameters<typeof vista>[1] = {}) {
+  const { output, toolCallId } = vista(nombre, over);
+  const { attachmentId, ...rest } = output;
+  return {
+    type: "tool-ver_archivo_de_carpeta",
+    toolCallId,
+    state: "output-available",
+    input: { archivo: nombre },
+    output: {
+      ...rest,
+      fileId: attachmentId,
+      tipo: over.tipo ?? (nombre.endsWith(".pdf") ? "pdf" : "text"),
+    },
+  };
+}
+
+/** Lo mismo, mientras corre. `archivo` es lo que pidió el modelo: casi siempre un id. */
+export function abriendo(archivo: string) {
+  return {
+    type: "tool-ver_archivo_de_carpeta",
+    toolCallId: `abrir-${archivo}`,
+    state: "input-available",
+    input: { archivo },
+  };
+}
+
+/** Un adjunto que se está volviendo a ver: todavía sin output. */
 export function viendo(nombre: string) {
   return {
     type: "tool-ver_adjunto",

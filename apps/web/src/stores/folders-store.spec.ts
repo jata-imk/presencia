@@ -65,6 +65,20 @@ describe("folders-store · update", () => {
   });
 });
 
+// F12.7 PR5b: la pantalla y el banner leen el mismo conteo.
+describe("folders-store · setFileCount", () => {
+  it("cambia solo el conteo de esa carpeta, y sin cambio no avisa a nadie", () => {
+    useFoldersStore.setState({ folders: [folder("a", { name: "Café" }), folder("b")] });
+    useFoldersStore.getState().setFileCount("a", 3);
+    const { folders } = useFoldersStore.getState();
+    expect(folders?.[0]).toMatchObject({ name: "Café", fileCount: 3 });
+    expect(folders?.[1]?.fileCount).toBe(0);
+    useFoldersStore.getState().setFileCount("a", 3);
+    useFoldersStore.getState().setFileCount("no-existe", 3);
+    expect(useFoldersStore.getState().folders).toBe(folders);
+  });
+});
+
 // F12.7 PR4: al eliminar una carpeta con memoria propia viaja qué hacer con ella.
 describe("folders-store · remove", () => {
   it("manda qué hacer con la memoria solo si se eligió, y la saca de la lista", async () => {

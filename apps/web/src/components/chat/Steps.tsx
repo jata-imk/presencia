@@ -32,8 +32,8 @@ import {
 
 // La línea de pasos de una respuesta (F10.5, Chat Rediseño.html → Steps;
 // F10.10, Chat Web.html → WLine). Una sola lista con todo lo que la IA hizo en
-// el turno, en orden: buscar, leer, volver a ver un adjunto (F10.11) y crear
-// borradores (Jose, 2026-10-28). Se
+// el turno, en orden: buscar, leer, volver a ver un adjunto (F10.11), abrir un
+// archivo de la carpeta (F12.7) y crear borradores (Jose, 2026-10-28). Se
 // deriva solo de los tool parts reales del mensaje (lib/turn-steps.ts): no se
 // inventan pasos que el backend no reporta.
 //

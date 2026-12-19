@@ -1,5 +1,3 @@
-import { attachmentIdFromUrl } from "@presencia/shared";
-import type { FileUIPart } from "ai";
 import { Copy, Download, ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/api.js";
@@ -16,11 +14,24 @@ import { FileTile } from "./FileTile.js";
 // El texto sale de la API (`/text`, el que se extrajo al subirlo) y no del
 // archivo: en prod el archivo redirige al bucket, en otro dominio, y un
 // fetch ahí no pasa CORS; además ya viene en UTF-8 y con su tope.
+//
+// F12.7 PR5b: también abre los documentos de una carpeta, que viven en otras
+// rutas. Por eso recibe un documento y no la parte de un mensaje.
 
-export function AttachmentDocViewer({ part, onClose }: { part: FileUIPart; onClose: () => void }) {
-  const pdf = part.mediaType === "application/pdf";
-  const name = part.filename ?? "archivo";
-  const id = attachmentIdFromUrl(part.url);
+export interface ViewableDoc {
+  name: string;
+  mediaType: string;
+  /** El archivo; con `?download=1` se guarda. */
+  url: string;
+  /** Su texto extraído. Null si no se sabe de dónde leerlo; en un PDF no se usa. */
+  textUrl: string | null;
+  /** De dónde es: "de tu mensaje", "de esta carpeta". */
+  origin: string;
+}
+
+export function AttachmentDocViewer({ doc, onClose }: { doc: ViewableDoc; onClose: () => void }) {
+  const { name, url, textUrl } = doc;
+  const pdf = doc.mediaType === "application/pdf";
   const [text, setText] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -35,12 +46,12 @@ export function AttachmentDocViewer({ part, onClose }: { part: FileUIPart; onClo
 
   useEffect(() => {
     if (pdf) return;
-    if (!id) {
+    if (!textUrl) {
       setFailed(true);
       return;
     }
     let alive = true;
-    apiFetch<{ text: string; truncated: boolean }>(`/api/attachments/${id}/text`)
+    apiFetch<{ text: string; truncated: boolean }>(textUrl)
       .then((body) => {
         if (!alive) return;
         setText(body.text);
@@ -52,7 +63,7 @@ export function AttachmentDocViewer({ part, onClose }: { part: FileUIPart; onClo
     return () => {
       alive = false;
     };
-  }, [id, pdf]);
+  }, [textUrl, pdf]);
 
   function copy() {
     if (text === null) return;
@@ -79,7 +90,7 @@ export function AttachmentDocViewer({ part, onClose }: { part: FileUIPart; onClo
             {name}
           </h2>
           <p className="text-xs text-fg-muted">
-            {pdf ? "PDF" : "Archivo de texto"} · de tu mensaje
+            {pdf ? "PDF" : "Archivo de texto"} · {doc.origin}
           </p>
         </div>
         {!pdf && (
@@ -95,7 +106,7 @@ export function AttachmentDocViewer({ part, onClose }: { part: FileUIPart; onClo
         )}
         {pdf && (
           <a
-            href={part.url}
+            href={url}
             target="_blank"
             rel="noreferrer"
             aria-label="Abrir en otra pestaña"
@@ -106,7 +117,7 @@ export function AttachmentDocViewer({ part, onClose }: { part: FileUIPart; onClo
           </a>
         )}
         <a
-          href={`${part.url}?download=1`}
+          href={`${url}?download=1`}
           aria-label="Descargar"
           className="flex size-8 items-center justify-center rounded-md text-fg-secondary hover:bg-surface hover:text-fg"
         >
@@ -123,7 +134,7 @@ export function AttachmentDocViewer({ part, onClose }: { part: FileUIPart; onClo
       </div>
 
       {pdf ? (
-        <iframe src={part.url} title={name} className="min-h-0 flex-1 bg-surface" />
+        <iframe src={url} title={name} className="min-h-0 flex-1 bg-surface" />
       ) : failed ? (
         <p className="p-6 text-sm text-error-fg">No se pudo abrir este archivo.</p>
       ) : text === null ? (

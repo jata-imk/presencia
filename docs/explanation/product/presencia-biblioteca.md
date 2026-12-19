@@ -215,6 +215,12 @@ después generes o elijas otra: puedes volver a ella con un clic, igual que a
 cualquier versión. Y se puede ajustar con IA ahí mismo; la edición nace en
 esa card.
 
+**Desde una carpeta** (F12.7), el mismo modal deja marcar varias y las agrega
+juntas ("Agregar 3 imágenes"), porque el material de un cliente son varias
+fotos. Las que ya están salen como "En la carpeta", y el pie dice cuántas caben
+todavía. Ahí, "Subir desde tu equipo" sube la imagen a Biblioteca y de paso la
+agrega a la carpeta: no hay card donde pueda nacer.
+
 ---
 
 ## 4. Imagen suelta: generar sin crear un borrador
@@ -392,9 +398,9 @@ se publique (el aviso tendría que decir "igual va a salir"). Bloquear y decir
 qué hacer es lo único que no sorprende.
 
 **Si una carpeta la tiene entre sus archivos** (F12.7), se elimina igual y sale
-de esa carpeta: sus chats ya no la pueden abrir. La confirmación va a decir
-cuántas carpetas dejan de tenerla (el dato ya lo da la API; el aviso llega con
-la pantalla de archivos, PR5b).
+de esa carpeta: sus chats ya no la pueden abrir. La confirmación dice cuántas
+carpetas la pierden: "1 carpeta dejará de tenerla, y sus chats ya no la podrán
+abrir".
 
 En una selección múltiple, las bloqueadas se quedan y las demás se eliminan;
 el diálogo avisa cuántas se quedan antes de confirmar, y el resultado dice

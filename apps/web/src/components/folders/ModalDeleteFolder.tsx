@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchFolderFiles } from "../../lib/folders/folder-files-api.js";
+import { documentCount } from "../../lib/folders/folder-files.js";
 import { ConfirmDeleteModal } from "../ui/ConfirmDeleteModal.js";
 import { Toggle } from "../ui/Toggle.js";
 import { useChatsStore } from "../../stores/chats-store.js";
@@ -12,10 +14,27 @@ import { useFoldersStore } from "../../stores/folders-store.js";
 // fuera de la carpeta, sus chats se recordarían como cualquier otro. El switch
 // entra prendido (olvidar): lo aislado no se abre por borrar la carpeta (Jose,
 // 2026-12-19).
+//
+// Sus documentos se borran con ella y sus imágenes se quedan en Biblioteca
+// (PR5). `fileCount` junta los dos, así que para decir cuántos se pierden se
+// pide la lista al abrir.
+
+/** Qué pasa con sus documentos. `documents` es null mientras no se sabe cuántos son. */
+function documentsLine(documents: number | null, fileCount: number): string | null {
+  if (documents === null) {
+    return fileCount > 0 ? "También se eliminan los documentos que le hayas subido." : null;
+  }
+  if (documents === 0) return null;
+  return documents === 1
+    ? "También se elimina su documento."
+    : `También se eliminan sus ${String(documents)} documentos.`;
+}
+
 export function ModalDeleteFolder({
   folderId,
   folderName,
   chatCount,
+  fileCount,
   hasVoice,
   isolated,
   onClose,
@@ -24,6 +43,8 @@ export function ModalDeleteFolder({
   folderId: string;
   folderName: string;
   chatCount: number;
+  /** Documentos e imágenes juntos. */
+  fileCount: number;
   /** Tiene voz propia: se borra con ella. */
   hasVoice: boolean;
   /** Su memoria es solo de la carpeta: se pregunta qué hacer con ella. */
@@ -34,15 +55,31 @@ export function ModalDeleteFolder({
   const remove = useFoldersStore((s) => s.remove);
   const refreshChats = useChatsStore((s) => s.refresh);
   const [forget, setForget] = useState(true);
+  const [documents, setDocuments] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchFolderFiles(folderId)
+      .then((files) => {
+        if (alive) setDocuments(documentCount(files));
+      })
+      // Se queda el aviso sin número.
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [folderId]);
 
   return (
     <ConfirmDeleteModal
       titleId="delete-folder-title"
       title={`¿Eliminar «${folderName}»?`}
       description={
-        hasVoice
-          ? "Se borran la carpeta, sus instrucciones y su voz propia."
-          : "Se borran la carpeta y sus instrucciones."
+        <>
+          {hasVoice
+            ? "Se borran la carpeta, sus instrucciones y su voz propia."
+            : "Se borran la carpeta y sus instrucciones."}{" "}
+          {documentsLine(documents, fileCount)}
+        </>
       }
       warning={
         chatCount === 0

@@ -1140,7 +1140,8 @@ qué hizo.
 > van en **una sola lista**, en el orden en que pasaron.
 > F10.11 suma volver a ver un adjunto ("Volví a ver
 > fachada.png", "No encontré foto.png en este chat"), con la
-> misma forma que leer una página. En
+> misma forma que leer una página, y F12.7, abrir un archivo
+> de la carpeta ("Abrí menu.md"). En
 > vivo se abre si hay más de un paso; al terminar se pliega en
 > un resumen ("Busqué 1 vez, leí 2 páginas y creé 1
 > borrador"). Lo que no se pudo leer lleva su motivo en una
@@ -1509,8 +1510,7 @@ sin inventar datos.
 - **Su memoria** (F12.7 PR4): compartida con los demás chats
   (el default) o «Solo esta carpeta». Ver "La memoria entre
   chats".
-- **Sus archivos** (F12.7 PR5a, por ahora solo en la API; la
-  pantalla llega en el PR5b): hasta 20 por carpeta, entre
+- **Sus archivos** (F12.7 PR5): hasta 20 por carpeta, entre
   documentos que se suben (PDF, .md, .txt, .csv, .json, de
   hasta 25 MB) e imágenes que se eligen de Biblioteca. El
   asistente ve en cada turno la lista, con una línea de qué
@@ -1520,6 +1520,22 @@ sin inventar datos.
   ya no los puede abrir. También por Telegram. Un archivo se
   puede usar en cuanto termina de subir; su descripción se
   prepara después y cuenta para la cuota una sola vez.
+  - **En su pantalla** hay una sección Archivos: se suben
+    documentos con «Subir documento» o arrastrándolos, y
+    «Elegir de Biblioteca» deja marcar varias imágenes a la
+    vez. Cada uno dice cómo va ("Subiendo 40%", "Leyendo…",
+    "Preparando la descripción…") y se puede ver, descargar y
+    quitar. Uno que no se puede leer dice por qué; si falló la
+    red, ofrece «Reintentar». Salir de la pantalla cancela lo
+    que no terminó de subir.
+  - **Una foto que no está en Biblioteca** se sube desde el
+    mismo selector: queda en Biblioteca y en la carpeta.
+  - **Quitar siempre se confirma** (decisión de Jose,
+    2026-12-19), con lo que pasa en cada caso: un documento se
+    borra para siempre; una imagen solo sale de la carpeta.
+  - **En el chat** se ve qué abrió, en la lista de pasos:
+    "Abrí menu.md", "Abrí guia.pdf · pág. 4 de 6", "No encontré
+    promo.md en la carpeta".
 - **Mover un chat** lleva su memoria con él, también lo
   viejo. Si entra a una carpeta con memoria propia, los demás
   chats dejan de recordarlo; si sale, ya lo pueden recordar.
@@ -1529,6 +1545,8 @@ sin inventar datos.
   instrucciones, su voz propia y los documentos que se
   subieron a ella (sus imágenes se quedan en Biblioteca), y
   sus chats no: vuelven a Recientes y ya no usan su contexto.
+  El modal dice cuántos documentos se pierden ("También se
+  eliminan sus 3 documentos").
   Si su memoria era solo
   de la carpeta, el modal trae un switch, "Olvidar lo que se
   dijo en sus chats", prendido (decisión de Jose,
@@ -1537,16 +1555,16 @@ sin inventar datos.
   se escriba en ellos después se recuerda como en cualquier
   otro. Apagado, esa memoria pasa a ser compartida.
 
-**Lo que llega en F12.7:** la pantalla de sus archivos
-(PR5b) y el resumen de memoria por carpeta (PR6 y PR7).
+**Lo que llega en F12.7:** el resumen de memoria por carpeta
+(PR6 y PR7).
 
 ### El banner de contexto en conversaciones de carpeta
 
 **Qué es:** Una línea fija arriba del hilo cuando la
 conversación está dentro de una carpeta (F12.7 PR4): "☕ Café
-La Ceiba · voz propia · memoria solo de esta carpeta". En el
-cel queda el nombre, con un candado si la memoria es solo de
-la carpeta. Sin carpeta no aparece, y en Telegram no hay.
+La Ceiba · voz propia · memoria solo de esta carpeta · 3
+archivos". En el cel quedan el nombre y los archivos, con un
+candado si la memoria es solo de la carpeta. Sin carpeta no aparece, y en Telegram no hay.
 
 **Por qué existe:** Para que el usuario sea consciente de
 qué contexto está usando esta conversación. Sin este banner,
@@ -1555,9 +1573,9 @@ olvidar que tiene contexto activo y confundirse cuando la
 IA aplica el tono específico de ese cliente.
 
 **Por qué es expandible:** Click muestra qué exactamente
-tiene la carpeta: un extracto de sus instrucciones, qué voz
-usa, qué memoria, y «Ver carpeta». Transparencia total. Sus
-archivos se suman en el PR5b.
+tiene la carpeta: un extracto de sus instrucciones, los
+nombres de sus primeros archivos, qué voz usa, qué memoria, y
+«Ver carpeta». Transparencia total.
 
 **Por qué siempre entra plegado:** un chat nace al mandar su
 primer mensaje, así que nunca se ve vacío, y abierto le

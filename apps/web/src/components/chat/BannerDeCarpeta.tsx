@@ -1,16 +1,18 @@
 import { ChevronDown, Lock } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import type { FolderDto } from "@presencia/shared";
+import type { FolderDto, FolderFileDto } from "@presencia/shared";
+import { fetchFolderFiles } from "../../lib/folders/folder-files-api.js";
+import { filesLabel } from "../../lib/folders/folder-files.js";
 import { useMemoryEnabled } from "../../lib/use-memory-enabled.js";
 import { useChatsStore } from "../../stores/chats-store.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
 
 // Con qué contexto escribe este chat (F12.7 PR4, presencia-chat.md "El banner
 // de contexto"): una línea fija arriba del hilo, solo si el chat está en una
-// carpeta. Siempre entra plegada; abierta dice qué instrucciones, qué voz y qué
-// memoria usa. Va fuera de la caja que hace scroll: el chat abre hasta abajo, y
-// dentro nunca se vería en uno largo.
+// carpeta. Siempre entra plegada; abierta dice qué instrucciones, qué archivos,
+// qué voz y qué memoria usa. Va fuera de la caja que hace scroll: el chat abre
+// hasta abajo, y dentro nunca se vería en uno largo.
 //
 // Las dos listas las pide ChatCrumb (la Topbar del chat). Como ahí, un chat
 // archivado no está en la lista y no muestra su carpeta.
@@ -57,6 +59,7 @@ function Franja({ folder }: { folder: FolderDto }) {
         <span className="hidden shrink-0 sm:inline">
           · {ownVoice ? "voz propia" : "tu Voz de marca"} · {memory.short}
         </span>
+        {folder.fileCount > 0 && <span className="shrink-0">· {filesLabel(folder.fileCount)}</span>}
         {isolated && memoryEnabled !== false && (
           <Lock
             size={12}
@@ -75,7 +78,7 @@ function Franja({ folder }: { folder: FolderDto }) {
       {open && (
         <div
           id={panelId}
-          className="mx-auto flex max-h-60 w-full max-w-[732px] flex-col gap-2.5 overflow-y-auto px-4 pt-1.5 pb-3 text-[12.5px] leading-snug"
+          className="mx-auto flex max-h-72 w-full max-w-[732px] flex-col gap-2.5 overflow-y-auto px-4 pt-1.5 pb-3 text-[12.5px] leading-snug"
         >
           <dl className="flex flex-col gap-2.5">
             <Dato titulo="Instrucciones">
@@ -84,6 +87,9 @@ function Franja({ folder }: { folder: FolderDto }) {
               ) : (
                 <span className="text-fg-muted">Todavía no tiene.</span>
               )}
+            </Dato>
+            <Dato titulo="Archivos">
+              <Archivos folderId={folder.id} />
             </Dato>
             <Dato titulo="Voz">{ownVoice ? "La propia de esta carpeta." : "Tu Voz de marca."}</Dato>
             <Dato titulo="Memoria">{memory.long}</Dato>
@@ -97,6 +103,62 @@ function Franja({ folder }: { folder: FolderDto }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Cuántos nombres caben sin esconder «Ver carpeta» en el alto del panel. */
+const NAMES_SHOWN = 4;
+
+/** Los nombres se piden al abrir: plegado, con el conteo basta. */
+function Archivos({ folderId }: { folderId: string }) {
+  const setFileCount = useFoldersStore((s) => s.setFileCount);
+  const [files, setFiles] = useState<FolderFileDto[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(() => {
+    let alive = true;
+    setFailed(false);
+    fetchFolderFiles(folderId)
+      .then((rows) => {
+        if (!alive) return;
+        setFiles(rows);
+        setFileCount(folderId, rows.length);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [folderId, setFileCount]);
+  useEffect(() => load(), [load]);
+
+  if (failed) {
+    return (
+      <span className="text-fg-muted">
+        No pudimos cargar la lista.{" "}
+        <button
+          type="button"
+          onClick={() => load()}
+          className="font-semibold text-accent hover:underline"
+        >
+          Reintentar
+        </button>
+      </span>
+    );
+  }
+  if (!files) return <span className="text-fg-muted">Cargando…</span>;
+  if (files.length === 0) return <span className="text-fg-muted">Todavía no tiene.</span>;
+  const more = files.length - NAMES_SHOWN;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {files.slice(0, NAMES_SHOWN).map((file) => (
+        <li key={file.id} className="truncate" title={file.filename}>
+          {file.filename}
+        </li>
+      ))}
+      {more > 0 && <li className="text-fg-muted">y {more} más</li>}
+    </ul>
   );
 }
 

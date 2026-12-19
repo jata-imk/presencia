@@ -3,6 +3,7 @@ import {
   isSessionHost,
   normalizeAttachmentRef,
   READ_LINK_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_READS_PER_TURN,
   WEB_SEARCHES_PER_TURN,
   type ReadLinkOutput,
@@ -27,8 +28,11 @@ import { NETWORK_LABELS } from "./network-labels.js";
 // no se inventan pasos que el backend no reporta. Puro, para probarlo sin
 // pintar nada; Steps.tsx los dibuja. F10.11: volver a ver un adjunto es un
 // paso más, con la misma anatomía que leer una página (sin pase de diseño).
+// F12.7: abrir un archivo de la carpeta del chat, igual, con sus palabras: no
+// es "volver a ver", porque ese archivo nunca pasó por la conversación.
 
-export type StepKind = "search" | "read" | "view" | "card" | "image";
+/** `view`: un adjunto del chat; `file`: un archivo de su carpeta. */
+export type StepKind = "search" | "read" | "view" | "file" | "card" | "image";
 
 /**
  * - live: corriendo; ok: terminó bien; part: terminó a medias (página larga o
@@ -50,7 +54,8 @@ export type StepReason =
   | "sitio"
   | "buscador"
   | "sin_resultados"
-  // F10.11: el adjunto ya no está en el chat; la página no se pudo ver.
+  // F10.11: el adjunto ya no está en el chat (o el archivo, en su carpeta); la
+  // página no se pudo ver.
   | "sin_adjunto"
   | "sin_pagina";
 
@@ -218,16 +223,77 @@ function readStep(part: StepPart, streaming: boolean): TurnStep {
     : { kind: "read", state: "stop", text: `Lectura detenida: ${d}`, target: d };
 }
 
-// El modelo pide el adjunto por su id (el que trae su línea): eso no se le
-// enseña al creator. Mientras no hay output, si lo que pidió es un id, "un adjunto".
+// El modelo pide el archivo por su id (el que trae su línea o el índice): eso
+// no se le enseña al creator. Mientras no hay output, si lo que pidió es un id,
+// "un adjunto" o "un archivo de la carpeta".
 const LOOKS_LIKE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
 
-function viewName(part: StepPart): string {
-  const out = part.state === "output-available" ? (part.output as ViewAttachmentOutput) : null;
-  const named = out?.nombre ? normalizeAttachmentRef(out.nombre) : "";
-  if (named && !LOOKS_LIKE_ID.test(named)) return named;
-  const asked = normalizeAttachmentRef(inputOf<{ adjunto: string }>(part).adjunto ?? "");
-  return asked && !LOOKS_LIKE_ID.test(asked) ? asked : "un adjunto";
+/** Lo que dice cada paso de abrir un archivo, según de dónde es. */
+interface ViewCopy {
+  kind: "view" | "file";
+  unnamed: string;
+  did: (name: string) => string;
+  doing: (name: string) => string;
+  notFound: (name: string) => string;
+  limit: (name: string) => string;
+  failed: (name: string) => string;
+  stopped: (name: string) => string;
+}
+
+const ATTACHMENT_COPY: ViewCopy = {
+  kind: "view",
+  unnamed: "un adjunto",
+  did: (name) => `Volví a ver ${name}`,
+  doing: (name) => `Volviendo a ver ${name}…`,
+  notFound: (name) => `No encontré ${name} en este chat`,
+  limit: (name) => `No volví a ver ${name}: llegué al tope de este mensaje`,
+  failed: (name) => `No pude volver a ver ${name}`,
+  stopped: (name) => `Detuviste cuando volvía a ver ${name}`,
+};
+
+const UNNAMED_FOLDER_FILE = "un archivo de la carpeta";
+
+const FOLDER_FILE_COPY: ViewCopy = {
+  kind: "file",
+  unnamed: UNNAMED_FOLDER_FILE,
+  did: (name) => `Abrí ${name}`,
+  doing: (name) => `Abriendo ${name}…`,
+  // Sin nombre ya dice "de la carpeta": no se repite.
+  notFound: (name) =>
+    name === UNNAMED_FOLDER_FILE
+      ? "No encontré ese archivo en la carpeta"
+      : `No encontré ${name} en la carpeta`,
+  limit: (name) => `No abrí ${name}: llegué al tope de este mensaje`,
+  failed: (name) => `No pude abrir ${name}`,
+  stopped: (name) => `Detuviste cuando abría ${name}`,
+};
+
+/** Las dos tools guardan lo mismo con otras llaves (`adjunto`/`archivo`, el id). */
+function viewOf(part: StepPart): {
+  copy: ViewCopy;
+  asked: string;
+  id: string | null;
+  out: Omit<ViewAttachmentOutput, "attachmentId"> | null;
+} {
+  const done = part.state === "output-available";
+  if (part.type === `tool-${VIEW_FOLDER_FILE_TOOL_NAME}`) {
+    const out = done ? part.output : null;
+    const asked = inputOf<{ archivo: string }>(part).archivo ?? "";
+    return { copy: FOLDER_FILE_COPY, asked, id: out?.fileId ?? null, out };
+  }
+  const out = done ? (part.output as ViewAttachmentOutput) : null;
+  const asked = inputOf<{ adjunto: string }>(part).adjunto ?? "";
+  return { copy: ATTACHMENT_COPY, asked, id: out?.attachmentId ?? null, out };
+}
+
+/**
+ * El nombre del archivo, nunca su id. Mientras el modelo lo escribe
+ * (`input-streaming`) no se usa: "fec5c366" todavía no parece un id.
+ */
+function viewName(part: StepPart, { copy, asked, out }: ReturnType<typeof viewOf>): string {
+  const written = part.state === "input-streaming" ? "" : asked;
+  const names = [out?.nombre ?? "", written].map(normalizeAttachmentRef);
+  return names.find((name) => name && !LOOKS_LIKE_ID.test(name)) ?? copy.unnamed;
 }
 
 /**
@@ -248,23 +314,27 @@ function pagesMeta(
 }
 
 function viewStep(part: StepPart, streaming: boolean): TurnStep {
-  const name = viewName(part);
-  if (part.state === "output-available") {
-    const out = part.output as ViewAttachmentOutput;
+  const viewed = viewOf(part);
+  const { copy, out } = viewed;
+  const { kind } = copy;
+  const name = viewName(part, viewed);
+  if (out) {
     if (out.estado === "ok") {
       const pages = pagesMeta(out.paginas, out.totalPaginas, out.tipo);
+      // "parte 1 de 3" ya dice que es solo una parte.
+      const saysPart = out.tipo === "text" && pages !== undefined;
       return out.recortado
         ? {
-            kind: "view",
+            kind,
             state: "part",
-            text: `Volví a ver ${name}`,
-            meta: pages ? `${pages}, solo una parte` : "solo una parte",
+            text: copy.did(name),
+            meta: saysPart ? pages : pages ? `${pages}, solo una parte` : "solo una parte",
           }
-        : { kind: "view", state: "ok", text: `Volví a ver ${name}`, meta: pages };
+        : { kind, state: "ok", text: copy.did(name), meta: pages };
     }
     if (out.estado === "pagina_no_disponible") {
       return {
-        kind: "view",
+        kind,
         state: "fail",
         text: `No pude ver ${pagesMeta(out.paginas, null, out.tipo) ?? "esa página"} de ${name}${out.totalPaginas ? ` (tiene ${String(out.totalPaginas)})` : ""}`,
         reason: "sin_pagina",
@@ -272,32 +342,29 @@ function viewStep(part: StepPart, streaming: boolean): TurnStep {
     }
     if (out.estado === "limite") {
       return {
-        kind: "view",
+        kind,
         state: "skip",
-        // El tope es de 3 adjuntos, de lo que suman o de intentos (ADR-029):
+        // El tope es de 3 archivos, de lo que suman o de intentos (ADR-029):
         // la línea no adivina cuál fue.
-        text: `No volví a ver ${name}: llegué al tope de este mensaje`,
+        text: copy.limit(name),
       };
     }
     // `no_encontrado`, o un estado que esta versión no conoce: el genérico.
     return {
-      kind: "view",
+      kind,
       state: "fail",
-      text:
-        out.estado === "no_encontrado"
-          ? `No encontré ${name} en este chat`
-          : `No pude volver a ver ${name}`,
+      text: out.estado === "no_encontrado" ? copy.notFound(name) : copy.failed(name),
       reason: "sin_adjunto",
     };
   }
   // Una falla nuestra (la tool o el storage), no un adjunto que no está: sin
   // motivo, con el ícono genérico.
   if (part.state === "output-error") {
-    return { kind: "view", state: "fail", text: `No pude volver a ver ${name}` };
+    return { kind, state: "fail", text: copy.failed(name) };
   }
   return streaming
-    ? { kind: "view", state: "live", text: `Volviendo a ver ${name}…` }
-    : { kind: "view", state: "stop", text: `Detuviste cuando volvía a ver ${name}`, target: name };
+    ? { kind, state: "live", text: copy.doing(name) }
+    : { kind, state: "stop", text: copy.stopped(name), target: name };
 }
 
 function cardStep(part: CardToolPart, streaming: boolean): TurnStep {
@@ -323,9 +390,9 @@ function withoutRepeatedViews(parts: readonly StepPart[]): StepPart[] {
   const seen = new Set<string>();
   return parts.filter((part) => {
     if (!isViewToolPart(part) || part.state !== "output-available") return true;
-    const out = part.output;
-    if (out.estado !== "ok" || !out.attachmentId) return true;
-    const key = `${out.attachmentId}|${out.paginas ?? ""}`;
+    const { out, id } = viewOf(part);
+    if (out?.estado !== "ok" || !id) return true;
+    const key = `${part.type}|${id}|${out.paginas ?? ""}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -366,7 +433,10 @@ export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnS
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-/** "Busqué 1 vez, leí 2 páginas, volví a ver 1 adjunto y creé 1 borrador": solo lo que sí pasó. */
+/**
+ * "Busqué 1 vez, leí 2 páginas, volví a ver 1 adjunto, abrí 1 archivo y creé 1
+ * borrador": solo lo que sí pasó.
+ */
 function doneLabel(steps: readonly TurnStep[]): string | null {
   const searches = steps.filter(
     (s) => s.kind === "search" && (s.state === "ok" || s.reason === "sin_resultados"),
@@ -377,12 +447,16 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
   const views = steps.filter(
     (s) => s.kind === "view" && (s.state === "ok" || s.state === "part"),
   ).length;
+  const files = steps.filter(
+    (s) => s.kind === "file" && (s.state === "ok" || s.state === "part"),
+  ).length;
   const cards = steps.filter((s) => s.kind === "card" && s.state === "ok").length;
   const images = steps.filter((s) => s.kind === "image" && s.state === "ok").length;
   const pieces = [
     searches > 0 ? `busqué ${String(searches)} ${plural(searches, "vez", "veces")}` : null,
     reads > 0 ? `leí ${String(reads)} ${plural(reads, "página", "páginas")}` : null,
     views > 0 ? `volví a ver ${String(views)} ${plural(views, "adjunto", "adjuntos")}` : null,
+    files > 0 ? `abrí ${String(files)} ${plural(files, "archivo", "archivos")}` : null,
     cards > 0 ? `creé ${String(cards)} ${plural(cards, "borrador", "borradores")}` : null,
     images > 0 ? `pedí ${String(images)} ${plural(images, "imagen", "imágenes")}` : null,
   ].filter((p): p is string => p !== null);
@@ -407,7 +481,7 @@ export function stepsHeader(steps: readonly TurnStep[]): StepsHeader | null {
       return { state: "stop", label: `Detuviste la lectura de ${stopped.target ?? "la página"}` };
     }
     if (stopped.kind === "search") return { state: "stop", label: stopped.text };
-    if (stopped.kind === "view" || stopped.kind === "image") {
+    if (stopped.kind === "view" || stopped.kind === "file" || stopped.kind === "image") {
       return { state: "stop", label: stopped.text };
     }
     const cards = steps.filter((s) => s.kind === "card").length;
@@ -457,6 +531,7 @@ const LIMIT_LABELS: Partial<Record<StepKind, string>> = {
   search: `Llegué al tope de ${String(WEB_SEARCHES_PER_TURN)} búsquedas en este mensaje`,
   // Son 3 adjuntos, o lo que suman, o los intentos: no se adivina cuál.
   view: "Llegué al tope de adjuntos en este mensaje",
+  file: "Llegué al tope de archivos en este mensaje",
 };
 
 /** Con un solo paso, el encabezado ya lo dice todo: no hay lista que abrir. */

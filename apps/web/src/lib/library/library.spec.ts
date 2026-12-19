@@ -304,6 +304,30 @@ describe("eliminar", () => {
     ]);
   });
 
+  it("avisa cuántas carpetas la pierden, sin contar dos veces la misma", () => {
+    const ceiba = { id: "f1", name: "Café La Ceiba" };
+    const taller = { id: "f2", name: "Taller" };
+    const warnings = (assets: LibraryAssetDto[]) => {
+      const copy = deleteDialogCopy(deletePlan(assets));
+      return copy.kind === "confirm" ? copy.warnings : null;
+    };
+    expect(warnings([asset({ folders: [ceiba] })])).toEqual([
+      "1 carpeta dejará de tenerla, y sus chats ya no la podrán abrir.",
+    ]);
+    expect(warnings([asset({ folders: [ceiba, taller] })])).toEqual([
+      "2 carpetas dejarán de tenerla, y sus chats ya no la podrán abrir.",
+    ]);
+    expect(
+      warnings([asset({ id: "a", folders: [ceiba] }), asset({ id: "b", folders: [ceiba] })]),
+    ).toEqual(["1 carpeta dejará de tener alguna de ellas, y sus chats ya no las podrán abrir."]);
+    // La programada se queda, también en su carpeta.
+    const plan = deletePlan([
+      asset({ id: "a" }),
+      asset({ id: "b", folders: [ceiba], uses: [card({ status: "scheduled" })] }),
+    ]);
+    expect(plan.folders).toBe(0);
+  });
+
   it("una programada no se ofrece: dice en qué red y qué hacer", () => {
     const copy = deleteDialogCopy(
       deletePlan([asset({ uses: [card({ status: "scheduled", network: "linkedin" })] })]),

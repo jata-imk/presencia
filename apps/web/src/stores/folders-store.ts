@@ -31,6 +31,12 @@ interface FoldersState {
    */
   voiceEdits: Readonly<Record<string, number>>;
   voiceEdited: (voiceId: string) => void;
+  /**
+   * F12.7 PR5b: cuántos archivos tiene una carpeta, según la lista que se
+   * acaba de leer o cambiar. Sin esto, el banner de sus chats seguiría con el
+   * conteo de cuando cargó el sidebar.
+   */
+  setFileCount: (id: string, count: number) => void;
 }
 
 /**
@@ -61,6 +67,11 @@ export const useFoldersStore = create<FoldersState>()(
           false,
           "folders/voiceEdited",
         );
+      },
+      setFileCount: (id, count) => {
+        const folder = get().folders?.find((f) => f.id === id);
+        if (!folder || folder.fileCount === count) return;
+        set(mergeFolder({ ...folder, fileCount: count }, ["fileCount"]), false, "folders/files");
       },
       refresh: async () => {
         try {

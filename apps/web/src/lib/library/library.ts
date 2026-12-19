@@ -437,6 +437,8 @@ export interface DeletePlan {
   drafts: number;
   /** Cuántas publicaciones ya publicadas tenían alguna. */
   published: number;
+  /** F12.7: cuántas carpetas tienen alguna entre sus archivos: salen de ahí. */
+  folders: number;
 }
 
 export function deletePlan(assets: readonly LibraryAssetDto[]): DeletePlan {
@@ -444,18 +446,26 @@ export function deletePlan(assets: readonly LibraryAssetDto[]): DeletePlan {
   const scheduled: LibraryAssetDto[] = [];
   const drafts = new Set<string>();
   const published = new Set<string>();
+  const folders = new Set<string>();
   for (const asset of assets) {
     if (asset.uses.some((card) => card.status === "scheduled")) {
       scheduled.push(asset);
       continue;
     }
     deletable.push(asset);
+    for (const folder of asset.folders) folders.add(folder.id);
     for (const card of asset.uses) {
       if (statusKind(card.status) === "draft") drafts.add(card.id);
       if (card.status === "published") published.add(card.id);
     }
   }
-  return { deletable, scheduled, drafts: drafts.size, published: published.size };
+  return {
+    deletable,
+    scheduled,
+    drafts: drafts.size,
+    published: published.size,
+    folders: folders.size,
+  };
 }
 
 /** Por qué no se puede eliminar una que está programada, y qué hacer. */
@@ -478,7 +488,7 @@ export type DeleteDialogCopy =
 
 /** Lo que dice el diálogo de eliminar, según el plan. */
 export function deleteDialogCopy(plan: DeletePlan): DeleteDialogCopy {
-  const { deletable, scheduled, drafts, published } = plan;
+  const { deletable, scheduled, drafts, published, folders } = plan;
   if (deletable.length === 0) {
     const [only] = scheduled;
     return scheduled.length === 1 && only
@@ -508,6 +518,14 @@ export function deleteDialogCopy(plan: DeletePlan): DeleteDialogCopy {
       published === 1
         ? "La publicación en la red no cambia; en Presencia su miniatura pasa al ícono de su formato."
         : "Las publicaciones en la red no cambian; en Presencia sus miniaturas pasan al ícono de su formato.",
+    );
+  }
+  if (folders > 0) {
+    const who = folders === 1 ? "1 carpeta dejará" : `${String(folders)} carpetas dejarán`;
+    warnings.push(
+      one
+        ? `${who} de tenerla, y sus chats ya no la podrán abrir.`
+        : `${who} de tener alguna de ellas, y sus chats ya no las podrán abrir.`,
     );
   }
   if (scheduled.length > 0) {
