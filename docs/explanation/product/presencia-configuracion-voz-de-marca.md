@@ -637,10 +637,9 @@ algo de su voz. Nada cambia sin que diga que sí.
   quitar), en al menos 4 se ve el cambio. Las programadas sin tocar también
   cuentan, en contra: dejar los emojis es decir que estaban bien. Se miran las
   programadas, publicadas y fallidas (no borradores ni canceladas), una por
-  grupo multi-red, y solo de chats que escriben con esta voz. Las de un chat
-  ya borrado cuentan para la Voz de marca mientras ninguna carpeta tenga voz
-  propia; si alguna la tiene, no cuentan para ninguna (F12.7): no se sabe de
-  quién eran, y proponerte la voz de un cliente es peor que perder una señal. "Lo que escribió la IA" es su última versión escrita por la IA: si
+  grupo multi-red, y solo las que nacieron con esta voz: cada
+  card anota la suya al crearse (F12.7), así que borrar el chat, la carpeta o la
+  voz de un cliente no le pasa sus ediciones a la del creator. "Lo que escribió la IA" es su última versión escrita por la IA: si
   el creator le pidió "Más corto", lo que recortó la IA no cuenta como recorte
   suyo, y restaurar su propia edición no la vuelve texto de la IA. Quitar ™ o
   © de una marca no cuenta como quitar emojis.
@@ -730,7 +729,7 @@ la lista de chats).
   por Telegram), «Reescribir», el estilo y el nicho de las imágenes de sus chats,
   «Ver ejemplo» (que aquí incluye las instrucciones de la carpeta, para sonar
   como sus chats) y «Aprender de mis ediciones», que solo mira las publicaciones
-  de sus chats.
+  que nacieron con esa voz.
 - **Lo que su editor no tiene:** Categoría y Objetivo (Tendencias y Ritmo cuelgan
   de la Voz de marca) y la memoria (la de la carpeta es del PR4). El estilo de
   imagen sí va ahí, plegado; el del creator sigue en Configuración › Estilo

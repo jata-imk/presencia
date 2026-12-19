@@ -23,6 +23,13 @@ interface FoldersState {
   /** F12.7: «Voz propia de esta carpeta» (idempotente) y volver a la del creator. */
   createVoice: (id: string) => Promise<FolderDto>;
   removeVoice: (id: string) => Promise<FolderDto>;
+  /**
+   * Cuántas veces se guardó cada voz de carpeta en esta pestaña. El resumen de
+   * la carpeta lo mira para volver a leer: al salir del editor, lo último que
+   * se escribió todavía viaja, y su GET llegaba antes que ese PATCH.
+   */
+  voiceEdits: Readonly<Record<string, number>>;
+  voiceEdited: (voiceId: string) => void;
 }
 
 /** La carpeta que devolvió el servidor, en su lugar de la lista. */
@@ -35,9 +42,24 @@ export const useFoldersStore = create<FoldersState>()(
     (set, get) => ({
       folders: null,
       loadFailed: false,
+      voiceEdits: {},
+      voiceEdited: (voiceId) => {
+        set(
+          (state) => ({
+            voiceEdits: { ...state.voiceEdits, [voiceId]: (state.voiceEdits[voiceId] ?? 0) + 1 },
+          }),
+          false,
+          "folders/voiceEdited",
+        );
+      },
       refresh: async () => {
         try {
           const rows = await apiFetch<FolderDto[]>("/api/folders");
+          // Una voz creada o quitada en otra pestaña cambia el estilo de sus chats.
+          const voiceOf = new Map(rows.map((f) => [f.id, f.brandVoiceId]));
+          if (get().folders?.some((f) => f.brandVoiceId !== (voiceOf.get(f.id) ?? null))) {
+            forgetImagesConfig();
+          }
           set({ folders: rows, loadFailed: false }, false, "folders/refresh");
         } catch {
           // Las carpetas del sidebar son un extra, no bloquean el chat si esto falla.

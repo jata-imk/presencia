@@ -53,6 +53,8 @@ async function publicada(opts: {
   original?: string;
   final: string;
   chat?: string | null;
+  /** La voz de carpeta con la que nació; sin ella, la default. */
+  vozDeCarpeta?: string | null;
   status?: "scheduled" | "published" | "failed" | "draft" | "canceled";
   groupId?: string;
   /** Una reescritura que el creator pidió a la IA ("Más corto"): versión 2, `ai`. */
@@ -66,6 +68,7 @@ async function publicada(opts: {
       .values({
         userId,
         chatId: opts.chat === undefined ? chatId : opts.chat,
+        folderVoiceId: opts.vozDeCarpeta ?? null,
         archetype: "text_first",
         network: "linkedin",
         status: opts.status ?? "scheduled",
@@ -220,8 +223,8 @@ describe("VozVivaService", () => {
     async () => {
       await publicada({ original: BORRADOR, final: EDITADO, status: "draft" });
       await publicada({ original: BORRADOR, final: EDITADO, status: "canceled" });
-      // Una card huérfana (su chat se borró) SÍ cuenta mientras ninguna
-      // carpeta tenga voz propia: borrar el chat no deshace la edición.
+      // Una card huérfana (su chat se borró) SÍ cuenta: borrar el chat no
+      // deshace la edición.
       await publicada({ original: BORRADOR, final: EDITADO, chat: null });
       // Un chat en una carpeta sin voz propia escribe con la default.
       const { chat: sinVoz } = await carpetaConChat({ conVoz: false });
@@ -240,16 +243,14 @@ describe("VozVivaService", () => {
 
   // F12.7: cada voz aprende de lo suyo.
   it(
-    "la voz de una carpeta aprende solo de sus chats, y la default no las cuenta",
+    "la voz de una carpeta aprende de lo que escribió, y la default nunca lo cuenta",
     { timeout: 30_000 },
     async () => {
       const { voz: cliente, chat: suyo } = await carpetaConChat({ conVoz: true });
       for (let i = 0; i < 4; i++) {
-        await publicada({ original: BORRADOR, final: EDITADO, chat: suyo });
+        await publicada({ original: BORRADOR, final: EDITADO, chat: suyo, vozDeCarpeta: cliente });
       }
       await publicada({ original: BORRADOR, final: EDITADO });
-      // Huérfana: con una voz de carpeta ya no se sabe de quién era.
-      await publicada({ original: BORRADOR, final: EDITADO, chat: null });
 
       const servicio = crear();
       const deCliente = await servicio.propuestas(userId, cliente);
@@ -263,6 +264,12 @@ describe("VozVivaService", () => {
       await servicio.decidir(userId, cliente, "emojis", "descartada");
       await servicio.aprender(userId, cliente, false);
       expect(await voz()).toMatchObject({ learnFromEdits: true, voiceProposalDecisions: {} });
+
+      // Se borra la voz del cliente: sus ediciones no pasan a ser del creator.
+      await dbService.runWithTenant(userId, (tx) =>
+        tx.delete(brandVoices).where(eq(brandVoices.id, cliente!)),
+      );
+      expect((await servicio.propuestas(userId, null)).edicionesParaRevisar).toBe(1);
     },
   );
 

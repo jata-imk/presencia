@@ -540,6 +540,13 @@
       "when": 1797396866113,
       "tag": "0076_carpetas_con_contexto",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797657301052,
+      "tag": "0077_voz_de_la_card",
+      "breakpoints": true
     }
   ]
 }

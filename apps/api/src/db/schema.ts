@@ -599,6 +599,14 @@ export const publicationCards = pgTable(
     // como fallos nuevos. Null en las que nunca fallaron y en las que
     // fallaron antes de existir la columna.
     failedAt: timestamp("failed_at", { withTimezone: true }),
+    // F12.7: la voz propia de la carpeta con la que nació; null = la Voz de
+    // marca del creator (también todas las de antes: no había otra). Es lo que
+    // dice de qué voz habla una edición («Aprender de mis ediciones»).
+    // Deducirlo del chat fallaba al borrar la voz, la carpeta o el chat: lo
+    // editado para un cliente pasaba a proponerse en la voz del creator. Sin
+    // FK a propósito: tiene que sobrevivir a esa voz, para no contar para
+    // ninguna otra.
+    folderVoiceId: uuid("folder_voice_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

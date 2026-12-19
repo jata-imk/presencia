@@ -48,6 +48,7 @@ import { Toggle } from "../ui/Toggle.js";
 import type { EstadoDeCampo } from "../../lib/autoguardado.js";
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { useAutoguardado } from "../../lib/use-autoguardado.js";
+import { useFoldersStore } from "../../stores/folders-store.js";
 import { RUTA_DE_MI_VOZ, rutaDeVozDeCarpeta } from "../../lib/voz/ruta-de-voz.js";
 
 // El editor de una voz (doc presencia-configuracion-voz-de-marca.md,
@@ -108,6 +109,7 @@ function rechazoDeEjemplo(error: unknown): boolean {
 
 export function EditorDeVoz({ destino }: { destino: DestinoDeVoz }) {
   const carpeta = destino.tipo === "carpeta" ? destino : null;
+  const voiceEdited = useFoldersStore((s) => s.voiceEdited);
   const ruta = carpeta ? rutaDeVozDeCarpeta(carpeta.voiceId) : RUTA_DE_MI_VOZ;
   const invitacion = carpeta
     ? "Agrega esto para que el contenido de esta carpeta suene aún más a su voz."
@@ -152,7 +154,10 @@ export function EditorDeVoz({ destino }: { destino: DestinoDeVoz }) {
   const [vozActualizada, setVozActualizada] = useState<string | null>(null);
   const [finosAbiertos, setFinosAbiertos] = useState(false);
   // F12.7: el estilo de imagen de la voz de una carpeta (lo guarda la galería).
+  // Una vez abierta se queda montada: al volver a abrirla, releer la voz con un
+  // cambio en camino marcaba el estilo anterior como elegido.
   const [estiloAbierto, setEstiloAbierto] = useState(false);
+  const [estiloVisto, setEstiloVisto] = useState(false);
   const [imageStyle, setImageStyle] = useState<ImageStyle | null>(null);
 
   // Errores que se ven antes de mandar nada: un país de una letra o un nicho
@@ -214,6 +219,7 @@ export function EditorDeVoz({ destino }: { destino: DestinoDeVoz }) {
         }
         throw e;
       }
+      if (carpeta) voiceEdited(carpeta.voiceId);
       // Lo que guardó el servidor, en la ranura en la que estaba: la lista
       // llega sin huecos y en el mismo orden.
       if (parche.referenceExamples !== undefined) {
@@ -625,7 +631,11 @@ export function EditorDeVoz({ destino }: { destino: DestinoDeVoz }) {
           titulo="Estilo de imagen"
           resumen={`${imageStyleDef(imageStyle).name} · cuando no pides otro en el chat`}
           abierta={estiloAbierto}
-          onAlternar={() => setEstiloAbierto((v) => !v)}
+          montada={estiloVisto}
+          onAlternar={() => {
+            setEstiloVisto(true);
+            setEstiloAbierto((v) => !v);
+          }}
         >
           <GaleriaDeEstilos
             ruta={ruta}
@@ -638,7 +648,10 @@ export function EditorDeVoz({ destino }: { destino: DestinoDeVoz }) {
             avisoAlGuardar={(nombre) =>
               `Guardado. Las imágenes de esta carpeta saldrán en ${nombre}.`
             }
-            onElegido={setImageStyle}
+            onElegido={(estilo) => {
+              setImageStyle(estilo);
+              voiceEdited(carpeta.voiceId);
+            }}
           />
         </SeccionPlegable>
       )}

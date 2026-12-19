@@ -1,5 +1,5 @@
 import { Loader2, Mic } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   formalityZoneLabel,
@@ -29,13 +29,21 @@ export function VozDeCarpeta({ folder }: { folder: FolderDto }) {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const own = folder.brandVoiceId !== null;
+  // Con red lenta, quien ya se fue a otra pantalla no debe acabar en el editor.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function create() {
     setCreating(true);
     setError(null);
     try {
       await createVoice(folder.id);
-      void navigate(`/carpetas/${folder.id}/voz`);
+      if (mounted.current) void navigate(`/carpetas/${folder.id}/voz`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudo crear la voz de la carpeta.");
       setCreating(false);
@@ -173,15 +181,19 @@ function Opcion({
 function ResumenDeVoz({ voiceId }: { voiceId: string }) {
   const [voz, setVoz] = useState<BrandVoiceDto | null>(null);
   const [fallo, setFallo] = useState(false);
+  const edits = useFoldersStore((s) => s.voiceEdits[voiceId] ?? 0);
   useEffect(() => {
     const abort = new AbortController();
     apiFetch<BrandVoiceDto>(rutaDeVozDeCarpeta(voiceId), { signal: abort.signal })
-      .then(setVoz)
+      .then((data) => {
+        setVoz(data);
+        setFallo(false);
+      })
       .catch(() => {
         if (!abort.signal.aborted) setFallo(true);
       });
     return () => abort.abort();
-  }, [voiceId]);
+  }, [voiceId, edits]);
 
   // El resumen es un extra: sin él, la opción y «Editar voz» siguen sirviendo.
   if (fallo) return "Suena distinto a tu Voz de marca.";

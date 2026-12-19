@@ -1,0 +1,1 @@
+ALTER TABLE "publication_cards" ADD COLUMN "folder_voice_id" uuid;

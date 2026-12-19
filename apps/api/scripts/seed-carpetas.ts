@@ -11,9 +11,7 @@
  * La voz propia suena y dibuja distinto a la del creator (más casual, otros
  * rasgos, imágenes en otro estilo), y en su chat hay cuatro publicaciones a las
  * que el creator les quitó los signos de exclamación: esa propuesta sale en
- * «Editar voz» de la carpeta y no en la Voz de marca. Como hay una carpeta
- * con voz propia, las publicaciones de un chat borrado dejan de contar para la
- * Voz de marca (ver voz-viva.repository.ts).
+ * «Editar voz» de la carpeta y no en la Voz de marca.
  *
  * Se recrea en cada corrida, también con la cuenta ya existente, como los
  * estados del turno: así unas instrucciones que se editaron probando vuelven.
@@ -202,6 +200,7 @@ export async function seedCarpetas(tx: Tx, userId: string): Promise<CarpetasSemb
       .values({
         userId,
         chatId: chat.id,
+        folderVoiceId: voice.id,
         archetype: "text_first",
         network: "linkedin",
         status: "published",

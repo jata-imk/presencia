@@ -67,6 +67,8 @@ interface SeccionPlegableProps {
   /** Algo de adentro que no se guardó: plegada, el error quedaba escondido. */
   error?: string | null;
   abierta: boolean;
+  /** Plegada, el contenido sigue montado: conserva lo que todavía se guarda. */
+  montada?: boolean;
   onAlternar: () => void;
   children: ReactNode;
 }
@@ -78,6 +80,7 @@ export function SeccionPlegable({
   resumen,
   error,
   abierta,
+  montada = false,
   onAlternar,
   children,
 }: SeccionPlegableProps) {
@@ -105,8 +108,12 @@ export function SeccionPlegable({
           aria-hidden
         />
       </button>
-      {abierta && (
-        <div id={id} className="flex flex-col gap-4 border-t border-line-subtle p-4 md:p-5">
+      {(abierta || montada) && (
+        <div
+          id={id}
+          hidden={!abierta}
+          className="flex flex-col gap-4 border-t border-line-subtle p-4 md:p-5"
+        >
           {children}
         </div>
       )}

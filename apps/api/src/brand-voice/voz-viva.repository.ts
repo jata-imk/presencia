@@ -1,13 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq, inArray, isNotNull, isNull, notExists, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   textoDePublicacion,
   type DecisionDeVoz,
   type EdicionDePublicacion,
   type IdDePropuestaDeVoz,
 } from "@presencia/shared";
-import { brandVoices, cardVersions, chats, folders, publicationCards } from "../db/schema.js";
+import { brandVoices, cardVersions, publicationCards } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { ahoraIso } from "../db/reloj.js";
 
@@ -21,9 +20,6 @@ import { ahoraIso } from "../db/reloj.js";
  * con 40 sobra para que cada una llene su ventana sin leer todo el historial.
  */
 const PUBLICACIONES_LEIDAS = 40;
-
-/** `folders` con otro nombre: la subconsulta no es sobre la carpeta de la card. */
-const carpetasConVoz = alias(folders, "carpetas_con_voz");
 
 @Injectable()
 export class VozVivaRepository {
@@ -39,14 +35,10 @@ export class VozVivaRepository {
    *   restaurar su PROPIA edición no la vuelve texto de la IA (revisión de la
    *   fase). Sin versiones, la card nunca cambió: original y final son lo
    *   mismo, y cuenta igual (programar el borrador tal cual también dice algo).
-   * - Solo las de chats que escriben con esta voz (F12.7). La de una carpeta,
-   *   las de sus chats; la default, las de chats sin carpeta o en una carpeta
-   *   sin voz propia.
-   * - Las huérfanas (su chat se borró) cuentan para la default solo mientras
-   *   ninguna carpeta tenga voz propia: borrar el chat no deshace lo que el
-   *   creator editó. Con una voz de carpeta ya no se sabe de quién eran, y no
-   *   cuentan para nadie: proponerle la voz de un cliente es peor que perder
-   *   una señal.
+   * - Solo las que nacieron con esta voz (`folder_voice_id`, F12.7), no las de
+   *   los chats que hoy la usan: si la voz de un cliente se borra, o su chat
+   *   cambia de carpeta, lo que se editó para él no pasa a hablar del creator.
+   *   Borrar el chat tampoco deshace la edición.
    * - Una sola por grupo multi-red: la misma edición hecha en Instagram y en
    *   Facebook es una decisión, no dos.
    */
@@ -54,28 +46,16 @@ export class VozVivaRepository {
     tx: Tx,
     voz: { id: string; isDefault: boolean },
   ): Promise<EdicionDePublicacion[]> {
-    const deEstaVoz = eq(folders.brandVoiceId, voz.id);
-    const deLaDefault = or(
-      deEstaVoz,
-      and(isNotNull(publicationCards.chatId), isNull(folders.brandVoiceId)),
-      and(
-        isNull(publicationCards.chatId),
-        notExists(
-          tx
-            .select({ uno: sql`1` })
-            .from(carpetasConVoz)
-            .where(isNotNull(carpetasConVoz.brandVoiceId)),
-        ),
-      ),
-    );
+    // Los nombres van escritos: en un select sin joins drizzle no antepone la
+    // tabla, y `id` dentro de estas subconsultas sería ambiguo.
     const momento = sql<Date>`coalesce(
-      (select max(${cardVersions.updatedAt}) from ${cardVersions} where ${cardVersions.cardId} = ${publicationCards.id}),
-      ${publicationCards.createdAt}
+      (select max(v.updated_at) from ${cardVersions} v where v.card_id = publication_cards.id),
+      publication_cards.created_at
     )`;
     const original = sql<unknown>`(
       select v.content from card_versions v
       left join card_versions r on r.card_id = v.card_id and r.n = v.restored_from
-      where v.card_id = ${publicationCards.id}
+      where v.card_id = publication_cards.id
         and (v.source in ('chat', 'ai') or (v.source = 'restore' and r.source in ('chat', 'ai')))
       order by v.n desc limit 1
     )`;
@@ -87,12 +67,12 @@ export class VozVivaRepository {
         momento,
       })
       .from(publicationCards)
-      .leftJoin(chats, eq(chats.id, publicationCards.chatId))
-      .leftJoin(folders, eq(folders.id, chats.folderId))
       .where(
         and(
           inArray(publicationCards.status, ["scheduled", "published", "failed"]),
-          voz.isDefault ? deLaDefault : deEstaVoz,
+          voz.isDefault
+            ? isNull(publicationCards.folderVoiceId)
+            : eq(publicationCards.folderVoiceId, voz.id),
         ),
       )
       .orderBy(desc(momento))

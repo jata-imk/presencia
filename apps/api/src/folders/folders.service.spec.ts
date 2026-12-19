@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { brandVoices, chats, folders, users } from "../db/schema.js";
+import { brandVoices, chats, folders, publicationCards, users } from "../db/schema.js";
 import type { BrandVoiceService as BrandVoiceServiceType } from "../brand-voice/brand-voice.service.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { FoldersService as FoldersServiceType } from "./folders.service.js";
@@ -143,6 +143,36 @@ describe("FoldersService — voz propia", { timeout: 20_000 }, () => {
     expect((await todas()).map((v) => v.isDefault)).toEqual([true]);
     const sueltos = await dbService.runWithTenant(userId, (tx) => tx.select().from(chats));
     expect(sueltos).toMatchObject([{ folderId: null }]);
+  });
+
+  it("una card anota la voz con la que nació, y la conserva al quitarla", async () => {
+    const { CardsRepository } = await import("../cards/cards.repository.js");
+    const cards = new CardsRepository();
+    const chatId = await dbService.runWithTenant(userId, async (tx) => {
+      const [chat] = await tx
+        .insert(chats)
+        .values({ userId, folderId })
+        .returning({ id: chats.id });
+      return chat!.id;
+    });
+    const crearCard = () =>
+      dbService.runWithTenant(userId, (tx) =>
+        cards.insertCard(tx, {
+          userId,
+          chatId,
+          network: "linkedin",
+          content: { archetype: "text_first", body: "Ya hay frappé", hashtags: [], assetIds: [] },
+        }),
+      );
+    expect((await crearCard()).folderVoiceId).toBeNull();
+    const { brandVoiceId } = await service.createVoice(userId, folderId);
+    const conVoz = await crearCard();
+    expect(conVoz.folderVoiceId).toBe(brandVoiceId);
+    await service.removeVoice(userId, folderId);
+    const [despues] = await dbService.runWithTenant(userId, (tx) =>
+      tx.select().from(publicationCards).where(eq(publicationCards.id, conVoz.id)),
+    );
+    expect(despues?.folderVoiceId).toBe(brandVoiceId);
   });
 
   it("otro tenant no ve ni la carpeta ni su voz", async () => {

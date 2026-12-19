@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatSummary } from "@presencia/shared";
+import { loadImagesConfig } from "../lib/use-images-config.js";
 import { useChatsStore } from "./chats-store.js";
 
 // Borrar o crear un chat llama a la API y recalcula las carpetas: ambos de
@@ -34,6 +35,20 @@ const chat = (id: string, extra: Partial<ChatSummary> = {}): ChatSummary => ({
 describe("chats-store · applyRemote y el último mensaje", () => {
   beforeEach(() => {
     useChatsStore.setState({ chats: [chat("a")], archivedChats: null, lastMessageIdByChat: {} });
+  });
+
+  // F12.7: otra carpeta puede ser otra voz, y otro estilo de imagen.
+  it("un chat movido en otra pestaña olvida el estilo por defecto; un renombre, no", async () => {
+    apiFetch.mockReset();
+    apiFetch.mockResolvedValue({ defaultStyle: "foto" });
+    await loadImagesConfig("a");
+    useChatsStore.getState().applyRemote(chat("a", { title: "Otro" }));
+    await loadImagesConfig("a");
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+
+    useChatsStore.getState().applyRemote(chat("a", { folderId: "carpeta-1" }));
+    await loadImagesConfig("a");
+    expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 
   it("guarda el último mensaje del chat que llega en vivo", () => {

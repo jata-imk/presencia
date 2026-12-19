@@ -78,6 +78,27 @@ describe("folders-store · voz propia", () => {
   });
 });
 
+// Review del PR3: la voz se creó o se quitó en otra pestaña.
+it("refrescar con otra voz olvida el estilo por defecto; sin cambios, no", async () => {
+  apiFetch.mockReset();
+  apiFetch.mockResolvedValue({ defaultStyle: "foto" });
+  useFoldersStore.setState({ folders: [folder("a")] });
+  await loadImagesConfig("chat-1");
+  const pedidos = () =>
+    apiFetch.mock.calls.filter(([path]) => path.startsWith("/api/images/config")).length;
+  const antes = pedidos();
+
+  apiFetch.mockResolvedValueOnce([folder("a", { chatCount: 2 })]);
+  await useFoldersStore.getState().refresh();
+  await loadImagesConfig("chat-1");
+  expect(pedidos()).toBe(antes);
+
+  apiFetch.mockResolvedValueOnce([folder("a", { brandVoiceId: "voz-a" })]);
+  await useFoldersStore.getState().refresh();
+  await loadImagesConfig("chat-1");
+  expect(pedidos()).toBe(antes + 1);
+});
+
 // Review del PR2: la pantalla de carpeta necesita saber que la carga falló
 // para ofrecer «Reintentar» en vez de un esqueleto eterno.
 describe("folders-store · refresh", () => {

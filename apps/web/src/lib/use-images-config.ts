@@ -68,7 +68,10 @@ export function useImagesConfig(
     if (!enabled) return;
     let alive = true;
     void loadImagesConfig(chatId).then((config) => {
-      if (alive) setLoaded({ chatId, config });
+      if (!alive) return;
+      // Si releerlo falla, se queda el que había del mismo chat: sin config la
+      // card abierta perdía sus controles de imagen hasta volver a abrirla.
+      setLoaded((prev) => (config === null && prev?.chatId === chatId ? prev : { chatId, config }));
     });
     return () => {
       alive = false;
