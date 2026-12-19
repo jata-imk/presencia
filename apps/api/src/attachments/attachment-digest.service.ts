@@ -1,20 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { generateText, type ModelMessage } from "ai";
 import { AiService } from "../ai/ai.service.js";
 import { AiUsageService } from "../ai/ai-usage.service.js";
 import { CreditsService } from "../credits/credits.service.js";
-import { chargeUsageOf } from "../credits/rate-card.js";
 import { DbService } from "../db/db.service.js";
 import { BossService } from "../jobs/boss.service.js";
-import { AttachmentsRepository, type AttachmentRow } from "./attachments.repository.js";
+import { AttachmentsRepository } from "./attachments.repository.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { insideTag, safeName } from "../chat/attachment-context.js";
-import {
-  ATTACHMENT_DESCRIPTION_CHARS,
-  DIGEST_SYSTEM,
-  cleanDescription,
-  sliceText,
-} from "./attachment-digest.js";
+import { ATTACHMENT_DESCRIPTION_CHARS, DIGEST_SYSTEM } from "./attachment-digest.js";
+import { digestMessages, runContentDigest } from "./content-digest.js";
 
 // La descripción de cada adjunto (F10.9, ADR-006 addendum). Cuando un adjunto
 // ya quedó atrás (fuera de los últimos turnos, attachment-context.ts) viaja
@@ -37,11 +30,6 @@ export interface AttachmentDigestJob {
   chatId: string;
   runId?: string;
 }
-
-const TASK_KIND = "content_digest" as const;
-
-/** Cuánto texto de un archivo lee quien lo describe: el principio alcanza. */
-const DIGEST_SOURCE_CHARS = 20_000;
 
 @Injectable()
 export class AttachmentDigestService {
@@ -83,10 +71,8 @@ export class AttachmentDigestService {
    * El handler del job. Idempotente: uno que ya tiene descripción (otro job
    * se adelantó, o un reintento después de guardarla) no vuelve a llamar al
    * modelo ni a cobrar. Uno que ya no está en ningún mensaje (se quitó al
-   * editar) tampoco: nadie lo va a volver a ver. Si falla, anota el intento
-   * (el chat no la vuelve a pedir en un día) y lanza para que pg-boss
-   * reintente; la llamada que ya se pagó queda registrada en ai_usage_events
-   * aunque lo de después falle, y una respuesta vacía también se reintenta.
+   * editar) tampoco: nadie lo va a volver a ver. Qué se cobra y qué se
+   * reintenta lo dice runContentDigest.
    */
   async describe(job: AttachmentDigestJob): Promise<void> {
     const { userId, attachmentId, chatId, runId } = job;
@@ -95,99 +81,30 @@ export class AttachmentDigestService {
     );
     if (!row || row.description !== null || row.messageId === null) return;
 
-    const modelo = this.ai.resolveForTask(TASK_KIND);
-    const arranque = Date.now();
-    let respuesta;
-    try {
-      respuesta = await generateText({
-        model: modelo.model,
+    const { dbService, ai, aiUsage, credits } = this;
+    await runContentDigest(
+      { dbService, ai, aiUsage, credits },
+      {
+        userId,
+        chatId,
+        runId,
         system: DIGEST_SYSTEM,
-        messages: await this.digestInput(row),
+        // Los bytes directo del bucket, sin la caché del chat: en el worker
+        // nadie la volvería a leer.
+        messages: () =>
+          digestMessages(row, async () => ({
+            data: await this.attachments.readModelBytes(row),
+            mediaType: row.mimeType,
+          })),
+        maxChars: ATTACHMENT_DESCRIPTION_CHARS,
         // ~1,500 caracteres son ~430 tokens; con margen, para que un cierre por
         // tokens no la corte a media frase (F10.11).
         maxOutputTokens: 700,
-      });
-    } catch (error) {
-      await this.markAttempt(userId, attachmentId);
-      throw error;
-    }
-    const description = cleanDescription(respuesta.text, ATTACHMENT_DESCRIPTION_CHARS);
-
-    try {
-      if (!description) {
-        await this.markAttempt(userId, attachmentId);
-        throw new Error(`El modelo no describió el adjunto ${attachmentId}`);
-      }
-      try {
-        await this.dbService.runWithTenant(userId, async (tx) => {
-          const saved = await this.repo.setDescription(tx, attachmentId, description);
-          if (!saved) return;
-          // En la MISMA transacción que la descripción que cobra; el dedup del
-          // ledger (referencia: el adjunto) impide cobrarla dos veces.
-          await this.credits.charge(tx, {
-            userId,
-            usage: chargeUsageOf(respuesta.usage),
-            taskKind: TASK_KIND,
-            reason: "content_digest",
-            referenceType: "message_attachment",
-            referenceId: attachmentId,
-          });
-        });
-      } catch (error) {
-        // F10.10 (review): la transacción se deshizo y la descripción no
-        // quedó; sin anotar el intento, cada turno volvería a pagar la
-        // llamada al modelo.
-        await this.markAttempt(userId, attachmentId);
-        throw error;
-      }
-    } finally {
-      // Siempre que hubo llamada: los tokens se pagaron aunque no quedara
-      // descripción (ai_usage_events es gasto, no cobro). Nunca lanza.
-      await this.aiUsage.registrar({
-        userId,
-        chatId,
-        task: TASK_KIND,
-        modelo,
-        usage: respuesta.usage,
-        stepsCount: 1,
-        arranque,
-        runId,
-        providerRaw: { usage: respuesta.usage, finishReason: respuesta.finishReason },
-      });
-    }
-  }
-
-  /** Anota un intento que no salió. Nunca lanza: el error que importa es el del intento. */
-  private async markAttempt(userId: string, attachmentId: string): Promise<void> {
-    try {
-      await this.dbService.runWithTenant(userId, (tx) =>
-        this.repo.markDescribeAttempt(tx, attachmentId),
-      );
-    } catch (error) {
-      console.error(`[adjuntos] No se anotó el intento de describir ${attachmentId}:`, error);
-    }
-  }
-
-  /** Lo que lee el modelo: la imagen o el PDF escaneado, o el principio del texto. */
-  private async digestInput(row: AttachmentRow): Promise<ModelMessage[]> {
-    // El nombre y el texto los escribió quien subió el archivo: escapados
-    // igual que en el contexto del chat (attachment-context.ts).
-    const intro = `Archivo: "${safeName(row.filename)}" (${row.mimeType}${row.pages ? `, ${row.pages} páginas` : ""}).`;
-    if (row.extractedText !== null) {
-      const text = insideTag(sliceText(row.extractedText, DIGEST_SOURCE_CHARS));
-      return [{ role: "user", content: `${intro}\n\n<adjunto>\n${text}\n</adjunto>` }];
-    }
-    // Los bytes directo del bucket, sin la caché del chat: en el worker nadie
-    // la volvería a leer.
-    const data = await this.attachments.readModelBytes(row);
-    return [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: intro },
-          { type: "file", mediaType: row.mimeType, data },
-        ],
+        reference: { type: "message_attachment", id: attachmentId },
+        save: (tx, description) => this.repo.setDescription(tx, attachmentId, description),
+        markAttempt: (tx) => this.repo.markDescribeAttempt(tx, attachmentId),
+        log: "[adjuntos]",
       },
-    ];
+    );
   }
 }

@@ -902,6 +902,55 @@ export const messageAttachments = pgTable(
   ],
 );
 
+// F12.7 (ADR-029, addendum): lo que el creator guarda en una carpeta para que
+// sus chats lo usen. De dos clases, y el CHECK dice que es exactamente una:
+// - un documento subido a la carpeta (`storage_key`): es de ella y muere con
+//   ella, la fila por el cascade y los bytes después del commit
+//   (FoldersService.deleteFolder);
+// - una imagen de Biblioteca (`asset_id`): solo una referencia. Quitarla de la
+//   carpeta no la toca, y eliminarla de Biblioteca la saca de aquí (cascade).
+//   `filename`, `mime_type` y `size_bytes` son una copia de cuando se eligió:
+//   los bytes de un asset no cambian.
+//
+// Sin política `worker_scan`: ningún cron los busca; el job que los describe
+// entra con su tenant.
+export const folderFiles = pgTable(
+  "folder_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    folderId: uuid("folder_id")
+      .notNull()
+      .references(() => folders.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id").references(() => assets.id, { onDelete: "cascade" }),
+    kind: attachmentKind("kind").notNull(),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    storageKey: text("storage_key"),
+    pages: integer("pages"),
+    // PDF sin texto: se abre como archivo y cuesta por página.
+    scanned: boolean("scanned").notNull().default(false),
+    extractedText: text("extracted_text"),
+    truncated: boolean("truncated").notNull().default(false),
+    // La entrada del archivo en el índice que viaja en el prompt.
+    description: text("description"),
+    // El último intento de describirlo, salga o no (como message_attachments).
+    describedAt: timestamp("described_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("folder_files_one_source", sql`(${t.assetId} IS NULL) <> (${t.storageKey} IS NULL)`),
+    // Elegir dos veces la misma imagen no la duplica. También es el índice por
+    // carpeta: `folder_id` va primero.
+    uniqueIndex("folder_files_folder_asset").on(t.folderId, t.assetId),
+    // Eliminar una imagen busca por asset (cascade), y Biblioteca también.
+    index("folder_files_by_asset").on(t.assetId),
+  ],
+);
+
 // F10.10 (ADR-028): las páginas que leyó el chat con `leer_enlace`. Como los
 // adjuntos, en su propia tabla y no en `messages.parts`: la parte de la tool
 // guarda solo la referencia (`readId`), así el texto (hasta 60k caracteres)

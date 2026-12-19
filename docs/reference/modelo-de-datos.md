@@ -61,6 +61,15 @@ Consumida por `chat/system-prompt.ts::buildSystemPrompt` (F4 PR 2/4) en cada tur
 - **Vida de la voz propia (F12.7 PR3):** `POST /folders/:id/voz` bloquea la carpeta (`FOR UPDATE`), copia el estilo de la default con `is_default = false` y la enlaza; es idempotente, así que dos clics dejan una sola. `DELETE /folders/:id/voz` y borrar la carpeta borran también su fila de `brand_voices`: el FK es `set null` y la dejaría suelta. Cada voz se edita por id (`/brand-voices/:voiceId`, las mismas acciones que `/brand-voice`), y un id que no existe da 404 **sin** caer a la default, a diferencia de la lectura para el prompt: un autoguardado tardío no debe escribir en la voz del creator.
 - **Conteo de chats por carpeta (F6.5):** derivado, no materializado — `FoldersRepository.list` hace un `LEFT JOIN` a `chats` con `count(chats.id)::int` y `groupBy(folders.id)`. Tres detalles que no son cosméticos: el filtro de archivados va en el **ON** del join (en un `WHERE` degradaría el LEFT JOIN a INNER y las carpetas vacías desaparecerían de la lista); `count(chats.id)` y no `count(*)` (con `count(*)` una carpeta vacía devuelve 1, por la fila null-extended); y el `::int` porque `count()` es bigint y node-postgres lo entrega como **string**. Invariante: cuenta exactamente lo mismo que devuelve `GET /chats` (no archivados), para que el badge no contradiga la lista que el acordeón muestra al expandirse.
 
+**`folder_files`** (F12.7 PR5, migración `0078`): los archivos de una carpeta, que sus chats pueden abrir (ADR-029, addendum F12.7 PR5a).
+
+- `id`, `user_id` (RLS), `folder_id` (cascade), `asset_id` (nullable, FK a `assets` con **cascade**), `kind` (`image` | `text` | `pdf`, el mismo enum de los adjuntos), `filename`, `mime_type`, `size_bytes`, `storage_key` (nullable), `pages`, `scanned`, `extracted_text` (máximo 100k caracteres), `truncated`, `description` (≤300 caracteres: su línea en el índice del prompt) y `described_at` (el último intento, como en `message_attachments`), `created_at`.
+- **Una sola fuente por fila** (`CHECK folder_files_one_source`): un documento subido trae `storage_key` y una imagen de Biblioteca trae `asset_id`. La imagen no se copia: eliminarla de Biblioteca borra la fila, y quitarla de la carpeta no toca el asset.
+- **Único `(folder_id, asset_id)`**: elegir dos veces la misma imagen no la duplica. Los documentos traen `asset_id` NULL y no chocan entre sí.
+- Máximo 20 por carpeta, contados con la carpeta bloqueada (`FOR UPDATE`).
+- Los bytes de un documento viven en `<userId>/carpetas/<id>.<ext>` y se borran después del commit, al quitarlo o al eliminar la carpeta.
+- `FolderDto.fileCount` es una subconsulta y no un segundo `LEFT JOIN`: con dos joins, los conteos de chats y de archivos se multiplicarían entre sí.
+
 ### Conversación
 
 **`chats`**
@@ -318,7 +327,7 @@ Con una sola fila por día —como estaba hasta `0027`— medir un post ocho vec
 
 Sin RLS ahí — no es superficie de la API. Regla: los payloads de jobs llevan `user_id` explícito y el worker lo fija en su transacción (ver abajo).
 
-Colas agendadas hoy: `ops.watch` (cada 5 min, F12.8: las alertas de operación, ADR-031), `ops.probe` (diaria, 14:00 UTC, solo en producción: la prueba activa de proveedores), `cards.reconcile` (cada minuto), `credits.cycle` (diaria, 09:00 UTC), `backups.daily` (diaria, 08:00 UTC), `metrics.ingest` (cada 6 h, F8.7) y `attachments.cleanup` (cada hora, al minuto 17, F10.9: adjuntos de más de un día sin mensaje). Bajo demanda, además de las de imágenes y el chat: `attachment.describe` (F10.9, la descripción de cada adjunto enviado; dos reintentos). La cadencia de esta última la fijan las redes, no nosotros: reportan con horas de retraso y los proveedores refrescan cada 6 h por su cuenta, así que preguntar más seguido gasta cuota para traer el mismo número.
+Colas agendadas hoy: `ops.watch` (cada 5 min, F12.8: las alertas de operación, ADR-031), `ops.probe` (diaria, 14:00 UTC, solo en producción: la prueba activa de proveedores), `cards.reconcile` (cada minuto), `credits.cycle` (diaria, 09:00 UTC), `backups.daily` (diaria, 08:00 UTC), `metrics.ingest` (cada 6 h, F8.7) y `attachments.cleanup` (cada hora, al minuto 17, F10.9: adjuntos de más de un día sin mensaje). Bajo demanda, además de las de imágenes y el chat: `attachment.describe` (F10.9, la descripción de cada adjunto enviado; dos reintentos) y `folder_file.describe` (F12.7, la de cada archivo de una carpeta; dos reintentos). La cadencia de esta última la fijan las redes, no nosotros: reportan con horas de retraso y los proveedores refrescan cada 6 h por su cuenta, así que preguntar más seguido gasta cuota para traer el mismo número.
 
 ## Dónde muerde el RLS
 
@@ -418,7 +427,7 @@ Existe por tres razones, y ninguna es "guardar historial":
 
 **Se cobra solo adelantar tendencias que el usuario ya tiene.** Sin tanda, con la tanda vencida o con una vacía —lo que deja una búsqueda que no encontró nada citable— el refresco es gratis: cobrar por la primera entrega, o por reintentar lo que no dio resultados, es cobrar por lo que no se recibió. La regla vive sola en `apps/api/src/trends/cobro.ts` y tiene su propio spec.
 
-RLS activo en: `brand_voices`, `folders`, `chats`, `messages`, `message_attachments`, `web_reads`, `publication_cards`, `assets`, `channel_links`, `telegram_threads`, `social_accounts`, `social_connect_intents`, `credit_ledger`, `ai_usage_events`, `post_metrics`, `cadence_targets`, `ritmo_narrations`, `user_trends`, `trend_sources`, `trend_refreshes`, `image_generations`, `card_versions`, `ops_alerts` (sin tenant, ver arriba). **Ya no hay excepciones**: `niche_trends` era la única tabla del dominio sin `user_id` —una caché compartida por `(vertical, país, macro-región)`, justificada en ADR-023— y se eliminó en F9.6 al pasar las tendencias a ser por usuario (ADR-024). `user_trends` lleva además una policy de worker acotada a `SELECT` y al centinela del barrido, con el mismo patrón que `worker_metrics_scan`: el barrido necesita preguntar cross-tenant a quién le toca refresco, y sin esa policy devolvería cero filas y las tendencias no se refrescarían nunca, sin un solo error. Las tablas de Better Auth se administran con su propio contrato (la librería filtra por sesión); evaluar RLS ahí como capa extra en F13 (hardening).
+RLS activo en: `brand_voices`, `folders`, `folder_files`, `chats`, `messages`, `message_attachments`, `web_reads`, `publication_cards`, `assets`, `channel_links`, `telegram_threads`, `social_accounts`, `social_connect_intents`, `credit_ledger`, `ai_usage_events`, `post_metrics`, `cadence_targets`, `ritmo_narrations`, `user_trends`, `trend_sources`, `trend_refreshes`, `image_generations`, `card_versions`, `ops_alerts` (sin tenant, ver arriba). **Ya no hay excepciones**: `niche_trends` era la única tabla del dominio sin `user_id` —una caché compartida por `(vertical, país, macro-región)`, justificada en ADR-023— y se eliminó en F9.6 al pasar las tendencias a ser por usuario (ADR-024). `user_trends` lleva además una policy de worker acotada a `SELECT` y al centinela del barrido, con el mismo patrón que `worker_metrics_scan`: el barrido necesita preguntar cross-tenant a quién le toca refresco, y sin esa policy devolvería cero filas y las tendencias no se refrescarían nunca, sin un solo error. Las tablas de Better Auth se administran con su propio contrato (la librería filtra por sesión); evaluar RLS ahí como capa extra en F13 (hardening).
 
 ### `ops_alerts`: estado de operación, sin tenant (F12.8)
 
@@ -449,6 +458,8 @@ erDiagram
     users ||--o{ social_accounts : conecta
     brand_voices |o--o{ folders : "voz por carpeta"
     folders |o--o{ chats : agrupa
+    folders ||--o{ folder_files : guarda
+    assets |o--o{ folder_files : "citada por"
     chats ||--o{ messages : contiene
     chats ||--o{ publication_cards : origina
     messages |o--o{ publication_cards : "tool call crea"

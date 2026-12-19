@@ -8,7 +8,7 @@ import type { Tx } from "../db/db.service.js";
 // (tenant_isolation, migración 0001).
 
 export type FolderRow = typeof folders.$inferSelect;
-export type FolderWithCount = FolderRow & { chatCount: number };
+export type FolderWithCount = FolderRow & { chatCount: number; fileCount: number };
 export type FolderPatch = Partial<
   Pick<FolderRow, "name" | "icon" | "instructions" | "memoryScope" | "brandVoiceId">
 >;
@@ -18,6 +18,13 @@ export type FolderPatch = Partial<
 // pagina), este conteo tiene que seguirla, o el badge de la carpeta va a
 // decir 7 al lado de una lista de 3, que es un reporte de bug garantizado.
 const chatCount = sql<number>`count(${chats.id})::int`;
+
+// F12.7: una subconsulta y no otro LEFT JOIN: con dos, cada chat se repetiría
+// por cada archivo y los dos conteos saldrían multiplicados. Con los nombres
+// de tabla a mano: dentro de `sql`, drizzle puede escribir la columna sin ella.
+const fileCount = sql<number>`(
+  select count(*)::int from folder_files where folder_files.folder_id = folders.id
+)`;
 
 // El filtro de archivados va en el ON del LEFT JOIN y NO en un WHERE: un
 // WHERE degradaría el LEFT JOIN a INNER y las carpetas vacías
@@ -47,6 +54,7 @@ export class FoldersRepository {
         createdAt: folders.createdAt,
         updatedAt: folders.updatedAt,
         chatCount,
+        fileCount,
       })
       .from(folders)
       .leftJoin(chats, joinActiveChats)
@@ -82,6 +90,7 @@ export class FoldersRepository {
         createdAt: folders.createdAt,
         updatedAt: folders.updatedAt,
         chatCount,
+        fileCount,
       })
       .from(folders)
       .leftJoin(chats, joinActiveChats)

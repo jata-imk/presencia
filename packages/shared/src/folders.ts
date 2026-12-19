@@ -38,6 +38,8 @@ export interface FolderDto {
    * que el acordeón muestra al expandirla.
    */
   chatCount: number;
+  /** F12.7: cuántos archivos tiene (folder-files.ts). */
+  fileCount: number;
   createdAt: string;
 }
 

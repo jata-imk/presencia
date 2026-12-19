@@ -245,6 +245,16 @@ describe("F10.11: volver a ver un adjunto", () => {
     output: { attachmentId: "x", nombre: "fachada.png", tipo: "image", estado: "ok" },
   };
 
+  it("también lo que abrió de la carpeta (F12.7)", () => {
+    const part = { ...viewPart, type: "tool-ver_archivo_de_carpeta" };
+    const [out] = dietViewedAttachments([
+      { id: randomUUID(), role: "assistant", parts: [part] } as unknown as UIMessage,
+    ]);
+    expect((out!.parts[0] as unknown as { output: { contexto?: string } }).output.contexto).toBe(
+      "linea",
+    );
+  });
+
   it("lo que se volvió a ver en un turno anterior viaja como línea", () => {
     const chat: UIMessage[] = [
       user("¿qué dice el cartel?"),

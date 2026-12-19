@@ -21,6 +21,7 @@ const carpeta = (
   memoryScope,
   brandVoiceId: null,
   chatCount: 2,
+  fileCount: 0,
   createdAt: "2026-12-15T17:00:00.000Z",
 });
 

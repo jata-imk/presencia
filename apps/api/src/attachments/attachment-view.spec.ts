@@ -17,7 +17,6 @@ const pdf = (pages: string[], over: Partial<ViewableAttachment> = {}): ViewableA
   scanned: false,
   extractedText: pages.map((text, i) => `[Página ${String(i + 1)}]\n${text}`).join("\n\n"),
   truncated: false,
-  tokenEstimate: 100,
   ...over,
 });
 
@@ -110,7 +109,6 @@ describe("textView", () => {
       scanned: false,
       extractedText: "mes,piezas\n".repeat(5_000),
       truncated: false,
-      tokenEstimate: 15_000,
     };
     const view = textView(csv);
     expect(view.text.length).toBe(VIEW_TEXT_CHARS);
@@ -130,7 +128,6 @@ describe("viewCost", () => {
           scanned: false,
           extractedText: null,
           truncated: false,
-          tokenEstimate: 1_600,
         },
         null,
       ),
@@ -143,7 +140,6 @@ describe("viewCost", () => {
           scanned: true,
           extractedText: null,
           truncated: false,
-          tokenEstimate: 36_000,
         },
         null,
       ),

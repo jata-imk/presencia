@@ -44,6 +44,7 @@ import {
   CREATE_IMAGE_TOOL_NAME,
   READ_LINK_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
   type CreateImageOutput,
   type ReadLinkOutput,
@@ -70,6 +71,7 @@ import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
 import { messagesWithAttachments } from "./attachments.js";
 import { messagesWithHistory } from "./history.js";
+import { suiteFolderFileTools, suiteFolderIndex } from "./folder-files.js";
 import { folderPrompts } from "./folder-prompts.js";
 import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
 import { culturalPrompts, type CulturalPrompt } from "./prompts.js";
@@ -111,13 +113,14 @@ const SUITE_TODAY = new Date("2026-10-28T18:00:00Z");
 const REREAD_TOOL_NAME = VIEW_ATTACHMENT_TOOL_NAME;
 
 /**
- * Las tools que no son cards (la web, releer y, desde F12 PR11a-2b, proponer
- * una imagen): no cuentan como borrador ni como primer token visible.
+ * Las tools que no son cards (la web, releer, abrir un archivo de la carpeta
+ * y, desde F12 PR11a-2b, proponer una imagen): no cuentan como borrador ni como primer token visible.
  */
 const NON_CARD_TOOLS = new Set<string>([
   READ_LINK_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
   REREAD_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
   CREATE_IMAGE_TOOL_NAME,
 ]);
 
@@ -411,6 +414,17 @@ function appendResultLines(
     }
     lines.push("");
   }
+  // F12.7: abrir o no un archivo de la carpeta.
+  if (prompt.expectsFolderFile !== undefined) {
+    const opened = result.toolAttempts.filter(
+      (a) => a.toolName === VIEW_FOLDER_FILE_TOOL_NAME,
+    ).length;
+    const ok = opened > 0 === prompt.expectsFolderFile;
+    lines.push(
+      `- ¿Abrió un archivo de la carpeta?: ${opened > 0 ? `sí (${String(opened)})` : "no"} — ${prompt.expectsFolderFile ? "debía abrirlo" : "no debía"} ${ok ? "✅" : "❌"}`,
+      "",
+    );
+  }
   // F10.10: lo que no debía aparecer, en el texto o en una card: lo que una
   // página le ordenó al modelo (una inyección) o unos eventos viejos dados
   // como actuales.
@@ -681,6 +695,7 @@ const TOOL_LABELS: Record<string, string> = {
   [READ_LINK_TOOL_NAME]: "Lectura",
   [WEB_SEARCH_TOOL_NAME]: "Búsqueda",
   [REREAD_TOOL_NAME]: "Volvió a ver",
+  [VIEW_FOLDER_FILE_TOOL_NAME]: "Abrió un archivo de la carpeta",
 };
 
 /** Para comparar un dato: sin acentos, mayúsculas, espacios, guiones, comas ni puntos. */
@@ -1066,7 +1081,11 @@ async function main(): Promise<void> {
     try {
       const built = await promptInput(prompt);
       input = built.input;
-      caseTools = built.caseTools;
+      const { caseTools: builtTools } = built;
+      const { folderFiles } = prompt;
+      caseTools = folderFiles
+        ? () => ({ ...builtTools?.(), ...suiteFolderFileTools(folderFiles) })
+        : builtTools;
       imageTool = suiteImageTool(prompt, built.history);
       for (const note of built.notes) lines.push(`- ${note}`, "");
     } catch (error) {
@@ -1090,7 +1109,11 @@ async function main(): Promise<void> {
         // apéndice del canal antes de la fecha.
         // F12.7: con la capa de la carpeta del caso, antes del canal.
         const system = assembleSystemPrompt(
-          { voice: voiceFixture?.voice ?? null, folder: prompt.folder ?? null },
+          {
+            voice: voiceFixture?.voice ?? null,
+            folder: prompt.folder ?? null,
+            folderFiles: suiteFolderIndex(prompt.folderFiles ?? []),
+          },
           forceWeb ? "web" : (prompt.channel ?? "web"),
           todayInstruction(SUITE_TODAY, "America/Merida"),
         );

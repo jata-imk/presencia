@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import {
   VIEW_ATTACHMENT_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
   attachmentIdFromUrl,
   type AttachmentKind,
 } from "@presencia/shared";
@@ -243,11 +244,16 @@ export function digestLine(row: AttachmentForContext): string {
   return `[Adjunto de antes (${what} "${safeName(row.filename)}", id: ${row.id}): ${about.replace(/[.\s]+$/, "")}. Si necesitas un detalle que esto no trae, vuelve a verlo con ${VIEW_ATTACHMENT_TOOL_NAME}.]`;
 }
 
-const VIEW_PART_TYPE = `tool-${VIEW_ATTACHMENT_TOOL_NAME}`;
+/** Las tools que abren un archivo: su resultado pesa solo en su turno (file-viewer.ts). */
+const VIEW_PART_TYPES = new Set([
+  `tool-${VIEW_ATTACHMENT_TOOL_NAME}`,
+  `tool-${VIEW_FOLDER_FILE_TOOL_NAME}`,
+]);
 
 /**
  * F10.11: lo que se volvió a ver en turnos anteriores viaja como una línea
- * (`contexto: "linea"`; la arma el `toModelOutput` de ver_adjunto). Ya
+ * (`contexto: "linea"`; la arma el `toModelOutput` de la tool). Igual lo que
+ * se abrió de la carpeta con ver_archivo_de_carpeta (F12.7). Ya
  * cumplió: la respuesta que el modelo escribió con eso está en la
  * conversación, y reenviar la imagen en cada turno es justo lo que la
  * ventana evita. Todas las de `messages` son de turnos anteriores: las del
@@ -255,7 +261,7 @@ const VIEW_PART_TYPE = `tool-${VIEW_ATTACHMENT_TOOL_NAME}`;
  */
 export function dietViewedAttachments(messages: UIMessage[]): UIMessage[] {
   return messages.map((message) => {
-    if (!message.parts.some((part) => part.type === VIEW_PART_TYPE)) return message;
+    if (!message.parts.some((part) => VIEW_PART_TYPES.has(part.type))) return message;
     // Un turno que se cortó o falló después de volver a ver no tiene una
     // respuesta que haya salido de verlo: su línea no puede decir que sí.
     const status = (message.metadata as { status?: unknown } | undefined)?.status;
@@ -264,7 +270,8 @@ export function dietViewedAttachments(messages: UIMessage[]): UIMessage[] {
       ...message,
       parts: message.parts.map((part) => {
         const p = part as { type: string; state?: string; output?: object };
-        if (p.type !== VIEW_PART_TYPE || p.state !== "output-available" || !p.output) return part;
+        if (!VIEW_PART_TYPES.has(p.type) || p.state !== "output-available" || !p.output)
+          return part;
         return { ...part, output: { ...p.output, contexto } } as typeof part;
       }),
     };
@@ -284,6 +291,9 @@ export function safeName(name: string, max = 300): string {
     .slice(0, max);
 }
 
+/** Las etiquetas con las que viaja un texto de terceros. */
+export type FileTag = "adjunto" | "archivo_de_carpeta";
+
 /**
  * El contenido dentro de <adjunto> (o de <pagina>, F10.10): un archivo o una
  * página de terceros que trae "</adjunto>" no puede cerrar la etiqueta y
@@ -292,7 +302,7 @@ export function safeName(name: string, max = 300): string {
  */
 export function insideTag(
   text: string,
-  tag: "adjunto" | "pagina" | "resultados" = "adjunto",
+  tag: FileTag | "pagina" | "resultados" = "adjunto",
 ): string {
   return text.replace(new RegExp(`<(\\/?)${tag}`, "gi"), `‹$1${tag}`);
 }

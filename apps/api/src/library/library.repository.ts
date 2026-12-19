@@ -78,6 +78,8 @@ export interface LibraryRow extends Record<string, unknown> {
   born_network: SocialNetwork | null;
   born_status: CardStatus | null;
   usos: UsoRow[];
+  /** F12.7: las carpetas que la citan (folder_files). */
+  carpetas: { id: string; name: string }[];
 }
 
 /** Una versión del historial de una imagen (ver `lineage`). */
@@ -162,7 +164,8 @@ const LIB = sql`
            ch.id as chat_id, ch.title as chat_title,
            oc.id as born_card_id, oc.chat_id as born_chat_id,
            oc.network as born_network, oc.status as born_status,
-           coalesce(up.usos, '[]'::jsonb) as usos
+           coalesce(up.usos, '[]'::jsonb) as usos,
+           coalesce(fo.carpetas, '[]'::jsonb) as carpetas
     from assets a
     left join lateral (
       select g.kind, g.origin, g.description, g.prompt, g.instruction, g.parent_asset_id
@@ -174,6 +177,12 @@ const LIB = sql`
     left join chats ch on ch.id = a.chat_id
     left join publication_cards oc on oc.id = a.card_id
     left join usos_por_raiz up on up.root_id = a.id
+    left join lateral (
+      select jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name) order by f.name) as carpetas
+      from folder_files ff
+      join folders f on f.id = ff.folder_id
+      where ff.asset_id = a.id
+    ) fo on true
     where a.metadata ->> 'croppedFrom' is null
   )`;
 

@@ -25,14 +25,13 @@ export const VIEW_TURN_TOKENS = 40_000;
 
 const CHARS_PER_TOKEN = 3.5;
 
-/** Lo que la tool necesita de una fila de message_attachments. */
+/** Lo que abrir un archivo necesita de su fila (message_attachments o folder_files). */
 export interface ViewableAttachment {
   kind: "image" | "text" | "pdf";
   pages: number | null;
   scanned: boolean;
   extractedText: string | null;
   truncated: boolean;
-  tokenEstimate: number;
 }
 
 export interface PageRange {
