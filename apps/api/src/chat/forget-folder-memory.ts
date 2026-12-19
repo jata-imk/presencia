@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { Tx } from "../db/db.service.js";
-import { chats, memoryChunks, messages } from "../db/schema.js";
+import { chats, memoryChunks, memoryEntries, messages } from "../db/schema.js";
 
 /**
  * F12.7 PR4: olvida lo que se dijo en los chats de una carpeta (también los
@@ -17,6 +17,10 @@ import { chats, memoryChunks, messages } from "../db/schema.js";
  * de F12.5) y luego se borran los fragmentos: `memory.index` bloquea esos
  * mensajes antes de insertar, así que o ve la marca, o su fragmento ya está
  * cuando se borra. La marca también frena un `memoria:reindexar` posterior.
+ *
+ * F12.7 PR6: y las entradas del Resumen de memoria que se aprendieron ahí, con
+ * su historial. Van al final por lo mismo: `memory.distill` bloquea la carpeta y
+ * los mensajes antes de escribir.
  */
 export async function forgetFolderMemory(tx: Tx, folderId: string): Promise<void> {
   const rows = await tx
@@ -24,11 +28,14 @@ export async function forgetFolderMemory(tx: Tx, folderId: string): Promise<void
     .from(chats)
     .where(eq(chats.folderId, folderId))
     .for("update");
-  if (rows.length === 0) return;
   const chatIds = rows.map((chat) => chat.id);
-  await tx
-    .update(messages)
-    .set({ memorySkipped: true })
-    .where(and(inArray(messages.chatId, chatIds), eq(messages.memorySkipped, false)));
-  await tx.delete(memoryChunks).where(inArray(memoryChunks.chatId, chatIds));
+  if (chatIds.length > 0) {
+    await tx
+      .update(messages)
+      .set({ memorySkipped: true })
+      .where(and(inArray(messages.chatId, chatIds), eq(messages.memorySkipped, false)));
+    await tx.delete(memoryChunks).where(inArray(memoryChunks.chatId, chatIds));
+  }
+  // Por carpeta y no por chat: el chat donde se aprendió una pudo borrarse.
+  await tx.delete(memoryEntries).where(eq(memoryEntries.folderId, folderId));
 }

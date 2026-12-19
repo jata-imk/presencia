@@ -12,7 +12,7 @@ import {
   type SuiteAttachment,
 } from "./attachments.js";
 import type { BrandVoiceForPrompt } from "@presencia/shared";
-import type { FolderForPrompt } from "../../src/chat/system-prompt.js";
+import type { FolderForPrompt, MemoryForPrompt } from "../../src/chat/system-prompt.js";
 import type { SuiteFolderFile } from "./folder-files.js";
 import type { SuiteConversation, SuiteFile } from "./history.js";
 
@@ -109,6 +109,8 @@ export interface CulturalPrompt {
    * campo, no se mide.
    */
   expectsFolderFile?: boolean;
+  /** F12.7: el Resumen de memoria que lleva el sistema (memory-prompts.ts). */
+  memory?: MemoryForPrompt;
   /**
    * F12.7: la voz del caso, cuando lo que mide depende de ella (los datos
    * fijos contra las instrucciones de la carpeta). Corre solo con ella, sin

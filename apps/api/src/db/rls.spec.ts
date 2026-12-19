@@ -14,6 +14,7 @@ import {
   folders,
   imageGenerations,
   memoryChunks,
+  memoryEntries,
   messageAttachments,
   messages,
   cadenceTargets,
@@ -1159,6 +1160,63 @@ describe("RLS tenant_isolation", () => {
           (e: unknown) => e,
         );
       expect(error).toBeInstanceOf(Error);
+    });
+  });
+
+  // F12.7 PR6: el Resumen de memoria. Además del aislamiento, la policy del
+  // barrido: sin tenant solo se ve el historial vencido, nunca lo vigente.
+  describe("memory_entries", () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    let ids: string[];
+    let expired: string;
+
+    beforeAll(async () => {
+      const base = { userId: userA, section: "Panorama", source: "inferred" as const };
+      const rows = await dbService.runWithTenant(userA, (tx) =>
+        tx
+          .insert(memoryEntries)
+          .values([
+            { ...base, text: "Vigente", createdAt: daysAgo(90) },
+            { ...base, text: "Reciente", status: "superseded", endedAt: daysAgo(29) },
+            { ...base, text: "Vencida", status: "removed", endedAt: daysAgo(31) },
+          ])
+          .returning({ id: memoryEntries.id, text: memoryEntries.text }),
+      );
+      ids = rows.map((row) => row.id);
+      expired = rows.find((row) => row.text === "Vencida")!.id;
+    }, 15_000);
+
+    it("solo el dueño ve lo que se recuerda de él", { timeout: 15_000 }, async () => {
+      const read = (userId: string) =>
+        dbService.runWithTenant(userId, (tx) => tx.select().from(memoryEntries));
+      expect(await read(userA)).toHaveLength(3);
+      expect(await read(userB)).toHaveLength(0);
+    });
+
+    it("otro tenant no puede escribir ni borrar a nombre ajeno", { timeout: 15_000 }, async () => {
+      await expect(
+        dbService.runWithTenant(userB, (tx) =>
+          tx
+            .insert(memoryEntries)
+            .values({ userId: userA, section: "Panorama", text: "intruso", source: "inferred" }),
+        ),
+      ).rejects.toThrow();
+      const deleted = await dbService.runWithTenant(userB, (tx) =>
+        tx.delete(memoryEntries).where(inArray(memoryEntries.id, ids)).returning(),
+      );
+      expect(deleted).toHaveLength(0);
+    });
+
+    it("el barrido ve solo lo vencido, y no lo borra", { timeout: 15_000 }, async () => {
+      const [seen, deleted] = await dbService.runWorkerScan(async (tx) => [
+        await tx
+          .select({ id: memoryEntries.id })
+          .from(memoryEntries)
+          .where(inArray(memoryEntries.id, ids)),
+        await tx.delete(memoryEntries).where(eq(memoryEntries.id, expired)).returning(),
+      ]);
+      expect(seen.map((row) => row.id)).toEqual([expired]);
+      expect(deleted).toHaveLength(0);
     });
   });
 

@@ -15,6 +15,7 @@ Un harness es todo lo que rodea al modelo para que haga trabajo real. En nuestro
 | Adjuntos: qué viaja y cuándo (F10.9)      | **Nuestro**   | `attachment-context.ts`, `AttachmentsService.materialize` (ADR-006, addendum F10.9)  |
 | Compactación de chats largos              | **Nuestro**   | `chat_summaries`, job `chat.compact` (ADR-006, addendum F10.8)                       |
 | Memoria entre chats                       | **Nuestro**   | `memory_chunks` + pgvector, tool `buscar_en_memoria` (ADR-004, addendum F10.8)       |
+| Resumen de memoria                        | **Nuestro**   | `memory_entries`, job `memory.distill` (ADR-006, addendum F12.7 PR6)                 |
 | Memoria estructurada del usuario          | **Nuestro**   | Voz de marca ([doc de producto](../product/presencia-configuracion-voz-de-marca.md)) |
 | Sesiones y persistencia                   | **Nuestro**   | `chats`, `messages` con RLS (ADR-003)                                                |
 | Cobro por uso                             | **Nuestro**   | Ledger de créditos (ADR-012)                                                         |

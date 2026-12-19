@@ -14,6 +14,8 @@ import { env } from "../env.js";
 import { BossService } from "../jobs/boss.service.js";
 import { toUIMessage } from "./chat-summary.js";
 import { ChatRepository } from "./chat.repository.js";
+import { MemoryEntriesRepository } from "./memory-entries.repository.js";
+import type { MemoryForPrompt } from "./system-prompt.js";
 import {
   MEMORY_RESULTS,
   MIN_SIMILARITY,
@@ -34,6 +36,9 @@ import {
 //
 // Ninguna de las dos se cobra: un intercambio son ~500 tokens de un modelo de
 // $0.15/M, menos de una unidad. Las dos quedan en `ai_usage_events`.
+//
+// F12.7 PR6: la otra mitad de la memoria es el Resumen, que sí se ve y viaja en
+// cada turno. Lo anota memory-distill.service.ts; aquí se lee y se borra.
 
 export const MEMORY_INDEX_QUEUE = "memory.index";
 export const MEMORY_INDEX_EXPIRE_SECONDS = 2 * 60;
@@ -61,6 +66,7 @@ export class MemoryService {
     @Inject(ChatRepository) private readonly repo: ChatRepository,
     @Inject(AiUsageService) private readonly aiUsage: AiUsageService,
     @Inject(BossService) private readonly boss: BossService,
+    @Inject(MemoryEntriesRepository) private readonly entries: MemoryEntriesRepository,
   ) {}
 
   /** Al cerrar un turno guardado. Nunca lanza (`enqueue` tampoco). */
@@ -216,9 +222,31 @@ export class MemoryService {
   }
 
   /**
-   * F12.5: «Borrar todo lo que recuerdo». Borra los fragmentos (los chats no
-   * se tocan) y sella el momento, para que un `memory.index` que ya estaba en
-   * cola no devuelva lo de antes.
+   * F12.7 PR6: el Resumen de memoria que ve este chat, para su prompt. Quien
+   * llama ya sabe que la memoria está prendida. Nunca lanza: sin él, el turno
+   * sale igual.
+   */
+  async summaryForPrompt(userId: string, chatId: string): Promise<MemoryForPrompt | null> {
+    try {
+      const rows = await this.dbService.runWithTenant(userId, (tx) =>
+        this.entries.activeForChat(tx, chatId),
+      );
+      return {
+        creator: rows.filter((row) => row.layer === "creator"),
+        folder: rows.filter((row) => row.layer === "folder"),
+      };
+    } catch (error) {
+      console.error(`[memoria] No se pudo leer el resumen para el chat ${chatId}:`, error);
+      return null;
+    }
+  }
+
+  /**
+   * F12.5: «Borrar todo lo que recuerdo». Borra los fragmentos y, desde F12.7,
+   * el Resumen de memoria entero: también lo que escribió el creator y el
+   * historial. Los chats no se tocan. Sella el momento, para que un
+   * `memory.index` o un `memory.distill` en cola no devuelva lo de antes.
+   * Devuelve cuántas cosas borró: la pantalla solo distingue el cero.
    */
   async forgetAll(userId: string): Promise<number> {
     // Sello y borrado en UNA transacción: el `index` bloquea la misma fila de
@@ -229,7 +257,8 @@ export class MemoryService {
         .update(users)
         .set({ memoryForgottenAt: sql`now()` })
         .where(eq(users.id, userId));
-      return this.repo.deleteAllMemoryChunks(tx);
+      const chunks = await this.repo.deleteAllMemoryChunks(tx);
+      return chunks + (await this.entries.deleteAll(tx));
     });
   }
 

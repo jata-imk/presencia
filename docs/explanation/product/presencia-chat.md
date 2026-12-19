@@ -1327,13 +1327,16 @@ que recuerdo" borra los recuerdos, no los chats, y pide
 confirmación. Así lo resuelven
 ChatGPT ("Consultar historial de chats") y Claude ("Buscar y
 consultar chats"): un interruptor que el usuario entiende, no
-una lista de recuerdos sueltos.
+una lista de recuerdos sueltos. Los dos valen también para el
+Resumen de memoria (abajo): apagada no se anota ni viaja, y
+borrar todo se lo lleva entero.
 
 **Lo que no hace en V1:** no hay pantalla para ver o borrar
-recuerdos sueltos (son pedazos de conversación, no hechos
-como los de ChatGPT, y una lista de fragmentos no se lee).
-Borrar un chat borra su memoria; archivarlo no. No se cobra:
-buscar e indexar cuestan menos de una unidad.
+estos fragmentos (son pedazos de conversación, y una lista de
+ellos no se lee). Lo que sí se podrá ver y corregir es el
+Resumen de memoria. Borrar un chat borra sus fragmentos;
+archivarlo no. No se cobra: buscar e indexar cuestan menos de
+una unidad.
 
 **Memoria solo de una carpeta (F12.7 PR4):** por default la
 memoria es una sola: cualquier chat puede recordar a otro. Un
@@ -1350,6 +1353,51 @@ carpeta no tiene la suya.
 Se puede cambiar cuando sea, y vale también para lo que ya se
 dijo. Lo único que no se deshace es lo que un chat ya había
 recordado antes: quedó escrito en esa respuesta.
+
+### El Resumen de memoria (F12.7 PR6)
+
+**Qué pasa:** Cuando un chat se queda quieto (30 minutos sin
+mensajes), Presencia lo lee y anota lo que aprendió del
+creator: "Abre de martes a domingo, de 7 a 14". En silencio,
+sin preguntar (decisión de Jose). Desde el siguiente mensaje,
+en cualquier chat, ya lo sabe, sin buscarlo ni anunciarlo.
+
+**Por qué, si ya hay memoria entre chats:** la búsqueda
+encuentra lo que se dijo cuando el creator alude a ello. El
+resumen es lo que se sabe de él sin que aluda a nada: si pide
+"un post para la panadería", el horario sale bien. Uno es lo
+que llevas en la cabeza, y la otra, releer la conversación.
+
+**Qué anota** (decisión de Jose, 2026-12-19): todo lo que el
+creator cuente de sí mismo, con preferencia a su negocio y a
+lo personal que sirve para su contenido (el perro que sale en
+sus videos). Solo quedan fuera contraseñas, datos bancarios y
+documentos de identidad. No anota el pedido del día, ni cómo
+escribe (eso es «Así escribes»), ni lo que propuso Presencia
+o decía una página, salvo que el creator lo confirme. Si algo
+cambia ("ahora abro a las 9"), la entrada nueva reemplaza a
+la vieja.
+
+**Quién manda si chocan:** lo que diga en la conversación,
+luego las instrucciones de la carpeta, luego los datos fijos
+de su voz y al final la memoria. Lo que el creator escribió o
+corrigió nunca lo cambia Presencia.
+
+**En una carpeta:** si su memoria es solo de ella, lo que se
+aprende ahí se queda ahí, y lo que se sabe del creator sí
+entra. Mover un chat se lleva lo que se aprendió en él.
+Eliminar la carpeta olvidando también borra lo suyo. Borrar
+un chat no borra lo aprendido.
+
+**Lo que se quita no vuelve** durante 30 días, aunque siga en
+un chat. Después se borra de verdad, y si el creator lo vuelve
+a decir se puede anotar otra vez.
+
+**No se cobra:** nadie lo pidió.
+
+**Lo que falta (PR7):** la pantalla para verlo, corregirlo y
+quitar entradas, con su historial de 30 días. Mientras no
+esté, solo se puede apagar o borrar todo.
 
 ### Leer enlaces y buscar en la web (F10.10)
 
@@ -1557,8 +1605,9 @@ sin inventar datos.
   se escriba en ellos después se recuerda como en cualquier
   otro. Apagado, esa memoria pasa a ser compartida.
 
-**Lo que llega en F12.7:** el resumen de memoria por carpeta
-(PR6 y PR7).
+**Lo que llega en F12.7:** la pantalla del Resumen de memoria
+de la carpeta (PR7). Lo que se aprende en ella ya se anota y
+viaja en sus chats desde el PR6.
 
 ### El banner de contexto en conversaciones de carpeta
 
@@ -1840,9 +1889,10 @@ sigue accesible desde la vista "Archivados".
 - **Tools explícitas como botones.** La IA invoca tools
   internamente y muestra steps. No exponemos tools como
   features que el usuario selecciona.
-- **Memoria persistente granular.** En V1, la IA "recuerda"
-  según contexto general. Granularidad fina (qué recordar,
-  qué olvidar) llega en V2.
+- **Elegir qué temas se recuerdan.** El Resumen de memoria
+  (F12.7) anota solo, y se corrige o se quita entrada por
+  entrada (PR7). Reglas como "nunca anotes nada de mi
+  familia" quedan para V2.
 - **Modo voz interactivo (conversación bidireccional por
   audio).** En V1 solo transcripción de audio a texto.
 - **Reproducir una nota de voz.** El audio que llega por

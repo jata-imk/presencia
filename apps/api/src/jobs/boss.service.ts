@@ -351,7 +351,16 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
   async enqueue<T extends object>(
     queue: string,
     data: T,
-    options: { singletonKey: string; expireInSeconds: number },
+    options: {
+      singletonKey: string;
+      expireInSeconds: number;
+      /**
+       * F12.7: que espere este rato antes de correr. Mientras espera ocupa su
+       * llave, así que otro encolado igual se descarta y NO lo pospone: quien
+       * necesite "cuando deje de haber actividad" lo revisa en su handler.
+       */
+      startAfterSeconds?: number;
+    },
   ): Promise<boolean> {
     if (!this.started) return false;
     try {
@@ -375,6 +384,7 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
       const id = await this.boss.send(queue, data, {
         singletonKey: options.singletonKey,
         expireInSeconds: options.expireInSeconds,
+        ...(options.startAfterSeconds ? { startAfter: options.startAfterSeconds } : {}),
       });
       return id !== null;
     } catch (error) {

@@ -209,7 +209,9 @@ describe("ChatService · el turno por un TurnSink", () => {
           enqueueIndex: noop,
           // F12.5: el turno pregunta si «Recordar entre chats» está prendida.
           isEnabled: () => Promise.resolve(true),
+          summaryForPrompt: () => Promise.resolve(null),
         } as never,
+        { enqueue: noop } as never,
         {
           resolveForMessage: (_tx: unknown, _chat: string, _id: string, m: UIMessage) =>
             Promise.resolve({ parts: m.parts, ids: [] }),

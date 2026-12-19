@@ -15,8 +15,16 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import type { ExternalChannel, MessageStatus } from "@presencia/shared";
-import { chatSummaries, chats, folders, memoryChunks, messages, users } from "../db/schema.js";
+import type { ExternalChannel, FolderMemoryScope, MessageStatus } from "@presencia/shared";
+import {
+  chatSummaries,
+  chats,
+  folders,
+  memoryChunks,
+  memoryEntries,
+  messages,
+  users,
+} from "../db/schema.js";
 import { replaceableTitleSources } from "./chat-title.js";
 import type { Tx } from "../db/db.service.js";
 import { CHAT_CHANGED_CHANNEL, encodeChatChanged } from "../realtime/card-events.js";
@@ -354,6 +362,94 @@ export class ChatRepository {
       .sort((a, b) => b.similarity - a.similarity);
   }
 
+  /** F12.7 PR6: la carpeta del chat y hace cuántos segundos fue su último mensaje. */
+  async chatForDistill(
+    tx: Tx,
+    chatId: string,
+  ): Promise<{ folderId: string | null; idleSeconds: number } | undefined> {
+    const [row] = await tx
+      .select({
+        folderId: chats.folderId,
+        // Con el reloj de Postgres, que es el que fechó el mensaje.
+        idleSeconds: sql<number>`extract(epoch from now() - coalesce(${chats.lastMessageAt}, ${chats.createdAt}))::float8`,
+      })
+      .from(chats)
+      .where(eq(chats.id, chatId));
+    return row;
+  }
+
+  /**
+   * F12.7 PR6: los mensajes que el Resumen de memoria no ha leído, en orden, y
+   * el último que sí: una respuesta que se rehízo es nueva, pero lo que
+   * contesta puede ser de antes. La comparación va en SQL por los microsegundos
+   * (ver `chats.memory_distilled_through`).
+   */
+  listForDistill(tx: Tx, chatId: string): Promise<{ message: MessageRow; pending: boolean }[]> {
+    const through = sql`(select c.memory_distilled_through from chats c where c.id = ${chatId})`;
+    return tx
+      .select({
+        message: messages,
+        pending: sql<boolean>`${messages.createdAt} > coalesce(${through}, '-infinity')`,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.chatId, chatId),
+          sql`${messages.createdAt} >= coalesce((
+            select max(m.created_at) from messages m
+            where m.chat_id = ${chatId} and m.created_at <= ${through}
+          ), '-infinity')`,
+        ),
+      )
+      .orderBy(asc(messages.createdAt));
+  }
+
+  /**
+   * F12.7 PR6: bloquea la carpeta y dice si su memoria sigue siendo del mismo
+   * alcance. Antes que el chat, como quien la elimina: al revés se cruzarían.
+   */
+  async lockFolderScope(tx: Tx, folderId: string, layer: "creator" | "folder"): Promise<boolean> {
+    const [row] = await tx
+      .select({ scope: folders.memoryScope })
+      .from(folders)
+      .where(eq(folders.id, folderId))
+      .for("share");
+    const expected: FolderMemoryScope = layer === "folder" ? "folder" : "shared";
+    return row?.scope === expected;
+  }
+
+  /** F12.7 PR6: bloquea el chat y dice si sigue en esa carpeta (o en ninguna). */
+  async lockChatInFolder(tx: Tx, chatId: string, folderId: string | null): Promise<boolean> {
+    const [row] = await tx
+      .select({ folderId: chats.folderId })
+      .from(chats)
+      .where(eq(chats.id, chatId))
+      .for("update");
+    return row !== undefined && row.folderId === folderId;
+  }
+
+  /**
+   * F12.7 PR6: el Resumen de memoria leyó hasta este mensaje. `false` si ya iba
+   * igual o más lejos, o si el mensaje ya no existe.
+   */
+  async advanceDistilled(tx: Tx, chatId: string, messageId: string): Promise<boolean> {
+    const rows = await tx
+      .update(chats)
+      .set({
+        memoryDistilledThrough: sql`(select m.created_at from messages m where m.id = ${messageId})`,
+      })
+      .where(
+        and(
+          eq(chats.id, chatId),
+          sql`coalesce("chats"."memory_distilled_through", '-infinity') < (
+            select m.created_at from messages m where m.id = ${messageId} and m.chat_id = ${chatId}
+          )`,
+        ),
+      )
+      .returning({ id: chats.id });
+    return rows.length > 0;
+  }
+
   /** F11: el chat de un mensaje ("Reintentar" de Telegram lo trae solo por su id). */
   async chatIdOfMessage(tx: Tx, messageId: string): Promise<string | undefined> {
     const [row] = await tx
@@ -453,6 +549,12 @@ export class ChatRepository {
     return chat;
   }
 
+  /**
+   * F12.7 PR6: lo que se aprendió en el chat se va con él, también lo que ya es
+   * historial. Los fragmentos no hace falta moverlos (salen de la carpeta que
+   * el chat tiene al buscar), pero una entrada guarda la suya, porque puede
+   * vivir más que su chat.
+   */
   async moveToFolder(tx: Tx, chatId: string, folderId: string | null): Promise<ChatRow> {
     const [chat] = await tx
       .update(chats)
@@ -460,6 +562,7 @@ export class ChatRepository {
       .where(eq(chats.id, chatId))
       .returning();
     if (!chat) throw new Error("No se pudo mover el chat de carpeta");
+    await tx.update(memoryEntries).set({ folderId }).where(eq(memoryEntries.sourceChatId, chatId));
     return chat;
   }
 

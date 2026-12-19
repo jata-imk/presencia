@@ -29,6 +29,33 @@ export interface MemoryHit {
   mismoChat?: boolean;
 }
 
+// El Resumen de memoria (F12.7 PR6): lo que el asistente sabe del creator,
+// anotado en silencio cuando un chat queda inactivo. Por dentro son entradas
+// cortas (`memory_entries`); por fuera, un resumen por secciones.
+
+/** `inferred`: la anotó el job al leer un chat. `creator`: la escribió o corrigió él; la inferencia nunca la cambia. */
+export const MEMORY_ENTRY_SOURCES = ["inferred", "creator"] as const;
+export type MemoryEntrySource = (typeof MEMORY_ENTRY_SOURCES)[number];
+
+/**
+ * `active`: vigente, viaja en el prompt. `superseded`: dejó de serlo porque
+ * otra la reemplazó o porque ya no es cierta. `removed`: la quitó el creator.
+ */
+export const MEMORY_ENTRY_STATUSES = ["active", "superseded", "removed"] as const;
+export type MemoryEntryStatus = (typeof MEMORY_ENTRY_STATUSES)[number];
+
+/** Una entrada es un hecho en una línea. */
+export const MEMORY_ENTRY_TEXT_MAX = 200;
+export const MEMORY_ENTRY_SECTION_MAX = 40;
+
+/** Cuántos días queda en el historial lo que dejó de ser vigente o se quitó. */
+export const MEMORY_HISTORY_DAYS = 30;
+
+/** Quién es el creator en general. Las demás secciones son una por negocio o cliente. */
+export const MEMORY_GENERAL_SECTION = "Panorama";
+/** Lo suyo que no toca su contenido: va al final, y es lo primero que cede lugar. */
+export const MEMORY_PERSONAL_SECTION = "Personal";
+
 export interface MemorySearchOutput {
   resultados: MemoryHit[];
   /** F12.7: el chat está en una carpeta aislada y solo se buscó en los chats de ella. */

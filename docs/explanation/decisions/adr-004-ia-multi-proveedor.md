@@ -161,3 +161,9 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - **No repite a las reglas.** Antes de llamar, el servicio calcula las propuestas de las reglas deterministas (`packages/shared/src/voz-viva.ts`): sus rasgos van al prompt en una lista aparte de los guardados ("ya le estamos proponiendo y todavía no acepta"; decirle al modelo que ya los tiene lo haría leer las ediciones con una voz que no es la suya), y una propuesta del modelo que dice lo mismo que una regla pendiente (`rasgoCubreRegla`: misma palabra y misma dirección, "quita/sin/pocos… emojis") se descarta. La primera prueba en vivo devolvió "Quita los emojis y cierra con punto" junto a la propuesta de emojis de la regla.
 - Con «Aprender de mis ediciones» apagado responde 409 sin llamar al modelo: la pantalla esconde el botón, pero una pestaña vieja o un POST directo mandarían las ediciones y cobrarían.
 - Con menos de 2 publicaciones editadas responde 409 **antes** del gate de cuota: con una no hay patrón posible, y cobrarle al creator por enterarse sería cobrar un error.
+
+**Addendum (F12.7 PR6, 2026-12-19) — `memory_distill`: anotar el Resumen de memoria.**
+
+- Tarea nueva en `AI_TASK_KINDS`, enrutada a `AI_MODEL_ADAPT` (decisión de Jose: sin variable nueva). Es leer una conversación y decidir qué cambió de lo que se sabe, el mismo tipo de trabajo que `voice_distill`. Su consumidor es `MemoryDistillService` (`apps/api/src/chat/memory-distill.service.ts`).
+- Mismo molde que destilar: `generateObject` con un schema laxo y plano (una sola forma de operación, no una unión), y los topes los aplica el código (`cleanOperations`). El modelo nombra las entradas con alias (`m1`, `m2`) y no con su uuid.
+- **No se cobra.** Nadie lo pidió, y el creator no lo ve pasar. Queda en `ai_usage_events`, también cuando el objeto no sale, y está fuera de `TokenBilledTaskKind`: cobrarlo por error no compila.
