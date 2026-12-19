@@ -1385,7 +1385,9 @@ corrigió nunca lo cambia Presencia.
 
 **En una carpeta:** si su memoria es solo de ella, lo que se
 aprende ahí se queda ahí, y lo que se sabe del creator sí
-entra. Mover un chat se lleva lo que se aprendió en él.
+entra. Mover un chat se lleva lo que se aprendió en él,
+salvo lo que ya se juntó con lo de otro chat que se queda en
+una carpeta aislada.
 Eliminar la carpeta olvidando también borra lo suyo. Borrar
 un chat no borra lo aprendido.
 

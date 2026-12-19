@@ -21,7 +21,7 @@ import {
   type DistillInput,
   type DistillOutput,
 } from "./memory-entries.js";
-import { MemoryEntriesRepository } from "./memory-entries.repository.js";
+import { MemoryEntriesRepository, type LayeredMemoryEntry } from "./memory-entries.repository.js";
 import { MemoryService } from "./memory.service.js";
 import { readPromptLayers } from "./prompt-layers.js";
 import { DEFAULT_TIMEZONE } from "./today.js";
@@ -70,28 +70,33 @@ export class MemoryDistillService {
   ) {}
 
   /**
-   * Al cerrar un turno guardado. Nunca lanza (`enqueue` tampoco). La cola deja
-   * uno esperando por chat: los turnos siguientes no lo posponen, y es el job
+   * Al cerrar un turno guardado. No lanza, salvo que se pida. La cola deja uno
+   * esperando por chat: los turnos siguientes no lo posponen, y es el job
    * quien revisa si el chat ya se quedó quieto (`handle`).
    */
   async enqueue(
     userId: string,
     chatId: string,
     waitSeconds = env.MEMORY_IDLE_MINUTES * 60,
+    { throwOnError = false } = {},
   ): Promise<void> {
     const job: MemoryDistillJob = { userId, chatId };
     await this.boss.enqueue(MEMORY_DISTILL_QUEUE, job, {
       singletonKey: chatId,
       expireInSeconds: MEMORY_DISTILL_EXPIRE_SECONDS,
       startAfterSeconds: Math.ceil(waitSeconds),
+      throwOnError,
     });
   }
 
   /** El handler del job. */
   async handle({ userId, chatId }: MemoryDistillJob): Promise<void> {
     const result = await this.distill(userId, chatId);
-    if (result.status === "active") await this.enqueue(userId, chatId, result.waitSeconds);
-    if (result.status === "more") await this.enqueue(userId, chatId, 0);
+    if (result.status === "done") return;
+    // Si no se pudo encolar lo que falta, este job falla y se reintenta: nadie
+    // más lo va a volver a pedir si el creator ya no escribe en ese chat.
+    const wait = result.status === "active" ? result.waitSeconds : 0;
+    await this.enqueue(userId, chatId, wait, { throwOnError: true });
   }
 
   /**
@@ -105,7 +110,7 @@ export class MemoryDistillService {
     options: { ignoreIdle?: boolean } = {},
   ): Promise<DistillResult> {
     const nothing: DistillResult = { status: "done", changes: 0 };
-    const prefs = await this.memory.preferences(userId);
+    const prefs = await this.memory.readPreferences(userId);
     // Apagada no se lee ni se avanza: al prenderla, lo dicho antes de apagarla
     // sigue pendiente, y lo de mientras estuvo apagada ya quedó marcado.
     if (!prefs.enabled) return nothing;
@@ -140,7 +145,8 @@ export class MemoryDistillService {
     if (!last) return nothing;
     const readable = pending.flatMap(({ reply, said }): DistillExchange[] => {
       if (said?.role !== "user" || said.memorySkipped || reply.memorySkipped) return [];
-      if (prefs.forgottenAt && reply.createdAt <= prefs.forgottenAt) return [];
+      // Por lo que dijo él y no por la respuesta, que se guarda después.
+      if (prefs.forgottenAt && said.createdAt <= prefs.forgottenAt) return [];
       return [{ user: toUIMessage(said), reply: toUIMessage(reply), at: reply.createdAt }];
     });
     const exchanges = exchangesThatFit(readable);
@@ -151,14 +157,24 @@ export class MemoryDistillService {
 
     // En una carpeta aislada se anota en la suya; si no, en la del creator.
     const target = layers.folder?.memoryScope === "folder" ? "folder" : "creator";
+    // Desde una carpeta compartida no se cambia lo aprendido en otra: la entrada
+    // nueva sería de esta, y aislar la otra ya no se la llevaría. Desde un chat
+    // sin carpeta sí, porque la nueva se queda en la carpeta de la vieja.
+    const own = (entry: LayeredMemoryEntry) =>
+      entry.layer === target &&
+      (entry.source === "creator" ||
+        chat.folderId === null ||
+        entry.folderId === null ||
+        entry.folderId === chat.folderId);
     const input: DistillInput = {
       exchanges,
       timezone: (await this.timezoneOf(userId)) ?? DEFAULT_TIMEZONE,
+      folderId: chat.folderId,
       folder: layers.folder,
       businessFacts: layers.voice?.businessFacts ?? null,
-      entries: read.active.filter((entry) => entry.layer === target),
+      entries: read.active.filter(own),
       removed: read.removed,
-      known: read.active.filter((entry) => entry.layer !== target),
+      known: read.active.filter((entry) => !own(entry)),
     };
     const changes =
       exchanges.length > 0
@@ -173,7 +189,8 @@ export class MemoryDistillService {
       const now = await this.chats.lockMemoryPreferences(tx, userId);
       if (!now?.enabled) return false;
       if (now.forgottenAt?.getTime() !== prefs.forgottenAt?.getTime()) return false;
-      if (chat.folderId && !(await this.chats.lockFolderScope(tx, chat.folderId, target))) {
+      const folderIds = [chat.folderId, ...changes.add.map((entry) => entry.folderId)];
+      if (!(await this.chats.lockFoldersScope(tx, folderIds, target))) {
         throw new StaleDistillError("la carpeta cambió");
       }
       if (!(await this.chats.lockChatInFolder(tx, chatId, chat.folderId))) {
@@ -191,16 +208,19 @@ export class MemoryDistillService {
       }
       // La fecha de la conversación, no la de hoy: `memoria:destilar` lee hoy
       // chats de hace meses, y la fecha es la que dice qué dato es más nuevo.
-      const createdAt = exchanges[exchanges.length - 1]?.at;
-      for (const { section, text, replaces } of changes.add) {
+      // Si reemplaza una más nueva, la de esa: juntar dos no las hace viejas.
+      const saidAt = exchanges[exchanges.length - 1]?.at.getTime() ?? 0;
+      for (const { section, text, folderId, replaces } of changes.add) {
+        const old = read.active.filter((entry) => replaces.includes(entry.id));
         const id = await this.entries.insert(tx, {
           userId,
-          folderId: chat.folderId,
+          folderId,
           section,
           text,
           source: "inferred",
           sourceChatId: chatId,
-          createdAt,
+          mixedSources: old.some((entry) => entry.mixedSources || entry.sourceChatId !== chatId),
+          createdAt: new Date(Math.max(saidAt, ...old.map((entry) => entry.createdAt.getTime()))),
         });
         await this.entries.supersede(tx, replaces, id);
       }

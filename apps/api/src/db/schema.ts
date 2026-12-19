@@ -531,6 +531,9 @@ export const memoryEntries = pgTable(
     source: memoryEntrySource("source").notNull(),
     status: memoryEntryStatus("status").notNull().default("active"),
     sourceChatId: uuid("source_chat_id").references(() => chats.id, { onDelete: "set null" }),
+    // Reemplazó a una de otro chat, así que también dice lo que se habló allá:
+    // al mover el suyo no siempre se va con él (ChatRepository.moveToFolder).
+    mixedSources: boolean("mixed_sources").notNull().default(false),
     replacedBy: uuid("replaced_by").references((): AnyPgColumn => memoryEntries.id, {
       onDelete: "set null",
     }),

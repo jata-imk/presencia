@@ -31,6 +31,8 @@ const CROWDED_CHARS = MEMORY_LAYER_CHARS * 0.8;
 
 export interface StoredMemoryEntry {
   id: string;
+  /** La carpeta donde se aprendió, también si es compartida. */
+  folderId: string | null;
   section: string;
   text: string;
   source: MemoryEntrySource;
@@ -47,15 +49,19 @@ export interface DistillExchange {
 export interface DistillInput {
   exchanges: readonly DistillExchange[];
   timezone: string;
+  folderId: string | null;
   /** La carpeta del chat, si está en una. */
   folder: { name: string; instructions: string | null } | null;
   /** Los datos fijos de la voz con la que escribe este chat. */
   businessFacts: string | null;
-  /** Las vigentes de la capa donde se anota; las de `creator` van de referencia. */
+  /**
+   * Las vigentes que este chat puede cambiar, y las de `creator` de su capa,
+   * que van de referencia.
+   */
   entries: readonly StoredMemoryEntry[];
   /** Lo que el creator quitó, de lo que ve este chat: tampoco se anota en otra capa. */
   removed: readonly { text: string }[];
-  /** En una carpeta aislada, lo que ya se sabe del creator fuera de ella. */
+  /** Lo demás que ve este chat: lo aprendido fuera de su carpeta. No lo cambia. */
   known: readonly StoredMemoryEntry[];
 }
 
@@ -106,7 +112,7 @@ export type DistillOutput = z.infer<typeof distillOutputSchema>;
 
 /** Lo que sí se va a escribir. `replaces` vacío es una entrada nueva. */
 export interface MemoryChanges {
-  add: { section: string; text: string; replaces: string[] }[];
+  add: { section: string; text: string; folderId: string | null; replaces: string[] }[];
   end: string[];
 }
 
@@ -223,7 +229,10 @@ const SECRET = /(?:\d[ -]?){15,}|contrase[ñn]a|password/i;
  *   una a lo más una vez.
  * - Un reemplazo que solo nombra entradas que no puede tocar se descarta
  *   entero: agregarlo suelto contradiría lo que escribió el creator.
- * - Nada repetido, ni igual a algo que el creator quitó.
+ * - Nada repetido, ni igual a algo que el creator quitó. Un hecho que el modelo
+ *   termina y vuelve a decir en la misma corrida no se pierde.
+ * - Nunca junta lo de dos carpetas: si después una se aísla o se olvida, lo suyo
+ *   seguiría vivo en la otra.
  */
 export function cleanOperations(output: DistillOutput, input: DistillInput): MemoryChanges {
   const byAlias = new Map(
@@ -245,43 +254,67 @@ export function cleanOperations(output: DistillOutput, input: DistillInput): Mem
   );
 
   const changes: MemoryChanges = { add: [], end: [] };
-  const used = new Set<string>();
-  for (const operation of output.operaciones.slice(0, MAX_OPERATIONS)) {
-    const targets = [...new Set(operation.ids.map((id) => id.trim().toLowerCase()))].flatMap(
-      (alias) => {
-        const entry = byAlias.get(alias);
-        return entry && !used.has(entry.id) ? [entry] : [];
-      },
+  const operations = output.operaciones.slice(0, MAX_OPERATIONS);
+  const named = (operation: DistillOutput["operaciones"][number]) =>
+    [...new Set(operation.ids.map((id) => id.trim().toLowerCase()))].flatMap(
+      (alias) => byAlias.get(alias) ?? [],
     );
-    if (operation.op === "terminar") {
-      for (const entry of targets) {
-        used.add(entry.id);
-        changes.end.push(entry.id);
-      }
-      continue;
-    }
-    if (operation.op === "reemplazar" && targets.length === 0) continue;
+  const ending = new Set(
+    operations.filter(({ op }) => op === "terminar").flatMap((o) => named(o).map(({ id }) => id)),
+  );
+  // Las que ya no se tocan: cambiaron, o alguien volvió a decir lo que dicen.
+  const settled = new Set<string>();
+  const retire = (entry: StoredMemoryEntry) => {
+    settled.add(entry.id);
+    if (said.get(keyOf(entry.text)) === entry.id) said.delete(keyOf(entry.text));
+  };
+  const end = (entry: StoredMemoryEntry) => {
+    retire(entry);
+    changes.end.push(entry.id);
+  };
+
+  for (const operation of operations) {
+    if (operation.op === "terminar") continue;
+    let replaces =
+      operation.op === "reemplazar" ? named(operation).filter(({ id }) => !settled.has(id)) : [];
+    if (operation.op === "reemplazar" && replaces.length === 0) continue;
     const text = oneLine(operation.texto);
     if (!text || text.length > MEMORY_ENTRY_TEXT_MAX || SECRET.test(text)) continue;
     const key = keyOf(text);
     if (removed.has(key)) continue;
-    const replaces = operation.op === "reemplazar" ? targets : [];
     const section = sectionFor(operation.seccion, sections);
 
     if (said.has(key)) {
-      // Ya está dicho. Si lo dice una de las que junta, las demás sobran; si
-      // solo se nombra a sí misma, no cambió nada.
-      const owner = said.get(key);
-      for (const entry of replaces) {
-        if (entry.id === owner) continue;
-        used.add(entry.id);
-        changes.end.push(entry.id);
+      const ownerId = said.get(key);
+      const owner = input.entries.find(({ id }) => id === ownerId);
+      const moved = owner && (ending.has(owner.id) || replaces.includes(owner));
+      if (owner && moved && !settled.has(owner.id) && owner.section !== section) {
+        // Solo cambió de sección: es la misma entrada en otro lugar.
+        replaces = [...new Set([owner, ...replaces])];
+      } else {
+        // Ya está dicho: las demás que nombra sobran, y quien lo dice se queda.
+        if (owner) settled.add(owner.id);
+        for (const entry of replaces) if (entry !== owner) end(entry);
+        continue;
       }
-      continue;
     }
-    for (const entry of replaces) used.add(entry.id);
-    changes.add.push({ section, text, replaces: replaces.map((entry) => entry.id) });
+    const folderIds = new Set(
+      [input.folderId, ...replaces.map((entry) => entry.folderId)].filter((id) => id !== null),
+    );
+    if (folderIds.size > 1) continue;
+    for (const entry of replaces) retire(entry);
+    changes.add.push({
+      section,
+      text,
+      folderId: [...folderIds][0] ?? null,
+      replaces: replaces.map((entry) => entry.id),
+    });
     said.set(key, null);
+  }
+  // Al final: así se sabe cuáles se volvieron a decir.
+  for (const operation of operations) {
+    if (operation.op !== "terminar") continue;
+    for (const entry of named(operation)) if (!settled.has(entry.id)) end(entry);
   }
   return changes;
 }
@@ -289,7 +322,9 @@ export function cleanOperations(output: DistillOutput, input: DistillInput): Mem
 /** La sección con el nombre que ya tiene, si existe con otras mayúsculas o acentos. */
 function sectionFor(raw: string, sections: Map<string, string>): string {
   const name = oneLine(raw);
-  if (!name || name.length > MEMORY_ENTRY_SECTION_MAX) return MEMORY_GENERAL_SECTION;
+  if (!name || name.length > MEMORY_ENTRY_SECTION_MAX || SECRET.test(name)) {
+    return MEMORY_GENERAL_SECTION;
+  }
   const existing = sections.get(keyOf(name));
   if (existing) return existing;
   sections.set(keyOf(name), name);

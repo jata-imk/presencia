@@ -95,7 +95,7 @@ export class MemoryService {
     // Apagada, la respuesta se marca (`memory_skipped`) en vez de solo
     // saltarla: así tampoco la guarda un `memoria:reindexar` después de
     // volver a prenderla (revisión del PR7).
-    const prefs = await this.preferences(userId);
+    const prefs = await this.readPreferences(userId);
     if (!prefs.enabled) {
       await this.dbService.runWithTenant(userId, (tx) =>
         this.repo.markMemorySkipped(tx, messageId),
@@ -113,9 +113,11 @@ export class MemoryService {
     const said = exchange.previous?.role === "user" ? exchange.previous : undefined;
     if (exchange.reply.memorySkipped || said?.memorySkipped) return;
     // F12.5: un job que ya estaba en cola cuando borró todo no devuelve a la
-    // memoria lo que se dijo antes de borrar.
-    if (prefs.forgottenAt && exchange.reply.createdAt <= prefs.forgottenAt) return;
+    // memoria lo que se dijo antes de borrar. Cuenta cuándo lo dijo el creator:
+    // la respuesta se guarda después, y un borrado a medio turno la dejaba pasar.
     const { reply } = exchange;
+    const saidAt = said?.createdAt ?? reply.createdAt;
+    if (prefs.forgottenAt && saidAt <= prefs.forgottenAt) return;
     const content = exchangeText(said && toUIMessage(said), toUIMessage(reply));
     if (!content) return;
 
@@ -133,7 +135,7 @@ export class MemoryService {
           await this.repo.markMemorySkipped(tx, messageId);
           return;
         }
-        if (ahora.forgottenAt && reply.createdAt <= ahora.forgottenAt) return;
+        if (ahora.forgottenAt && saidAt <= ahora.forgottenAt) return;
         // F12.7: la misma carrera con eliminar su carpeta olvidando lo suyo.
         const ids = said ? [reply.id, said.id] : [reply.id];
         if (await this.repo.lockMemorySkipped(tx, ids)) return;
@@ -196,29 +198,33 @@ export class MemoryService {
   }
 
   /**
-   * F12.5: «Recordar entre chats» y el último «Borrar todo». `users` no tiene
-   * RLS (Better Auth): se filtra por id explícito, como ProfileRepository.
+   * F12.5: ¿«Recordar entre chats» está prendida? `users` no tiene RLS (Better
+   * Auth): se filtra por id explícito, como ProfileRepository.
    *
    * Si la lectura falla, cuenta como APAGADA: es un interruptor de privacidad,
    * y un error de la base no debe buscar ni guardar en contra de lo que el
    * creator eligió (revisión del PR5). El turno sigue, solo sin memoria.
    */
-  async preferences(userId: string): Promise<{ enabled: boolean; forgottenAt: Date | null }> {
+  async isEnabled(userId: string): Promise<boolean> {
     try {
-      const [row] = await this.dbService.db
-        .select({ enabled: users.memoryEnabled, forgottenAt: users.memoryForgottenAt })
-        .from(users)
-        .where(eq(users.id, userId));
-      return { enabled: row?.enabled ?? false, forgottenAt: row?.forgottenAt ?? null };
+      return (await this.readPreferences(userId)).enabled;
     } catch (error) {
       console.error(`[memoria] No se pudo leer la memoria de ${userId}; va apagada:`, error);
-      return { enabled: false, forgottenAt: null };
+      return false;
     }
   }
 
-  /** F12.5: ¿«Recordar entre chats» está prendida? Nunca lanza (ver `preferences`). */
-  async isEnabled(userId: string): Promise<boolean> {
-    return (await this.preferences(userId)).enabled;
+  /**
+   * Lo mismo para los jobs, que sí lanzan: contar un error como apagada haría
+   * que dieran por leído (o marcaran para nunca recordar) algo que el creator
+   * sí quiere que se recuerde. Al fallar no guardan nada, que es lo que importa.
+   */
+  async readPreferences(userId: string): Promise<{ enabled: boolean; forgottenAt: Date | null }> {
+    const [row] = await this.dbService.db
+      .select({ enabled: users.memoryEnabled, forgottenAt: users.memoryForgottenAt })
+      .from(users)
+      .where(eq(users.id, userId));
+    return { enabled: row?.enabled ?? false, forgottenAt: row?.forgottenAt ?? null };
   }
 
   /**

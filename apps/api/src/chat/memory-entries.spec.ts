@@ -30,6 +30,7 @@ const entry = (
 ): StoredMemoryEntry => ({
   id,
   text,
+  folderId: null,
   section: "Panorama",
   source: "inferred",
   createdAt: new Date("2026-11-01T18:00:00Z"),
@@ -39,6 +40,7 @@ const entry = (
 const input = (rest: Partial<DistillInput> = {}): DistillInput => ({
   exchanges: [exchange("Abro a las 9", "Anotado.")],
   timezone: "America/Merida",
+  folderId: null,
   folder: null,
   businessFacts: null,
   entries: [],
@@ -79,8 +81,13 @@ describe("cleanOperations", () => {
       ),
     ).toEqual({
       add: [
-        { section: "Panorama", text: "Vende marquesitas", replaces: [] },
-        { section: "Panorama", text: "Abre diario a las 9", replaces: ["a", "b"] },
+        { section: "Panorama", text: "Vende marquesitas", folderId: null, replaces: [] },
+        {
+          section: "Panorama",
+          text: "Abre diario a las 9",
+          folderId: null,
+          replaces: ["a", "b"],
+        },
       ],
       end: ["c"],
     });
@@ -129,7 +136,54 @@ describe("cleanOperations", () => {
         ],
         from,
       ),
-    ).toEqual({ add: [{ section: "Panorama", text: "Abre a las 9", replaces: ["a"] }], end: [] });
+    ).toEqual({
+      add: [{ section: "Panorama", text: "Abre a las 9", folderId: null, replaces: ["a"] }],
+      end: [],
+    });
+  });
+
+  // Revisión del PR6: terminar una entrada y volver a decir lo mismo la perdía.
+  it("lo que se termina y se vuelve a decir no se pierde", () => {
+    const from = input({
+      entries: [entry("a", "Vende velas de soya"), entry("b", "Vive en Progreso")],
+    });
+    const terminar = op({ op: "terminar", ids: ["m1"] });
+    const enOtraSeccion = op({ seccion: "Velas Ana", texto: "Vende velas de soya" });
+    const movida = {
+      add: [{ section: "Velas Ana", text: "Vende velas de soya", folderId: null, replaces: ["a"] }],
+      end: [],
+    };
+    expect(clean([terminar, enOtraSeccion], from)).toEqual(movida);
+    expect(clean([enOtraSeccion, terminar], from)).toEqual(movida);
+    // En la misma sección no cambió nada.
+    expect(clean([terminar, op({ texto: "Vende velas de soya" })], from)).toEqual(NOTHING);
+    // Y otra entrada puede tomar el texto que una dejó libre.
+    expect(
+      clean(
+        [
+          op({ op: "reemplazar", ids: ["m1"], texto: "Vende velas de coco" }),
+          op({ op: "reemplazar", ids: ["m2"], texto: "Vende velas de soya" }),
+        ],
+        from,
+      ).add.map((change) => change.replaces),
+    ).toEqual([["a"], ["b"]]);
+  });
+
+  it("la entrada nueva se queda en la carpeta de la vieja, y nunca junta las de dos", () => {
+    const from = input({
+      entries: [
+        entry("a", "Dato de F", { folderId: "F" }),
+        entry("b", "Dato de G", { folderId: "G" }),
+        entry("c", "Dato suelto"),
+      ],
+    });
+    const juntar = (ids: string[]) =>
+      clean([op({ op: "reemplazar", ids, texto: "Todo junto" })], from);
+    expect(juntar(["m1", "m3"]).add).toEqual([
+      { section: "Panorama", text: "Todo junto", folderId: "F", replaces: ["a", "c"] },
+    ]);
+    expect(juntar(["m1", "m2"])).toEqual(NOTHING);
+    expect(clean([op({ texto: "Nuevo" })], { ...from, folderId: "F" }).add[0]?.folderId).toBe("F");
   });
 
   it("descarta lo largo, lo vacío, los secretos y los ids inventados", () => {
@@ -144,6 +198,11 @@ describe("cleanOperations", () => {
       expect(clean([op({ texto })], from)).toEqual(NOTHING);
     }
     expect(clean([op({ op: "terminar", ids: ["m9", "a"] })], from)).toEqual(NOTHING);
+    // Tampoco en el nombre de la sección.
+    expect(
+      clean([op({ seccion: "CLABE 012910012345678905", texto: "Cobra por transferencia" })], from)
+        .add[0]?.section,
+    ).toBe("Panorama");
     // Un teléfono con lada sí es un dato del negocio.
     expect(clean([op({ texto: "Su WhatsApp es +52 1 999 555 0101" })], from).add).toHaveLength(1);
   });

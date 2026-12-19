@@ -51,7 +51,7 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
   let prompts: string[];
   /** Lo que pasa mientras el modelo piensa. */
   let meanwhile: () => Promise<unknown>;
-  let queued: { singletonKey: string; startAfterSeconds?: number }[];
+  let queued: { singletonKey: string; startAfterSeconds?: number; throwOnError?: boolean }[];
 
   beforeAll(async () => {
     try {
@@ -308,6 +308,18 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
       expect(await remembers(chatId)).toEqual({ creator: ["Abre a las 9"], folder: [] });
     });
 
+    // `memoria:destilar` lee hoy chats viejos: juntar no hace vieja a una nueva.
+    it("juntar conserva la fecha más nueva", async () => {
+      const recent = new Date(Date.now() - 5 * HOUR);
+      await insertEntry("Abre de 9 a 18", { createdAt: recent });
+      const chatId = await newChat();
+      await talk(chatId, "Cierro los domingos", { hoursAgo: 4_000 });
+      answer = [op("Abre de 9 a 18, menos domingos", { op: "reemplazar", ids: ["m1"] })];
+      await service.distill(userId, chatId);
+      const fresh = (await stored()).find((row) => row.status === "active")!;
+      expect(fresh.createdAt).toEqual(recent);
+    });
+
     it("no cambia lo que escribió el creator ni revive lo que quitó", async () => {
       await insertEntry("Abre a las 8", { source: "creator" });
       await insertEntry("Tiene un perro", { status: "removed", endedAt: new Date() });
@@ -364,6 +376,34 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
       expect(prompts).toHaveLength(0);
     });
 
+    // Revisión del PR6: la respuesta se guarda después de lo que dijo el creator.
+    it("ni lo que dijo justo antes de «Borrar todo», aunque la respuesta terminara después", async () => {
+      const chatId = await newChat();
+      const reply = await talk(chatId, "Me estoy divorciando", { hoursAgo: 1 });
+      await memory.forgetAll(userId);
+      await as((tx) =>
+        tx
+          .update(messages)
+          .set({ createdAt: sql`now() + interval '10 seconds'` })
+          .where(eq(messages.id, reply)),
+      );
+      await service.distill(userId, chatId);
+      expect(prompts).toHaveLength(0);
+    });
+
+    it("si no se puede leer la preferencia, el job falla en vez de darlo por leído", async () => {
+      const chatId = await newChat();
+      await talk(chatId, "Vendo café");
+      const read = memory.readPreferences.bind(memory);
+      memory.readPreferences = () => Promise.reject(new Error("timeout"));
+      try {
+        await expect(service.handle({ userId, chatId })).rejects.toThrow("timeout");
+        expect(await memory.isEnabled(userId)).toBe(false);
+      } finally {
+        memory.readPreferences = read;
+      }
+    });
+
     it("un chat que sigue activo se deja para después", async () => {
       const chatId = await newChat();
       await talk(chatId, "Vendo café", { hoursAgo: 0.01 });
@@ -381,6 +421,8 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
         expect(prompts).toHaveLength(0);
         expect(queued).toHaveLength(1);
         expect(queued[0]!.singletonKey).toBe(chatId);
+        // Si no se pudo encolar, el job tiene que fallar para reintentarse.
+        expect(queued[0]!.throwOnError).toBe(true);
         expect(queued[0]!.startAfterSeconds).toBeGreaterThan(1_700);
         expect(queued[0]!.startAfterSeconds).toBeLessThanOrEqual(1_800);
         // El script lee chats que ya existían: no espera.
@@ -538,6 +580,62 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
 
       await as((tx) => chatRepo.moveToFolder(tx, inside, null));
       expect((await remembers(outside)).creator).toEqual(["Lanza en enero"]);
+    });
+
+    // Revisión del PR6: lo de una carpeta compartida no se va a otra al juntarlo.
+    it("desde una carpeta compartida no se cambia lo aprendido en otra", async () => {
+      const [f, g] = [await newFolder("shared", "F"), await newFolder("shared", "G")];
+      await insertEntry("La dueña de G es Rosa", { folderId: g });
+      const inF = await newChat(f);
+      await talk(inF, "algo");
+      answer = [op("Rosa, la de G, y lo de F", { op: "reemplazar", ids: ["m1"] })];
+      expect(await service.distill(userId, inF)).toEqual({ status: "done", changes: 0 });
+      expect(prompts[0]).toContain("La dueña de G es Rosa");
+
+      // Desde un chat sin carpeta sí, y la nueva sigue siendo de G.
+      const loose = await newChat();
+      await talk(loose, "La dueña de G ahora es Lupe");
+      answer = [op("La dueña de G es Lupe", { op: "reemplazar", ids: ["m1"] })];
+      await service.distill(userId, loose);
+      expect((await remembers(inF)).creator).toEqual(["La dueña de G es Lupe"]);
+      await as((tx) => tx.update(folders).set({ memoryScope: "folder" }).where(eq(folders.id, g)));
+      expect((await remembers(inF)).creator).toEqual([]);
+      // Ni moviendo ese chat sale de G.
+      await as((tx) => chatRepo.moveToFolder(tx, loose, f));
+      expect((await remembers(inF)).creator).toEqual([]);
+    });
+
+    it("sacar un chat de una aislada no saca lo que se aprendió en otro", async () => {
+      const folderId = await newFolder("folder");
+      const a = await newChat(folderId);
+      const b = await newChat(folderId);
+      await talk(a, "La dueña se llama Rosa");
+      answer = [op("La dueña se llama Rosa")];
+      await service.distill(userId, a);
+      await talk(b, "Ella aprueba cada post, y lanzamos en enero");
+      answer = [
+        op("La dueña se llama Rosa y aprueba cada post", { op: "reemplazar", ids: ["m1"] }),
+        op("Lanza en enero"),
+      ];
+      await service.distill(userId, b);
+      await as((tx) => chatRepo.moveToFolder(tx, b, null));
+      expect(await remembers(a)).toEqual({
+        creator: ["Lanza en enero"],
+        folder: ["La dueña se llama Rosa y aprueba cada post"],
+      });
+      expect(await remembers(b)).toEqual({ creator: ["Lanza en enero"], folder: [] });
+    });
+
+    it("meter un chat a una aislada sí se lleva también lo que juntó", async () => {
+      const folderId = await newFolder("folder");
+      await insertEntry("Vende café");
+      const chatId = await newChat();
+      await talk(chatId, "Vendo café y pan");
+      answer = [op("Vende café y pan", { op: "reemplazar", ids: ["m1"] })];
+      await service.distill(userId, chatId);
+      await as((tx) => chatRepo.moveToFolder(tx, chatId, folderId));
+      expect(await remembers(await newChat())).toEqual({ creator: [], folder: [] });
+      expect((await remembers(chatId)).folder).toEqual(["Vende café y pan"]);
     });
 
     it("eliminar la carpeta olvida lo suyo, o lo pasa al creator", async () => {

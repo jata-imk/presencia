@@ -64,6 +64,9 @@ export class ChatJobs implements OnApplicationBootstrap {
       await this.boss.registerOnDemand<MemoryDistillJob>({
         queue: MEMORY_DISTILL_QUEUE,
         retryLimit: 2,
+        // Y con espera: los proveedores caídos dos minutos se comían los tres
+        // intentos de golpe.
+        retryDelaySeconds: 5 * 60,
         expireInSeconds: MEMORY_DISTILL_EXPIRE_SECONDS,
         handler: (data) => this.distill.handle(data),
       });

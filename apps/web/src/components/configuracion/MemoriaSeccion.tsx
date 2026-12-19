@@ -78,12 +78,13 @@ export function MemoriaSeccion() {
         <div>
           <p className="font-display text-sm font-semibold text-fg">Recordar entre chats</p>
           <p className="mt-0.5 text-[11.5px] leading-snug text-fg-secondary">
-            Cuando mencionas algo de otra conversación, Presencia lo busca en tus chats anteriores.
+            Presencia anota lo que aprende de ti en tus chats, y cuando mencionas algo de otra
+            conversación, lo busca en las anteriores.
           </p>
           {prendida === false && (
             <p className="mt-1 text-[11.5px] leading-snug text-warning-fg">
-              Apagada: no busca en tus chats anteriores, y mientras esté así no guarda nada nuevo
-              para recordar.
+              Apagada: no usa lo que aprendió de ti ni busca en tus chats anteriores, y mientras
+              esté así no guarda nada nuevo para recordar.
             </p>
           )}
         </div>
@@ -98,7 +99,7 @@ export function MemoriaSeccion() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-1.5 text-[11.5px] text-fg-muted">
           <MessageSquareX size={14} strokeWidth={1.6} aria-hidden />
-          Borrar un chat borra lo que se recordaba de él.
+          Borrar un chat no borra lo que Presencia ya aprendió de ti en él.
         </p>
         <button
           type="button"
@@ -123,7 +124,8 @@ export function MemoriaSeccion() {
             ¿Borrar todo lo que recuerdo?
           </h2>
           <p className="mb-5 text-sm leading-normal text-fg-secondary">
-            Presencia va a olvidar lo que sabe de tus chats anteriores. Tus chats no se borran.
+            Presencia va a olvidar lo que aprendió de ti y lo que recuerda de tus chats anteriores.
+            Tus chats no se borran.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={borrando}>

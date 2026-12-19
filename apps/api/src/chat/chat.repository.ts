@@ -11,6 +11,7 @@ import {
   isNull,
   lt,
   ne,
+  not,
   or,
   sql,
   type SQL,
@@ -405,17 +406,25 @@ export class ChatRepository {
   }
 
   /**
-   * F12.7 PR6: bloquea la carpeta y dice si su memoria sigue siendo del mismo
-   * alcance. Antes que el chat, como quien la elimina: al revés se cruzarían.
+   * F12.7 PR6: bloquea las carpetas donde se va a anotar (null es ninguna) y
+   * dice si su memoria sigue siendo del mismo alcance. Antes que el chat, como
+   * quien elimina una: al revés se cruzarían.
    */
-  async lockFolderScope(tx: Tx, folderId: string, layer: "creator" | "folder"): Promise<boolean> {
-    const [row] = await tx
+  async lockFoldersScope(
+    tx: Tx,
+    folderIds: (string | null)[],
+    layer: "creator" | "folder",
+  ): Promise<boolean> {
+    const ids = [...new Set(folderIds.filter((id) => id !== null))];
+    if (ids.length === 0) return true;
+    const rows = await tx
       .select({ scope: folders.memoryScope })
       .from(folders)
-      .where(eq(folders.id, folderId))
+      .where(inArray(folders.id, ids))
+      .orderBy(asc(folders.id))
       .for("share");
     const expected: FolderMemoryScope = layer === "folder" ? "folder" : "shared";
-    return row?.scope === expected;
+    return rows.length === ids.length && rows.every((row) => row.scope === expected);
   }
 
   /** F12.7 PR6: bloquea el chat y dice si sigue en esa carpeta (o en ninguna). */
@@ -554,6 +563,11 @@ export class ChatRepository {
    * historial. Los fragmentos no hace falta moverlos (salen de la carpeta que
    * el chat tiene al buscar), pero una entrada guarda la suya, porque puede
    * vivir más que su chat.
+   *
+   * Una que reemplazó a otra de otro chat (`mixed_sources`) también dice lo que
+   * se habló allá, y ese chat se queda. Solo se va si es para cerrarse más: de
+   * donde la ven todos a una carpeta aislada. Sacarla de una aislada, o pasarla
+   * a otra, abriría lo del chat que se quedó.
    */
   async moveToFolder(tx: Tx, chatId: string, folderId: string | null): Promise<ChatRow> {
     const [chat] = await tx
@@ -562,7 +576,20 @@ export class ChatRepository {
       .where(eq(chats.id, chatId))
       .returning();
     if (!chat) throw new Error("No se pudo mover el chat de carpeta");
-    await tx.update(memoryEntries).set({ folderId }).where(eq(memoryEntries.sourceChatId, chatId));
+    const isolated = (id: SQL) =>
+      sql`exists (select 1 from folders f where f.id = ${id} and f.memory_scope = 'folder')`;
+    await tx
+      .update(memoryEntries)
+      .set({ folderId })
+      .where(
+        and(
+          eq(memoryEntries.sourceChatId, chatId),
+          or(
+            eq(memoryEntries.mixedSources, false),
+            and(isolated(sql`${folderId}::uuid`), not(isolated(sql`"memory_entries"."folder_id"`))),
+          ),
+        ),
+      );
     return chat;
   }
 

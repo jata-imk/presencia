@@ -1,0 +1,1 @@
+ALTER TABLE "memory_entries" ADD COLUMN "mixed_sources" boolean DEFAULT false NOT NULL;

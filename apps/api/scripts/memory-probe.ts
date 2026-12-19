@@ -47,6 +47,7 @@ const entry = (
 ): StoredMemoryEntry => ({
   id,
   text,
+  folderId: null,
   section: "Panorama",
   source: "inferred",
   createdAt: new Date("2026-10-05T18:00:00Z"),
@@ -56,6 +57,7 @@ const entry = (
 const input = (rest: Partial<DistillInput>): DistillInput => ({
   exchanges: [],
   timezone: "America/Merida",
+  folderId: null,
   folder: null,
   businessFacts: null,
   entries: [],
