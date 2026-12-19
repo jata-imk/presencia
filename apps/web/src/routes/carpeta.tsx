@@ -2,7 +2,6 @@ import {
   Check,
   Loader2,
   MessageSquare,
-  Mic,
   MoreHorizontal,
   Plus,
   ScrollText,
@@ -18,7 +17,9 @@ import {
   type UpdateFolderBody,
 } from "@presencia/shared";
 import { FOLDER_ICONS } from "../components/folders/FolderIconPicker.js";
+import { CarpetaQueNoExiste, NoCargo } from "../components/folders/EstadosDeCarpeta.js";
 import { ModalDeleteFolder } from "../components/folders/ModalDeleteFolder.js";
+import { VozDeCarpeta } from "../components/folders/VozDeCarpeta.js";
 import { Campo, Seccion, SkeletonDePagina } from "../components/configuracion/primitivas.js";
 import { buttonClass } from "../components/ui/Button.js";
 import { Menu, MENU_ITEM_CLASS } from "../components/ui/Menu.js";
@@ -31,15 +32,16 @@ import { useFoldersStore } from "../stores/folders-store.js";
 
 // La pantalla de una carpeta (F12.7 PR2): su nombre e ícono, las
 // instrucciones que viajan en cada turno de sus chats (PR1), con qué voz
-// escriben, sus chats y «Nuevo chat en esta carpeta». La voz propia llega en
-// el PR3, y la memoria «solo esta carpeta», con su interruptor, en el PR4.
+// escriben (la del creator o una propia, PR3), sus chats y «Nuevo chat en esta
+// carpeta». La memoria «solo esta carpeta», con su interruptor, llega en el PR4.
 //
 // Se arma con las piezas de Configuración (Seccion, Campo, autoguardado):
 // es el mismo tipo de pantalla, ajustar algo que se guarda solo, aunque vive
 // dentro del shell de la app, con el sidebar donde está la carpeta.
 //
 // La carpeta sale de la lista que ya tiene el sidebar (GET /folders trae
-// todo), y sus chats, de la de chats: cero requests nuevos para pintarla.
+// todo), y sus chats, de la de chats. Lo único que se pide aparte es la voz
+// propia, si la tiene, para resumirla.
 
 const TOPE = FOLDER_INSTRUCTIONS_MAX.toLocaleString("es-MX");
 
@@ -99,56 +101,11 @@ export function CarpetaPage() {
           folderId={deleting.id}
           folderName={deleting.name}
           chatCount={deleting.chatCount}
+          hasVoice={deleting.brandVoiceId !== null}
           onClose={() => setDeleting(null)}
           onDeleted={() => void navigate("/chats", { replace: true })}
         />
       )}
-    </div>
-  );
-}
-
-/**
- * Una carga que falló, con «Reintentar». Sin esto la pantalla se quedaba en
- * esqueleto para siempre: los stores no vuelven a pedir solos.
- */
-function NoCargo({
-  mensaje,
-  onRetry,
-  className = "",
-}: {
-  mensaje: string;
-  onRetry: () => Promise<void>;
-  className?: string;
-}) {
-  const [retrying, setRetrying] = useState(false);
-  return (
-    <div className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
-      <p role="alert" className="text-sm text-error-fg">
-        {mensaje}
-      </p>
-      <button
-        type="button"
-        disabled={retrying}
-        onClick={() => {
-          setRetrying(true);
-          void onRetry().finally(() => setRetrying(false));
-        }}
-        className={buttonClass("secondary")}
-      >
-        {retrying ? "Reintentando…" : "Reintentar"}
-      </button>
-    </div>
-  );
-}
-
-function CarpetaQueNoExiste() {
-  return (
-    <div className="rounded-lg border border-line bg-card p-6 text-center">
-      <p className="font-display text-md font-semibold text-fg">Esta carpeta ya no existe</p>
-      <p className="mt-1 text-sm text-fg-secondary">Pudo haberse eliminado en otra pestaña.</p>
-      <Link to="/chats" className={`${buttonClass("secondary")} mt-4 inline-block`}>
-        Ir a Chats
-      </Link>
     </div>
   );
 }
@@ -191,8 +148,10 @@ function PantallaDeCarpeta({
           hint={
             <span className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                Mandan sobre tu Voz de marca y tus datos fijos. El asistente sigue tuteando y nunca
-                inventa datos.
+                {folder.brandVoiceId
+                  ? "Mandan sobre la voz de la carpeta y sus datos fijos."
+                  : "Mandan sobre tu Voz de marca y tus datos fijos."}{" "}
+                El asistente sigue tuteando y nunca inventa datos.
               </span>
               <span className="tabular-nums">
                 {instructions.length.toLocaleString("es-MX")} / {TOPE}
@@ -215,22 +174,7 @@ function PantallaDeCarpeta({
         </Campo>
       </Seccion>
 
-      <Seccion icono={Mic} titulo="Voz">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-3.5 py-2.5">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-fg">Usa tu Voz de marca</p>
-            <p className="mt-0.5 text-[12.5px] text-fg-muted">
-              Sus chats escriben como tú. Si algo choca, mandan las instrucciones de la carpeta.
-            </p>
-          </div>
-          <Link
-            to="/configuracion/voz-de-marca"
-            className="shrink-0 text-sm font-semibold text-accent hover:underline"
-          >
-            Ver tu Voz de marca
-          </Link>
-        </div>
-      </Seccion>
+      <VozDeCarpeta folder={folder} />
 
       <Seccion
         icono={MessageSquare}

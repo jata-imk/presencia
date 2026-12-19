@@ -21,7 +21,7 @@ import {
   type CardStatus,
   type SocialNetwork,
 } from "@presencia/shared";
-import { chats, publicationCards } from "../db/schema.js";
+import { chats, folders, publicationCards } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { CARD_CHANGED_CHANNEL, encodeCardChanged } from "../realtime/card-events.js";
 
@@ -105,7 +105,17 @@ export class CardsRepository {
     // hace imposible insertar una fila con archetype y content desalineados.
     const [card] = await tx
       .insert(publicationCards)
-      .values({ ...input, archetype: input.content.archetype })
+      .values({
+        ...input,
+        archetype: input.content.archetype,
+        // F12.7: con qué voz nació. Se anota aquí y no se deduce después: la
+        // voz, la carpeta o el chat pueden borrarse (ver schema.ts).
+        folderVoiceId: sql`(
+          select ${folders.brandVoiceId} from ${chats}
+          join ${folders} on ${folders.id} = ${chats.folderId}
+          where ${chats.id} = ${input.chatId}
+        )`,
+      })
       .returning();
     if (!card) throw new Error("No se pudo crear la card de publicación");
     await notifyChanged(tx, [card]);

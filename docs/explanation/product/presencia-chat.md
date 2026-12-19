@@ -1484,17 +1484,21 @@ sin inventar datos.
   chevron solo la expande), en el "Carpeta /" del título de
   un chat o desde el buscador. Ahí se cambian el nombre y el
   ícono, se escriben las instrucciones (se guardan solas,
-  con "✓ Guardado"), se ve con qué voz escriben sus chats
-  (hoy, tu Voz de marca), la lista de sus chats y «Nuevo chat
-  en esta carpeta». Crear una carpeta desde el sidebar abre
+  con "✓ Guardado"), se elige con qué voz escriben sus chats,
+  y están la lista de sus chats y «Nuevo chat en esta
+  carpeta». Crear una carpeta desde el sidebar abre
   su pantalla, para escribirle las instrucciones de una vez.
+- **Su voz** (F12.7 PR3): la Voz de marca del creator o una
+  propia, para un cliente que suena distinto. Nace con el
+  estilo del creator y sin sus datos, y se edita en
+  `/carpetas/:id/voz`. El detalle vive en
+  `presencia-configuracion-voz-de-marca.md`, sección 15.
 - **Eliminar la carpeta** (F12.7 PR2), desde el «···» de su
-  pantalla y con confirmación: se borran la carpeta y sus
-  instrucciones, y sus chats no: vuelven a Recientes y ya no
-  usan su contexto.
+  pantalla y con confirmación: se borran la carpeta, sus
+  instrucciones y su voz propia, y sus chats no: vuelven a
+  Recientes y ya no usan su contexto.
 
-**Lo que llega en F12.7:** una Voz de marca propia por
-carpeta (PR3), la memoria "solo esta carpeta", con su
+**Lo que llega en F12.7:** la memoria "solo esta carpeta", con su
 interruptor en la pantalla y el banner (PR4; el interruptor
 no sale antes, para no mostrar uno que todavía no hace nada),
 sus archivos: documentos subidos e imágenes de Biblioteca

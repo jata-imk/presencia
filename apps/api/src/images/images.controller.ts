@@ -1,4 +1,13 @@
-import { BadRequestException, Body, Controller, Get, Inject, Param, Post } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Query,
+} from "@nestjs/common";
 import {
   cardIdParamSchema,
   chatIdParamSchema,
@@ -27,10 +36,20 @@ import { ImageGenerationService } from "./image-generation.service.js";
 export class ImagesController {
   constructor(@Inject(ImageGenerationService) private readonly service: ImageGenerationService) {}
 
-  /** El precio que anuncia "Generar imagen" (en %) y si hay otro generador. */
+  /**
+   * El precio que anuncia "Generar imagen" (en %) y si hay otro generador. Con
+   * `?chatId=` (F12.7), el estilo por defecto es el de la voz de ese chat: el
+   * chip arranca en él y lo manda al generar.
+   */
   @Get("images/config")
-  config(@CurrentUser() user: SessionUser): Promise<ImagesConfigDto> {
-    return this.service.config(user.id);
+  config(
+    @CurrentUser() user: SessionUser,
+    @Query("chatId") chatId?: string,
+  ): Promise<ImagesConfigDto> {
+    if (chatId === undefined) return this.service.config(user.id);
+    const parsed = chatIdParamSchema.safeParse({ id: chatId });
+    if (!parsed.success) throw new BadRequestException("El id del chat no es válido.");
+    return this.service.config(user.id, parsed.data.id);
   }
 
   /** "Generar imagen": encola y devuelve la card en "generando". */

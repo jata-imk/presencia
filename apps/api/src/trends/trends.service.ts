@@ -210,8 +210,9 @@ export class TrendsService {
       if (!voz) throw new NotFoundException("Aún no configuras tu voz de marca.");
       await this.repo.reemplazarFuentes(tx, userId, body.fuentes);
       // Lo que se busca en Tendencias no cambia cómo suena la voz.
-      await this.voiceRepo.updateDefault(
+      await this.voiceRepo.update(
         tx,
+        voz.id,
         {
           trendPrompt: body.prompt || null,
           trendExclude: body.excluye || null,

@@ -4,11 +4,18 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { userEvent, within } from "storybook/test";
 import { useChatsStore } from "../stores/chats-store.js";
 import { useFoldersStore } from "../stores/folders-store.js";
+import {
+  RUTA_VOZ,
+  VOZ_COMPLETA,
+  VOZ_ID,
+  VOZ_RECIEN_CREADA,
+} from "../stories/fixtures/voz-de-carpeta.js";
 import { CarpetaPage } from "./carpeta.js";
 
 // La pantalla de una carpeta (F12.7 PR2): completa, vacía, guardando, error
 // al guardar, cargando, una que ya no existe, el menú de íconos y la
-// confirmación de eliminar. El menú y el modal viven en un portal: revísalos
+// confirmación de eliminar. Y su voz (PR3): propia, sin datos fijos, creándola,
+// error al crearla y la confirmación de volver a la del creator. El menú y el modal viven en un portal: revísalos
 // con el tema "Oscuro", no "Lado a lado".
 
 const ID = "carpeta-ceiba";
@@ -23,6 +30,7 @@ const carpeta = (over: Partial<FolderDto> = {}): FolderDto => ({
   instructions:
     "Es la cuenta de Café La Ceiba, una cafetería de especialidad en el centro de Mérida. Escribe cercano y con orgullo local, sin exagerar.\n\nSu WhatsApp es 999 555 0101: úsalo en vez del mío. Cierra cada post con #CaféLaCeiba.",
   memoryScope: "shared",
+  brandVoiceId: null,
   chatCount: 3,
   createdAt: "2026-12-15T17:00:00.000Z",
   ...over,
@@ -152,6 +160,55 @@ export const ChatsConError: Story = {
 export const NoExiste: Story = {
   name: "No existe",
   parameters: { folders: [] },
+};
+
+const conVoz = [carpeta({ brandVoiceId: VOZ_ID })];
+
+export const VozPropia: Story = {
+  name: "Voz propia",
+  parameters: { folders: conVoz, api: { [RUTA_VOZ]: { body: VOZ_COMPLETA } } },
+};
+
+export const VozPropiaSinDatos: Story = {
+  name: "Voz propia (recién creada, sin datos fijos)",
+  parameters: { folders: conVoz, api: { [RUTA_VOZ]: { body: VOZ_RECIEN_CREADA } } },
+};
+
+const elegirPropia: Story["play"] = async ({ canvasElement }) => {
+  await userEvent.click(
+    await within(canvasElement).findByRole("radio", { name: /Voz propia de esta carpeta/ }),
+  );
+};
+
+/** El POST nunca vuelve. */
+export const CreandoVoz: Story = {
+  name: "Creando la voz",
+  parameters: { api: { [`/api/folders/${ID}/voz`]: { body: null, pending: true } } },
+  play: elegirPropia,
+};
+
+export const ErrorAlCrearVoz: Story = {
+  name: "Error al crear la voz",
+  parameters: {
+    api: {
+      [`/api/folders/${ID}/voz`]: {
+        status: 404,
+        body: { message: "Aún no configuras tu voz de marca." },
+      },
+    },
+  },
+  play: elegirPropia,
+};
+
+/** Volver a la del creator borra la propia: se confirma. */
+export const VolverAMiVoz: Story = {
+  name: "Volver a mi Voz de marca",
+  parameters: { folders: conVoz, api: { [RUTA_VOZ]: { body: VOZ_COMPLETA } } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("radio", { name: /Usar mi Voz de marca/ }),
+    );
+  },
 };
 
 export const Movil: Story = {

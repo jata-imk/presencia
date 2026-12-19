@@ -68,6 +68,20 @@ export class FoldersController {
     await this.service.deleteFolder(user.id, this.parseFolderId(id));
   }
 
+  // F12.7: la voz propia de la carpeta. Aquí se crea y se quita; se edita en
+  // `/brand-voices/:voiceId`. Las dos son idempotentes y devuelven la carpeta,
+  // como el PATCH: por eso 200 y no 201.
+  @Post(":id/voz")
+  @HttpCode(200)
+  createVoice(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<FolderDto> {
+    return this.service.createVoice(user.id, this.parseFolderId(id));
+  }
+
+  @Delete(":id/voz")
+  removeVoice(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<FolderDto> {
+    return this.service.removeVoice(user.id, this.parseFolderId(id));
+  }
+
   private parseFolderId(id: string): string {
     const parsed = folderIdParamSchema.safeParse({ id });
     if (!parsed.success) throw new BadRequestException("El id de la carpeta no es válido.");

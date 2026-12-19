@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { FolderDto, UpdateFolderBody } from "@presencia/shared";
+import { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import {
   FoldersRepository,
@@ -13,6 +14,7 @@ export class FoldersService {
   constructor(
     @Inject(DbService) private readonly dbService: DbService,
     @Inject(FoldersRepository) private readonly repo: FoldersRepository,
+    @Inject(BrandVoiceService) private readonly voices: BrandVoiceService,
   ) {}
 
   listFolders(userId: string): Promise<FolderDto[]> {
@@ -44,22 +46,65 @@ export class FoldersService {
       if (body.instructions !== undefined) patch.instructions = body.instructions || null;
       if (body.memoryScope !== undefined) patch.memoryScope = body.memoryScope;
       await this.repo.update(tx, id, patch);
-      // Se relee con el conteo en vez de devolver la fila del UPDATE:
-      // folders-store.ts reemplaza la fila entera con esta respuesta, así
-      // que sin chatCount el badge desaparecería al renombrar.
-      const row = await this.repo.findByIdWithCount(tx, id);
-      if (!row) throw new NotFoundException("Esa carpeta no existe.");
-      return toDto(row);
+      return this.reread(tx, id);
     });
+  }
+
+  /**
+   * F12.7 «Voz propia de esta carpeta»: crea su voz con el estilo de la del
+   * creator (BrandVoiceService.createFromDefault dice qué pasa y qué no) y la
+   * enlaza. Idempotente: con doble clic, el segundo espera el candado y
+   * encuentra la voz ya creada.
+   */
+  createVoice(userId: string, id: string): Promise<FolderDto> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const folder = await this.repo.lockById(tx, id);
+      if (!folder) throw new NotFoundException("Esa carpeta no existe.");
+      if (!folder.brandVoiceId) {
+        const brandVoiceId = await this.voices.createFromDefault(tx, userId, folder.name);
+        await this.repo.update(tx, id, { brandVoiceId });
+      }
+      return this.reread(tx, id);
+    });
+  }
+
+  /**
+   * F12.7 «Usar mi Voz de marca»: la carpeta vuelve a la default y su voz se
+   * borra (la pantalla lo confirma antes). Sin voz propia no hace nada.
+   */
+  removeVoice(userId: string, id: string): Promise<FolderDto> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const folder = await this.repo.lockById(tx, id);
+      if (!folder) throw new NotFoundException("Esa carpeta no existe.");
+      if (folder.brandVoiceId) {
+        await this.repo.update(tx, id, { brandVoiceId: null });
+        await this.voices.deleteOwn(tx, folder.brandVoiceId);
+      }
+      return this.reread(tx, id);
+    });
+  }
+
+  /**
+   * Se relee con el conteo en vez de devolver la fila del UPDATE:
+   * folders-store.ts reemplaza la fila entera con esta respuesta, así que sin
+   * chatCount el badge desaparecería al renombrar.
+   */
+  private async reread(tx: Tx, id: string): Promise<FolderDto> {
+    const row = await this.repo.findByIdWithCount(tx, id);
+    if (!row) throw new NotFoundException("Esa carpeta no existe.");
+    return toDto(row);
   }
 
   deleteFolder(userId: string, id: string): Promise<void> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const existing = await this.repo.findById(tx, id);
+      const existing = await this.repo.lockById(tx, id);
       if (!existing) throw new NotFoundException("Esa carpeta no existe.");
       // Los chats de la carpeta no se borran — chats.folder_id es
       // onDelete:"set null" (schema.ts), quedan sin carpeta.
       await this.repo.delete(tx, id);
+      // F12.7: su voz propia se va con ella. El FK va de la carpeta a la voz,
+      // así que sin esto quedaría suelta, sin nadie que la use ni la borre.
+      if (existing.brandVoiceId) await this.voices.deleteOwn(tx, existing.brandVoiceId);
     });
   }
 
@@ -93,6 +138,7 @@ function toDto(row: FolderWithCount): FolderDto {
     icon: row.icon,
     instructions: row.instructions,
     memoryScope: row.memoryScope,
+    brandVoiceId: row.brandVoiceId,
     chatCount: row.chatCount,
     createdAt: row.createdAt.toISOString(),
   };

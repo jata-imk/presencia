@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 // Contratos de Carpetas (F6 PR8, Chat Part 3.html: ModalNewFolder,
-// ModalMoveToFolder, FolderView). La tabla folders existe desde F0/F4
-// (folders.brandVoiceId — voz por carpeta, todavía sin UI) pero nunca tuvo
-// rutas hasta este PR.
+// ModalMoveToFolder, FolderView). La tabla folders existe desde F0/F4, pero
+// nunca tuvo rutas hasta ese PR.
 
 /**
  * F12.7: con quién comparte memoria una carpeta. `shared` (el default): sus
@@ -27,6 +26,11 @@ export interface FolderDto {
   /** F12.7: lo que el creator le pide al asistente en los chats de esta carpeta; null si nada. */
   instructions: string | null;
   memoryScope: FolderMemoryScope;
+  /**
+   * F12.7: su voz propia, que se edita en `/brand-voices/:id`; null si sus
+   * chats escriben con la Voz de marca del creator.
+   */
+  brandVoiceId: string | null;
   /**
    * Chats NO archivados en la carpeta (F6.5). Cuenta exactamente lo mismo
    * que devuelve `GET /chats`: el badge tiene que coincidir con la lista

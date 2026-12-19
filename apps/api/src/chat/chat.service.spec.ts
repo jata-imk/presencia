@@ -197,7 +197,7 @@ describe("ChatService · el turno por un TurnSink", () => {
         new ChatRepository(),
         ai as never,
         new CardsRepository(),
-        { getDefaultForPrompt: () => Promise.resolve(null) } as never,
+        { findForPrompt: () => Promise.resolve(null) } as never,
         aiUsage,
         credits,
         {} as never,

@@ -15,6 +15,7 @@ const CARPETA: FolderDto = {
   icon: "☕",
   instructions: "Su WhatsApp es 999 555 0101.",
   memoryScope: "shared",
+  brandVoiceId: null,
   chatCount: 3,
   createdAt: "2026-12-15T17:00:00.000Z",
 };

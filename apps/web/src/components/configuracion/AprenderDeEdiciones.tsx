@@ -1,5 +1,6 @@
 import { LoaderCircle, PenLine, ScanSearch, Sparkles } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { useStore } from "zustand";
 import {
   REVISAR_EDICIONES_MINIMO,
   type PropuestaDeVozDto,
@@ -14,7 +15,8 @@ import {
   errorDeAgregar,
   type ResultadoDeAgregar,
 } from "../../lib/voz/agregar-rasgo.js";
-import { useVozVivaStore } from "../../stores/voz-viva-store.js";
+import { RUTA_DE_MI_VOZ, type RutaDeVoz } from "../../lib/voz/ruta-de-voz.js";
+import { crearVozVivaStore, useVozVivaStore } from "../../stores/voz-viva-store.js";
 import { QuotaExhaustedModal } from "../QuotaExhaustedModal.js";
 import { Toggle } from "../ui/Toggle.js";
 import { Aviso, Seccion } from "./primitivas.js";
@@ -36,10 +38,21 @@ import { Aviso, Seccion } from "./primitivas.js";
 interface AprenderDeEdicionesProps {
   /** Suma el rasgo a «Así escribes» y espera a que se guarde. */
   onAgregar: (rasgo: string) => Promise<ResultadoDeAgregar>;
+  /** F12.7: de qué voz; sin ella, la Voz de marca. No cambia con la sección montada. */
+  ruta?: RutaDeVoz;
 }
 
-export function AprenderDeEdiciones({ onAgregar }: AprenderDeEdicionesProps) {
-  const { datos, error: errorDeCarga, cargar, poner, quitar, ponerRevision } = useVozVivaStore();
+export function AprenderDeEdiciones({
+  onAgregar,
+  ruta = RUTA_DE_MI_VOZ,
+}: AprenderDeEdicionesProps) {
+  const esMia = ruta === RUTA_DE_MI_VOZ;
+  // La de la Voz de marca es global porque el punto del sub-nav la lee; la de
+  // una carpeta vive lo que vive su editor.
+  const [store] = useState(() =>
+    esMia ? useVozVivaStore : crearVozVivaStore({ ruta, conAnaliticas: false }),
+  );
+  const { datos, error: errorDeCarga, cargar, poner, quitar, ponerRevision } = useStore(store);
   const [cambiando, setCambiando] = useState(false);
   const [revisando, setRevisando] = useState(false);
   const [sinPatron, setSinPatron] = useState(false);
@@ -56,7 +69,7 @@ export function AprenderDeEdiciones({ onAgregar }: AprenderDeEdicionesProps) {
     setSinPatron(false);
     try {
       poner(
-        await apiFetch<PropuestasDeVozDto>("/api/brand-voice/aprender", {
+        await apiFetch<PropuestasDeVozDto>(`${ruta}/aprender`, {
           method: "PUT",
           body: { aprender },
         }),
@@ -76,10 +89,9 @@ export function AprenderDeEdiciones({ onAgregar }: AprenderDeEdicionesProps) {
     setError(null);
     setSinPatron(false);
     try {
-      const { propuestas } = await apiFetch<RevisionDeEdicionesDto>(
-        "/api/brand-voice/revisar-ediciones",
-        { method: "POST" },
-      );
+      const { propuestas } = await apiFetch<RevisionDeEdicionesDto>(`${ruta}/revisar-ediciones`, {
+        method: "POST",
+      });
       ponerRevision(propuestas);
       setSinPatron(propuestas.length === 0);
     } catch (e) {
@@ -99,7 +111,11 @@ export function AprenderDeEdiciones({ onAgregar }: AprenderDeEdicionesProps) {
     <Seccion
       icono={PenLine}
       titulo="Aprender de mis ediciones"
-      subtitulo="Cuando editas un borrador antes de programarlo, notamos patrones y te proponemos ajustes. Nada cambia sin que digas que sí."
+      subtitulo={
+        esMia
+          ? "Cuando editas un borrador antes de programarlo, notamos patrones y te proponemos ajustes. Nada cambia sin que digas que sí."
+          : "Cuando editas un borrador de esta carpeta antes de programarlo, notamos patrones y te proponemos ajustes para su voz. Nada cambia sin que digas que sí."
+      }
       accion={
         <Toggle
           checked={aprender}
@@ -125,6 +141,7 @@ export function AprenderDeEdiciones({ onAgregar }: AprenderDeEdicionesProps) {
                 <Propuesta
                   key={propuesta.id}
                   propuesta={propuesta}
+                  ruta={ruta}
                   onAgregar={onAgregar}
                   onListo={() => quitar(propuesta.id)}
                 />
@@ -193,12 +210,13 @@ function Revisando() {
 
 interface PropuestaProps {
   propuesta: PropuestaDeVozDto;
+  ruta: RutaDeVoz;
   onAgregar: (rasgo: string) => Promise<ResultadoDeAgregar>;
   /** Ya decidió: sale de la lista. */
   onListo: () => void;
 }
 
-function Propuesta({ propuesta, onAgregar, onListo }: PropuestaProps) {
+function Propuesta({ propuesta, ruta, onAgregar, onListo }: PropuestaProps) {
   const [abierta, setAbierta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -212,7 +230,7 @@ function Propuesta({ propuesta, onAgregar, onListo }: PropuestaProps) {
   async function decidir(decision: "aceptada" | "descartada") {
     if (propuesta.origen === "ia") return;
     for (const id of [propuesta.id, ...(propuesta.otrosIds ?? [])]) {
-      await decidirPropuesta(id, decision);
+      await decidirPropuesta(id, decision, ruta);
     }
   }
 
@@ -248,7 +266,7 @@ function Propuesta({ propuesta, onAgregar, onListo }: PropuestaProps) {
       <p className="flex gap-2 text-sm text-fg">
         <Sparkles size={15} strokeWidth={1.6} className="mt-0.5 shrink-0 text-info" aria-hidden />
         <span>
-          {propuesta.mensaje} ¿Lo agregamos a tu voz?
+          {propuesta.mensaje} ¿Lo agregamos a {ruta === RUTA_DE_MI_VOZ ? "tu voz" : "esta voz"}?
           {/* Sin comillas alrededor: un rasgo como Dice «padre» ya trae las suyas. */}
           <span className="mt-0.5 block text-[12.5px] text-fg-secondary">
             Se suma a «Así escribes»: <span className="font-medium text-fg">{propuesta.rasgo}</span>

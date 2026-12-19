@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { BrandVoiceForPrompt } from "@presencia/shared";
-import { aiUsageEvents, brandVoices, creditLedger, users } from "../db/schema.js";
+import { aiUsageEvents, brandVoices, creditLedger, folders, users } from "../db/schema.js";
 // Imports solo de tipo: los módulos reales se cargan en beforeAll (env.ts
 // valida el entorno al importar), mismo patrón que trends/telemetria.spec.ts.
 import type { DbService as DbServiceType } from "../db/db.service.js";
@@ -35,20 +35,25 @@ const USAGE = {
   outputTokens: { total: 150, text: 150, reasoning: undefined },
 };
 
+/** El system prompt de la última llamada. */
+let sistema = "";
+
 function modelo(texto: string): MockLanguageModelV4 {
   return new MockLanguageModelV4({
-    doGenerate: () =>
-      Promise.resolve({
+    doGenerate: (options) => {
+      sistema = options.prompt.flatMap((m) => (m.role === "system" ? [m.content] : [])).join("\n");
+      return Promise.resolve({
         content: [{ type: "text", text: texto }],
         finishReason: { unified: "stop", raw: undefined },
         usage: USAGE,
         warnings: [],
-      }),
+      });
+    },
   });
 }
 
 let dbService: DbServiceType;
-let crear: (texto: string, voz?: BrandVoiceForPrompt | null) => EjemploDeVozServiceType;
+let crear: (texto: string) => EjemploDeVozServiceType;
 const usuarios: string[] = [];
 let userId: string;
 
@@ -88,7 +93,7 @@ describe("EjemploDeVozService", () => {
     const aiUsage = new AiUsageService(dbService, new AiUsageRepository());
     const credits = new CreditsService(dbService, new CreditsRepository());
 
-    crear = (texto, voz = VOZ) => {
+    crear = (texto) => {
       const ai = {
         resolveForTask: () => ({
           model: modelo(texto),
@@ -97,7 +102,7 @@ describe("EjemploDeVozService", () => {
           modelName: "mock-chat",
         }),
       };
-      const voces = { getDefaultForPrompt: () => Promise.resolve(voz) };
+      const voces = { toPromptShape: () => VOZ };
       return new EjemploDeVozService(
         dbService,
         ai as never,
@@ -143,6 +148,7 @@ describe("EjemploDeVozService", () => {
   it("devuelve el texto, cobra por tokens y deja su fila", { timeout: 15_000 }, async () => {
     const resultado = await crear("  Pasteles de temporada, ¿ya probaste el de mango?  ").generar(
       userId,
+      null,
     );
     expect(resultado).toMatchObject({ text: "Pasteles de temporada, ¿ya probaste el de mango?" });
     // F12.5: se guarda como el último ejemplo, el mismo que se devolvió.
@@ -159,14 +165,45 @@ describe("EjemploDeVozService", () => {
   });
 
   it("un texto vacío no cobra, pero la llamada queda registrada", { timeout: 15_000 }, async () => {
-    await expect(crear("   ").generar(userId)).rejects.toThrow("No pudimos escribir el ejemplo");
+    await expect(crear("   ").generar(userId, null)).rejects.toThrow(
+      "No pudimos escribir el ejemplo",
+    );
     expect(await movimientos("voice_preview")).toHaveLength(0);
     expect(await usos()).toHaveLength(1);
     expect(await ultimoEjemplo()).toBeNull();
   });
 
   it("sin voz de marca no llama al modelo", { timeout: 15_000 }, async () => {
-    await expect(crear("x", null).generar(userId)).rejects.toThrow("Aún no configuras");
+    await dbService.runWithTenant(userId, (tx) => tx.delete(brandVoices));
+    await expect(crear("x").generar(userId, null)).rejects.toThrow("Aún no configuras");
     expect(await usos()).toHaveLength(0);
   });
+
+  // F12.7: el de una carpeta suena como sus chats y se guarda en su voz.
+  it(
+    "el de una carpeta lleva sus instrucciones y no toca el de la default",
+    { timeout: 15_000 },
+    async () => {
+      const voiceId = await dbService.runWithTenant(userId, async (tx) => {
+        const [voz] = await tx
+          .insert(brandVoices)
+          .values({ userId, name: "Café", isDefault: false, niche: ["café"] })
+          .returning({ id: brandVoices.id });
+        await tx.insert(folders).values({
+          userId,
+          name: "Café La Ceiba",
+          instructions: "Cierra con #CaféLaCeiba",
+          brandVoiceId: voz!.id,
+        });
+        return voz!.id;
+      });
+      const resultado = await crear("Ya hay frappé").generar(userId, voiceId);
+      expect(sistema).toContain("Cierra con #CaféLaCeiba");
+      expect(await ultimoEjemplo()).toBeNull();
+      const [fila] = await dbService.runWithTenant(userId, (tx) =>
+        tx.select().from(brandVoices).where(eq(brandVoices.id, voiceId)),
+      );
+      expect(fila?.lastVoiceExample).toEqual(resultado);
+    },
+  );
 });

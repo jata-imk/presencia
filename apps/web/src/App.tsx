@@ -6,6 +6,7 @@ import { ArchivedChatsPage } from "./routes/archived-chats.js";
 import { LibraryPage } from "./routes/biblioteca.js";
 import { CalendarioPage } from "./routes/calendario.js";
 import { CarpetaPage } from "./routes/carpeta.js";
+import { CarpetaVozPage } from "./routes/carpeta-voz.js";
 import { RitmoPage } from "./routes/ritmo.js";
 import { ChatPage } from "./routes/chat.js";
 import { ChatsPage } from "./routes/chats.js";
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
       { path: "/chats/:id", element: <ChatPage /> },
       // F12.7: la pantalla de una carpeta (instrucciones, voz, sus chats).
       { path: "/carpetas/:id", element: <CarpetaPage /> },
+      { path: "/carpetas/:id/voz", element: <CarpetaVozPage /> },
       // handle.ownScroll: el Calendario se hace cargo de su propio alto y de
       // sus regiones de scroll, así que ProtectedLayout apaga el contenedor
       // genérico `overflow-y-auto`. Declarativo en la ruta y no en un

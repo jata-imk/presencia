@@ -75,8 +75,12 @@ function makeRepo(overrides: Partial<BrandVoiceRepository> = {}): BrandVoiceRepo
   return {
     findDefault: vi.fn(),
     findById: vi.fn(),
+    findForChat: vi.fn(),
+    findFolderOf: vi.fn(),
+    insert: vi.fn(),
+    deleteOwn: vi.fn(),
     upsertDefault: vi.fn(),
-    updateDefault: vi.fn(),
+    update: vi.fn(),
     saveLastExample: vi.fn(),
     publishedCardIds: vi.fn(),
     ...overrides,
@@ -122,43 +126,45 @@ describe("BrandVoiceService — formality ↔ register (doc §4)", () => {
     expect(repo.upsertDefault).toHaveBeenCalledTimes(1);
   });
 
-  it("updateDefault (slider) recalcula register cuando llega formality", async () => {
+  it("update (slider) recalcula register cuando llega formality", async () => {
     const existing = makeRow();
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(existing),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) =>
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
           Promise.resolve(makeRow({ ...existing, ...patch })),
         ),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await service.updateDefault("user-1", { formality: 92 });
+    await service.update("user-1", null, { formality: 92 });
 
-    expect(repo.updateDefault).toHaveBeenCalledWith(
+    expect(repo.update).toHaveBeenCalledWith(
       expect.anything(),
+      "voice-1",
       expect.objectContaining({ formality: 92, register: "tecnico" }),
       expect.anything(),
     );
   });
 
-  it("updateDefault (single-select) deriva formality cuando llega solo register", async () => {
+  it("update (single-select) deriva formality cuando llega solo register", async () => {
     const existing = makeRow();
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(existing),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) =>
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
           Promise.resolve(makeRow({ ...existing, ...patch })),
         ),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await service.updateDefault("user-1", { register: "profesional" });
+    await service.update("user-1", null, { register: "profesional" });
 
-    expect(repo.updateDefault).toHaveBeenCalledWith(
+    expect(repo.update).toHaveBeenCalledWith(
       expect.anything(),
+      "voice-1",
       expect.objectContaining({ register: "profesional", formality: 75 }),
       expect.anything(),
     );
@@ -170,21 +176,22 @@ describe("BrandVoiceService — prohibido gana (doc §6)", () => {
     const existing = makeRow();
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(existing),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) =>
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
           Promise.resolve(makeRow({ ...existing, ...patch })),
         ),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await service.updateDefault("user-1", {
+    await service.update("user-1", null, {
       allowedExpressions: ["chido", "wey"],
       bannedExpressions: ["Wey"],
     });
 
-    expect(repo.updateDefault).toHaveBeenCalledWith(
+    expect(repo.update).toHaveBeenCalledWith(
       expect.anything(),
+      "voice-1",
       expect.objectContaining({ allowedExpressions: ["chido"], bannedExpressions: ["Wey"] }),
       expect.anything(),
     );
@@ -194,21 +201,22 @@ describe("BrandVoiceService — prohibido gana (doc §6)", () => {
     const existing = makeRow();
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(existing),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) =>
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
           Promise.resolve(makeRow({ ...existing, ...patch })),
         ),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await service.updateDefault("user-1", {
+    await service.update("user-1", null, {
       allowedExpressions: ["órale"],
       bannedExpressions: ["orale"],
     });
 
-    expect(repo.updateDefault).toHaveBeenCalledWith(
+    expect(repo.update).toHaveBeenCalledWith(
       expect.anything(),
+      "voice-1",
       expect.objectContaining({ allowedExpressions: [] }),
       expect.anything(),
     );
@@ -218,18 +226,19 @@ describe("BrandVoiceService — prohibido gana (doc §6)", () => {
     const existing = makeRow({ bannedExpressions: ["naco"] });
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(existing),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) =>
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
           Promise.resolve(makeRow({ ...existing, ...patch })),
         ),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await service.updateDefault("user-1", { allowedExpressions: ["naco", "chido"] });
+    await service.update("user-1", null, { allowedExpressions: ["naco", "chido"] });
 
-    expect(repo.updateDefault).toHaveBeenCalledWith(
+    expect(repo.update).toHaveBeenCalledWith(
       expect.anything(),
+      "voice-1",
       expect.objectContaining({ allowedExpressions: ["chido"] }),
       expect.anything(),
     );
@@ -241,30 +250,29 @@ describe("BrandVoiceService — qué cuenta como cambio de voz (F12.5)", () => {
     const existing = makeRow({ styleNotes: ["Frases cortas"] });
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(existing),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) =>
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
           Promise.resolve(makeRow({ ...existing, ...patch })),
         ),
     });
     return { repo, service: new BrandVoiceService(makeDbService(), repo) };
   };
-  const suena = (repo: BrandVoiceRepository) =>
-    vi.mocked(repo.updateDefault).mock.calls[0]?.[2]?.suena;
+  const suena = (repo: BrandVoiceRepository) => vi.mocked(repo.update).mock.calls[0]?.[3]?.suena;
 
   it("un rasgo nuevo suena; reenviar los mismos no", async () => {
     const a = conRepo();
-    await a.service.updateDefault("user-1", { styleNotes: ["Frases cortas", "Sin emojis"] });
+    await a.service.update("user-1", null, { styleNotes: ["Frases cortas", "Sin emojis"] });
     expect(suena(a.repo)).toBe(true);
 
     const b = conRepo();
-    await b.service.updateDefault("user-1", { styleNotes: ["Frases cortas"] });
+    await b.service.update("user-1", null, { styleNotes: ["Frases cortas"] });
     expect(suena(b.repo)).toBe(false);
   });
 
   it("el estilo de imagen no suena", async () => {
     const { repo, service } = conRepo();
-    await service.updateDefault("user-1", { imageStyle: null });
+    await service.update("user-1", null, { imageStyle: null });
     expect(suena(repo)).toBe(false);
   });
 });
@@ -277,9 +285,9 @@ describe("BrandVoiceService — ejemplos de tus publicadas (F12 PR13)", () => {
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(existing),
       publishedCardIds: vi.fn().mockResolvedValue(new Set(publicadas)),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) =>
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
           Promise.resolve(makeRow({ ...existing, ...patch })),
         ),
     });
@@ -288,7 +296,7 @@ describe("BrandVoiceService — ejemplos de tus publicadas (F12 PR13)", () => {
 
   it("una publicada nueva del usuario se guarda con su sourceCardId", async () => {
     const { repo, service } = conRepo([NUEVA]);
-    const dto = await service.updateDefault("user-1", {
+    const dto = await service.update("user-1", null, {
       referenceExamples: [{ text: "nuevo", sourceCardId: NUEVA }],
     });
     expect(repo.publishedCardIds).toHaveBeenCalledWith({}, [NUEVA]);
@@ -298,16 +306,16 @@ describe("BrandVoiceService — ejemplos de tus publicadas (F12 PR13)", () => {
   it("una card que no es publicada (o es de otro: el RLS no la deja ver) da 400", async () => {
     const { repo, service } = conRepo([]);
     await expect(
-      service.updateDefault("user-1", {
+      service.update("user-1", null, {
         referenceExamples: [{ text: "nuevo", sourceCardId: NUEVA }],
       }),
     ).rejects.toThrow("Esa publicación ya no está disponible");
-    expect(repo.updateDefault).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
   it("la que ya estaba guardada no se vuelve a consultar", async () => {
     const { repo, service } = conRepo([NUEVA]);
-    await service.updateDefault("user-1", {
+    await service.update("user-1", null, {
       referenceExamples: [
         { text: "viejo", sourceCardId: GUARDADA },
         { text: "nuevo", sourceCardId: NUEVA },
@@ -319,20 +327,20 @@ describe("BrandVoiceService — ejemplos de tus publicadas (F12 PR13)", () => {
   it("la misma publicación en las dos ranuras da 400", async () => {
     const { repo, service } = conRepo([NUEVA]);
     await expect(
-      service.updateDefault("user-1", {
+      service.update("user-1", null, {
         referenceExamples: [
           { text: "a", sourceCardId: NUEVA },
           { text: "a", sourceCardId: NUEVA },
         ],
       }),
     ).rejects.toThrow("Esa publicación ya es tu otro ejemplo.");
-    expect(repo.updateDefault).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
   it("el 400 de un ejemplo trae su código: la pantalla sabe que fue él (review del PR 14)", async () => {
     const { service } = conRepo([]);
     await expect(
-      service.updateDefault("user-1", {
+      service.update("user-1", null, {
         referenceExamples: [{ text: "nuevo", sourceCardId: NUEVA }],
       }),
     ).rejects.toMatchObject({ response: { code: REFERENCE_EXAMPLE_REJECTED } });
@@ -340,7 +348,7 @@ describe("BrandVoiceService — ejemplos de tus publicadas (F12 PR13)", () => {
 
   it("los ejemplos pegados no consultan nada", async () => {
     const { repo, service } = conRepo([]);
-    await service.updateDefault("user-1", { referenceExamples: [{ text: "pegado" }] });
+    await service.update("user-1", null, { referenceExamples: [{ text: "pegado" }] });
     expect(repo.publishedCardIds).not.toHaveBeenCalled();
   });
 });
@@ -349,14 +357,17 @@ describe("BrandVoiceService — estilo visual (F10.6)", () => {
   it("guarda el estilo elegido y lo devuelve en el DTO", async () => {
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(makeRow()),
-      updateDefault: vi
+      update: vi
         .fn()
-        .mockImplementation((_tx: Tx, patch: object) => Promise.resolve(makeRow(patch))),
+        .mockImplementation((_tx: Tx, _id: string, patch: object) =>
+          Promise.resolve(makeRow(patch)),
+        ),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
-    const dto = await service.updateDefault("user-1", { imageStyle: "neo" });
-    expect(repo.updateDefault).toHaveBeenCalledWith(
+    const dto = await service.update("user-1", null, { imageStyle: "neo" });
+    expect(repo.update).toHaveBeenCalledWith(
       expect.anything(),
+      "voice-1",
       expect.objectContaining({ imageStyle: "neo" }),
       expect.anything(),
     );
@@ -368,7 +379,7 @@ describe("BrandVoiceService — estilo visual (F10.6)", () => {
       findDefault: vi.fn().mockResolvedValue(makeRow({ imageStyle: "viejo" })),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
-    expect((await service.getDefault("user-1")).imageStyle).toBeNull();
+    expect((await service.get("user-1", null)).imageStyle).toBeNull();
   });
 
   it("el PATCH rechaza un estilo que no existe", () => {
@@ -378,18 +389,18 @@ describe("BrandVoiceService — estilo visual (F10.6)", () => {
 });
 
 describe("BrandVoiceService — estados sin voz configurada", () => {
-  it("getDefault truena con NotFoundException si el usuario no tiene voz", async () => {
+  it("get truena con NotFoundException si el usuario no tiene voz", async () => {
     const repo = makeRepo({ findDefault: vi.fn().mockResolvedValue(undefined) });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await expect(service.getDefault("user-1")).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.get("user-1", null)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("getDefaultForPrompt devuelve null (no truena) para que el chat siga funcionando", async () => {
+  it("findForPrompt devuelve null (no truena) para que el chat siga funcionando", async () => {
     const repo = makeRepo({ findDefault: vi.fn().mockResolvedValue(undefined) });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await expect(service.getDefaultForPrompt("user-1")).resolves.toBeNull();
+    await expect(service.findForPrompt({} as Tx, null)).resolves.toBeNull();
   });
 
   // F12.7: la voz efectiva de un chat.
@@ -468,29 +479,26 @@ describe("Topes de tamaño (Zod) — todo campo viaja en cada generación", () =
 
 describe("BrandVoiceService — datos fijos (F12.5)", () => {
   it('vaciar los datos fijos los borra ("" se guarda como null)', async () => {
-    const updateDefault = vi.fn().mockResolvedValue(makeRow());
+    const update = vi.fn().mockResolvedValue(makeRow());
     const repo = makeRepo({
       findDefault: vi.fn().mockResolvedValue(makeRow({ businessFacts: "viejo" })),
-      updateDefault,
+      update,
     });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await service.updateDefault(
-      "user-1",
-      updateBrandVoiceBodySchema.parse({ businessFacts: "  " }),
-    );
-    expect(updateDefault.mock.calls[0]?.[1]).toMatchObject({ businessFacts: null });
+    await service.update("user-1", null, updateBrandVoiceBodySchema.parse({ businessFacts: "  " }));
+    expect(update.mock.calls[0]?.[2]).toMatchObject({ businessFacts: null });
   });
 
   it("los rasgos repetidos se guardan una sola vez", async () => {
-    const updateDefault = vi.fn().mockResolvedValue(makeRow());
-    const repo = makeRepo({ findDefault: vi.fn().mockResolvedValue(makeRow()), updateDefault });
+    const update = vi.fn().mockResolvedValue(makeRow());
+    const repo = makeRepo({ findDefault: vi.fn().mockResolvedValue(makeRow()), update });
     const service = new BrandVoiceService(makeDbService(), repo);
 
-    await service.updateDefault("user-1", {
+    await service.update("user-1", null, {
       styleNotes: ["Frases cortas", "frases cortas", "Cierra con pregunta"],
     });
-    expect(updateDefault.mock.calls[0]?.[1]).toMatchObject({
+    expect(update.mock.calls[0]?.[2]).toMatchObject({
       styleNotes: ["Frases cortas", "Cierra con pregunta"],
     });
   });
@@ -501,12 +509,12 @@ describe("BrandVoiceService — datos fijos (F12.5)", () => {
       makeDbService(),
       makeRepo({ findDefault: vi.fn().mockResolvedValue(makeRow({ lastVoiceExample: ejemplo })) }),
     );
-    expect((await conEjemplo.getDefault("user-1")).lastVoiceExample).toEqual(ejemplo);
+    expect((await conEjemplo.get("user-1", null)).lastVoiceExample).toEqual(ejemplo);
 
     const roto = new BrandVoiceService(
       makeDbService(),
       makeRepo({ findDefault: vi.fn().mockResolvedValue(makeRow({ lastVoiceExample: { x: 1 } })) }),
     );
-    expect((await roto.getDefault("user-1")).lastVoiceExample).toBeNull();
+    expect((await roto.get("user-1", null)).lastVoiceExample).toBeNull();
   });
 });

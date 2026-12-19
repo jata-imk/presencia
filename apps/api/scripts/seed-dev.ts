@@ -110,7 +110,7 @@ async function seed(): Promise<void> {
     logAnaliticas(
       await dbService.runWithTenant(yaExiste.id, (tx) => seedAnaliticas(tx, yaExiste.id)),
     );
-    // F12.7: la carpeta con contexto vuelve con sus instrucciones de ejemplo.
+    // F12.7: la carpeta con contexto vuelve con sus instrucciones y su voz de ejemplo.
     logCarpetas(await dbService.runWithTenant(yaExiste.id, (tx) => seedCarpetas(tx, yaExiste.id)));
     printCredentials();
     return;
@@ -517,7 +517,8 @@ function logTurnStates(count: number): void {
 /** F12.5: las publicaciones editadas de «Aprender de mis ediciones» (scripts/seed-voz-viva.ts). */
 function logCarpetas(sembradas: CarpetasSembradas): void {
   console.log(
-    `· Carpeta "${sembradas.folder}" con instrucciones (su WhatsApp y su hashtag) y ` +
+    `· Carpeta "${sembradas.folder}" con instrucciones (su WhatsApp y su hashtag), voz propia ` +
+      `(${String(sembradas.edits)} publicaciones editadas para su propuesta) y ` +
       `${String(sembradas.chats)} chat: un post nuevo ahí debe usar los datos del café.`,
   );
 }

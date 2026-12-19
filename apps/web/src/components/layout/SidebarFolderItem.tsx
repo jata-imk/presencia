@@ -35,7 +35,9 @@ export function SidebarFolderItem({
 
   // F12.7: en su pantalla no hay chat abierto, así que la carpeta sí se pinta
   // como "estás aquí" (no se encima con el resaltado de un chat).
-  const here = location.pathname === `/carpetas/${folder.id}`;
+  const here =
+    location.pathname === `/carpetas/${folder.id}` ||
+    location.pathname.startsWith(`/carpetas/${folder.id}/`);
 
   return (
     <li>

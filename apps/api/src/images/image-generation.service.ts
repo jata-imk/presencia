@@ -214,10 +214,10 @@ export class ImageGenerationService {
   ) {}
 
   /** El precio que anuncia el botón (siempre en %, nunca en unidades) y si hay otro generador. */
-  async config(userId: string): Promise<ImagesConfigDto> {
+  async config(userId: string, chatId: string | null = null): Promise<ImagesConfigDto> {
     const { tier } = await this.credits.getQuotaStatusDto(userId);
     const voice = await this.dbService.runWithTenant(userId, (tx) =>
-      this.brandVoice.findDefault(tx),
+      this.brandVoice.findForChat(tx, chatId),
     );
     return {
       generatePercent: flatActionsPercentOfQuota(REASON, IMAGES_PER_GENERATION, tier),
@@ -228,7 +228,8 @@ export class ImageGenerationService {
       batchPercents: Array.from({ length: MAX_BATCH_IMAGES }, (_, i) =>
         flatActionsPercentOfQuota(REASON, i + 1, tier),
       ),
-      // El mismo que usa `request` cuando el body no trae estilo.
+      // El mismo que usa `request` cuando el body no trae estilo. Por chat
+      // (F12.7): el de la voz de su carpeta, si tiene una propia.
       defaultStyle: imageStyleDef(voice?.imageStyle as ImageStyle | null).id,
     };
   }
@@ -258,11 +259,12 @@ export class ImageGenerationService {
       : body.aspectRatio;
 
     const voice = await this.dbService.runWithTenant(userId, (tx) =>
-      this.brandVoice.findDefault(tx),
+      this.brandVoice.findForChat(tx, card.chatId),
     );
-    // F10.6: el de esta imagen (chip del composer) o, si no, el de su Voz de
-    // marca. Se guarda en el trabajo: el chip arranca en él, así "Regenerar"
-    // repite el estilo de la imagen aunque el default haya cambiado.
+    // F10.6: el de esta imagen (chip del composer) o, si no, el de la voz del
+    // chat donde nació la card (la de su carpeta o la default, F12.7). Se guarda
+    // en el trabajo: el chip arranca en él, así "Regenerar" repite el estilo de
+    // la imagen aunque el default haya cambiado.
     const style = body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id;
     const slides = slidesIn(content);
 
@@ -621,8 +623,9 @@ export class ImageGenerationService {
     if (!(IMAGE_ASPECT_RATIOS as readonly string[]).includes(body.aspectRatio)) {
       throw new BadRequestException("Esa proporción no está disponible.");
     }
+    // La voz del chat de la propuesta (F12.7); en Biblioteca, la default.
     const voice = await this.dbService.runWithTenant(userId, (tx) =>
-      this.brandVoice.findDefault(tx),
+      this.brandVoice.findForChat(tx, origin.kind === CHAT_ORIGIN ? origin.chatId : null),
     );
     const style = body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id;
     const description = body.description.trim();

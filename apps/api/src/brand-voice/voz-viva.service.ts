@@ -3,7 +3,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { generateObject, NoObjectGeneratedError, type LanguageModelUsage } from "ai";
@@ -27,6 +26,7 @@ import { CreditsService } from "../credits/credits.service.js";
 import { chargeUsageOf, getRateCard } from "../credits/rate-card.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import { BrandVoiceRepository } from "./brand-voice.repository.js";
+import { resolveVoice } from "./resolve-voice.js";
 import {
   limpiarRevision,
   REVISAR_SYSTEM,
@@ -46,6 +46,8 @@ import { VozVivaRepository } from "./voz-viva.repository.js";
 //   "No".
 // - Ninguna de las dos cambia la voz. El rasgo aceptado lo guarda la pantalla
 //   con el PATCH de «Así escribes», que es el único que escribe `style_notes`.
+// - F12.7: todo es por voz. `voiceId` null es la default; el de una voz de
+//   carpeta aprende solo de las publicaciones de esa carpeta.
 
 const TASK_KIND = "voice_distill" as const;
 
@@ -62,36 +64,41 @@ export class VozVivaService {
     @Inject(VozVivaRepository) private readonly repo: VozVivaRepository,
   ) {}
 
-  propuestas(userId: string): Promise<PropuestasDeVozDto> {
-    return this.dbService.runWithTenant(userId, (tx) => this.calcular(tx));
+  propuestas(userId: string, voiceId: string | null): Promise<PropuestasDeVozDto> {
+    return this.dbService.runWithTenant(userId, (tx) => this.calcular(tx, voiceId));
   }
 
-  aprender(userId: string, aprender: boolean): Promise<PropuestasDeVozDto> {
+  aprender(userId: string, voiceId: string | null, aprender: boolean): Promise<PropuestasDeVozDto> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      await this.vozDefault(tx);
-      await this.repo.setAprender(tx, aprender);
-      return this.calcular(tx);
+      const { id } = await resolveVoice(this.voces, tx, voiceId);
+      await this.repo.setAprender(tx, id, aprender);
+      return this.calcular(tx, voiceId);
     });
   }
 
-  decidir(userId: string, regla: IdDePropuestaDeVoz, decision: DecisionDeVoz): Promise<void> {
+  decidir(
+    userId: string,
+    voiceId: string | null,
+    regla: IdDePropuestaDeVoz,
+    decision: DecisionDeVoz,
+  ): Promise<void> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      await this.vozDefault(tx);
-      await this.repo.guardarDecision(tx, regla, decision);
+      const { id } = await resolveVoice(this.voces, tx, voiceId);
+      await this.repo.guardarDecision(tx, id, regla, decision);
     });
   }
 
-  async revisar(userId: string): Promise<RevisionDeEdicionesDto> {
+  async revisar(userId: string, voiceId: string | null): Promise<RevisionDeEdicionesDto> {
     const { ediciones, rasgos, pendientes, rechazadas } = await this.dbService.runWithTenant(
       userId,
       async (tx) => {
-        const voz = await this.vozDefault(tx);
+        const voz = await resolveVoice(this.voces, tx, voiceId);
         // Apagado es apagado: una pestaña vieja o un POST directo mandarían sus
         // ediciones al modelo y cobrarían (revisión del PR6).
         if (!voz.learnFromEdits) {
           throw new ConflictException("Prende «Aprender de mis ediciones» para revisarlas.");
         }
-        const todas = await this.repo.ediciones(tx, voz.id);
+        const todas = await this.repo.ediciones(tx, voz);
         const decisiones = decisionesDeVoz(voz.voiceProposalDecisions);
         // Lo que las reglas ya están proponiendo en pantalla: la IA no lo repite.
         const pendientes = proponerAjustesDeVoz(todas, { rasgos: voz.styleNotes, decisiones });
@@ -171,10 +178,10 @@ export class VozVivaService {
     };
   }
 
-  private async calcular(tx: Tx): Promise<PropuestasDeVozDto> {
-    const voz = await this.vozDefault(tx);
+  private async calcular(tx: Tx, voiceId: string | null): Promise<PropuestasDeVozDto> {
+    const voz = await resolveVoice(this.voces, tx, voiceId);
     if (!voz.learnFromEdits) return { aprender: false, propuestas: [], edicionesParaRevisar: 0 };
-    const ediciones = await this.repo.ediciones(tx, voz.id);
+    const ediciones = await this.repo.ediciones(tx, voz);
     return {
       aprender: true,
       propuestas: proponerAjustesDeVoz(ediciones, {
@@ -183,12 +190,6 @@ export class VozVivaService {
       }),
       edicionesParaRevisar: Math.min(ediciones.filter(fueEditada).length, REVISAR_EDICIONES_MAX),
     };
-  }
-
-  private async vozDefault(tx: Tx) {
-    const voz = await this.voces.findDefault(tx);
-    if (!voz) throw new NotFoundException("Aún no configuras tu voz de marca.");
-    return voz;
   }
 
   private async charge(userId: string, usage: LanguageModelUsage): Promise<void> {

@@ -500,7 +500,7 @@ export function ImageProposalBlock({
     [batches, directa],
   );
   const generation = state.shown;
-  const config = useImagesConfig();
+  const config = useImagesConfig(chatId);
   const timeZone = useTimezone();
 
   const [values, setValues] = useState(() => initialValues(proposal, generation));

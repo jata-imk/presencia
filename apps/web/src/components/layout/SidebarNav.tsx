@@ -142,8 +142,9 @@ export function SidebarNav({ collapsed, onToggleCollapsed, onNavigate }: Sidebar
   // desaparecería del sidebar entero y se perdería el "estás aquí". Abrir
   // su carpeta también da una expansión inicial con sentido en vez de
   // arrancar todo cerrado.
-  // F12.7: en la pantalla de una carpeta, "estás aquí" es esa carpeta.
-  const folderRouteId = /^\/carpetas\/([^/]+)$/.exec(location.pathname)?.[1] ?? null;
+  // F12.7: en la pantalla de una carpeta, o en la de su voz, "estás aquí" es
+  // esa carpeta.
+  const folderRouteId = /^\/carpetas\/([^/]+)/.exec(location.pathname)?.[1] ?? null;
   const activeChatFolderId =
     folderRouteId ?? chats?.find((c) => location.pathname === `/chats/${c.id}`)?.folderId ?? null;
   useEffect(() => {

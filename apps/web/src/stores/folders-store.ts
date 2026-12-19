@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import type { FolderDto, UpdateFolderBody } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
+import { forgetImagesConfig } from "../lib/use-images-config.js";
 
 // F6 PR8 — Sidebar (sección "Carpetas") y ModalMoveToFolder comparten esto.
 // Mismo patrón chico que chats-store/cards-store.
@@ -19,16 +20,46 @@ interface FoldersState {
   /** F12.7: PATCH parcial (nombre, ícono, instrucciones, alcance de la memoria). */
   update: (id: string, patch: UpdateFolderBody) => Promise<FolderDto>;
   remove: (id: string) => Promise<void>;
+  /** F12.7: «Voz propia de esta carpeta» (idempotente) y volver a la del creator. */
+  createVoice: (id: string) => Promise<FolderDto>;
+  removeVoice: (id: string) => Promise<FolderDto>;
+  /**
+   * Cuántas veces se guardó cada voz de carpeta en esta pestaña. El resumen de
+   * la carpeta lo mira para volver a leer: al salir del editor, lo último que
+   * se escribió todavía viaja, y su GET llegaba antes que ese PATCH.
+   */
+  voiceEdits: Readonly<Record<string, number>>;
+  voiceEdited: (voiceId: string) => void;
 }
+
+/** La carpeta que devolvió el servidor, en su lugar de la lista. */
+const replaceFolder = (updated: FolderDto) => (state: FoldersState) => ({
+  folders: state.folders?.map((f) => (f.id === updated.id ? updated : f)) ?? null,
+});
 
 export const useFoldersStore = create<FoldersState>()(
   devtools(
     (set, get) => ({
       folders: null,
       loadFailed: false,
+      voiceEdits: {},
+      voiceEdited: (voiceId) => {
+        set(
+          (state) => ({
+            voiceEdits: { ...state.voiceEdits, [voiceId]: (state.voiceEdits[voiceId] ?? 0) + 1 },
+          }),
+          false,
+          "folders/voiceEdited",
+        );
+      },
       refresh: async () => {
         try {
           const rows = await apiFetch<FolderDto[]>("/api/folders");
+          // Una voz creada o quitada en otra pestaña cambia el estilo de sus chats.
+          const voiceOf = new Map(rows.map((f) => [f.id, f.brandVoiceId]));
+          if (get().folders?.some((f) => f.brandVoiceId !== (voiceOf.get(f.id) ?? null))) {
+            forgetImagesConfig();
+          }
           set({ folders: rows, loadFailed: false }, false, "folders/refresh");
         } catch {
           // Las carpetas del sidebar son un extra, no bloquean el chat si esto falla.
@@ -48,13 +79,7 @@ export const useFoldersStore = create<FoldersState>()(
           method: "PATCH",
           body: patch,
         });
-        set(
-          (state) => ({
-            folders: state.folders?.map((f) => (f.id === id ? updated : f)) ?? null,
-          }),
-          false,
-          "folders/update",
-        );
+        set(replaceFolder(updated), false, "folders/update");
         return updated;
       },
       remove: async (id) => {
@@ -64,6 +89,20 @@ export const useFoldersStore = create<FoldersState>()(
           false,
           "folders/remove",
         );
+        // Sus chats vuelven a la Voz de marca, y con ella a su estilo.
+        forgetImagesConfig();
+      },
+      createVoice: async (id) => {
+        const updated = await apiFetch<FolderDto>(`/api/folders/${id}/voz`, { method: "POST" });
+        set(replaceFolder(updated), false, "folders/createVoice");
+        forgetImagesConfig();
+        return updated;
+      },
+      removeVoice: async (id) => {
+        const updated = await apiFetch<FolderDto>(`/api/folders/${id}/voz`, { method: "DELETE" });
+        set(replaceFolder(updated), false, "folders/removeVoice");
+        forgetImagesConfig();
+        return updated;
       },
     }),
     { name: "folders", enabled: import.meta.env.DEV },

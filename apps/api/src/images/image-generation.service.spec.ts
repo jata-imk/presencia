@@ -16,8 +16,10 @@ import { LocalAssetStorage } from "../assets/asset-storage.js";
 import {
   aiUsageEvents,
   assets,
+  brandVoices,
   chats,
   creditLedger,
+  folders,
   imageGenerations,
   messages,
   publicationCards,
@@ -808,6 +810,69 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       batchPercents: [2.3, 4.7, 7, 9.3, 11.7, 14, 16.3, 18.7, 21, 23.3],
       defaultStyle: "foto",
     });
+  });
+
+  // ── F12.7: la voz de la carpeta decide el estilo y el nicho ─────────
+  it("un chat en una carpeta con voz propia dibuja con el estilo y el nicho de esa voz", async () => {
+    const service = make(fake());
+    const { folderChat, cardId } = await dbService.runWithTenant(userId, async (tx) => {
+      const [voice] = await tx
+        .insert(brandVoices)
+        .values({
+          userId,
+          name: "Café",
+          isDefault: false,
+          niche: ["cafetería"],
+          imageStyle: "ilus",
+        })
+        .returning({ id: brandVoices.id });
+      const [folder] = await tx
+        .insert(folders)
+        .values({ userId, name: "Café", brandVoiceId: voice!.id })
+        .returning({ id: folders.id });
+      const [chat] = await tx
+        .insert(chats)
+        .values({ userId, folderId: folder!.id })
+        .returning({ id: chats.id });
+      const [card] = await tx
+        .insert(publicationCards)
+        .values({
+          userId,
+          chatId: chat!.id,
+          network: "instagram",
+          archetype: "visual_first",
+          content: {
+            archetype: "visual_first",
+            caption: "Frappé",
+            hashtags: [],
+            imagePrompt: "Un frappé",
+            assetIds: [],
+          },
+        })
+        .returning({ id: publicationCards.id });
+      return { folderChat: chat!.id, cardId: card!.id };
+    });
+
+    expect((await service.config(userId, folderChat)).defaultStyle).toBe("ilus");
+    expect((await service.config(userId, chatId)).defaultStyle).toBe("foto");
+    expect((await service.config(userId)).defaultStyle).toBe("foto");
+
+    const dto = await service.request(userId, cardId, {
+      generator: 1,
+      prompt: "Un frappé",
+      aspectRatio: "4:5",
+    });
+    expect(dto.imageJob).toMatchObject({ style: "ilus" });
+    const [deCard] = await batchRows(dto.imageJob!.id);
+    expect(deCard!.prompt).toContain("cafetería");
+
+    const suelta = await service.requestFromChat(userId, folderChat, {
+      requestId: randomUUID(),
+      description: "Un frappé de horchata",
+      aspectRatio: "1:1",
+    });
+    expect(suelta.style).toBe("ilus");
+    expect((await batchRows(suelta.batchId))[0]!.prompt).toContain("cafetería");
   });
 
   // ── F12 PR10: la imagen suelta (Biblioteca, sin card) ───────────────

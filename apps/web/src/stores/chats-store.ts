@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import type { ChatSummary } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
+import { forgetImagesConfig } from "../lib/use-images-config.js";
 import { useFoldersStore } from "./folders-store.js";
 
 // FolderDto.chatCount cuenta los chats NO archivados de cada carpeta
@@ -48,6 +49,19 @@ function sortLikeServer(rows: ChatSummary[]): ChatSummary[] {
  */
 const deletedHere = new Set<string>();
 
+/**
+ * F12.7: un chat que cambió de carpeta en otra pestaña puede tener otra voz, y
+ * con ella otro estilo de imagen: la card lo manda al generar, así que el
+ * guardado dibujaría (y cobraría) en el de antes.
+ */
+function forgetStyleIfMoved(before: ChatSummary[] | null, after: ChatSummary[]): void {
+  if (!before) return;
+  const folderOf = new Map(before.map((c) => [c.id, c.folderId]));
+  if (after.some((c) => folderOf.has(c.id) && folderOf.get(c.id) !== c.folderId)) {
+    forgetImagesConfig();
+  }
+}
+
 interface ChatsState {
   chats: ChatSummary[] | null;
   archivedChats: ChatSummary[] | null;
@@ -87,6 +101,7 @@ export const useChatsStore = create<ChatsState>()(
       error: null,
       lastMessageIdByChat: {},
       applyRemote: (chat) => {
+        forgetStyleIfMoved([...(get().chats ?? []), ...(get().archivedChats ?? [])], [chat]);
         const lastMessageId = chat.lastMessageId;
         if (lastMessageId) {
           set(
@@ -129,6 +144,7 @@ export const useChatsStore = create<ChatsState>()(
       refresh: async () => {
         try {
           const rows = await apiFetch<ChatSummary[]>("/api/chats");
+          forgetStyleIfMoved(get().chats, rows);
           set({ chats: rows, error: null }, false, "chats/refresh");
         } catch {
           set({ error: "No se pudieron cargar tus chats." }, false, "chats/refresh");
@@ -187,6 +203,8 @@ export const useChatsStore = create<ChatsState>()(
           "chats/moveToFolder",
         );
         refreshFolderCounts();
+        // F12.7: la carpeta puede tener su voz, y con ella otro estilo.
+        forgetImagesConfig();
         return updated;
       },
       setPinned: async (id, pinned) => {
