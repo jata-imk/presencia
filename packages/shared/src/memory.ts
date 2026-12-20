@@ -56,6 +56,85 @@ export const MEMORY_GENERAL_SECTION = "Panorama";
 /** Lo suyo que no toca su contenido: va al final, y es lo primero que cede lugar. */
 export const MEMORY_PERSONAL_SECTION = "Personal";
 
+// La pantalla del resumen (F12.7 PR7). Hay una por capa: la del creator
+// (Configuración › Voz de marca › Memoria) y la de cada carpeta con memoria
+// propia.
+
+/** Cuántas veces al día se puede usar «Pregunta o actualiza». No se cobra: este es su freno. */
+export const MEMORY_QUESTIONS_PER_DAY = 20;
+export const MEMORY_QUESTION_MAX = 500;
+
+/** `folderId`: el resumen de esa carpeta. Sin él, el del creator. */
+export const memoryScopeQuerySchema = z.object({ folderId: z.uuid().optional() });
+export const memoryEntryParamSchema = z.object({ id: z.uuid() });
+
+export const updateMemoryEntryBodySchema = z.object({
+  text: z
+    .string()
+    .transform((text) => text.replace(/\s+/g, " ").trim())
+    .pipe(z.string().min(1).max(MEMORY_ENTRY_TEXT_MAX)),
+});
+export type UpdateMemoryEntryBody = z.infer<typeof updateMemoryEntryBodySchema>;
+
+export const askMemoryBodySchema = z.object({
+  text: z.string().trim().min(1).max(MEMORY_QUESTION_MAX),
+  folderId: z.uuid().optional(),
+});
+export type AskMemoryBody = z.infer<typeof askMemoryBodySchema>;
+
+export interface MemoryEntryDto {
+  id: string;
+  section: string;
+  text: string;
+  source: MemoryEntrySource;
+}
+
+export interface MemorySummaryDto {
+  /** «Recordar entre chats». Apagada, el resumen se ve y se puede quitar, pero no cambiar. */
+  enabled: boolean;
+  /** Ya en orden: quién es, sus negocios y lo personal. */
+  entries: MemoryEntryDto[];
+  /** Cuándo cambió por última vez. ISO 8601; null si nunca se ha anotado nada. */
+  updatedAt: string | null;
+  /** Cuántas «Pregunta o actualiza» le quedan hoy. */
+  questionsLeft: number;
+}
+
+/**
+ * Qué pasó en un renglón del historial. `ended`: dejó de ser cierto y no hay
+ * otra que la reemplace. `removed`: la quitó el creator.
+ */
+export type MemoryHistoryKind = "added" | "changed" | "ended" | "removed";
+
+export interface MemoryHistoryItem {
+  entryId: string;
+  kind: MemoryHistoryKind;
+  /** ISO 8601. */
+  at: string;
+  /** Quién lo hizo: el creator, o Presencia al leer un chat. */
+  by: MemoryEntrySource;
+  section: string;
+  text: string;
+  /** Lo que decía antes, en un cambio. Más de una si se juntaron varias. */
+  before: string[];
+  /** De qué chat salió, si se sabe y todavía existe. */
+  chat: { id: string; title: string } | null;
+}
+
+/** Un cambio que sí se guardó con «Pregunta o actualiza». */
+export interface MemoryChangeDto {
+  kind: "added" | "changed" | "removed";
+  text: string;
+  before: string[];
+}
+
+export interface MemoryAnswerDto {
+  answer: string;
+  /** Vacío si era una pregunta. */
+  changes: MemoryChangeDto[];
+  questionsLeft: number;
+}
+
 export interface MemorySearchOutput {
   resultados: MemoryHit[];
   /** F12.7: el chat está en una carpeta aislada y solo se buscó en los chats de ella. */

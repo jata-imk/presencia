@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { and, asc, eq, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
 import { MEMORY_HISTORY_DAYS } from "@presencia/shared";
 import type { Tx } from "../db/db.service.js";
-import { folders, memoryEntries } from "../db/schema.js";
+import { chats, folders, memoryEntries } from "../db/schema.js";
 
 // Todo acceso a `memory_entries` vive aquí, salvo olvidar las de una carpeta
 // (forget-folder-memory.ts) y mover las de un chat (ChatRepository.moveToFolder).
@@ -30,6 +30,20 @@ function visibleFrom(chatId: string): SQL {
   )`;
 }
 
+/**
+ * Lo que muestra una pantalla del resumen (F12.7 PR7): la de una carpeta
+ * aislada, lo suyo; la del creator, todo lo que no es de una aislada. La misma
+ * regla que `visibleFrom`, partida en capas. Cuenta con el leftJoin a `folders`.
+ */
+function shownIn(folderId: string | null): SQL {
+  return folderId
+    ? sql`(${isolated} and ${memoryEntries.folderId} = ${folderId})`
+    : sql`${isolated} is not true`;
+}
+
+/** Una entrada con el chat de donde salió, si todavía existe. */
+export type MemoryEntryWithChat = MemoryEntryRow & { chatTitle: string | null };
+
 @Injectable()
 export class MemoryEntriesRepository {
   /** Las vigentes que ve un chat, de la más vieja a la más nueva. */
@@ -50,6 +64,90 @@ export class MemoryEntriesRepository {
       .where(and(status, visibleFrom(chatId)))
       .orderBy(asc(memoryEntries.createdAt), asc(memoryEntries.id));
     return rows.map((row) => ({ ...row.entry, layer: row.isolated ? "folder" : "creator" }));
+  }
+
+  /** Todo lo de una pantalla del resumen, también el historial. De la más vieja a la más nueva. */
+  async listShown(tx: Tx, folderId: string | null): Promise<MemoryEntryWithChat[]> {
+    const rows = await tx
+      .select({ entry: memoryEntries, chatTitle: chats.title })
+      .from(memoryEntries)
+      .leftJoin(folders, eq(folders.id, memoryEntries.folderId))
+      .leftJoin(chats, eq(chats.id, memoryEntries.sourceChatId))
+      .where(shownIn(folderId))
+      .orderBy(asc(memoryEntries.createdAt), asc(memoryEntries.id));
+    return rows.map((row) => ({ ...row.entry, chatTitle: row.chatTitle }));
+  }
+
+  async findById(tx: Tx, id: string): Promise<MemoryEntryRow | undefined> {
+    const [row] = await tx.select().from(memoryEntries).where(eq(memoryEntries.id, id));
+    return row;
+  }
+
+  /** Como están ahora, sin bloquear: para saber qué carpetas y chats bloquear antes. */
+  listByIds(tx: Tx, ids: string[]): Promise<MemoryEntryRow[]> {
+    if (ids.length === 0) return Promise.resolve([]);
+    return tx.select().from(memoryEntries).where(inArray(memoryEntries.id, ids));
+  }
+
+  /** Bloquea las carpetas de unas entradas. Antes que ellas, como quien elimina una carpeta. */
+  async lockFolders(tx: Tx, folderIds: (string | null)[]): Promise<void> {
+    const ids = [...new Set(folderIds.filter((id) => id !== null))];
+    if (ids.length === 0) return;
+    await tx
+      .select({ id: folders.id })
+      .from(folders)
+      .where(inArray(folders.id, ids))
+      .orderBy(asc(folders.id))
+      .for("share");
+  }
+
+  /**
+   * Bloquea los chats de donde salieron unas entradas, antes que ellas: una que
+   * las reemplaza apunta al mismo chat, y borrarlo a la vez toma los candados
+   * en ese orden. `share` y no `key share`, que deja pasar un cambio de carpeta:
+   * mover el chat no vería la entrada nueva y la dejaría en la carpeta de antes.
+   */
+  async lockSourceChats(tx: Tx, chatIds: (string | null)[]): Promise<void> {
+    const ids = [...new Set(chatIds.filter((id) => id !== null))];
+    if (ids.length === 0) return;
+    await tx
+      .select({ id: chats.id })
+      .from(chats)
+      .where(inArray(chats.id, ids))
+      .orderBy(asc(chats.id))
+      .for("share");
+  }
+
+  /** Bloquea las que el creator quiere cambiar, si siguen vigentes. Las suyas también valen. */
+  lockActive(tx: Tx, ids: string[]): Promise<MemoryEntryRow[]> {
+    if (ids.length === 0) return Promise.resolve([]);
+    return tx
+      .select()
+      .from(memoryEntries)
+      .where(and(inArray(memoryEntries.id, ids), eq(memoryEntries.status, "active")))
+      .orderBy(asc(memoryEntries.id))
+      .for("update");
+  }
+
+  /** Las quitó el creator: no vuelven a anotarse mientras sigan en el historial. */
+  async remove(tx: Tx, ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const rows = await tx
+      .update(memoryEntries)
+      .set({ status: "removed", endedAt: sql`now()` })
+      .where(and(inArray(memoryEntries.id, ids), eq(memoryEntries.status, "active")))
+      .returning({ id: memoryEntries.id });
+    return rows.length;
+  }
+
+  /** «Deshacer» y «Restaurar»: una quitada vuelve a estar vigente. `false` si ya no está quitada. */
+  async restore(tx: Tx, id: string): Promise<boolean> {
+    const rows = await tx
+      .update(memoryEntries)
+      .set({ status: "active", endedAt: null })
+      .where(and(eq(memoryEntries.id, id), eq(memoryEntries.status, "removed")))
+      .returning({ id: memoryEntries.id });
+    return rows.length > 0;
   }
 
   /**

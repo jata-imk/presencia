@@ -437,4 +437,25 @@ Hasta aquí, lo que Presencia recordaba de otros chats había que ir a buscarlo 
 - **Tope de 6,000 caracteres por capa.** Entra primero lo que escribió el creator, luego lo de su negocio y al final lo personal (la preferencia que pidió Jose); dentro de cada grupo, lo más nuevo. Al 80 %, el job le pide al modelo juntar entradas.
 - **Envenenar la memoria** es el riesgo propio de esto: una orden escondida en una página quedaría en todos los chats. Solo se anota lo que el creator dijo o confirmó, la conversación llega delimitada como datos, al leer las entradas se neutralizan sus etiquetas, y el código descarta lo que parezca una contraseña, una tarjeta o una CLABE.
 - **Medido con la cadena real.** `pnpm --filter @presencia/api sonda:memoria` prueba qué anota (11 casos: actualiza, termina, no revive lo quitado, ignora el pedido del día y una orden escondida, no guarda secretos…): todos bien con GPT-6 Luna y con Gemini 3.8 Flash, leídos uno por uno. La suite cultural suma los casos `memoria-*`, que prueban cómo se usa: 14 de 14 (`docs/reference/suite-cultural/2026-12-19-reporte-memoria.md`).
-- **Lo que no cubre.** Una corrección del creator puede quedar vieja: si escribió "abre a las 8" y meses después dice en un chat que abre a las 9, el job no la toca. El PR7 decide si se le avisa.
+- **Lo que no cubre.** Una corrección del creator puede quedar vieja: si escribió "abre a las 8" y meses después dice en un chat que abre a las 9, el job no la toca. El PR7b le avisa en el chat.
+
+## Addendum (F12.7 PR7a, 2026-12-19): el Resumen de memoria en pantalla
+
+El creator ya puede ver, corregir y quitar lo que Presencia anotó, preguntarle y revisar 30 días de cambios (`memory-summary.service.ts`, `GET /memoria` y sus hermanas). El aviso cuando lo que dice en un chat choca con lo que él escribió es el PR7b.
+
+- **Cómo lo resuelven otros** (regla dura #8).
+  - ChatGPT: un resumen que se corrige escribiendo en un campo; las memorias se actualizan solas ([FAQ](https://help.openai.com/en/articles/8590148-memory-faq), [notas de versión](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)).
+  - Claude: entradas por tema que se editan una por una, y lo viejo pasa a un historial de 30 días ([Help](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context), [changelog](https://claude.com/changelog/memory-as-entries)).
+  - Gemini: categorías con viñetas, historial de cambios, y hace preguntas solo si lo que se le pide cambiar es ambiguo ([Help](https://support.google.com/gemini/answer/18617127)).
+  - Aquí van las dos formas de corregir: cada entrada y el campo de texto.
+- **Editar es anotar otra** (`source = creator`) que reemplaza a la vieja: el texto de una entrada nunca se edita, y el historial sale de la misma tabla. La nueva conserva carpeta, chat y `mixed_sources`, así que se sigue moviendo con su chat como la de antes.
+- **El historial se deriva de las filas** (`memory-history.ts`, puro). Si lo que reemplazó a una entrada quedó en una carpeta que después se aisló, en la otra pantalla solo se dice que dejó de ser cierta: lo nuevo no se enseña fuera de su carpeta.
+- **`noted_at`** (migración `0081`): cuándo se anotó. `created_at` es la fecha de la conversación, y después de `memoria:destilar` el historial habría salido con fechas de hace meses.
+- **«Pregunta o actualiza»** (`memory-ask.ts`) reusa el contrato del job, operaciones con alias y `cleanOperations`, con dos diferencias porque lo pide el creator: puede cambiar lo que él escribió y volver a anotar algo que quitó. El filtro de contraseñas y tarjetas y no juntar dos carpetas siguen igual.
+  - Lo nuevo queda `creator`. «Ya no trabajo con ellos» pasa a `removed` y no a `superseded`, para que el job no lo reviva desde un chat viejo.
+  - **La pantalla enlista lo que se guardó, no lo que dice el modelo.** Si propuso cambios y la limpieza los descartó todos, su «Listo» se reemplaza por que no se pudo.
+  - La llamada va fuera de la transacción. Al guardar se bloquea y se revisa todo otra vez, en el orden del job; si algo cambió, 409 y la pantalla recarga. También si una carpeta compartida se aisló mientras el modelo contestaba: se llevaría el cambio fuera de la pantalla donde se pidió (revisión del PR7a).
+- **Corregir y mover el chat a la vez se esperan** (revisión del PR7a). El chat se bloquea `FOR SHARE`: con `FOR KEY SHARE`, el movimiento no veía la entrada nueva y la dejaba en la memoria general aunque el chat ya estuviera en una carpeta aislada.
+- **Restaurar no duplica:** si lo mismo volvió a anotarse después de quitarlo, responde 409.
+- **Con la memoria apagada** se puede ver y quitar. Editar, preguntar y restaurar responden 409: apagada promete no guardar nada nuevo.
+- **Medido con la cadena real.** `sonda:memoria` suma 12 casos `pide-*` (preguntar no cambia nada, cambiar solo lo que se pidió, olvidar un tema completo, choque con los datos fijos, secretos, algo ambiguo): 12 de 12 con GPT-6 Luna y con Gemini 3.8 Flash, leídos uno por uno. Los 11 del job, también con GPT-6 Luna después del cambio en `cleanOperations`.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, useLocation, useMatches } from "react-router";
 import { Sidebar } from "../components/layout/Sidebar.js";
 import { Topbar } from "../components/layout/Topbar.js";
@@ -123,6 +123,13 @@ export function ProtectedLayout() {
     recordarRutaDeLaApp(location.pathname, location.search);
   }, [location.pathname, location.search]);
 
+  // Cada página abre desde arriba: el contenedor con scroll es el mismo para
+  // todas, y un enlace a media página dejaba la siguiente a esa altura.
+  const contenido = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    contenido.current?.scrollTo(0, 0);
+  }, [location.pathname]);
+
   if (!session && reconectando) {
     return <ReconnectScreen reintentando={isPending} onReintentar={reintentarAhora} />;
   }
@@ -183,7 +190,10 @@ export function ProtectedLayout() {
               exactamente el bug que corrigió ADR-014. El Calendario (F7) es
               el primer caso; chat.tsx sigue funcionando adentro porque su
               raíz es h-full y nunca desborda. */}
-          <div className={`min-h-0 flex-1 ${ownScroll ? "overflow-hidden" : "overflow-y-auto"}`}>
+          <div
+            ref={contenido}
+            className={`min-h-0 flex-1 ${ownScroll ? "overflow-hidden" : "overflow-y-auto"}`}
+          >
             <Outlet />
           </div>
         </div>

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { MemoryRouter } from "react-router";
 import { fn, within } from "storybook/test";
 import type { ProfileDto } from "@presencia/shared";
 import { AsiEscribes } from "./AsiEscribes.js";
@@ -13,9 +14,11 @@ const meta = {
   title: "Configuración/Voz de marca v3",
   decorators: [
     (Story) => (
-      <div className="max-w-(--content-max-w)">
-        <Story />
-      </div>
+      <MemoryRouter>
+        <div className="max-w-(--content-max-w)">
+          <Story />
+        </div>
+      </MemoryRouter>
     ),
   ],
 } satisfies Meta;

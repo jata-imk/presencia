@@ -20,6 +20,7 @@ import { HistoryCompactionService } from "./history-compaction.service.js";
 import { MemoryController } from "./memory.controller.js";
 import { MemoryDistillService } from "./memory-distill.service.js";
 import { MemoryEntriesRepository } from "./memory-entries.repository.js";
+import { MemorySummaryService } from "./memory-summary.service.js";
 import { MemoryService } from "./memory.service.js";
 
 @Module({
@@ -49,6 +50,7 @@ import { MemoryService } from "./memory.service.js";
     MemoryService,
     MemoryEntriesRepository,
     MemoryDistillService,
+    MemorySummaryService,
   ],
   // ChatJobs vive en ScheduledJobsModule, con la lista completa de colas.
   // F11: ChatService, ChatEvents y ChatRepository, para el canal Telegram

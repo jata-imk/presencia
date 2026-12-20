@@ -167,3 +167,9 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - Tarea nueva en `AI_TASK_KINDS`, enrutada a `AI_MODEL_ADAPT` (decisión de Jose: sin variable nueva). Es leer una conversación y decidir qué cambió de lo que se sabe, el mismo tipo de trabajo que `voice_distill`. Su consumidor es `MemoryDistillService` (`apps/api/src/chat/memory-distill.service.ts`).
 - Mismo molde que destilar: `generateObject` con un schema laxo y plano (una sola forma de operación, no una unión), y los topes los aplica el código (`cleanOperations`). El modelo nombra las entradas con alias (`m1`, `m2`) y no con su uuid.
 - **No se cobra.** Nadie lo pidió, y el creator no lo ve pasar. Queda en `ai_usage_events`, también cuando el objeto no sale, y está fuera de `TokenBilledTaskKind`: cobrarlo por error no compila.
+
+**Addendum (F12.7 PR7a, 2026-12-19) — `memory_ask`: «Pregunta o actualiza».**
+
+- Tarea nueva en `AI_TASK_KINDS`, enrutada a `AI_MODEL_ADAPT` como `memory_distill`: es el mismo trabajo, leer un texto y decidir qué cambia de lo que se sabe, más una respuesta corta. Su consumidor es `MemorySummaryService.ask`.
+- **No se cobra**, así que lo que la limita es un tope de 20 al día por creator, en su zona horaria (`MEMORY_QUESTIONS_PER_DAY`). Se cuentan sus filas `memory_ask` de `ai_usage_events`, también las que fallaron después de gastar tokens. Dos peticiones al mismo tiempo pueden pasarse por una, y se aceptó: el tope cuida el gasto, no es un saldo.
+- Es tarea aparte de `memory_distill` para poder contarla y para verla por separado en `pnpm gasto`.

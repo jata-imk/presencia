@@ -152,6 +152,11 @@ export class FoldersService {
   findForChat(tx: Tx, chatId: string): Promise<FolderRow | undefined> {
     return this.repo.findForChat(tx, chatId);
   }
+
+  /** F12.7 PR7: la carpeta por su id, para su Resumen de memoria. Igual, dentro de la tx. */
+  find(tx: Tx, id: string): Promise<FolderRow | undefined> {
+    return this.repo.findById(tx, id);
+  }
 }
 
 function toDto(row: FolderWithCount): FolderDto {

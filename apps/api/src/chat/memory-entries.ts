@@ -119,9 +119,18 @@ export interface MemoryChanges {
 /** El alias con que el modelo nombra una entrada que puede cambiar: más corto que un uuid, y no se copia mal. */
 const aliasOf = (i: number) => `m${String(i + 1)}`;
 
-/** Las que el modelo puede cambiar: las inferidas. El orden fija su alias. */
+/** Las que el job puede cambiar: las inferidas. El orden fija su alias. */
 export function editableEntries(entries: readonly StoredMemoryEntry[]): StoredMemoryEntry[] {
   return entries.filter((entry) => entry.source === "inferred");
+}
+
+/** Las entradas con el alias que usa el modelo para nombrarlas. */
+export function aliasedLines(entries: readonly StoredMemoryEntry[], timezone: string): string[] {
+  return entries.map(
+    (entry, i) =>
+      `${aliasOf(i)} · ${neutralizeDelimiters(entry.section)} · ` +
+      `${localDateLabel(entry.createdAt, timezone)}: ${neutralizeDelimiters(entry.text)}`,
+  );
 }
 
 /**
@@ -161,10 +170,7 @@ export function distillMemoryPrompt(input: DistillInput): string {
     block(
       "entradas",
       "Lo que se recuerda hoy, y lo único que puedes reemplazar o terminar:",
-      editable.map(
-        (entry, i) =>
-          `${aliasOf(i)} · ${neutralizeDelimiters(entry.section)} · ${day(entry.createdAt)}: ${neutralizeDelimiters(entry.text)}`,
-      ),
+      aliasedLines(editable, timezone),
       "(todavía nada)",
     ),
   );
@@ -211,7 +217,7 @@ export function distillMemoryPrompt(input: DistillInput): string {
   return parts.join("\n\n");
 }
 
-function block(tag: string, intro: string, lines: readonly string[], empty = ""): string {
+export function block(tag: string, intro: string, lines: readonly string[], empty = ""): string {
   return [intro, `<${tag}>`, ...(lines.length > 0 ? lines : [empty]), `</${tag}>`].join("\n");
 }
 
@@ -220,6 +226,12 @@ function block(tag: string, intro: string, lines: readonly string[], empty = "")
  * o más son una tarjeta o una CLABE (un teléfono con lada no pasa de 13).
  */
 const SECRET = /(?:\d[ -]?){15,}|contrase[ñn]a|password/i;
+
+/** Lo que nunca se guarda, lo diga quien lo diga. */
+export const looksSecret = (text: string) => SECRET.test(text);
+
+/** Lo que `cleanOperations` mira de la memoria. */
+type MemoryInput = Pick<DistillInput, "entries" | "removed" | "known" | "folderId">;
 
 /**
  * Lo que propuso el modelo, reducido a lo que se puede escribir. Nunca lanza:
@@ -233,17 +245,24 @@ const SECRET = /(?:\d[ -]?){15,}|contrase[ñn]a|password/i;
  *   termina y vuelve a decir en la misma corrida no se pierde.
  * - Nunca junta lo de dos carpetas: si después una se aísla o se olvida, lo suyo
  *   seguiría vivo en la otra.
+ *
+ * `byCreator`: lo pidió el creator en la pantalla del resumen (memory-ask.ts).
+ * Ahí puede cambiar también lo que él escribió; lo que quitó puede volver si
+ * quien llama no manda `removed`.
  */
-export function cleanOperations(output: DistillOutput, input: DistillInput): MemoryChanges {
-  const byAlias = new Map(
-    editableEntries(input.entries).map((entry, i) => [aliasOf(i), entry] as const),
-  );
+export function cleanOperations(
+  output: DistillOutput,
+  input: MemoryInput,
+  { byCreator = false } = {},
+): MemoryChanges {
+  const editable = byCreator ? input.entries : editableEntries(input.entries);
+  const byAlias = new Map(editable.map((entry, i) => [aliasOf(i), entry] as const));
   const removed = new Set(input.removed.map((entry) => keyOf(entry.text)));
   // Quién dice ya cada cosa: null si no es una entrada que se pueda cambiar.
   const said = new Map<string, string | null>();
   for (const entry of input.known) said.set(keyOf(entry.text), null);
   for (const entry of input.entries) {
-    said.set(keyOf(entry.text), entry.source === "inferred" ? entry.id : null);
+    said.set(keyOf(entry.text), editable.includes(entry) ? entry.id : null);
   }
   const sections = new Map(
     [
@@ -279,7 +298,7 @@ export function cleanOperations(output: DistillOutput, input: DistillInput): Mem
       operation.op === "reemplazar" ? named(operation).filter(({ id }) => !settled.has(id)) : [];
     if (operation.op === "reemplazar" && replaces.length === 0) continue;
     const text = oneLine(operation.texto);
-    if (!text || text.length > MEMORY_ENTRY_TEXT_MAX || SECRET.test(text)) continue;
+    if (!text || text.length > MEMORY_ENTRY_TEXT_MAX || looksSecret(text)) continue;
     const key = keyOf(text);
     if (removed.has(key)) continue;
     const section = sectionFor(operation.seccion, sections);
@@ -322,7 +341,7 @@ export function cleanOperations(output: DistillOutput, input: DistillInput): Mem
 /** La sección con el nombre que ya tiene, si existe con otras mayúsculas o acentos. */
 function sectionFor(raw: string, sections: Map<string, string>): string {
   const name = oneLine(raw);
-  if (!name || name.length > MEMORY_ENTRY_SECTION_MAX || SECRET.test(name)) {
+  if (!name || name.length > MEMORY_ENTRY_SECTION_MAX || looksSecret(name)) {
     return MEMORY_GENERAL_SECTION;
   }
   const existing = sections.get(keyOf(name));

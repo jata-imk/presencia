@@ -226,6 +226,7 @@ async function seedMemoria(
         text,
         source: source ?? "inferred",
         createdAt: daysAgo(days),
+        notedAt: daysAgo(days),
         ...(removed ? { status: "removed" as const, endedAt: daysAgo(1) } : {}),
       })
       .returning({ id: memoryEntries.id });
@@ -237,6 +238,7 @@ async function seedMemoria(
         source: "inferred",
         status: "superseded",
         createdAt: daysAgo(days + 30),
+        notedAt: daysAgo(days + 30),
         endedAt: daysAgo(days),
         replacedBy: row.id,
       });

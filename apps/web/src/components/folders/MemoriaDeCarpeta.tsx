@@ -57,6 +57,18 @@ export function MemoriaDeCarpeta({ folder }: { folder: FolderDto }) {
           label="Memoria solo de esta carpeta"
         />
       </div>
+      <Link
+        to={
+          folder.memoryScope === "folder"
+            ? `/carpetas/${folder.id}/memoria`
+            : "/configuracion/voz-de-marca/memoria"
+        }
+        className="self-start text-sm font-semibold text-accent hover:underline"
+      >
+        {folder.memoryScope === "folder"
+          ? "Ver lo que aprendí en esta carpeta"
+          : "Ver lo que recuerdo de ti"}
+      </Link>
       {memoryEnabled === false && (
         <p className="text-[12.5px] text-fg-muted">
           Tienes apagada «Recordar entre chats», así que hoy ningún chat recuerda a otro.{" "}

@@ -537,7 +537,11 @@ export const memoryEntries = pgTable(
     replacedBy: uuid("replaced_by").references((): AnyPgColumn => memoryEntries.id, {
       onDelete: "set null",
     }),
+    // Cuándo se dijo: la fecha de la conversación, la que decide qué dato es más
+    // nuevo. Cuándo se anotó es `noted_at`: `memoria:destilar` lee hoy chats de
+    // hace meses, y la pantalla del resumen cuenta cuándo cambió (F12.7 PR7).
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    notedAt: timestamp("noted_at", { withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },
   (t) => [

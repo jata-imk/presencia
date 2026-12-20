@@ -154,9 +154,10 @@ const VOICE_PREAMBLE =
 // `edicion`, `borrador` y `publicado` son de «Revisar mis ediciones» (F12.5).
 // F12.7: las de la carpeta y la memoria (ADR-006 addendum F12.7).
 // `conversacion`, `entradas`, `fijas`, `quitadas` y `ya_se_sabe` son del job
-// que anota la memoria (memory-entries.ts).
+// que anota la memoria (memory-entries.ts); `mensaje`, `datos_fijos` e
+// `instrucciones` se suman en «Pregunta o actualiza» (memory-ask.ts).
 const DELIMITERS =
-  /<(\/?\s*)(conversacion|entradas|fijas|quitadas|ya_se_sabe|voz_de_marca|datos_de_la_marca|ejemplo_de_referencia|publicacion|nunca_diria|edicion|borrador|publicado|instrucciones_de_la_carpeta|memoria_del_creator|memoria_de_la_carpeta|archivos_de_la_carpeta)\b/gi;
+  /<(\/?\s*)(conversacion|entradas|fijas|quitadas|ya_se_sabe|mensaje|datos_fijos|instrucciones|voz_de_marca|datos_de_la_marca|ejemplo_de_referencia|publicacion|nunca_diria|edicion|borrador|publicado|instrucciones_de_la_carpeta|memoria_del_creator|memoria_de_la_carpeta|archivos_de_la_carpeta)\b/gi;
 
 /**
  * Texto del usuario listo para ir DENTRO de un delimitador nuestro: si trae
@@ -474,7 +475,7 @@ const MEMORY_RULES =
   `falta un detalle de algo que ya hablaron, búscalo con ${MEMORY_TOOL_NAME} en vez de suponerlo.`;
 
 /** Dónde va una sección: quién es el creator, sus negocios, y lo personal al final. */
-function sectionRank(section: string): number {
+export function sectionRank(section: string): number {
   if (section === MEMORY_GENERAL_SECTION) return 0;
   return section === MEMORY_PERSONAL_SECTION ? 2 : 1;
 }

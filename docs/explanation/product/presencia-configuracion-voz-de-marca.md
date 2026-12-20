@@ -616,8 +616,9 @@ sabe Presencia de cómo escribe, no un formulario.
    usarlos tal cual y preguntar lo que falte. La nota "En una carpeta, sus
    instrucciones mandan sobre esto" pasó en F12.7 a decir que ahí mandan sus
    instrucciones y, si la tiene, su voz propia.
-4. **Memoria.** "Recordar entre chats" (on/off) y "Borrar todo lo que
-   recuerdo" con confirmación. Ver `presencia-chat.md`, "La memoria entre
+4. **Memoria.** "Recordar entre chats" (on/off), «Ver lo que recuerdo de ti»
+   (F12.7 PR7: su propia página, con el resumen, «Pregunta o actualiza» y el
+   historial) y "Borrar todo lo que recuerdo" con confirmación. Ver `presencia-chat.md`, "La memoria entre
    chats". Apagada, la pantalla lo dice: no busca en sus chats anteriores y
    no guarda nada nuevo para recordar.
 5. **Ajustes finos**, plegado, con su resumen en una línea ("Casual · 3
