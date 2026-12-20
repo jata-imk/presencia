@@ -1397,16 +1397,31 @@ a decir se puede anotar otra vez.
 
 **No se cobra:** nadie lo pidió.
 
-**Su pantalla** (PR7, `/configuracion/voz-de-marca/memoria`):
+**Su pantalla** (PR7 y PR7a-2,
+`/configuracion/voz-de-marca/memoria`):
 se llega desde «Memoria», en Voz de marca. La de una carpeta
 con memoria propia vive en la carpeta
 (`/carpetas/:id/memoria`), y la general enlaza a ellas.
 
-- **Lo que recuerdo:** las entradas por secciones, con cuándo
-  se actualizó. Las que escribió el creator lo dicen.
-- **Editar** cambia una en su lugar, y desde ahí es suya:
-  Presencia ya no la cambia. **Quitar** es al instante, con
-  «Deshacer» en el aviso (decisión de Jose, 2026-12-19).
+- **El resumen:** al abrirla se lee un texto redactado, con un
+  párrafo corto por sección: «Panorama», una por negocio o
+  cliente, y «Personal». Es solo para leer: lo que viaja a los
+  chats son las entradas de donde sale (decisión de Jose:
+  «entradas dentro, resumen fuera»).
+  - Se redacta al abrir, solo si algo cambió, y se guarda.
+    Mientras, un esqueleto: «Estoy redactando tu resumen…».
+  - Lo quitado o corregido deja de salir al momento. Lo de una
+    carpeta con memoria propia nunca sale en el general.
+  - Si no se pudo: «No pude redactar tu resumen. Lo que guardé
+    sigue aquí.», con «Reintentar». No reintenta solo.
+  - No gasta cuota.
+- **Ver y editar lo que guardé** (su propia página): las
+  entradas por secciones, una por una. Las que escribió el
+  creator lo dicen. **Editar** cambia una en su lugar, y desde
+  ahí es suya: Presencia ya no la cambia. **Quitar** es al
+  instante, con «Deshacer» en el aviso (decisión de Jose,
+  2026-12-19). Es página aparte para que quitar varias
+  redacte el resumen una sola vez, al volver.
 - **Pregunta o actualiza:** el creator escribe "ya no grabo
   los martes", "olvida lo de Titán" o "¿qué sabes de mi
   gata?". Presencia contesta y, debajo, enlista lo que de
@@ -1417,7 +1432,11 @@ con memoria propia vive en la carpeta
   existiendo. Lo quitado se puede restaurar.
 - **Con la memoria apagada** se puede ver y quitar, pero no
   editar, preguntar ni restaurar: apagada promete no guardar
-  nada nuevo.
+  nada nuevo. Tampoco se redacta otro resumen: se lee el que
+  había, si todavía dice lo mismo que las entradas.
+- **El texto no envejece solo:** si nadie toca «lanza un curso
+  en febrero de 2027», en abril lo seguirá diciendo. Por eso
+  nunca lleva fechas relativas («en dos meses»).
 
 **Lo que falta (PR7b):** si el creator dice en un chat algo
 que choca con lo que él mismo escribió, Presencia se lo avisa.

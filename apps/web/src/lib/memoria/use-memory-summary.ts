@@ -1,6 +1,6 @@
 import type { MemoryHistoryItem, MemorySummaryDto } from "@presencia/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchMemoryHistory, fetchMemorySummary } from "./memory-api.js";
+import { fetchMemoryHistory, fetchMemorySummary, watchMemory } from "./memory-api.js";
 
 /**
  * Lo último que llegó de una ruta: mientras se vuelve a pedir, se conserva lo
@@ -43,12 +43,12 @@ export interface MemorySummaryController {
   failed: boolean;
   history: MemoryHistoryItem[] | null;
   historyFailed: boolean;
-  /** Vuelve a pedir lo que está a la vista: cada cambio mueve las dos cosas. */
+  /** Vuelve a pedir lo que está a la vista. Después de un cambio pasa solo. */
   reload: () => Promise<void>;
 }
 
 /**
- * El Resumen de memoria en su pantalla (F12.7 PR7). El historial se pide hasta
+ * El Resumen de memoria en sus pantallas (F12.7 PR7). El historial se pide hasta
  * que se abre. Después de cada cambio se vuelve a pedir en vez de ajustarlo
  * aquí: editar crea otra entrada y mueve la vieja al historial, y esa regla
  * vive en la API.
@@ -66,6 +66,7 @@ export function useMemorySummary(
   const reload = useCallback(async () => {
     await Promise.all([reloadSummary(), reloadHistory()]);
   }, [reloadSummary, reloadHistory]);
+  useEffect(() => watchMemory(reload), [reload]);
   return {
     summary: summary.data,
     failed: summary.failed,

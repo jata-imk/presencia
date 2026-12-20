@@ -55,10 +55,11 @@ const envSchema = z
     AI_MODEL: z.string().default(DEFAULT_MODEL_ID),
     // Routing por tarea (F4.5, addendum ADR-004): tiers opcionales sobre
     // AI_MODEL — MODEL_BY_TASK (provider-registry.ts) mapea cada AiTaskKind
-    // a una de estas 3. Sin setear, la tarea cae a AI_MODEL.
+    // a una de estas 4. Sin setear, la tarea cae a AI_MODEL.
     AI_MODEL_CHAT: z.string().optional(),
     AI_MODEL_UTILITY: z.string().optional(),
     AI_MODEL_ADAPT: z.string().optional(),
+    AI_MODEL_SUMMARY: z.string().optional(),
     // Tendencias de Ritmo (F9). No es un tier más de MODEL_BY_TASK: esa tabla
     // mapea tareas a modelos intercambiables, y esta llamada necesita una
     // capacidad concreta —búsqueda con grounding— que hoy solo tiene Google.

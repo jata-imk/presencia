@@ -133,6 +133,9 @@ export const AI_TASK_KINDS = [
   // creator escribe se vuelve cambios, o una respuesta. Tampoco se cobra, pero
   // tiene un tope diario que se cuenta con estas filas.
   "memory_ask",
+  // F12.7: redactar el resumen que el creator lee en esa pantalla, a partir de
+  // las entradas. Tampoco se cobra: solo corre al abrirla si algo cambió.
+  "memory_summary",
   // F10.9: describir una vez lo que se leyó (un adjunto del chat; en F10.10,
   // una página) para que viaje como descripción cuando ya quedó atrás.
   // Genérica a propósito: el contenido cambia, la tarea es la misma.
@@ -177,8 +180,15 @@ export type RoutedTaskKind = Exclude<
 // cultural, no se abarata. AI_MODEL_UTILITY es modelo chico (titulares,
 // compactar historial, narrar analíticas). AI_MODEL_ADAPT es creativo
 // acotado / utility pesado (adaptar posts entre redes, destilar ejemplos a
-// voz de marca). Cada tier sin setear cae a AI_MODEL (env.ts).
-export const MODEL_TIER_ENV_VARS = ["AI_MODEL_CHAT", "AI_MODEL_UTILITY", "AI_MODEL_ADAPT"] as const;
+// voz de marca). AI_MODEL_SUMMARY escribe prosa para que el creator la lea (F12.7,
+// decisión de Jose): ningún otro tier describe eso, y moverlo por esta tarea
+// movería las demás. Cada tier sin setear cae a AI_MODEL (env.ts).
+export const MODEL_TIER_ENV_VARS = [
+  "AI_MODEL_CHAT",
+  "AI_MODEL_UTILITY",
+  "AI_MODEL_ADAPT",
+  "AI_MODEL_SUMMARY",
+] as const;
 export type ModelTierEnvVar = (typeof MODEL_TIER_ENV_VARS)[number];
 
 // El call site declara su tarea (AiService.resolveForTask); nunca se infiere
@@ -194,6 +204,7 @@ export const MODEL_BY_TASK: Record<RoutedTaskKind, ModelTierEnvVar> = {
   // Nadie espera la respuesta, y un error aquí se queda en la memoria.
   memory_distill: "AI_MODEL_ADAPT",
   memory_ask: "AI_MODEL_ADAPT",
+  memory_summary: "AI_MODEL_SUMMARY",
   analytics_narration: "AI_MODEL_UTILITY",
   trends_structure: "AI_MODEL_UTILITY",
   // Utility tiene que leer imágenes y PDF: los dos de la cadena lo hacen.

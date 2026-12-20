@@ -10,6 +10,7 @@ import {
   creditLedger,
   folders,
   memoryEntries,
+  memorySummaries,
   users,
 } from "../db/schema.js";
 import type { DbService as DbServiceType, Tx } from "../db/db.service.js";
@@ -35,12 +36,18 @@ const op = (texto: string, rest: Partial<Operation> = {}): Operation => ({
   ...rest,
 });
 
+/** Redactar lee `<notas>`; «Pregunta o actualiza», `<mensaje>`. */
+const writing = (prompt: unknown) => JSON.stringify(prompt).includes("</notas>");
+
 describe("MemorySummaryService", { timeout: 60_000 }, () => {
   let dbService: DbServiceType;
   let foldersService: FoldersServiceType;
   let service: MemorySummaryServiceType;
   let userId: string;
   let answer: AskOutput | Error;
+  /** Lo que escribe el modelo cuando redacta. */
+  let prose: string;
+  let finish: "stop" | "length";
   let prompts: string[];
   let meanwhile: () => Promise<unknown>;
 
@@ -74,8 +81,8 @@ describe("MemorySummaryService", { timeout: 60_000 }, () => {
         await meanwhile();
         if (answer instanceof Error) throw answer;
         return {
-          content: [{ type: "text", text: JSON.stringify(answer) }],
-          finishReason: { unified: "stop", raw: undefined },
+          content: [{ type: "text", text: writing(prompt) ? prose : JSON.stringify(answer) }],
+          finishReason: { unified: finish, raw: undefined },
           usage: USAGE,
           warnings: [],
         };
@@ -97,6 +104,8 @@ describe("MemorySummaryService", { timeout: 60_000 }, () => {
 
   beforeEach(async () => {
     answer = { respuesta: "Listo.", operaciones: [] };
+    prose = "## Panorama\nEres de Mérida.";
+    finish = "stop";
     prompts = [];
     meanwhile = () => Promise.resolve();
     const [user] = await dbService.db
@@ -287,6 +296,125 @@ describe("MemorySummaryService", { timeout: 60_000 }, () => {
       await expect(service.restore(userId, id)).rejects.toThrow(/apagada/);
       expect(await texts()).toEqual([]);
       expect(prompts).toHaveLength(0);
+    });
+  });
+
+  describe("el resumen redactado", () => {
+    const summaries = () => as((tx) => tx.select().from(memorySummaries));
+    const proseNow = async (folderId: string | null = null) =>
+      (await service.summary(userId, folderId)).prose;
+
+    it("se redacta una vez, se guarda, se registra y no se cobra", async () => {
+      await insertEntry("Vive en Mérida");
+      expect(await proseNow()).toBeNull();
+      const written = await service.write(userId, null);
+      expect(written?.sections).toEqual([{ title: "Panorama", text: "Eres de Mérida." }]);
+      expect(await proseNow()).toEqual(written);
+      expect(await service.write(userId, null)).toEqual(written);
+      expect(prompts).toHaveLength(1);
+      const usage = await as((tx) =>
+        tx.select({ task: aiUsageEvents.taskKind }).from(aiUsageEvents),
+      );
+      expect(usage).toEqual([{ task: "memory_summary" }]);
+      expect(await as((tx) => tx.select().from(creditLedger))).toEqual([]);
+    });
+
+    it("sin entradas no hay nada que redactar", async () => {
+      expect(await service.write(userId, null)).toBeNull();
+      expect(prompts).toHaveLength(0);
+    });
+
+    it("quitar o corregir lo borra de verdad, no solo de la pantalla", async () => {
+      const id = await insertEntry("Vive en Mérida");
+      await service.write(userId, null);
+      const { id: edited } = await service.edit(userId, id, "Vive en Progreso");
+      expect(await summaries()).toEqual([]);
+      await service.write(userId, null);
+      await insertEntry("Publica los lunes");
+      // Anotar algo más no borra el anterior, pero ya no vale.
+      expect(await summaries()).toHaveLength(1);
+      expect(await proseNow()).toBeNull();
+      await service.write(userId, null);
+      expect(await summaries()).toHaveLength(1);
+      await service.remove(userId, edited);
+      expect(await summaries()).toEqual([]);
+      await service.write(userId, null);
+      await service.restore(userId, edited);
+      expect(await proseNow()).toBeNull();
+      // «Borrar todo lo que recuerdo».
+      await as((tx) => service["entries"].deleteAll(tx));
+      expect(await summaries()).toEqual([]);
+    });
+
+    it("lo de una carpeta aislada nunca llega al general, ni lo ya redactado", async () => {
+      const folderId = await newFolder("folder");
+      await insertEntry("Vive en Mérida");
+      await insertEntry("La dueña es Rosa", { folderId });
+      await service.write(userId, null);
+      await service.write(userId, folderId);
+      expect(prompts[0]).not.toContain("Rosa");
+      expect(prompts[1]).toContain("Rosa");
+      expect(prompts[1]).not.toContain("Mérida");
+
+      // Una compartida sí sale en el general, hasta que se aísla.
+      const scope = (memoryScope: "shared" | "folder") =>
+        as((tx) => tx.update(folders).set({ memoryScope }).where(eq(folders.id, folderId)));
+      await scope("shared");
+      expect(await proseNow()).toBeNull();
+      await service.write(userId, null);
+      expect(prompts[2]).toContain("Rosa");
+      await scope("folder");
+      expect(await proseNow()).toBeNull();
+      // Y olvidar la carpeta se lleva también ese texto.
+      await foldersService.deleteFolder(userId, folderId);
+      expect(await summaries()).toEqual([]);
+    });
+
+    it("mover el chat a una carpeta aislada lo deja sin vigencia", async () => {
+      const chatId = await newChat();
+      await insertEntry("Vive en Mérida");
+      await insertEntry("Abre a las 8", { sourceChatId: chatId });
+      await service.write(userId, null);
+      const folderId = await newFolder("folder");
+      await as((tx) => service["chats"].moveToFolder(tx, chatId, folderId));
+      expect(await proseNow()).toBeNull();
+    });
+
+    it("lo que se quita mientras el modelo redacta no se guarda ni se enseña", async () => {
+      const id = await insertEntry("Vive en Mérida");
+      meanwhile = () => service.remove(userId, id);
+      await expect(service.write(userId, null)).rejects.toMatchObject({ status: 409 });
+      expect(await summaries()).toEqual([]);
+
+      await insertEntry("Publica los lunes");
+      meanwhile = () => insertEntry("Publica los martes");
+      await expect(service.write(userId, null)).rejects.toMatchObject({ status: 409 });
+      expect(await summaries()).toEqual([]);
+    });
+
+    it("apagada se lee el que hay, y no redacta otro", async () => {
+      await insertEntry("Vive en Mérida");
+      const written = await service.write(userId, null);
+      await setMemory(false);
+      expect(await proseNow()).toEqual(written);
+      expect(await service.write(userId, null)).toEqual(written);
+      await insertEntry("Publica los lunes");
+      await expect(service.write(userId, null)).rejects.toThrow(/apagada/);
+      expect(prompts).toHaveLength(1);
+    });
+
+    it("si falla, sale cortado o no se entiende, lo dice y no guarda nada", async () => {
+      await insertEntry("Vive en Mérida");
+      finish = "length";
+      await expect(service.write(userId, null)).rejects.toMatchObject({ status: 503 });
+      finish = "stop";
+      prose = "Eres de Mérida.";
+      await expect(service.write(userId, null)).rejects.toMatchObject({ status: 503 });
+      // Esas sí gastaron, aunque no sirvieran.
+      expect(await as((tx) => tx.select().from(aiUsageEvents))).toHaveLength(2);
+      answer = new Error("boom");
+      await expect(service.write(userId, null)).rejects.toMatchObject({ status: 503 });
+      expect(await summaries()).toEqual([]);
     });
   });
 

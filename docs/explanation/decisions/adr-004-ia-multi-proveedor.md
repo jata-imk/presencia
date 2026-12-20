@@ -173,3 +173,18 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - Tarea nueva en `AI_TASK_KINDS`, enrutada a `AI_MODEL_ADAPT` como `memory_distill`: es el mismo trabajo, leer un texto y decidir qué cambia de lo que se sabe, más una respuesta corta. Su consumidor es `MemorySummaryService.ask`.
 - **No se cobra**, así que lo que la limita es un tope de 20 al día por creator, en su zona horaria (`MEMORY_QUESTIONS_PER_DAY`). Se cuentan sus filas `memory_ask` de `ai_usage_events`, también las que fallaron después de gastar tokens. Dos peticiones al mismo tiempo pueden pasarse por una, y se aceptó: el tope cuida el gasto, no es un saldo.
 - Es tarea aparte de `memory_distill` para poder contarla y para verla por separado en `pnpm gasto`.
+
+**Addendum (F12.7 PR7a-2, 2026-12-19) — `memory_summary` y `AI_MODEL_SUMMARY`: redactar el resumen de memoria.**
+
+- Tarea nueva en `AI_TASK_KINDS`, con **variable propia** (decisión de Jose). Ninguna de las que había describe el trabajo: escribir algo corto para que el creator lo lea, sin decidir nada. Con variable propia se cambia de modelo sin tocar cómo se anota la memoria ni cómo se adaptan los posts. Sin setear cae a `AI_MODEL`, como las demás.
+- Cadena: `openai:gpt-6-luna@high,google:gemini-3.8-flash@low`. Sin modelos nuevos: actualizarlos es una tarea aparte.
+- Medido el 2026-12-19, mismo prompt y 21 entradas:
+
+| Modelo           | Por resumen                                   |
+| ---------------- | --------------------------------------------- |
+| GPT-6 Luna       | ~$0.0008, de 2 a 9 s                          |
+| Gemini 3.8 Flash | ~$0.002 (~$0.005 desde el 1 de enero de 2027) |
+| Helium           | $0.005 a $0.016                               |
+| Sonnet 5.5       | ~$0.017                                       |
+
+- **No se cobra** y no tiene tope: solo llama al modelo si cambió una entrada desde el último. Está fuera de `TokenBilledTaskKind`.

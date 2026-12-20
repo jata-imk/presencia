@@ -6,7 +6,7 @@ import { Pill } from "../configuracion/primitivas.js";
 import { Button } from "../ui/Button.js";
 import { Textarea } from "../ui/Textarea.js";
 
-// Una viñeta del Resumen de memoria (F12.7 PR7). «Editar» abre la caja en su
+// Una entrada de la memoria, en «Ver y editar lo que guardé» (F12.7 PR7). «Editar» abre la caja en su
 // lugar; «Quitar» es al instante y se deshace desde el aviso (decisión de Jose).
 // Los botones están siempre a la vista: en el cel no hay hover que los enseñe.
 

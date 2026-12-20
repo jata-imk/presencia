@@ -28,6 +28,7 @@ import {
   MEMORY_ENTRY_SOURCES,
   MEMORY_ENTRY_STATUSES,
   WEB_READ_STATUSES,
+  type MemoryProseSection,
 } from "@presencia/shared";
 import { AI_TASK_KINDS, EMBEDDING_DIMENSIONS } from "../ai/provider-registry.js";
 
@@ -553,6 +554,31 @@ export const memoryEntries = pgTable(
     index("memory_entries_ended_at")
       .on(t.endedAt)
       .where(sql`${t.endedAt} IS NOT NULL`),
+  ],
+);
+
+/**
+ * El resumen redactado que lee el creator (F12.7 PR7a-2): uno por pantalla, la
+ * suya (`folder_id` null) y la de cada carpeta aislada. Se deriva de
+ * `memory_entries` y nunca viaja al chat. Vale solo mientras `entry_ids` sean
+ * las entradas vigentes de esa pantalla (memory-summary.service.ts).
+ */
+export const memorySummaries = pgTable(
+  "memory_summaries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    folderId: uuid("folder_id").references(() => folders.id, { onDelete: "cascade" }),
+    sections: jsonb("sections").$type<MemoryProseSection[]>().notNull(),
+    /** Las entradas de las que salió. */
+    entryIds: uuid("entry_ids").array().notNull(),
+    writtenAt: timestamp("written_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // NULLS NOT DISTINCT: sin él habría varios resúmenes generales.
+    unique("memory_summaries_screen").on(t.userId, t.folderId).nullsNotDistinct(),
   ],
 );
 

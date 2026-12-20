@@ -104,6 +104,7 @@ AI_MODEL=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-
 AI_MODEL_CHAT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-sonnet-5-5
 AI_MODEL_UTILITY=openai:gpt-6-luna@low,google:gemini-3.8-flash@low
 AI_MODEL_ADAPT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium
+AI_MODEL_SUMMARY=openai:gpt-6-luna@high,google:gemini-3.8-flash@low
 AI_MODEL_TRENDS=google:gemini-3.8-flash,google:gemini-3.6-flash
 AI_MODEL_IMAGE=openai:gpt-image-2,google:gemini-3.1-flash-image
 OPENAI_API_KEY=...
@@ -130,7 +131,7 @@ Cada modelo de una cadena (F10.7, ADR-004) necesita la key de su proveedor: un r
 hasta el día que se cae el principal, así que `env.ts` la exige al arrancar. `AI_FALLBACK_SIMULATE` es
 solo de dev y en producción mata el arranque.
 
-Con `AI_MODEL_CHAT`, `AI_MODEL_UTILITY` y `AI_MODEL_ADAPT` puestas, ninguna tarea usa `AI_MODEL`: es la
+Con `AI_MODEL_CHAT`, `AI_MODEL_UTILITY`, `AI_MODEL_ADAPT` y `AI_MODEL_SUMMARY` puestas, ninguna tarea usa `AI_MODEL`: es la
 red de la que quede sin setear. Por eso lleva la misma cadena del chat, con respaldos; si fuera un modelo
 solo, una variable que falte caería en un modelo sin respaldo.
 
@@ -427,7 +428,7 @@ La migración `0079` crea `memory_entries` vacía. Desde el deploy, cada chat qu
 pnpm --filter @presencia/api memoria:destilar
 ```
 
-- **Con las migraciones hasta la `0081`:** trae la pantalla donde el creator ve y corrige lo que se anotó (Configuración › Voz de marca › Memoria). Antes de ella no se corre.
+- **Con las migraciones hasta la `0082`:** traen la pantalla donde el creator lee y corrige lo que se anotó (Configuración › Voz de marca › Memoria). Antes de ella no se corre.
 - Lee los chats del más viejo al más nuevo. Imprime cuántos revisó y cuántos cambios hizo por usuario, nunca el contenido. Se puede repetir: solo lee lo que falte.
 - Respeta «Recordar entre chats» apagada, «Borrar todo lo que recuerdo» y lo que se olvidó con una carpeta.
 - Es una llamada de `AI_MODEL_ADAPT` por chat (~1,000 tokens más los de la conversación, hasta ~15,000). No se le cobra al creator.

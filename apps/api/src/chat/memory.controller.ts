@@ -21,6 +21,7 @@ import {
   type MemoryAnswerDto,
   type MemoryEntryDto,
   type MemoryHistoryItem,
+  type MemoryProseDto,
   type MemorySummaryDto,
 } from "@presencia/shared";
 import { CurrentUser } from "../auth/current-user.decorator.js";
@@ -45,6 +46,16 @@ export class MemoryController {
   @Get()
   summary(@CurrentUser() user: SessionUser, @Query() query: unknown): Promise<MemorySummaryDto> {
     return this.summaries.summary(user.id, parseScope(query));
+  }
+
+  /** El resumen redactado: lo escribe solo si algo cambió. null si no hay nada que contar. */
+  @Post("resumen")
+  @HttpCode(200)
+  async write(
+    @CurrentUser() user: SessionUser,
+    @Query() query: unknown,
+  ): Promise<{ prose: MemoryProseDto | null }> {
+    return { prose: await this.summaries.write(user.id, parseScope(query)) };
   }
 
   @Get("historial")

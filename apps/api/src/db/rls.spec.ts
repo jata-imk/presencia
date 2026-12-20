@@ -15,6 +15,7 @@ import {
   imageGenerations,
   memoryChunks,
   memoryEntries,
+  memorySummaries,
   messageAttachments,
   messages,
   cadenceTargets,
@@ -1217,6 +1218,38 @@ describe("RLS tenant_isolation", () => {
       ]);
       expect(seen.map((row) => row.id)).toEqual([expired]);
       expect(deleted).toHaveLength(0);
+    });
+  });
+
+  // F12.7 PR7a-2: el resumen redactado a partir de esas entradas.
+  describe("memory_summaries", () => {
+    const row = () => ({
+      userId: userA,
+      sections: [{ title: "Panorama", text: "Vives en Mérida." }],
+      entryIds: [randomUUID()],
+    });
+
+    it("solo el dueño lo lee, lo escribe y lo borra", { timeout: 15_000 }, async () => {
+      await dbService.runWithTenant(userA, (tx) => tx.insert(memorySummaries).values(row()));
+      const read = (userId: string) =>
+        dbService.runWithTenant(userId, (tx) => tx.select().from(memorySummaries));
+      expect(await read(userA)).toHaveLength(1);
+      expect(await read(userB)).toHaveLength(0);
+      await expect(
+        dbService.runWithTenant(userB, (tx) => tx.insert(memorySummaries).values(row())),
+      ).rejects.toThrow();
+      const deleted = await dbService.runWithTenant(userB, (tx) =>
+        tx.delete(memorySummaries).returning(),
+      );
+      expect(deleted).toHaveLength(0);
+      const scanned = await dbService.runWorkerScan((tx) => tx.select().from(memorySummaries));
+      expect(scanned).toHaveLength(0);
+    });
+
+    it("hay uno por pantalla, también el general", { timeout: 15_000 }, async () => {
+      await expect(
+        dbService.runWithTenant(userA, (tx) => tx.insert(memorySummaries).values(row())),
+      ).rejects.toThrow();
     });
   });
 
