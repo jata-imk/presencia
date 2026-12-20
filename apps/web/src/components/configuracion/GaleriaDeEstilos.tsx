@@ -10,7 +10,6 @@ import {
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { forgetImagesConfig } from "../../lib/use-images-config.js";
 import { useMediaQuery } from "../../lib/use-media-query.js";
-import { useScrollEdges } from "../../lib/use-scroll-edges.js";
 import type { RutaDeVoz } from "../../lib/voz/ruta-de-voz.js";
 import { showToast } from "../../stores/toast-store.js";
 import { BottomSheet } from "../calendar/BottomSheet.js";
@@ -159,8 +158,9 @@ export function GaleriaDeEstilos({
  * Los estilos en una línea (pulido post-F12.7; antes una cuadrícula de cuatro
  * columnas): una línea aguanta más estilos sin crecer hacia abajo. Tarjetas de
  * 180 px: caben cuatro en el ancho útil de Configuración. Se desliza, y las
- * flechas van arriba a la derecha, con la página en la que vas ("1/2"), para no
- * tapar ninguna tarjeta. Abre con el elegido a la vista.
+ * flechas van arriba a la derecha, para no tapar ninguna tarjeta: avanzan de una
+ * en una y dicen cuáles se ven ("2–5 de 7"). La tira siempre queda alineada a
+ * una tarjeta, sin ninguna cortada a la izquierda. Abre con el elegido a la vista.
  */
 function TiraDeEstilos({
   actual,
@@ -176,11 +176,10 @@ function TiraDeEstilos({
   onAbrir: (estilo: ImageStyleDef) => void;
 }) {
   const tira = useRef<HTMLDivElement>(null);
-  const orillas = useScrollEdges(tira, IMAGE_STYLES.length);
 
   // El elegido se trae a la vista con el scroll de la tira, no con
-  // scrollIntoView, que también movería la página. Al abrir, centrado y sin
-  // animar, en cuanto la tira tenga ancho: en la voz de una carpeta puede
+  // scrollIntoView, que también movería la página. Al abrir, lo más al centro
+  // que se pueda sin cortar ninguna y sin animar, en cuanto la tira tenga ancho: en la voz de una carpeta puede
   // montarse dentro de una sección plegada.
   const colocada = useRef(false);
   useLayoutEffect(() => {
@@ -191,7 +190,7 @@ function TiraDeEstilos({
       const el = tarjeta();
       if (colocada.current || fila.clientWidth === 0 || !el) return;
       colocada.current = true;
-      fila.scrollLeft = centroDe(fila, el);
+      fila.scrollLeft = alineadoA(fila, el);
     };
     if (colocada.current) {
       // Después, solo si quedó cortado: elegir desde el detalle, o una
@@ -206,18 +205,25 @@ function TiraDeEstilos({
     return () => observador.disconnect();
   }, [actual]);
 
-  // En qué página vas: una página es lo que avanza una flecha.
-  const [vista, setVista] = useState({ pagina: 1, paginas: 1 });
+  // Cuáles se ven completas, de cuántas, y si hay más a cada lado. Las
+  // flechas y el contador salen de la misma medida: no se contradicen.
+  const [vista, setVista] = useState<Vista>({
+    primera: 1,
+    ultima: 1,
+    total: 1,
+    alInicio: true,
+    alFinal: true,
+  });
   useEffect(() => {
     const fila = tira.current;
     if (!fila) return;
     const medir = () => {
-      const ancho = anchoDePagina(fila);
-      if (!ancho) return;
-      const max = fila.scrollWidth - fila.clientWidth;
-      const paginas = max <= 2 ? 1 : Math.ceil(max / ancho - 0.01) + 1;
-      const pagina = fila.scrollLeft >= max - 2 ? paginas : Math.round(fila.scrollLeft / ancho) + 1;
-      setVista((v) => (v.pagina === pagina && v.paginas === paginas ? v : { pagina, paginas }));
+      const m = medidas(fila);
+      if (!m) return;
+      const nueva = vistaDe(fila, m);
+      setVista((v) =>
+        (Object.keys(nueva) as (keyof Vista)[]).every((k) => v[k] === nueva[k]) ? v : nueva,
+      );
     };
     medir();
     fila.addEventListener("scroll", medir, { passive: true });
@@ -227,12 +233,16 @@ function TiraDeEstilos({
       fila.removeEventListener("scroll", medir);
       observador.disconnect();
     };
-  }, []);
+    // Cuántos estilos hay: si cambia, el ancho de la fila no, y hay que medir.
+  }, [IMAGE_STYLES.length]);
 
+  /** Una tarjeta a la vez, desde la primera que se ve completa. */
   function avanzar(sentido: 1 | -1) {
     const fila = tira.current;
-    const ancho = fila && anchoDePagina(fila);
-    if (fila && ancho) fila.scrollBy({ left: sentido * ancho, behavior: comoDeslizar() });
+    const m = fila && medidas(fila);
+    if (!fila || !m) return;
+    const destino = Math.min(Math.max(vistaDe(fila, m).primera - 1 + sentido, 0), m.total - 1);
+    fila.scrollTo({ left: destino * m.paso, behavior: comoDeslizar() });
   }
 
   return (
@@ -241,13 +251,15 @@ function TiraDeEstilos({
           con su última línea. */}
       <div className={`flex items-end gap-4 ${encabezado ? "mb-4" : "mb-3"}`}>
         <div className="min-w-0 flex-1">{encabezado}</div>
-        {vista.paginas > 1 && (
+        {!(vista.alInicio && vista.alFinal) && (
           <div className="flex shrink-0 items-center gap-2">
             <span className="mr-1 text-sm font-medium text-fg-muted tabular-nums">
-              {vista.pagina}/{vista.paginas}
+              {vista.primera === vista.ultima
+                ? `${String(vista.primera)} de ${String(vista.total)}`
+                : `${String(vista.primera)}–${String(vista.ultima)} de ${String(vista.total)}`}
             </span>
-            <Flecha sentido="anteriores" disabled={!orillas.left} onClick={() => avanzar(-1)} />
-            <Flecha sentido="siguientes" disabled={!orillas.right} onClick={() => avanzar(1)} />
+            <Flecha sentido="anteriores" disabled={vista.alInicio} onClick={() => avanzar(-1)} />
+            <Flecha sentido="siguientes" disabled={vista.alFinal} onClick={() => avanzar(1)} />
           </div>
         )}
       </div>
@@ -282,31 +294,77 @@ function TiraDeEstilos({
   );
 }
 
-/** Las tarjetas enteras que caben, al menos una, en px. */
-function anchoDePagina(fila: HTMLElement): number | null {
+interface Medidas {
+  /** De una tarjeta a la siguiente, con el hueco. */
+  paso: number;
+  /** Cuántas caben completas, al menos una. */
+  caben: number;
+  total: number;
+  /** El scroll máximo. */
+  max: number;
+  /** Hasta dónde llega lo visible, medido desde el borde de la tarjeta del scroll, con un hueco de más. */
+  alcance: number;
+}
+
+function medidas(fila: HTMLElement): Medidas | null {
   const [primera, segunda] = fila.children;
   if (!(primera instanceof HTMLElement) || !(segunda instanceof HTMLElement)) return null;
   const paso = segunda.offsetLeft - primera.offsetLeft;
-  return Math.max(1, Math.floor(fila.clientWidth / paso)) * paso;
+  const hueco = paso - primera.offsetWidth;
+  // El ancho de la tira sin su padding (el que deja ver el anillo).
+  const relleno = primera.offsetLeft - fila.offsetLeft;
+  const util = fila.clientWidth - 2 * relleno;
+  return {
+    paso,
+    caben: Math.max(1, Math.floor((util + hueco) / paso)),
+    total: fila.children.length,
+    max: fila.scrollWidth - fila.clientWidth,
+    alcance: fila.clientWidth - relleno + hueco,
+  };
 }
 
-function centroDe(fila: HTMLElement, el: HTMLElement): number {
-  return el.offsetLeft - fila.offsetLeft - (fila.clientWidth - el.offsetWidth) / 2;
+interface Vista {
+  /** La primera y la última que se ven completas, desde 1. */
+  primera: number;
+  ultima: number;
+  total: number;
+  alInicio: boolean;
+  alFinal: boolean;
 }
 
-/** Centra la tarjeta en la tira, solo si se ve cortada. */
+function vistaDe(fila: HTMLElement, m: Medidas): Vista {
+  const x = fila.scrollLeft;
+  const primera = Math.min(m.total, Math.ceil((x - 2) / m.paso) + 1);
+  const ultima = Math.max(primera, Math.min(m.total, Math.floor((x + m.alcance + 2) / m.paso)));
+  return { primera, ultima, total: m.total, alInicio: x <= 2, alFinal: x >= m.max - 2 };
+}
+
+/** El scroll que deja la tarjeta lo más al centro posible, alineado a una tarjeta. */
+function alineadoA(fila: HTMLElement, el: HTMLElement): number {
+  const m = medidas(fila);
+  if (!m) return 0;
+  const indice = [...fila.children].indexOf(el);
+  const primera = indice - Math.floor((m.caben - 1) / 2);
+  return Math.min(Math.max(primera, 0), Math.max(0, m.total - m.caben)) * m.paso;
+}
+
+/** La trae a la vista, solo si se ve cortada. */
 function mostrar(fila: HTMLElement, el: HTMLElement, behavior: ScrollBehavior): void {
   const izquierda = el.offsetLeft - fila.offsetLeft;
   const cortada =
     izquierda < fila.scrollLeft || izquierda + el.offsetWidth > fila.scrollLeft + fila.clientWidth;
-  if (cortada) fila.scrollTo({ left: centroDe(fila, el), behavior });
+  if (cortada) fila.scrollTo({ left: alineadoA(fila, el), behavior });
 }
 
 function comoDeslizar(): ScrollBehavior {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
-/** Arriba a la derecha de la tira; en una orilla, deshabilitada (no se va, así no se mueve la fila). */
+/**
+ * Arriba a la derecha de la tira. En una orilla se apaga pero no se va (así no
+ * se mueve la fila) y no suelta el foco: con `disabled`, el foco del teclado
+ * caería al body justo al llegar al final.
+ */
 function Flecha({
   sentido,
   disabled,
@@ -321,9 +379,9 @@ function Flecha({
     <button
       type="button"
       aria-label={`Ver estilos ${sentido}`}
-      disabled={disabled}
-      onClick={onClick}
-      className="flex size-10 items-center justify-center rounded-full border border-line bg-card text-fg transition-colors hover:bg-secondary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-card"
+      aria-disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+      className="flex size-10 items-center justify-center rounded-full border border-line bg-card text-fg transition-colors hover:bg-secondary aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-card"
     >
       <Icono size={20} strokeWidth={2} aria-hidden />
     </button>

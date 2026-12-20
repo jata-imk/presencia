@@ -526,8 +526,8 @@ marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
   180 px con solo el nombre sobre la imagen, en un degradado oscuro (la
   descripción tapaba la imagen; está en el detalle). Caben cuatro en el
   ancho de la página. Se desliza, y las flechas van arriba a la derecha,
-  junto al título, con la página en la que vas ("1/2"): no tapan ninguna
-  tarjeta. Las orillas no se desvanecen: el corte a media tarjeta y el
+  junto al título: no tapan ninguna tarjeta. Avanzan de una en una y
+  dicen cuáles se ven ("1–4 de 7" … "4–7 de 7"; en móvil, "3 de 7"). Las orillas no se desvanecen: el corte a media tarjeta y el
   contador ya dicen que hay más. Abre con el elegido a la vista. Tocar el círculo lo elige; el resto de la tarjeta abre el
   detalle, que dice para qué funciona y tiene "Usar este estilo". Ver no
   elige: elegir cambia todas las imágenes que vienen, y se guarda solo.
