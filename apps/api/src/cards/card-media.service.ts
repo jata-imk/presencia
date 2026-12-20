@@ -82,7 +82,7 @@ export class CardMediaService {
     // Solo una de este chat: el selector no ofrece otras, y una card sin chat
     // no tiene de dónde.
     const image = card.chatId
-      ? await this.attachments.imageForCard(userId, attachmentId, card.chatId)
+      ? await this.attachments.sentImage(userId, attachmentId, card.chatId)
       : null;
     if (!image) throw new NotFoundException("Esa imagen ya no está en este chat.");
     return this.attachUpload(userId, cardId, image.data, image.filename, slideId, {

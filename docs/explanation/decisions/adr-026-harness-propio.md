@@ -141,3 +141,26 @@ Los tres frameworks resuelven "el agente espera a un humano" pausando el run. Aq
 - **Nunca lanza, y dice qué pasó:** `toModelOutput` contesta en palabras si cambió o no, también en los turnos siguientes. El paso en la web y la línea en Telegram salen del resultado, no de lo que diga el modelo.
 - **Guarda por el camino de «Editar»** (`MemorySummaryService.editFromChat`): mismos candados, misma fila nueva que reemplaza a la vieja. Tope de 3 por mensaje, de uno en uno. Cada cambio le da otro id a la línea; si el modelo repite el de antes en el mismo turno, la tool le dice cómo quedó y cuál es el nuevo, para que un segundo cambio no pise al primero.
 - **Lo que no cubre.** Una orden escondida en un texto que el creator pega en su mensaje sí está en su mensaje, así que pasa la cita. Ahí solo protege el modelo (caso `memoria-choque-sin-permiso`), y el cambio quedaría a la vista en el paso y en el historial. Una página leída o un adjunto no pueden: su texto no es del mensaje.
+
+## Addendum (pulido post-F12.7, 2026-12-20): la imagen de la que parte, por su id
+
+`crear_imagen` solo aceptaba texto. El modelo veía la foto del creator y la describía, y el generador dibujaba otra. El input suma `referencia` (el id de un adjunto, o el id corto de una imagen que ya se generó en el chat), `usoReferencia` (`editar` | `inspirar`) y `cambiarProporcion`.
+
+- **El modelo nombra, el servidor resuelve.** El id se busca contra este chat: primero las propuestas con imagen (la versión elegida), luego los adjuntos enviados (`findForView`, por id o por nombre). Los bytes nunca pasan por la tool.
+- **Se fija al proponer.** El part guarda la imagen exacta: la miniatura del bloque y lo que recibe el generador son la misma, aunque se genere días después o el creator elija otra versión.
+- **Si no la encuentra, no hay propuesta** (`sinReferencia`). No abre bloque, no cobra y no gasta el tope del mensaje, para que el modelo pueda corregir el id. También cuando dice cómo usar una imagen y no cuál. La línea que lee le pide decirlo y no ofrecer otra de cero en su lugar.
+- **La proporción de una edición la pone el servidor**, la más cercana a la de la imagen: el modelo no conoce sus medidas. Con `cambiarProporcion` vale la que pidió el creator.
+- **Una reciente también trae su id** (`[Adjunto: imagen "…", id: …]`). Antes solo lo traían las que ya habían salido de la ventana.
+
+**Arte previo leído (2026-12-20):**
+
+- **OpenAI `image_generation`** ([guía](https://developers.openai.com/api/docs/guides/tools-image-generation)): `action` es `auto`, `generate` o `edit`, y una imagen anterior se edita por su id. Se toma separar editar de generar y referirse por id. No se toma `auto`: si el modelo se equivoca, aquí tiene que notarse y no salir una imagen distinta.
+- **xAI** ([Image generation](https://docs.x.ai/developers/tools/image-generation)): el mismo `action`, y puede editar cualquier imagen de la conversación, adjunta o generada. Es el alcance que se adopta. Biblioteca y los archivos de la carpeta quedan fuera.
+- **Google ADK** ([codelab de tools multimodales](https://codelabs.developers.google.com/adk-multimodal-tool-part-1)): la tool recibe el identificador del archivo y no sus bytes, y ese identificador se escribe junto a la imagen en el contexto. Es la forma que se usa aquí.
+- **OpenAI, guía de imágenes** ([Image generation](https://developers.openai.com/api/docs/guides/image-generation)): `gpt-image-2` procesa siempre la imagen de entrada en alta fidelidad, sin perilla, y eso cuesta más tokens de entrada.
+
+**Medido con Luna** (`docs/reference/suite-cultural/2026-12-20-reporte-imagen-referencia.md`, 18 casos `imagen-*`, 3 corridas): partió de la imagen correcta, y con el uso correcto, 15 de 15 veces. Con un PDF adjunto no propuso nada y lo dijo, 3 de 3. El único fallo fue de otra regla: «una imagen para otra publicación» se leyó una vez como borrador. **Sin medir:** los respaldos. Las keys de dev de Anthropic y Google no tienen saldo.
+
+**La suite también encontró un error de antes:** con dos `crear_imagen` en el mismo paso, las dos pasaban el tope de una directa por mensaje, porque el contador subía después de un `await`. Compartían la llave del mensaje, así que el asistente decía que iban dos y salía una. Ahora el lugar se aparta antes de esperar nada.
+
+**Descartado:** inferir la referencia en el servidor ("hay una foto en el mensaje, úsala"). Una foto en el chat no quiere decir que la imagen parta de ella.

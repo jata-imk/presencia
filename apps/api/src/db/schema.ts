@@ -717,7 +717,9 @@ export const publicationCards = pgTable(
 //    perdería en silencio.
 //  - Guarda con qué se pidió (prompt completo, instrucción, proporción,
 //    generador): Biblioteca muestra el prompt y el historial de versiones.
-//  - `parent_asset_id` es el linaje: una edición sale de otra imagen.
+//  - `parent_asset_id` es el linaje: una edición sale de otra imagen. También
+//    la imagen de partida de una inspirada (`reference_use = 'inspire'`), que
+//    no es una versión: Biblioteca solo une las de `kind = 'edit'`.
 //
 // Se escribe al pedir (`pending`) y se liquida al volver del proveedor.
 //
@@ -795,8 +797,24 @@ export const imageGenerations = pgTable(
     // más reciente (`settled_at` o este), así una nueva queda elegida sola
     // (shared `proposalImages`). Null si nunca se eligió a mano; solo `chat`.
     chosenAt: timestamp("chosen_at", { withTimezone: true }),
+    // Pulido post-F12.7: la imagen del chat de la que parte (ADR-025). `edit` la
+    // cambia; `inspire` hace otra escena con su estilo. Si es un adjunto, va en
+    // `reference_attachment_id`; si es una imagen generada, en
+    // `parent_asset_id`. Los dos son SET NULL: con `reference_use` puesto y los
+    // dos en null, la imagen de partida se borró, y hay que fallar, no dibujar
+    // de cero. Null en las que no parten de otra y en las de una card.
+    referenceUse: text("reference_use"),
+    referenceAttachmentId: uuid("reference_attachment_id").references(
+      (): AnyPgColumn => messageAttachments.id,
+      { onDelete: "set null" },
+    ),
   },
   (t) => [
+    // Para el SET NULL al borrar un adjunto (borrar un chat borra los suyos).
+    index("image_generations_reference")
+      .on(t.referenceAttachmentId)
+      .where(sql`${t.referenceAttachmentId} is not null`),
+    check("image_generations_reference_use", sql`${t.referenceUse} IN ('edit', 'inspire')`),
     index("image_generations_batch").on(t.batchId),
     index("image_generations_card").on(t.cardId),
     // F12: el listado de Biblioteca trae, por asset, la generación que lo

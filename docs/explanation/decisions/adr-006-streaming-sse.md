@@ -496,3 +496,9 @@ Lo que el creator escribió en su memoria no lo cambia el job, así que puede qu
 - **La regla señala por id las líneas que escribió él.** Con la memoria real de la cuenta de dev (30 entradas, dos suyas), Luna se saltaba el choque: avisó 7 de 12 veces en la misma frase. Con los ids en la regla, 23 de 24, sin avisos de más. Van solo los ids: el texto se queda en su bloque de datos.
 - **Medido con Luna** (casos `memoria-choque-*`, 3 corridas por caso, reporte `docs/reference/suite-cultural/2026-12-20-reporte-memoria-choque.md`): avisó 27 de 27 en los choques claros y 0 de 36 donde no debía; cambió la memoria solo con permiso. Límites: un dato que se menciona de pasada y es ambiguo («los miércoles que grabo…»), 2 de 3; y alguna vez pregunta también por algo deducido.
 - **Sin medir:** la redacción final con los respaldos. Gemini 3.8 Flash pasó los 23 casos que había con la primera versión de la regla, en una sola corrida; después se acabó el saldo de las keys de dev de Google y Anthropic.
+
+## Addendum (pulido post-F12.7, 2026-12-20): de qué imagen parte, en la dieta
+
+- **La etiqueta de una imagen reciente trae su id**, como la línea de una vieja: es lo que `crear_imagen` recibe en `referencia` (ADR-026, addendum de la misma fecha).
+- **La línea de una propuesta dice de qué parte** («Es una edición de la imagen que adjuntó el creator…», «Toma el estilo de…»), también en los turnos siguientes.
+- **`sinReferencia`** tiene su texto en el turno en que pasa, y `withLiveImages` lo marca `pasada` en los siguientes, como `limite`.

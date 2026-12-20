@@ -34,7 +34,10 @@ export type ImageBlockStage =
  * Se sobrepone al estado hasta el siguiente intento.
  */
 export type ImageBlockOutcome =
-  { kind: "quota"; quota: QuotaStatusDto } | { kind: "conflict"; message: string };
+  | { kind: "quota"; quota: QuotaStatusDto }
+  | { kind: "conflict"; message: string }
+  /** La imagen de la que partía ya no está: reintentar no sirve, así que no hay botón. */
+  | { kind: "gone"; message: string };
 
 /**
  * F12 PR11b: `directa` es la que el asistente pidió sin clic. Su fila ya

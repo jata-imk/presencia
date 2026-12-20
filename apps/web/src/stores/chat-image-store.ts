@@ -41,6 +41,8 @@ interface ChatImageState {
    * "Generar", "Reintentar" o "Con otro generador" (`generator`, 1 = el
    * principal). Con `newVersion`, «Otra versión» o «Con otro generador» con la
    * imagen lista: el servidor dibuja otra en vez de contestar la que salió.
+   * `withReference`: la propuesta parte de otra imagen. Cuál, lo sabe el
+   * servidor; esto solo evita que la dibuje de cero si aún no la encuentra.
    * Nunca lanza: lo que salga mal queda en `outcome` o en un toast.
    */
   generate: (
@@ -49,6 +51,7 @@ interface ChatImageState {
     values: ImageBlockValues,
     generator?: number,
     newVersion?: boolean,
+    withReference?: boolean,
   ) => Promise<void>;
   /**
    * Post-F12 PR3: tocar una versión en la tira. Se ve elegida al instante; si
@@ -174,7 +177,14 @@ export const useChatImageStore = create<ChatImageState>()(
         ...INITIAL,
         load,
 
-        generate: async (chatId, requestId, values, generator = 1, newVersion = false) => {
+        generate: async (
+          chatId,
+          requestId,
+          values,
+          generator = 1,
+          newVersion = false,
+          withReference = false,
+        ) => {
           if (get().sending[requestId]) return;
           // El intento que el bloque mostraba al clic (para el aviso del 409, abajo).
           const shownBatch = get().byRequest[requestId]?.batchId;
@@ -189,12 +199,17 @@ export const useChatImageStore = create<ChatImageState>()(
                 ...values,
                 generator,
                 ...(newVersion ? { newVersion: true } : {}),
+                ...(withReference ? { withReference: true } : {}),
               }),
             );
           } catch (error) {
             const quota = cuotaAgotadaDe(error);
             if (quota) {
               set((s) => ({ outcome: { ...s.outcome, [requestId]: { kind: "quota", quota } } }));
+            } else if (error instanceof ApiError && error.status === 410) {
+              set((s) => ({
+                outcome: { ...s.outcome, [requestId]: { kind: "gone", message: error.message } },
+              }));
             } else if (error instanceof ApiError && error.status === 409) {
               set((s) => ({
                 outcome: {

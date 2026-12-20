@@ -582,6 +582,13 @@
       "when": 1797730092950,
       "tag": "0082_resumen_redactado",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1797782391233,
+      "tag": "0083_referencia_de_imagen",
+      "breakpoints": true
     }
   ]
 }

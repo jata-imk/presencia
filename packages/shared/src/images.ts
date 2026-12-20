@@ -262,6 +262,12 @@ export const generateChatImageBodySchema = z.object({
    * directa y Telegram nunca lo mandan.
    */
   newVersion: z.boolean().optional(),
+  /**
+   * Pulido post-F12.7: el bloque dice que su imagen parte de otra. No dice de
+   * cuál: eso lo lee el servidor. Solo sirve para que no la dibuje de cero si
+   * todavía no la encuentra (el mensaje que la propuso se está escribiendo).
+   */
+  withReference: z.boolean().optional(),
 });
 export type GenerateChatImageBody = z.input<typeof generateChatImageBodySchema>;
 
@@ -352,6 +358,18 @@ export const createImageInputSchema = z.object({
   generarAhora: z.boolean().optional(),
   pedido: z.string().trim().min(1).max(300).optional(),
   propuestaAnterior: z.string().trim().min(1).max(36).optional(),
+  /**
+   * Pulido post-F12.7 (ADR-026): la imagen de la que parte. El id del adjunto
+   * (o su nombre), o el id corto de una imagen que ya se generó en el chat.
+   */
+  referencia: z.string().trim().min(1).max(300).optional(),
+  /** `editar` cambia esa imagen; `inspirar` hace otra escena con su estilo. */
+  usoReferencia: z.enum(["editar", "inspirar"]).optional(),
+  /**
+   * Al editar, la proporción la pone el servidor (la más cercana a la de la
+   * imagen). Con esto vale `proporcion`: el creator pidió otra.
+   */
+  cambiarProporcion: z.boolean().optional(),
 });
 export type CreateImageInput = z.infer<typeof createImageInputSchema>;
 
@@ -369,7 +387,34 @@ export type ImageNotGeneratedReason =
   | "tope"
   | "error"
   /** F12 PR11b: `propuestaAnterior` no es de ninguna propuesta de la conversación. */
-  | "no-encontrada";
+  | "no-encontrada"
+  /** La imagen de la que partía la propuesta ya no está. */
+  | "referencia";
+
+/**
+ * Pulido post-F12.7: cómo se usa la imagen de partida. `edit`: se cambia lo
+ * pedido y se conserva lo demás. `inspire`: otra escena, con su estilo.
+ */
+export const IMAGE_REFERENCE_USES = ["edit", "inspire"] as const;
+export type ImageReferenceUse = (typeof IMAGE_REFERENCE_USES)[number];
+
+/**
+ * La imagen de la que parte una propuesta: una que el creator adjuntó en el
+ * chat, o una que ya se generó en él. Se fija al proponer (de una propuesta
+ * con versiones, la elegida en ese momento): la miniatura del bloque y lo que
+ * recibe el generador son la misma imagen, aunque se genere días después.
+ */
+export type ImageReference = { use: ImageReferenceUse } & (
+  { attachmentId: string; assetId?: undefined } | { assetId: string; attachmentId?: undefined }
+);
+
+/**
+ * Por qué no se registró una propuesta que pedía partir de otra imagen:
+ * - `no-encontrada`: no hay en el chat ninguna imagen con ese id (o no es una
+ *   imagen, o ya se borró);
+ * - `sin-imagen`: es de una propuesta que todavía no tiene imagen.
+ */
+export type ImageReferenceProblem = "no-encontrada" | "sin-imagen";
 
 /**
  * Lo que guarda el part. `proposalId` es la llave del bloque y el `requestId`
@@ -397,8 +442,12 @@ export type CreateImageOutput =
        */
       reusada?: "lista" | "eliminada";
       sinGenerar?: ImageNotGeneratedReason;
+      /** La imagen de la que parte (ausente = de cero). */
+      reference?: ImageReference;
     }
   | { proposalId: null; limite: true }
+  /** Pedía partir de una imagen que no está: no hay propuesta, ni bloque, ni cobro. */
+  | { proposalId: null; sinReferencia: ImageReferenceProblem }
   | {
       proposalId: null;
       generaPropuesta: string;

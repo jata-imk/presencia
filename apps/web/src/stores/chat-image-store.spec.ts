@@ -116,6 +116,19 @@ describe("generate", () => {
     expect(store().outcome.p1).toBeUndefined();
   });
 
+  it("el 410 (la imagen de partida ya no está) se queda en el bloque, también al recargar el chat", async () => {
+    const message = "La imagen de la que partía ya no está.";
+    apiFetch.mockResolvedValueOnce({ generations: [] });
+    await store().load(CHAT);
+    apiFetch.mockRejectedValueOnce(new ApiError(message, 410, { message }));
+    await store().generate(CHAT, "p1", VALUES, 1, false, true);
+    expect(JSON.stringify(apiFetch.mock.lastCall)).toContain("withReference");
+    apiFetch.mockResolvedValueOnce({ generations: [] });
+    await store().load(CHAT);
+    expect(store().outcome.p1).toEqual({ kind: "gone", message });
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
   it("sin cuota se limpia al volver a cargar el chat (pudo subir de plan)", async () => {
     apiFetch
       .mockRejectedValueOnce(

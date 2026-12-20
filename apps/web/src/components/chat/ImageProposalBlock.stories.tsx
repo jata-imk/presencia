@@ -122,6 +122,57 @@ export const Tope: Story = {
   },
 };
 
+// Pulido post-F12.7: la imagen parte de otra (una foto del creator, o una que
+// ya se generó en el chat). La línea se ve en todos los estados.
+const EDITAR = { use: "edit" as const, assetId: VERSION_ITEMS[1]!.assetId };
+const QUITAR_FONDO = {
+  description: "Quita el fondo y deja el producto sobre un fondo blanco liso.",
+  aspectRatio: "4:5" as const,
+};
+
+export const ConReferencia: Story = {
+  name: "Propuesta · a partir de tu imagen",
+  args: { reference: EDITAR, initial: QUITAR_FONDO },
+};
+
+export const ConEstilo: Story = {
+  name: "Propuesta · inspirada en tu imagen",
+  args: { reference: { ...EDITAR, use: "inspire" } },
+};
+
+export const ConReferenciaGenerando: Story = {
+  name: "Generando · a partir de tu imagen",
+  args: { stage: "generando", reference: EDITAR, initial: QUITAR_FONDO },
+};
+
+export const ConReferenciaLista: Story = {
+  name: "Lista · a partir de tu imagen",
+  args: {
+    stage: "lista",
+    assetId: LIBRARY_GENERATED_ASSET_ID,
+    reference: EDITAR,
+    initial: QUITAR_FONDO,
+  },
+};
+
+export const ConReferenciaFallo: Story = {
+  name: "Falló · a partir de tu imagen",
+  args: { stage: "fallo", reference: EDITAR, initial: QUITAR_FONDO },
+};
+
+/** El archivo ya no carga y el servidor contestó que ya no está: sin botón. */
+export const ReferenciaBorrada: Story = {
+  name: "Propuesta · la imagen de partida ya no está",
+  args: {
+    reference: { use: "edit", attachmentId: "00000000-0000-4000-8000-000000000000" },
+    initial: QUITAR_FONDO,
+    outcome: {
+      kind: "gone",
+      message: "La imagen de la que partía ya no está. Adjúntala de nuevo y pídela otra vez.",
+    },
+  },
+};
+
 export const UnGenerador: Story = {
   name: "Propuesta · un solo generador (sin «Con otro generador»)",
   args: { generatorCount: 1 },

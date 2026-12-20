@@ -1,12 +1,16 @@
 import { eq, inArray, sql } from "drizzle-orm";
+import sharp from "sharp";
 import {
   CREATE_IMAGE_TOOL_NAME,
+  attachmentContentUrl,
   type CreateImageOutput,
   type ImageAspectRatio,
+  type ImageReferenceUse,
 } from "@presencia/shared";
 import type { AssetStorage } from "../src/assets/asset-storage.js";
 import type { DbService } from "../src/db/db.service.js";
-import { assets, chats, imageGenerations, messages } from "../src/db/schema.js";
+import { processAttachment } from "../src/attachments/attachment-content.js";
+import { assets, chats, imageGenerations, messageAttachments, messages } from "../src/db/schema.js";
 import { solidPng } from "../src/images/fake-image.provider.js";
 
 // F12 PR11a-2: la imagen que el asistente propone en el chat, con el part real
@@ -21,7 +25,11 @@ import { solidPng } from "../src/images/fake-image.provider.js";
 //   generador 2) y otra con una versión y un intento de otra que falló
 //   después (el bloque dice "falló" y la tira deja volver).
 //
-// Son 3 sin generar, y la eliminada se puede generar otra vez: con
+// - pulido post-F12.7: una que parte de una foto que el creator adjuntó («A
+//   partir de tu imagen»), sin generar. Con `IMAGE_PROVIDER=real` se ve si la
+//   foto de verdad viaja: la taza tiene que ser la misma, sin el fondo.
+//
+// Son 4 sin generar, y la eliminada se puede generar otra vez: con
 // `IMAGE_FAKE_DELAY_MS` alto, la cuarta seguida da el tope de 3 en vuelo (409).
 //
 // Desde el PR 11a-2b se puede conversar en él: preguntarle al asistente por
@@ -51,12 +59,16 @@ type Generacion =
 interface Propuesta {
   descripcion: string;
   proporcion: ImageAspectRatio;
+  /** Parte de la foto del turno. */
+  deLaFoto?: ImageReferenceUse;
   /** Varias = versiones (post-F12 PR3), de la más vieja a la más nueva. */
   generacion?: Generacion | Generacion[];
 }
 
 interface Turno {
   pedido: string;
+  /** El creator adjunta la foto de la taza. */
+  conFoto?: boolean;
   /** Lo que dice el asistente, en orden: texto o una propuesta. */
   respuesta: (string | Propuesta)[];
   /** Hace cuántos minutos se pidió (también los de hace días). */
@@ -164,7 +176,35 @@ const TURNOS: Turno[] = [
       },
     ],
   },
+  {
+    pedido: "Quítale el fondo a esta foto, es para el menú.",
+    conFoto: true,
+    haceMinutos: 5,
+    respuesta: [
+      "Parto de tu foto: la taza se queda igual y el fondo queda blanco liso.",
+      {
+        descripcion: "Quita el fondo y deja la taza sobre un fondo blanco liso.",
+        proporcion: "4:5",
+        deLaFoto: "edit",
+      },
+    ],
+  },
 ];
+
+/** Una taza azul con rayas en una cocina: se reconoce si la imagen partió de ella. */
+const FOTO_TAZA = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350">
+  <rect width="1080" height="900" fill="#c98f5a"/>
+  <rect x="90" y="90" width="380" height="420" fill="#8fc1d6" stroke="#6b4423" stroke-width="18"/>
+  <rect x="640" y="180" width="350" height="26" fill="#6b4423"/>
+  <rect x="690" y="80" width="70" height="100" fill="#b5432e"/>
+  <rect x="820" y="60" width="90" height="120" fill="#4f7a3a"/>
+  <rect y="900" width="1080" height="450" fill="#7a4b2a"/>
+  <path d="M740 700 C900 700 900 930 730 930" fill="none" stroke="#1f4e9c" stroke-width="42"/>
+  <path d="M330 620 H760 L725 1040 H365 Z" fill="#1f4e9c"/>
+  <rect x="345" y="740" width="402" height="34" fill="#f4e9d2"/>
+  <rect x="352" y="830" width="385" height="34" fill="#f4e9d2"/>
+  <ellipse cx="545" cy="620" rx="215" ry="42" fill="#3b2113"/>
+</svg>`;
 
 export interface ImagenChatSembrada {
   propuestas: number;
@@ -187,6 +227,17 @@ export async function seedImagenChat(
   if (previos.length > 0) {
     await tx.delete(imageGenerations).where(inArray(imageGenerations.chatId, previos));
   }
+  // Los adjuntos se van con el chat; sus archivos, no.
+  const fotos =
+    previos.length > 0
+      ? await tx
+          .delete(messageAttachments)
+          .where(inArray(messageAttachments.chatId, previos))
+          .returning({
+            storageKey: messageAttachments.storageKey,
+            modelStorageKey: messageAttachments.modelStorageKey,
+          })
+      : [];
   const viejas = await tx
     .delete(assets)
     .where(
@@ -195,7 +246,12 @@ export async function seedImagenChat(
         : sql`${assets.metadata} ->> 'seed' = ${SEED}`,
     )
     .returning({ storageKey: assets.storageKey });
-  await Promise.allSettled(viejas.map((row) => storage.delete(row.storageKey)));
+  await Promise.allSettled(
+    [
+      ...viejas.map((row) => row.storageKey),
+      ...fotos.flatMap((row) => [row.storageKey, row.modelStorageKey ?? []].flat()),
+    ].map((key) => storage.delete(key)),
+  );
   if (previos.length > 0) await tx.delete(chats).where(inArray(chats.id, previos));
 
   const ultimo = Math.min(...TURNOS.map((turno) => turno.haceMinutos));
@@ -211,6 +267,7 @@ export async function seedImagenChat(
     const pedidoEn = new Date(Date.now() - turno.haceMinutos * MINUTO);
     const respondidoEn = new Date(pedidoEn.getTime() + 20_000);
     const parts: unknown[] = [{ type: "step-start" }];
+    const foto = turno.conFoto ? await prepararFoto(storage, userId) : null;
     for (const [i, pieza] of turno.respuesta.entries()) {
       if (typeof pieza === "string") {
         parts.push({ type: "text", text: pieza, state: "done" });
@@ -223,6 +280,9 @@ export async function seedImagenChat(
         description: pieza.descripcion,
         aspectRatio: pieza.proporcion,
         proposedAt: respondidoEn.toISOString(),
+        ...(foto && pieza.deLaFoto
+          ? { reference: { use: pieza.deLaFoto, attachmentId: foto.id } }
+          : {}),
       };
       parts.push({
         type: `tool-${CREATE_IMAGE_TOOL_NAME}`,
@@ -249,18 +309,59 @@ export async function seedImagenChat(
         });
       }
     }
+    const messageId = crypto.randomUUID();
     await tx.insert(messages).values([
       {
+        id: messageId,
         chatId: chat.id,
         userId,
         role: "user" as const,
-        parts: [{ type: "text", text: turno.pedido }],
+        parts: [
+          ...(foto
+            ? [
+                {
+                  type: "file",
+                  mediaType: foto.mimeType,
+                  filename: foto.filename,
+                  url: attachmentContentUrl(foto.id),
+                },
+              ]
+            : []),
+          { type: "text", text: turno.pedido },
+        ],
         createdAt: pedidoEn,
       },
       { chatId: chat.id, userId, role: "assistant" as const, parts, createdAt: respondidoEn },
     ]);
+    if (foto) {
+      await tx.insert(messageAttachments).values({ ...foto, chatId: chat.id, messageId });
+    }
   }
   return { propuestas, sinGenerar };
+}
+
+/** La foto de la taza, procesada y guardada como en la subida; su fila va después del mensaje. */
+async function prepararFoto(storage: AssetStorage, userId: string) {
+  const filename = "taza.png";
+  const processed = await processAttachment(
+    new Uint8Array(await sharp(Buffer.from(FOTO_TAZA)).png().toBuffer()),
+    filename,
+  );
+  const id = crypto.randomUUID();
+  const storageKey = `${userId}/adjuntos/${id}.${processed.extension}`;
+  await storage.put(storageKey, processed.data, processed.mimeType);
+  return {
+    id,
+    userId,
+    kind: processed.kind,
+    filename,
+    mimeType: processed.mimeType,
+    sizeBytes: processed.data.byteLength,
+    storageKey,
+    width: processed.width,
+    height: processed.height,
+    tokenEstimate: processed.tokenEstimate,
+  };
 }
 
 async function sembrarGeneracion(

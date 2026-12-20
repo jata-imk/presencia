@@ -143,6 +143,7 @@ describe("buildCreateImageTool con generación directa", () => {
         aspectRatio: "16:9",
         reuse: ["generating", "done", "deleted"],
         keepRequested: false,
+        reference: null,
       },
     ]);
     const texto = await forModel(out);
@@ -150,6 +151,21 @@ describe("buildCreateImageTool con generación directa", () => {
     expect(texto).toContain("Todavía NO está lista");
     expect(texto).toContain("No digas que ya la generaste, que ya está lista");
     expect(texto).not.toContain("Estado hoy: lista");
+  });
+
+  it("dos a la vez en el mismo paso: sale una, la otra queda como propuesta", async () => {
+    for (const started of [undefined, []]) {
+      const { calls, call } = setup("started", "generating", started);
+      const orden = { generarAhora: true, pedido: "genérame una imagen" };
+      const [a, b] = await Promise.all([
+        call({ ...orden, descripcion: "El mar en Progreso" }),
+        call({ ...orden, descripcion: "La selva en Valladolid" }),
+      ]);
+      expect(calls).toHaveLength(1);
+      expect(a).toMatchObject({ directa: true });
+      expect(b).toMatchObject({ sinGenerar: "una-por-mensaje" });
+      expect(b.proposalId).not.toBe(a.proposalId);
+    }
   });
 
   it("rehecha: si la de este mensaje ya salió, no dice que se está generando", async () => {
@@ -328,6 +344,7 @@ describe("buildCreateImageTool con generación directa", () => {
           aspectRatio: "4:5",
           reuse: ["generating", "done", "deleted"],
           keepRequested: false,
+          reference: null,
         },
       ]);
       expect(await forModel(out)).toContain("Atardecer en el malecón de Progreso con palmeras");

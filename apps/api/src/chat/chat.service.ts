@@ -881,24 +881,36 @@ export class ChatService {
         earlier: earlierProposalsIn(history).map((proposal) => {
           const images = imageGenerations?.get(proposal.proposalId);
           const generation = images ? representativeOf(images) : undefined;
-          return generation
-            ? {
-                ...proposal,
-                generated: {
-                  description: generation.description,
-                  aspectRatio: generation.aspectRatio,
-                },
-              }
-            : proposal;
+          if (!images || !generation) return proposal;
+          return {
+            ...proposal,
+            generated: {
+              description: generation.description,
+              aspectRatio: generation.aspectRatio,
+            },
+            // Pulido post-F12.7: la imagen de la que otra puede partir es la
+            // elegida (la que el creator ve en el bloque).
+            ...(images.chosen?.assetId
+              ? {
+                  image: {
+                    assetId: images.chosen.assetId,
+                    aspectRatio: images.chosen.aspectRatio,
+                  },
+                }
+              : {}),
+          };
         }),
+        // Solo los enviados en este chat: un id de otro chat no se encuentra.
+        findAttachment: (ref) => this.attachments.findForView(userId, chatId, ref),
         direct: {
-          request: ({ requestId, description, aspectRatio, reuse, keepRequested }) =>
+          request: ({ requestId, description, aspectRatio, reuse, keepRequested, reference }) =>
             this.images.requestDirect(
               userId,
               chatId,
               { requestId, description, aspectRatio },
               reuse,
               keepRequested,
+              reference,
             ),
           // Una por mensaje también al rehacer la respuesta (image.tool.ts).
           startedForMessage: () => {

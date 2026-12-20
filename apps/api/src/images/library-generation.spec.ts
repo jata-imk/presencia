@@ -34,6 +34,8 @@ function row(overrides: Partial<ImageGenerationRow> = {}): ImageGenerationRow {
     createdAt: new Date(NOW - 30_000),
     settledAt: null,
     chosenAt: null,
+    referenceUse: null,
+    referenceAttachmentId: null,
     ...overrides,
   };
 }

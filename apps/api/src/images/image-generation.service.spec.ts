@@ -9,8 +9,10 @@ import {
   FIRST_SLIDE_ID,
   IMAGE_STYLE_IDS,
   imageStyleDef,
+  CREATE_IMAGE_TOOL_NAME,
   type CardContent,
   type CardImageJob,
+  type ImageReference,
 } from "@presencia/shared";
 import { LocalAssetStorage } from "../assets/asset-storage.js";
 import {
@@ -21,17 +23,19 @@ import {
   creditLedger,
   folders,
   imageGenerations,
+  messageAttachments,
   messages,
   publicationCards,
   users,
 } from "../db/schema.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { BossService } from "../jobs/boss.service.js";
-import { FAKE_BLOCK_MARKER, FakeImageProvider } from "./fake-image.provider.js";
+import { FAKE_BLOCK_MARKER, FakeImageProvider, solidPng } from "./fake-image.provider.js";
 import { fitToAspect, nearestAspect } from "./image-fit.js";
 import {
   composeEditPrompt,
   composeImagePrompt,
+  composeInspiredPrompt,
   NO_TEXT_NO_LOGOS,
   STYLE_LEAD,
 } from "./image-prompt.js";
@@ -51,6 +55,7 @@ let MAX_CHAT_IN_FLIGHT: number;
 
 let dbService: DbServiceType;
 let storageDir: string;
+let storage: LocalAssetStorage;
 let userId: string;
 let chatId: string;
 let enqueue: ReturnType<typeof vi.fn>;
@@ -131,17 +136,16 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const { AiUsageService } = await import("../ai/ai-usage.service.js");
     const { BrandVoiceRepository } = await import("../brand-voice/brand-voice.repository.js");
     const { ImageGenerationsRepository } = await import("./image-generations.repository.js");
+    const { AttachmentsRepository } = await import("../attachments/attachments.repository.js");
+    const { AttachmentsService } = await import("../attachments/attachments.service.js");
     const imageModule = await import("./image-generation.service.js");
     const { ImageGenerationService } = imageModule;
     MAX_CHAT_IN_FLIGHT = imageModule.MAX_CHAT_IN_FLIGHT;
 
     storageDir = await mkdtemp(path.join(tmpdir(), "presencia-images-"));
+    storage = new LocalAssetStorage(storageDir);
     dbService = new DbService();
-    const assetsService = new AssetsService(
-      dbService,
-      new AssetsRepository(),
-      new LocalAssetStorage(storageDir),
-    );
+    const assetsService = new AssetsService(dbService, new AssetsRepository(), storage);
     const credits = new CreditsService(dbService, new CreditsRepository());
     const aiUsage = new AiUsageService(dbService, new AiUsageRepository());
     enqueue = vi.fn(() => Promise.resolve(true));
@@ -151,6 +155,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         new CardsRepository(),
         new ImageGenerationsRepository(),
         assetsService,
+        new AttachmentsService(dbService, new AttachmentsRepository(), storage),
         credits,
         aiUsage,
         new BrandVoiceRepository(),
@@ -1796,6 +1801,318 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       expect(row).toMatchObject({ origin: "chat", chatId: null, status: "succeeded" });
       expect(row!.requestId).toBe(dto.requestId);
     });
+
+    // Pulido post-F12.7: la imagen de la que parte. Lo que se cuida: que el
+    // generador la reciba por todos los caminos, y que si ya no está no se
+    // dibuje de cero, no se cobre y se diga.
+    describe("con imagen de partida", () => {
+      const FOTO = solidPng(60, 40, [200, 30, 30]);
+
+      /** Un adjunto del chat, enviado (salvo `sent: false`), con sus bytes. */
+      async function attach(
+        over: Partial<typeof messageAttachments.$inferInsert> & { sent?: boolean } = {},
+      ): Promise<string> {
+        const { sent = true, ...values } = over;
+        const storageKey = `adjuntos/${randomUUID()}.png`;
+        await storage.put(storageKey, FOTO);
+        return dbService.runWithTenant(userId, async (tx) => {
+          const inChat = values.chatId ?? chatId;
+          let messageId: string | null = null;
+          if (sent) {
+            const [message] = await tx
+              .insert(messages)
+              .values({ chatId: inChat, userId, role: "user", parts: [] })
+              .returning({ id: messages.id });
+            messageId = message!.id;
+          }
+          const [row] = await tx
+            .insert(messageAttachments)
+            .values({
+              userId,
+              chatId: inChat,
+              messageId,
+              kind: "image",
+              filename: "taza.png",
+              mimeType: "image/png",
+              sizeBytes: FOTO.length,
+              storageKey,
+              width: 60,
+              height: 40,
+              tokenEstimate: 100,
+              ...values,
+            })
+            .returning({ id: messageAttachments.id });
+          return row!.id;
+        });
+      }
+
+      /** La propuesta, guardada en el mensaje del asistente como la deja la tool. */
+      async function propose(reference: ImageReference | undefined, inChat = chatId) {
+        const b = body();
+        await dbService.runWithTenant(userId, (tx) =>
+          tx.insert(messages).values({
+            chatId: inChat,
+            userId,
+            role: "assistant",
+            parts: [
+              { type: "text", text: "Te propongo esto:" },
+              {
+                type: `tool-${CREATE_IMAGE_TOOL_NAME}`,
+                toolCallId: "c1",
+                state: "output-available",
+                input: {},
+                output: {
+                  proposalId: b.requestId,
+                  description: b.description,
+                  aspectRatio: b.aspectRatio,
+                  proposedAt: new Date().toISOString(),
+                  ...(reference ? { reference } : {}),
+                },
+              },
+            ],
+          }),
+        );
+        return b;
+      }
+
+      const removeAttachment = (id: string) =>
+        dbService.runWithTenant(userId, (tx) =>
+          tx.delete(messageAttachments).where(eq(messageAttachments.id, id)),
+        );
+
+      const run = (service: ServiceType, batchId: string) =>
+        service.run({ userId, cardId: null, batchId });
+
+      it("editar un adjunto: el generador recibe la foto y la orden, y la fila lo guarda", async () => {
+        const provider = new FakeImageProvider();
+        const service = make({ generators: [provider] });
+        const attachmentId = await attach({ description: "Una taza roja" });
+        const b = await propose({ use: "edit", attachmentId });
+
+        const dto = await service.requestFromChat(userId, chatId, b);
+        await run(service, dto.batchId);
+
+        expect(provider.requests).toHaveLength(1);
+        expect(provider.requests[0]!.prompt).toBe(composeEditPrompt(b.description));
+        expect(provider.requests[0]!.reference?.mediaType).toBe("image/png");
+        expect(Buffer.from(provider.requests[0]!.reference!.data).equals(FOTO)).toBe(true);
+        const [row] = await batchRows(dto.batchId);
+        expect(row).toMatchObject({
+          kind: "edit",
+          status: "succeeded",
+          referenceUse: "edit",
+          referenceAttachmentId: attachmentId,
+          parentAssetId: null,
+          description: b.description,
+          instruction: b.description,
+          style: null,
+        });
+        const [asset] = await dbService.runWithTenant(userId, (tx) =>
+          tx.select().from(assets).where(eq(assets.id, row!.assetId!)),
+        );
+        // El alt es lo que se ve, no la orden.
+        expect((asset!.metadata as { alt?: string }).alt).toBe("Una taza roja");
+        expect(await ledgerFor([row!.id])).toHaveLength(1);
+      });
+
+      it("inspirarse: la recibe con el prompt de estilo, sin el de la voz, y no es una edición", async () => {
+        const provider = new FakeImageProvider();
+        const service = make({ generators: [provider] });
+        const attachmentId = await attach();
+        const b = await propose({ use: "inspire", attachmentId });
+
+        const dto = await service.requestFromChat(userId, chatId, b);
+        await run(service, dto.batchId);
+
+        expect(provider.requests[0]!.reference).toBeDefined();
+        expect(provider.requests[0]!.prompt).toBe(composeInspiredPrompt(b.description, null));
+        const [row] = await batchRows(dto.batchId);
+        expect(row).toMatchObject({
+          kind: "generate",
+          referenceUse: "inspire",
+          referenceAttachmentId: attachmentId,
+          instruction: null,
+          style: null,
+        });
+      });
+
+      it("una imagen generada en el chat: viaja y queda como su padre", async () => {
+        const provider = new FakeImageProvider();
+        const service = make({ generators: [provider] });
+        const first = await service.requestFromChat(userId, chatId, body());
+        await run(service, first.batchId);
+        const [source] = await batchRows(first.batchId);
+
+        const b = await propose({ use: "edit", assetId: source!.assetId! });
+        const dto = await service.requestFromChat(userId, chatId, b);
+        await run(service, dto.batchId);
+
+        expect(provider.requests[1]!.reference).toBeDefined();
+        const [row] = await batchRows(dto.batchId);
+        expect(row).toMatchObject({
+          kind: "edit",
+          status: "succeeded",
+          parentAssetId: source!.assetId,
+          referenceUse: "edit",
+          referenceAttachmentId: null,
+        });
+      });
+
+      // Cuatro pedidos completos: con la base por el túnel pasa de 30 s.
+      it(
+        "reintentar, otra versión y con otro generador la repiten",
+        { timeout: 90_000 },
+        async () => {
+          const uno = new FakeImageProvider();
+          const dos = new FakeImageProvider();
+          const service = make({ generators: [uno, dos] });
+          const b = await propose({ use: "edit", attachmentId: await attach() });
+
+          const first = await service.requestFromChat(userId, chatId, b);
+          await settleRow(first.id, "failed");
+          const retry = await service.requestFromChat(userId, chatId, b);
+          await run(service, retry.batchId);
+          const version = await service.requestFromChat(userId, chatId, { ...b, newVersion: true });
+          await run(service, version.batchId);
+          const other = await service.requestFromChat(userId, chatId, {
+            ...b,
+            newVersion: true,
+            generator: 2,
+          });
+          await run(service, other.batchId);
+
+          expect(uno.requests).toHaveLength(2);
+          expect(dos.requests).toHaveLength(1);
+          for (const request of [...uno.requests, ...dos.requests]) {
+            expect(request.reference).toBeDefined();
+          }
+        },
+      );
+
+      it("la directa la recibe de la tool, y al repetirse usa la de su fila", async () => {
+        const provider = new FakeImageProvider();
+        const service = make({ generators: [provider] });
+        const attachmentId = await attach();
+        // Su mensaje todavía no se guarda: no hay part que leer.
+        const b = body();
+        const out = await service.requestDirect(userId, chatId, b, ["generating"], false, {
+          use: "edit",
+          attachmentId,
+        });
+        expect(out.kind).toBe("started");
+        const [first] = (await chatRows()).filter((r) => r.requestId === b.requestId);
+        expect(first).toMatchObject({ referenceUse: "edit", referenceAttachmentId: attachmentId });
+        await settleRow(first!.id, "failed");
+
+        const retry = await service.requestFromChat(userId, chatId, { ...b, withReference: true });
+        await run(service, retry.batchId);
+        expect(provider.requests[0]!.reference).toBeDefined();
+      });
+
+      it("borrada antes de pedirla: 410, sin fila ni job", async () => {
+        const service = make(fake());
+        const attachmentId = await attach();
+        const b = await propose({ use: "edit", attachmentId });
+        await removeAttachment(attachmentId);
+
+        await expect(service.requestFromChat(userId, chatId, b)).rejects.toMatchObject({
+          status: 410,
+        });
+        expect((await chatRows()).filter((r) => r.requestId === b.requestId)).toHaveLength(0);
+        expect(enqueue).not.toHaveBeenCalled();
+        // La directa no lanza: se lo dice al asistente.
+        const direct = await service.requestDirect(userId, chatId, body(), [], false, {
+          use: "edit",
+          attachmentId,
+        });
+        expect(direct).toEqual({ kind: "reference-gone" });
+      });
+
+      it("borrada después de una falla: la fila perdió su id y tampoco dibuja de cero", async () => {
+        const service = make(fake());
+        const attachmentId = await attach();
+        const b = body();
+        await service.requestDirect(userId, chatId, b, [], false, { use: "edit", attachmentId });
+        const [first] = (await chatRows()).filter((r) => r.requestId === b.requestId);
+        await settleRow(first!.id, "failed");
+        await removeAttachment(attachmentId);
+        await expect(service.requestFromChat(userId, chatId, b)).rejects.toMatchObject({
+          status: 410,
+        });
+      });
+
+      it("borrada entre pedir y dibujar: falla sin llamar al generador ni cobrar", async () => {
+        const provider = new FakeImageProvider();
+        const service = make({ generators: [provider] });
+        const attachmentId = await attach();
+        const b = await propose({ use: "inspire", attachmentId });
+        const dto = await service.requestFromChat(userId, chatId, b);
+        await removeAttachment(attachmentId);
+
+        await run(service, dto.batchId);
+
+        expect(provider.requests).toHaveLength(0);
+        const [row] = await batchRows(dto.batchId);
+        expect(row).toMatchObject({ status: "failed", referenceAttachmentId: null });
+        expect(await ledgerFor([row!.id])).toHaveLength(0);
+      });
+
+      it("de otro chat, sin enviar o que no es imagen: 410", async () => {
+        const service = make(fake());
+        const otherChat = await dbService.runWithTenant(userId, async (tx) => {
+          const [chat] = await tx.insert(chats).values({ userId }).returning({ id: chats.id });
+          return chat!.id;
+        });
+        for (const attachmentId of [
+          await attach({ chatId: otherChat }),
+          await attach({ sent: false }),
+          await attach({ kind: "pdf", filename: "menu.pdf", mimeType: "application/pdf" }),
+          randomUUID(),
+        ]) {
+          const b = await propose({ use: "edit", attachmentId });
+          await expect(service.requestFromChat(userId, chatId, b)).rejects.toMatchObject({
+            status: 410,
+          });
+        }
+        expect(enqueue).not.toHaveBeenCalled();
+      });
+
+      it("clic antes de que se guarde el mensaje: 409, no la dibuja de cero", async () => {
+        const service = make(fake());
+        const b = body();
+        await expect(
+          service.requestFromChat(userId, chatId, { ...b, withReference: true }),
+        ).rejects.toMatchObject({ status: 409 });
+        expect((await chatRows()).filter((r) => r.requestId === b.requestId)).toHaveLength(0);
+      });
+
+      it("una propuesta sin imagen de partida se sigue dibujando de cero", async () => {
+        const provider = new FakeImageProvider();
+        const service = make({ generators: [provider] });
+        const b = await propose(undefined);
+        const dto = await service.requestFromChat(userId, chatId, b);
+        await run(service, dto.batchId);
+        expect(provider.requests[0]!.reference).toBeUndefined();
+        expect((await batchRows(dto.batchId))[0]).toMatchObject({
+          kind: "generate",
+          referenceUse: null,
+        });
+      });
+    });
+  });
+});
+
+describe("composeInspiredPrompt", () => {
+  it("manda el estilo de la imagen, no el de la voz ni uno del catálogo", () => {
+    const voice = { niche: ["café"], imageStyle: "ilus" } as Parameters<
+      typeof composeInspiredPrompt
+    >[1];
+    const prompt = composeInspiredPrompt("Un patio con buganvilias", voice);
+    expect(prompt).toContain("mismo estilo visual que la imagen adjunta");
+    expect(prompt).toContain("Qué se ve: Un patio con buganvilias");
+    expect(prompt).toContain("café");
+    expect(prompt).toContain(NO_TEXT_NO_LOGOS);
+    expect(prompt).not.toContain(STYLE_LEAD);
   });
 });
 

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AiModule } from "../ai/ai.module.js";
 import { AssetsModule } from "../assets/assets.module.js";
+import { AttachmentsModule } from "../attachments/attachments.module.js";
 import { BrandVoiceModule } from "../brand-voice/brand-voice.module.js";
 import { CardsModule } from "../cards/cards.module.js";
 import { CreditsModule } from "../credits/credits.module.js";
@@ -70,12 +71,21 @@ export function buildImageProviders(): ImageProviders {
   };
 }
 
-// La generación necesita la card, el storage, el cobro, la telemetría, la voz
-// de marca (el nicho entra al prompt) y la cola. Ninguno de esos módulos
+// La generación necesita la card, el storage, los adjuntos (una imagen puede
+// partir de una foto del chat), el cobro, la telemetría, la voz de marca (el
+// nicho entra al prompt) y la cola. Ninguno de esos módulos
 // importa este, así que no hay ciclo. ImagesJobs no se declara acá sino en
 // ScheduledJobsModule, donde vive la lista completa de lo que se agenda.
 @Module({
-  imports: [AiModule, AssetsModule, BrandVoiceModule, CardsModule, CreditsModule, JobsModule],
+  imports: [
+    AiModule,
+    AssetsModule,
+    AttachmentsModule,
+    BrandVoiceModule,
+    CardsModule,
+    CreditsModule,
+    JobsModule,
+  ],
   controllers: [ImagesController],
   providers: [
     { provide: IMAGE_PROVIDERS, useFactory: buildImageProviders },

@@ -6,6 +6,8 @@ import {
   type CreateImageOutput,
   type ImageAspectRatio,
   type ImageNotGeneratedReason,
+  type ImageReference,
+  type ImageReferenceProblem,
   type LibraryGenerationDto,
 } from "@presencia/shared";
 import { safeName } from "./attachment-context.js";
@@ -114,12 +116,20 @@ function isProposalPart(
   return p.state === "output-available" && typeof p.output?.proposalId === "string";
 }
 
-/** Una propuesta que pasó el tope del turno: la tool no la registró. */
-function isLimitPart(part: UIMessage["parts"][number]): boolean {
+/**
+ * Una que la tool no registró: pasó el tope del turno, o pedía partir de una
+ * imagen que no estaba.
+ */
+function isUnregisteredPart(part: UIMessage["parts"][number]): boolean {
   if (part.type !== PART_TYPE) return false;
-  const p = part as { state?: unknown; output?: { proposalId?: unknown; limite?: unknown } };
+  const p = part as {
+    state?: unknown;
+    output?: { proposalId?: unknown; limite?: unknown; sinReferencia?: unknown };
+  };
   return (
-    p.state === "output-available" && p.output?.proposalId === null && p.output.limite === true
+    p.state === "output-available" &&
+    p.output?.proposalId === null &&
+    (p.output.limite === true || typeof p.output.sinReferencia === "string")
   );
 }
 
@@ -161,15 +171,20 @@ export function lastUserMessage(messages: UIMessage[]): { id: string; text: stri
  * (`propuestaAnterior`), con lo que propuso. Sin repetir: la misma llave en
  * dos mensajes (una directa rehecha) es la misma propuesta.
  */
-export function earlierProposalsIn(
-  messages: UIMessage[],
-): { proposalId: string; description: string; aspectRatio: ImageAspectRatio }[] {
+export function earlierProposalsIn(messages: UIMessage[]): {
+  proposalId: string;
+  description: string;
+  aspectRatio: ImageAspectRatio;
+  /** La imagen de la que parte, si alguna (pulido post-F12.7). */
+  reference?: ImageReference;
+}[] {
   const byId = new Map<string, Proposal>();
   for (const p of proposalsIn(messages)) if (!byId.has(p.proposalId)) byId.set(p.proposalId, p);
-  return [...byId.values()].map(({ proposalId, description, aspectRatio }) => ({
+  return [...byId.values()].map(({ proposalId, description, aspectRatio, reference }) => ({
     proposalId,
     description,
     aspectRatio,
+    ...(reference ? { reference } : {}),
   }));
 }
 
@@ -216,7 +231,7 @@ export function withLiveImages(
   return messages.map((message) => {
     if (
       !message.parts.some(
-        (part) => isProposalPart(part) || isLimitPart(part) || isEarlierGenerationPart(part),
+        (part) => isProposalPart(part) || isUnregisteredPart(part) || isEarlierGenerationPart(part),
       )
     ) {
       return message;
@@ -226,9 +241,9 @@ export function withLiveImages(
       parts: message.parts.map((part) => {
         // F12 PR11b: generar una propuesta anterior se lee en pasado; su
         // estado de hoy va en la línea de esa propuesta.
-        if (isLimitPart(part) || isEarlierGenerationPart(part)) {
-          const limit = part as UIMessage["parts"][number] & { output: CreateImageModelOutput };
-          return { ...limit, output: { ...limit.output, pasada: true } };
+        if (isUnregisteredPart(part) || isEarlierGenerationPart(part)) {
+          const past = part as UIMessage["parts"][number] & { output: CreateImageModelOutput };
+          return { ...past, output: { ...past.output, pasada: true } };
         }
         if (!isProposalPart(part)) return part;
         const { output } = part;
@@ -309,7 +324,33 @@ const NOT_GENERATED_TEXT: Record<ImageNotGeneratedReason, string> = {
   tope: 'no se generó: el creator ya tiene el máximo de imágenes generándose a la vez. Cuando termine una, que le dé "Generar"',
   error:
     'no se pudo empezar a generar por una falla nuestra. Que lo intente en un momento con "Generar"',
+  referencia:
+    "no se generó ni se cobró: la imagen de la que partía ya no está en este chat. Dile que la adjunte de nuevo",
 };
+
+/** Pulido post-F12.7: pedía partir de una imagen que no se encontró. */
+const NO_REFERENCE_TEXT: Record<ImageReferenceProblem, string> = {
+  "no-encontrada":
+    "No se registró ni se generó nada: no hay en este chat ninguna imagen con lo que pasaste en " +
+    "referencia (o no es una imagen, o ya se borró). Si sabes cuál es, llama otra vez con el id " +
+    "exacto que trae su línea. Si no, dile que no la encontraste y pídele que la adjunte de " +
+    "nuevo. No propongas otra desde cero en su lugar sin decírselo.",
+  "sin-imagen":
+    "No se registró ni se generó nada: la propuesta que pasaste en referencia no tiene una " +
+    "imagen lista de la cual partir. Si el creator quiere cambiarla, escribe la descripción " +
+    "nueva completa, sin referencia.",
+};
+
+/** De qué imagen parte una propuesta, para su línea (vacío si es de cero). */
+function referenceText(reference: ImageReference | undefined): string {
+  if (!reference) return "";
+  const which = reference.attachmentId
+    ? `la imagen que adjuntó el creator (id: ${reference.attachmentId})`
+    : "una imagen que ya se había generado aquí";
+  return reference.use === "edit"
+    ? ` Es una edición de ${which}: el generador la recibe y conserva lo que no se pidió cambiar.`
+    : ` Toma el estilo de ${which}: el generador la recibe como referencia.`;
+}
 
 /** F12 PR11b: lo que lee el modelo de generar una propuesta anterior. */
 function earlierGenerationForModel(output: EarlierGeneration & { pasada?: true }): string {
@@ -341,6 +382,11 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
   if (output.proposalId === null && "generaPropuesta" in output) {
     return earlierGenerationForModel(output);
   }
+  if (output.proposalId === null && "sinReferencia" in output) {
+    return output.pasada
+      ? "[En ese mensaje pediste una imagen a partir de otra que no se encontró: no se registró ni se generó.]"
+      : NO_REFERENCE_TEXT[output.sinReferencia];
+  }
   if (output.proposalId === null) {
     if (output.pasada) {
       return (
@@ -355,6 +401,7 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
     );
   }
   const description = safeName(output.description, 2000);
+  const from = referenceText(output.reference);
   if (!output.estado && output.directa && output.reusada) {
     // F12 PR11b: rehiciste la respuesta y la de este mensaje ya había salido.
     return (
@@ -371,7 +418,7 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
     // F12 PR11b: la directa de este turno. Nunca "lista": todavía se dibuja.
     return (
       `Imagen ${shortId(output.proposalId)} pedida por el creator y generándose ahora ` +
-      `(${output.aspectRatio}): "${description}". Todavía NO está lista: tarda un poco y ` +
+      `(${output.aspectRatio}): "${description}".${from} Todavía NO está lista: tarda un poco y ` +
       "aparece sola en la conversación cuando termine; se cobra de su cuota solo si sale " +
       "bien. No digas que ya la generaste, que ya está lista ni que ya está en su Biblioteca. " +
       "Él ya ve la descripción: no la repitas completa."
@@ -380,7 +427,7 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
   if (!output.estado && output.sinGenerar) {
     return (
       `Propuesta de imagen ${shortId(output.proposalId)} registrada (${output.aspectRatio}): ` +
-      `"${description}". Pidió generarla, pero ${NOT_GENERATED_TEXT[output.sinGenerar]}. ` +
+      `"${description}".${from} Pidió generarla, pero ${NOT_GENERATED_TEXT[output.sinGenerar]}. ` +
       'Quedó como propuesta con el botón "Generar". No digas que ya la generaste ni que ya ' +
       "está lista. Él ya ve la descripción: no la repitas completa."
     );
@@ -388,7 +435,7 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
   if (!output.estado) {
     return (
       `Propuesta de imagen ${shortId(output.proposalId)} registrada (${output.aspectRatio}): ` +
-      `"${description}". Todavía NO existe: el creator la ve en el chat con su descripción y ` +
+      `"${description}".${from} Todavía NO existe: el creator la ve en el chat con su descripción y ` +
       'el botón "Generar", y solo se genera (y se cobra de su cuota) si él le da clic. No digas ' +
       "que ya la generaste, que ya está lista ni que ya está en su Biblioteca. Él ya ve la " +
       "descripción: no la repitas completa."
@@ -402,7 +449,7 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
   ].filter(Boolean);
   return (
     `[Imagen que propusiste (id ${shortId(output.proposalId)}, ${output.aspectRatio}): ` +
-    `"${description}". Estado hoy: ${STATE_TEXT[output.estado]}.` +
+    `"${description}".${from} Estado hoy: ${STATE_TEXT[output.estado]}.` +
     versionsText(output.versiones, output.ultimoIntento) +
     `${edited.length > 0 ? ` Ojo: ${edited.join(", ")}.` : ""}]`
   );

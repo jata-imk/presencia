@@ -327,6 +327,34 @@ describe("TelegramSink", () => {
     }
   });
 
+  it("una que parte de otra imagen lo dice; la que no la encontró no se manda", async () => {
+    const api = apiFalsa();
+    const s = sink(api, "https://presencia.josetejero.com");
+    const { stream, push, end } = streamControlado();
+    const entrega = s.deliver(stream, {});
+    for (const [id, output] of [
+      [
+        "i1",
+        {
+          proposalId: "11111111-1111-4111-8111-111111111111",
+          description: "Quita el fondo",
+          aspectRatio: "4:5",
+          proposedAt: "2026-12-20T18:00:00.000Z",
+          reference: { use: "edit", attachmentId: "22222222-2222-4222-8222-222222222222" },
+        },
+      ],
+      ["i2", { proposalId: null, sinReferencia: "no-encontrada" }],
+    ] as const) {
+      push({ type: "tool-input-start", toolCallId: id, toolName: "crear_imagen" });
+      push({ type: "tool-output-available", toolCallId: id, output });
+    }
+    end();
+    await entrega;
+    const mandados = enviados(api);
+    expect(mandados).toHaveLength(1);
+    expect(mandados[0]).toContain("Quita el fondo\n\nA partir de tu imagen\n\nProporción: 4:5");
+  });
+
   it("una respuesta que solo trae la imagen no es una respuesta vacía", async () => {
     const api = apiFalsa();
     const s = sink(api);

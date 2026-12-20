@@ -43,6 +43,16 @@ export class AttachmentsRepository {
     return row;
   }
 
+  /** `findById` bloqueada `for key share`: lo mínimo que choca con borrarla (como `findForUse` en assets). */
+  async findForReference(tx: Tx, id: string): Promise<AttachmentRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(messageAttachments)
+      .where(eq(messageAttachments.id, id))
+      .for("key share");
+    return row;
+  }
+
   /** Varios por id, en la transacción del llamador (RLS: los ajenos no vienen). */
   findByIds(tx: Tx, ids: readonly string[]): Promise<AttachmentRow[]> {
     if (ids.length === 0) return Promise.resolve([]);

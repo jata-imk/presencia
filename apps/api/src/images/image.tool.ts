@@ -2,16 +2,21 @@ import { randomUUID } from "node:crypto";
 import { tool, type ToolSet } from "ai";
 import {
   CREATE_IMAGE_TOOL_NAME,
+  IMAGE_ASPECT_RATIOS,
   IMAGE_PROPOSALS_PER_TURN,
   createImageInputSchema,
+  normalizeAttachmentRef,
   type CreateImageOutput,
   type ImageAspectRatio,
   type ImageNotGeneratedReason,
+  type ImageReference,
+  type ImageReferenceProblem,
   type LibraryGenerationDto,
   type LibraryGenerationStatus,
 } from "@presencia/shared";
 import { imageProposalForModel, type CreateImageModelOutput } from "../chat/image-context.js";
 import { directRequestId, quoteAppearsIn } from "./direct-quote.js";
+import { nearestAspect } from "./image-fit.js";
 
 // F12 PR11a-2b (ADR-026, addendum "proponer no es ejecutar"): la tool
 // `crear_imagen`. Por defecto PROPONE una imagen suelta: lo que devuelve
@@ -37,6 +42,13 @@ import { directRequestId, quoteAppearsIn } from "./direct-quote.js";
 // - la cuota y el tope de 3 en vuelo los revisa el motor (`direct`).
 // Lo que no pasa queda como propuesta, con `sinGenerar`, y el modelo lo dice.
 //
+// Pulido post-F12.7 (ADR-026, addendum "la imagen de la que parte"): `referencia`.
+// El creator adjunta una foto y pide «quítale el fondo», o «algo de este
+// estilo», y el generador tiene que recibir ESA imagen. El modelo dice cuál por
+// su id, nunca sus bytes; aquí se resuelve contra este chat. Si no está, no hay
+// propuesta ni cobro y el modelo se entera (`sinReferencia`): dibujar de cero
+// sin decirlo era justo el error.
+//
 // Sin Nest ni `env`: la suite cultural la importa tal cual, con un `direct`
 // falso. Los topes se cuentan en el closure: un build por turno, como
 // leer_enlace.
@@ -49,7 +61,7 @@ import { directRequestId, quoteAppearsIn } from "./direct-quote.js";
 /** Lo que contesta el motor al pedir una directa. Nunca un error lanzado. */
 export type DirectImageResult =
   | { kind: "started" | "reused"; generation: Pick<LibraryGenerationDto, "status"> }
-  | { kind: "quota" | "full" | "error" };
+  | { kind: "quota" | "full" | "error" | "reference-gone" };
 
 /** Quien genera la directa: el motor en producción, un falso en la suite. */
 export interface DirectImageRequester {
@@ -66,6 +78,11 @@ export interface DirectImageRequester {
      * mensaje que se rehace: el modelo pudo escribirla distinta).
      */
     keepRequested: boolean;
+    /**
+     * La imagen de la que parte (null = de cero). Con `keepRequested` manda la
+     * que ya guardó la propuesta.
+     */
+    reference: ImageReference | null;
   }): Promise<DirectImageResult>;
   /**
    * Las propuestas del chat que ya se mandaron a generar (van o salieron)
@@ -87,6 +104,18 @@ export interface EarlierProposal {
    * otra descripción" (image-context.ts), así que copiarlo también es ESA.
    */
   generated?: { description: string; aspectRatio: ImageAspectRatio };
+  /** La imagen de la que parte, si alguna. */
+  reference?: ImageReference;
+  /** Su imagen de hoy (la versión elegida), si tiene: de ella puede partir otra. */
+  image?: { assetId: string; aspectRatio: ImageAspectRatio };
+}
+
+/** Un adjunto enviado en el chat, con lo que la tool necesita para partir de él. */
+export interface ReferenceAttachment {
+  id: string;
+  kind: string;
+  width: number | null;
+  height: number | null;
 }
 
 export interface CreateImageToolOptions {
@@ -96,6 +125,14 @@ export interface CreateImageToolOptions {
   earlier: readonly EarlierProposal[];
   /** Sin él, la tool solo propone. */
   direct: DirectImageRequester | null;
+  /** Busca un adjunto de ESTE chat por su id o su nombre. Sin él, solo se parte de imágenes generadas. */
+  findAttachment?: (ref: string) => Promise<ReferenceAttachment | null>;
+}
+
+/** La imagen de partida, ya encontrada, con la proporción que le queda. */
+interface FoundReference {
+  target: { attachmentId: string } | { assetId: string };
+  aspectRatio: ImageAspectRatio | null;
 }
 
 /**
@@ -106,10 +143,14 @@ const REUSE_NEW: readonly LibraryGenerationStatus[] = ["generating", "done", "de
 /** Generar una propuesta anterior: borrada sí se vuelve a generar (el creator la pide otra vez). */
 const REUSE_EARLIER: readonly LibraryGenerationStatus[] = ["generating", "done"];
 
-const notStarted: Record<"quota" | "full" | "error", ImageNotGeneratedReason> = {
+const notStarted: Record<
+  Exclude<DirectImageResult["kind"], "started" | "reused">,
+  ImageNotGeneratedReason
+> = {
   quota: "cuota",
   full: "tope",
   error: "error",
+  "reference-gone": "referencia",
 };
 
 /** La propuesta anterior que cita el modelo: su id corto (o entero), sin ambigüedad. */
@@ -147,7 +188,11 @@ function isSameImage(
   previous: EarlierProposal,
   descripcion: string,
   proporcion: ImageAspectRatio,
+  reference: ImageReference | null,
 ): boolean {
+  // Partir de otra imagen que la suya es otra imagen. Sin decirlo, vale la
+  // suya: "¿me la das?" no tiene por qué repetir de qué foto salía.
+  if (reference && !sameReference(previous.reference, reference)) return false;
   const asked = comparable(descripcion);
   // La que propuso y, si se editó en la web, la que se generó: el modelo pudo
   // copiar cualquiera de las dos (review del PR).
@@ -162,23 +207,61 @@ function isSameImage(
   });
 }
 
+function sameReference(a: ImageReference | undefined, b: ImageReference): boolean {
+  return a?.use === b.use && a.attachmentId === b.attachmentId && a.assetId === b.assetId;
+}
+
 export function buildCreateImageTool(
   options: CreateImageToolOptions = { chatId: "", userMessage: null, earlier: [], direct: null },
 ): ToolSet {
-  const { chatId, userMessage, earlier, direct } = options;
+  const { chatId, userMessage, earlier, direct, findAttachment } = options;
   let proposals = 0;
   let directs = 0;
 
-  /** Lo que impide generar ya `target`, antes de llamar al motor. */
+  /**
+   * La imagen que nombra el modelo: una generada en el chat (por el id corto de
+   * su propuesta) o un adjunto suyo. No se adivina: si no está, se dice.
+   */
+  const findReference = async (ref: string): Promise<FoundReference | ImageReferenceProblem> => {
+    const wanted = normalizeAttachmentRef(ref);
+    const proposal = findEarlier(earlier, wanted);
+    if (proposal) {
+      const { image } = proposal;
+      return image
+        ? { target: { assetId: image.assetId }, aspectRatio: image.aspectRatio }
+        : "sin-imagen";
+    }
+    const attachment = await findAttachment?.(wanted).catch((error: unknown) => {
+      console.error("[images] no se pudo buscar la imagen de partida:", error);
+      return null;
+    });
+    if (attachment?.kind !== "image") return "no-encontrada";
+    const { id, width, height } = attachment;
+    return {
+      target: { attachmentId: id },
+      aspectRatio: width && height ? nearestAspect(width, height, IMAGE_ASPECT_RATIOS) : null,
+    };
+  };
+
+  /**
+   * Lo que impide generar ya `target`, antes de llamar al motor. Aparta la única
+   * directa del mensaje antes de esperar nada: el modelo puede llamar la tool
+   * dos veces en el mismo paso, y las dos pasaban la revisión. Como comparten
+   * la llave del mensaje, se decía que iban dos y salía una.
+   */
   const blockedBy = async (
     pedido: string | undefined,
     target: string,
   ): Promise<ImageNotGeneratedReason | null> => {
     if (!pedido || !userMessage || !quoteAppearsIn(pedido, userMessage.text)) return "cita";
     if (directs >= 1) return "una-por-mensaje";
+    directs += 1;
     // Rehecha: otra imagen ya salió de este mensaje. La misma no cuenta (se reusa).
     const started = (await direct?.startedForMessage?.().catch(() => [])) ?? [];
-    if (started.some((id) => id !== target)) return "una-por-mensaje";
+    if (started.some((id) => id !== target)) {
+      directs -= 1;
+      return "una-por-mensaje";
+    }
     return null;
   };
 
@@ -198,14 +281,39 @@ export function buildCreateImageTool(
         "una imagen que ya propusiste tal cual, pasa su id en propuestaAnterior y copia su " +
         "descripción y su proporción. Si te pide cambiarle algo, es una imagen nueva: escribe " +
         "la descripción nueva y no pases propuestaAnterior. Una por mensaje. Si solo " +
-        "la menciona o te pide ideas, propón sin generarAhora.",
+        "la menciona o te pide ideas, propón sin generarAhora. " +
+        "Si la imagen parte de otra (una foto que adjuntó, o una que ya se generó aquí), pasa " +
+        "SIEMPRE su id en referencia: sin él, el generador no la recibe y dibuja otra desde " +
+        "cero. usoReferencia es editar para cambiarle algo a esa imagen, y entonces la " +
+        "descripción dice solo qué cambiar («Quita el fondo y deja un fondo blanco liso»); es " +
+        "inspirar para otra escena con su estilo, y entonces la descripción dice qué se debe " +
+        "ver en la escena nueva, sin describir la imagen de partida (su lugar, sus textos, sus " +
+        "objetos): el generador ya la ve. Al editar se conserva la proporción de esa imagen; si el creator pidió otra, pon " +
+        "cambiarProporcion. Solo se puede partir de una imagen.",
       inputSchema: createImageInputSchema,
       execute: async (
-        { descripcion, proporcion, generarAhora, pedido, propuestaAnterior },
+        {
+          descripcion,
+          proporcion,
+          generarAhora,
+          pedido,
+          propuestaAnterior,
+          referencia,
+          usoReferencia,
+          cambiarProporcion,
+        },
         { abortSignal },
       ): Promise<CreateImageOutput> => {
         abortSignal?.throwIfAborted();
         const wantsNow = generarAhora === true && direct !== null;
+
+        // La imagen de partida, antes que nada: si no está, no hay propuesta.
+        // No gasta el tope del mensaje, así el modelo puede corregir el id.
+        const found = referencia ? await findReference(referencia) : null;
+        if (typeof found === "string") return { proposalId: null, sinReferencia: found };
+        const reference: ImageReference | null = found
+          ? { use: usoReferencia === "inspirar" ? "inspire" : "edit", ...found.target }
+          : null;
 
         // Generar una propuesta que ya hizo: el bloque es el de esa propuesta,
         // y este part no abre otro. Solo si es ESA tal cual: con otra
@@ -213,18 +321,19 @@ export function buildCreateImageTool(
         // el de antes queda como estaba.
         const named =
           wantsNow && propuestaAnterior ? findEarlier(earlier, propuestaAnterior) : null;
-        const previous = named && isSameImage(named, descripcion, proporcion) ? named : null;
+        const previous =
+          named && isSameImage(named, descripcion, proporcion, reference) ? named : null;
         if (previous) {
           const reason = await blockedBy(pedido, previous.proposalId);
           if (reason)
             return { proposalId: null, generaPropuesta: previous.proposalId, sinGenerar: reason };
-          directs += 1;
           const result = await direct!.request({
             requestId: previous.proposalId,
             description: previous.description,
             aspectRatio: previous.aspectRatio,
             reuse: REUSE_EARLIER,
             keepRequested: true,
+            reference: previous.reference ?? null,
           });
           if (result.kind === "started" || result.kind === "reused") {
             return {
@@ -240,13 +349,24 @@ export function buildCreateImageTool(
           };
         }
 
+        // Dijo cómo usar una imagen y no cuál: es el mismo hueco.
+        if (usoReferencia && !reference) {
+          return { proposalId: null, sinReferencia: "no-encontrada" };
+        }
+
         if (proposals >= IMAGE_PROPOSALS_PER_TURN) return { proposalId: null, limite: true };
         proposals += 1;
+        // Al editar, la proporción de la imagen: el modelo no sabe sus medidas,
+        // y una foto que solo se quería retocar salía reencuadrada.
+        const aspectRatio =
+          (reference?.use === "edit" && !cambiarProporcion ? found?.aspectRatio : null) ??
+          proporcion;
         const proposal = (proposalId: string) => ({
           proposalId,
           description: descripcion,
-          aspectRatio: proporcion,
+          aspectRatio,
           proposedAt: new Date().toISOString(),
+          ...(reference ? { reference } : {}),
         });
         if (!wantsNow) return proposal(randomUUID());
         // Nombró una propuesta que no existe (o no se distingue): no se
@@ -259,13 +379,13 @@ export function buildCreateImageTool(
         const requestId = userMessage ? directRequestId(chatId, userMessage.id) : randomUUID();
         const reason = await blockedBy(pedido, requestId);
         if (reason) return { ...proposal(randomUUID()), sinGenerar: reason };
-        directs += 1;
         const result = await direct.request({
           requestId,
           description: descripcion,
-          aspectRatio: proporcion,
+          aspectRatio,
           reuse: REUSE_NEW,
           keepRequested: false,
+          reference,
         });
         if (result.kind === "started" || result.kind === "reused") {
           // Rehecha: la de este mensaje ya terminó. Si no, decir "generando"
@@ -276,6 +396,11 @@ export function buildCreateImageTool(
           const reusada =
             status === "done" ? "lista" : status === "deleted" ? "eliminada" : undefined;
           return { ...proposal(requestId), directa: true, ...(reusada ? { reusada } : {}) };
+        }
+        // Se borró entre que se encontró y que se pidió: una propuesta que ya
+        // no se puede generar no se deja en el chat.
+        if (result.kind === "reference-gone") {
+          return { proposalId: null, sinReferencia: "no-encontrada" };
         }
         // Quedó como propuesta con la misma llave: su "Generar" pide esta.
         return { ...proposal(requestId), sinGenerar: notStarted[result.kind] };

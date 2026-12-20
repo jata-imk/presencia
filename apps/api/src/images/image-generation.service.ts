@@ -33,6 +33,7 @@ import {
   type LibraryGenerationDto,
   type LibraryGenerationStatus,
   type PublicationCardDto,
+  type ImageReference,
   jobGenerator,
   requestedGenerator,
 } from "@presencia/shared";
@@ -40,6 +41,7 @@ import { AiUsageService } from "../ai/ai-usage.service.js";
 import type { DirectImageResult } from "./image.tool.js";
 import type { AssetMetadata } from "../assets/assets.repository.js";
 import { AssetsService } from "../assets/assets.service.js";
+import { AttachmentsService } from "../attachments/attachments.service.js";
 import { BrandVoiceRepository } from "../brand-voice/brand-voice.repository.js";
 import { NOT_EDITABLE_MESSAGE } from "../cards/card-media.service.js";
 import {
@@ -64,7 +66,12 @@ import {
 } from "./image-generations.repository.js";
 import { generatorOfSlot, isStale, toLibraryGeneration } from "./library-generation.js";
 import { CHAT_ORIGIN, LIBRARY_ORIGIN, isLooseOrigin } from "./origins.js";
-import { composeEditPrompt, composeImagePrompt } from "./image-prompt.js";
+import { composeEditPrompt, composeImagePrompt, composeInspiredPrompt } from "./image-prompt.js";
+import {
+  ImageReferenceGoneException,
+  referenceOfOutput,
+  referenceOfRow,
+} from "./image-reference.js";
 import {
   IMAGE_PROVIDERS,
   type ImageProvider,
@@ -206,6 +213,7 @@ export class ImageGenerationService {
     @Inject(CardsRepository) private readonly cards: CardsRepository,
     @Inject(ImageGenerationsRepository) private readonly generations: ImageGenerationsRepository,
     @Inject(AssetsService) private readonly assets: AssetsService,
+    @Inject(AttachmentsService) private readonly attachments: AttachmentsService,
     @Inject(CreditsService) private readonly credits: CreditsService,
     @Inject(AiUsageService) private readonly aiUsage: AiUsageService,
     @Inject(BrandVoiceRepository) private readonly brandVoice: BrandVoiceRepository,
@@ -413,11 +421,18 @@ export class ImageGenerationService {
    * chat y su propuesta. El candado es por propuesta: el doble click y la
    * otra pestaña reciben la que ya va; otra propuesta del mismo chat (o la de
    * Biblioteca) puede ir a la vez.
+   *
+   * Pulido post-F12.7: si la propuesta parte de otra imagen, cada camino que
+   * la genera («Generar», «Reintentar», «Otra versión», «Con otro generador»,
+   * el botón de Telegram) la repite, y la busca este servicio
+   * (`storedReference`), no quien llama. Solo la directa nueva la pasa en
+   * `reference` (null = de cero): su mensaje todavía no se guarda.
    */
   async requestFromChat(
     userId: string,
     chatId: string,
     body: GenerateChatImageBody,
+    reference?: ImageReference | null,
   ): Promise<LibraryGenerationDto> {
     await this.assertChatOwned(userId, chatId);
     // Sin estilo: en el chat no hay selector, va el de la voz (spec §4).
@@ -425,8 +440,41 @@ export class ImageGenerationService {
       userId,
       { description: body.description, aspectRatio: body.aspectRatio, generator: body.generator },
       { kind: CHAT_ORIGIN, chatId, requestId: body.requestId },
-      body.newVersion === true,
+      {
+        newVersion: body.newVersion === true,
+        reference:
+          reference === undefined
+            ? () => this.storedReference(userId, chatId, body)
+            : () => Promise.resolve(reference),
+      },
     );
+  }
+
+  /**
+   * Pulido post-F12.7: la imagen de la que parte una propuesta del chat; null
+   * si se dibuja de cero. Primero lo que guardó el part, que es lo que el
+   * bloque enseña; si su mensaje aún no se guarda, la última generación. Si el
+   * bloque dice que parte de otra y aquí no aparece, no se adivina: 409. Una
+   * que se borró es un 410.
+   */
+  private async storedReference(
+    userId: string,
+    chatId: string,
+    body: GenerateChatImageBody,
+  ): Promise<ImageReference | null> {
+    const { output, latest } = await this.dbService.runWithTenant(userId, async (tx) => ({
+      output: await this.generations.proposalOutput(tx, chatId, body.requestId),
+      latest: await this.generations.latestForRequest(tx, chatId, body.requestId),
+    }));
+    const stored = output ? referenceOfOutput(output) : latest ? referenceOfRow(latest) : "none";
+    if (stored === "gone") throw new ImageReferenceGoneException();
+    if (stored !== "none") return stored;
+    if (body.withReference) {
+      throw new ConflictException(
+        "Espera a que termine la respuesta y vuelve a intentarlo: todavía no encontramos la imagen de la que parte.",
+      );
+    }
+    return null;
   }
 
   /**
@@ -469,6 +517,9 @@ export class ImageGenerationService {
    * web antes del clic, o elegir otro generador), o con `body` si no (la
    * directa de un mensaje que se rehace: reenviar el texto que el filtro ya
    * rechazó no sirve).
+   *
+   * `reference`: la imagen de la que parte una directa nueva. Una propuesta
+   * anterior (`keepRequested`) usa la suya, que ya está guardada.
    */
   async requestDirect(
     userId: string,
@@ -476,6 +527,7 @@ export class ImageGenerationService {
     body: GenerateChatImageBody,
     reuse: readonly LibraryGenerationStatus[],
     keepRequested: boolean,
+    reference: ImageReference | null = null,
   ): Promise<DirectImageResult> {
     try {
       const current = await this.currentForProposal(userId, chatId, body.requestId);
@@ -493,6 +545,7 @@ export class ImageGenerationService {
               generator: this.providerFor(current.generator) ? current.generator : 1,
             }
           : body,
+        keepRequested ? undefined : reference,
       );
       return { kind: "started", generation };
     } catch (error) {
@@ -500,6 +553,7 @@ export class ImageGenerationService {
         return { kind: "quota" };
       }
       if (error instanceof ChatImageCapException) return { kind: "full" };
+      if (error instanceof ImageReferenceGoneException) return { kind: "reference-gone" };
       if (error instanceof ConflictException) {
         // "Acaba de terminar": otro pedido de la misma propuesta ganó. Si va
         // o ya salió, es esa; si terminó mal, no hay tope que decir.
@@ -614,7 +668,14 @@ export class ImageGenerationService {
     userId: string,
     body: GenerateLibraryImageBody,
     origin: LooseOrigin,
-    newVersion = false,
+    {
+      newVersion = false,
+      reference: findReference,
+    }: {
+      newVersion?: boolean;
+      /** La imagen de la que parte, si alguna. Se busca solo si de verdad se va a pedir otra. */
+      reference?: () => Promise<ImageReference | null>;
+    } = {},
   ): Promise<LibraryGenerationDto> {
     const generator = body.generator ?? 1;
     const provider = this.requireProvider(generator);
@@ -627,9 +688,7 @@ export class ImageGenerationService {
     const voice = await this.dbService.runWithTenant(userId, (tx) =>
       this.brandVoice.findForChat(tx, origin.kind === CHAT_ORIGIN ? origin.chatId : null),
     );
-    const style = body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id;
     const description = body.description.trim();
-    const prompt = composeImagePrompt(description, voice ?? null, style);
     const findPending = (tx: Tx) =>
       origin.kind === CHAT_ORIGIN
         ? this.generations.findChatPending(tx, origin.chatId, origin.requestId)
@@ -656,6 +715,19 @@ export class ImageGenerationService {
     const existing = await this.dbService.runWithTenant(userId, answerable);
     if (existing) return toLibraryGeneration(existing);
 
+    const reference = (await findReference?.()) ?? null;
+    const isEdit = reference?.use === "edit";
+    // Con una imagen de partida, el estilo es el de ella y no el de la voz: no
+    // se guarda ninguno, como en una edición de card.
+    const style = reference
+      ? null
+      : (body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id);
+    const prompt = isEdit
+      ? composeEditPrompt(description)
+      : reference
+        ? composeInspiredPrompt(description, voice ?? null)
+        : composeImagePrompt(description, voice ?? null, style ?? undefined);
+
     // El gate ANTES de escribir nada, como en la card: contesta 402 sin dejar
     // fila. Si al final gana otro request, no se cobró nada de más: `spend`
     // corre solo al entregar.
@@ -670,6 +742,16 @@ export class ImageGenerationService {
       // esta tabla); después de `expireStaleLoose` se trababa con él.
       if (origin.kind === CHAT_ORIGIN && !(await this.generations.lockChat(tx, origin.chatId))) {
         return "gone" as const;
+      }
+      // La imagen de partida, bloqueada contra su borrado hasta que la fila la
+      // apunte. Después del chat (borrarlo se lleva sus adjuntos) y antes de
+      // tocar filas de generación (borrar de Biblioteca bloquea la imagen y
+      // luego les pone el SET NULL): los dos órdenes de los borrados.
+      if (reference && origin.kind === CHAT_ORIGIN) {
+        const there = reference.attachmentId
+          ? await this.attachments.lockSentImage(tx, reference.attachmentId, origin.chatId)
+          : Boolean(await this.assets.findForUse(tx, reference.assetId!));
+        if (!there) return "no-reference" as const;
       }
       // Una pendiente muerta (el worker se reinició a la mitad) ocuparía el
       // candado para siempre: se da por fallida antes de intentar la nueva.
@@ -696,16 +778,22 @@ export class ImageGenerationService {
         {
           userId,
           batchId,
-          kind: "generate",
+          // Editar una imagen del chat es una edición como la de una card:
+          // Biblioteca la une al historial de la imagen de la que salió. Una
+          // inspirada es otra escena y no es versión de nada (Jose, 2026-12-20).
+          kind: isEdit ? "edit" : "generate",
           providerSlot: String(generator),
           provider: provider.provider,
           model: provider.modelName,
           prompt,
+          // También en una edición: es lo que el bloque del chat muestra y repite.
           description,
           style,
           slideId: null,
-          instruction: null,
-          parentAssetId: null,
+          instruction: isEdit ? description : null,
+          parentAssetId: reference?.assetId ?? null,
+          referenceUse: reference?.use ?? null,
+          referenceAttachmentId: reference?.attachmentId ?? null,
           aspectRatio: body.aspectRatio,
         },
         origin,
@@ -715,6 +803,7 @@ export class ImageGenerationService {
     });
 
     if (started === "gone") throw new NotFoundException("No encontramos ese chat.");
+    if (started === "no-reference") throw new ImageReferenceGoneException();
     if (started === "full") throw new ChatImageCapException();
     if (started && "existing" in started) return toLibraryGeneration(started.existing);
     if (!started) {
@@ -1058,18 +1147,17 @@ export class ImageGenerationService {
     const { aspectRatio } = target;
     const task = row.kind === "edit" ? "image_edit" : "image_generate";
 
-    // Una edición manda la imagen de partida. Sin ella no hay edición posible,
-    // y se falla antes de pagarle al generador.
+    // Una edición manda la imagen de partida, y también la del chat que se
+    // inspira en otra. Sin ella no hay nada que editar, y se falla antes de
+    // pagarle al generador: dibujar de cero sería entregar (y cobrar) otra
+    // imagen de la que se pidió.
     let reference: ReferenceImage | undefined;
     let parentAlt: string | undefined;
-    if (row.parentAssetId) {
+    if (row.parentAssetId || row.referenceUse) {
       try {
-        const parent = await this.dbService.runWithTenant(userId, (tx) =>
-          this.assets.find(tx, row.parentAssetId!),
-        );
-        if (!parent) throw new Error(`no existe el asset ${row.parentAssetId}`);
-        reference = { data: await this.assets.readBytes(parent), mediaType: parent.mimeType };
-        parentAlt = (parent.metadata as AssetMetadata).alt;
+        const loaded = await this.loadReference(userId, row);
+        reference = loaded.image;
+        parentAlt = loaded.alt;
       } catch (error) {
         console.error(`[images] no se pudo leer la imagen de referencia de ${row.id}:`, error);
         await settleRow({ status: "failed", errorMessage: messageOf(error) });
@@ -1136,8 +1224,10 @@ export class ImageGenerationService {
       const data = await fitToAspect(result.data, aspectRatio);
       // El texto alternativo nace de lo que se pidió: la descripción al
       // generar; al editar, el de la imagen de partida, que la edición no
-      // cambia de tema.
-      const alt = row.kind === "edit" ? (parentAlt ?? target.alt) : target.alt;
+      // cambia de tema. En el chat, sin ese alt no hay ninguno: la descripción
+      // de una edición es la orden («quita el fondo»), no lo que se ve.
+      const alt =
+        row.kind === "edit" ? (parentAlt ?? (loose ? undefined : target.alt)) : target.alt;
       const stored = await this.assets.storeImage({
         userId,
         cardId: target.cardId,
@@ -1187,6 +1277,33 @@ export class ImageGenerationService {
       await settleRow({ status: "failed", errorMessage: messageOf(error), ran });
       return { status: "failed" };
     }
+  }
+
+  /**
+   * La imagen de partida de una fila, con el alt que hereda una edición. Lanza
+   * si ya no está: quien llama liquida la fila sin cobro.
+   */
+  private async loadReference(
+    userId: string,
+    row: ImageGenerationRow,
+  ): Promise<{ image: ReferenceImage; alt: string | undefined }> {
+    if (row.referenceAttachmentId && row.chatId) {
+      const sent = await this.attachments.sentImage(userId, row.referenceAttachmentId, row.chatId);
+      if (!sent) throw new Error(`no existe el adjunto ${row.referenceAttachmentId}`);
+      return {
+        image: { data: sent.data, mediaType: sent.mediaType },
+        alt: sent.description ?? undefined,
+      };
+    }
+    if (!row.parentAssetId) throw new Error("la imagen de partida se borró");
+    const parent = await this.dbService.runWithTenant(userId, (tx) =>
+      this.assets.find(tx, row.parentAssetId!),
+    );
+    if (!parent) throw new Error(`no existe el asset ${row.parentAssetId}`);
+    return {
+      image: { data: await this.assets.readBytes(parent), mediaType: parent.mimeType },
+      alt: (parent.metadata as AssetMetadata).alt,
+    };
   }
 
   /** El generador N de la lista (1 = el principal); null si no existe. Lo viejo lo traduce generatorOfSlot. */
