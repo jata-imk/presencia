@@ -412,9 +412,15 @@ Primero en **dev** y, ya probado, en **prod**. En cada stack, desde su carpeta y
 
 La migración `0048` crea `memory_chunks` vacía. Desde el deploy, cada respuesta nueva se indexa sola (job `memory.index`), pero los chats que ya existían no. Para que la memoria los encuentre, Jose corre el script una vez **desde su máquina**, como las migraciones: con el túnel al 5435 y la base y las keys de prod en las variables de la shell, que ganan sobre el `.env`:
 
-```bash
+```powershell
+$env:APP_DATABASE_URL = "postgres://presencia_app:<contraseña>@localhost:5435/presencia"
 pnpm --filter @presencia/api memoria:reindexar
+Remove-Item Env:APP_DATABASE_URL
 ```
+
+- **Es `APP_DATABASE_URL`, no `DATABASE_URL`** (esa es la de las migraciones). Si solo se cambia la otra, el script corre contra dev sin quejarse.
+- La primera línea que imprime es la base: en prod tiene que decir `localhost:5435`. Si dice `5434`, es dev: `Ctrl+C`.
+- Las keys de los modelos que falten salen del `.env`. Para usar las de prod, se ponen igual, con `$env:`.
 
 - Imprime cuántos intercambios indexó por usuario. Es idempotente: correrlo otra vez solo indexa lo que falte. Sirve también si el worker estuvo caído y se quedaron respuestas sin indexar.
 - Cuesta centavos: ~500 tokens por intercambio a $0.15/M.
@@ -424,8 +430,10 @@ pnpm --filter @presencia/api memoria:reindexar
 
 La migración `0079` crea `memory_entries` vacía. Desde el deploy, cada chat que se queda quieto se lee solo (job `memory.distill`), pero los que ya existían no, hasta que alguien les vuelva a escribir. Igual que arriba, Jose corre esto una vez desde su máquina:
 
-```bash
+```powershell
+$env:APP_DATABASE_URL = "postgres://presencia_app:<contraseña>@localhost:5435/presencia"
 pnpm --filter @presencia/api memoria:destilar
+Remove-Item Env:APP_DATABASE_URL
 ```
 
 - **Con las migraciones hasta la `0082`:** traen la pantalla donde el creator lee y corrige lo que se anotó (Configuración › Voz de marca › Memoria). Antes de ella no se corre.

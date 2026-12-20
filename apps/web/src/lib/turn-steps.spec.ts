@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type {
   ReadLinkOutput,
+  UpdateMemoryOutput,
   ViewAttachmentOutput,
   ViewFolderFileOutput,
   WebSearchOutput,
 } from "@presencia/shared";
-import type { CardToolPart, ViewToolPart, WebToolPart } from "./chat-types.js";
+import type {
+  CardToolPart,
+  MemoryUpdateToolPart,
+  ViewToolPart,
+  WebToolPart,
+} from "./chat-types.js";
 import {
   domainOfUrl,
   stepsExpandable,
@@ -511,5 +517,57 @@ describe("domainOfUrl", () => {
     expect(domainOfUrl("http://127.0.0.1:8080/admin?token=abc")).toBe("127.0.0.1");
     expect(domainOfUrl("http://localhost:3000/x")).toBe("localhost");
     expect(domainOfUrl("no es una url")).toBe("la página");
+  });
+});
+
+describe("F12.7 PR7b: cambiar la memoria", () => {
+  const memory = (
+    output: UpdateMemoryOutput,
+    state: MemoryUpdateToolPart["state"] = "output-available",
+  ) =>
+    ({
+      type: "tool-actualizar_memoria",
+      toolCallId: "m1",
+      state,
+      input: { entrada: "a1b2c3d4", texto: "Abre a las 9", pedido: "sí" },
+      output,
+    }) as unknown as MemoryUpdateToolPart;
+  const cambiada = memory({ estado: "cambiada", ahora: "Abre a las 9" });
+
+  it("dice qué quedó, y con un borrador los cuenta juntos", () => {
+    expect(stepsHeader(turnSteps([cambiada], false))).toEqual({
+      state: "done",
+      label: "Actualicé tu memoria: Abre a las 9",
+    });
+    expect(stepsHeader(turnSteps([cambiada, card()], false))?.label).toBe(
+      "Creé 1 borrador y actualicé tu memoria",
+    );
+  });
+
+  it("si ya decía eso, no dice que la cambió", () => {
+    const igual = memory({ estado: "igual", ahora: "Abre a las 9" });
+    expect(stepsHeader(turnSteps([igual], false))).toEqual({
+      state: "done",
+      label: "Tu memoria ya dice: Abre a las 9",
+    });
+    expect(stepsHeader(turnSteps([igual, card()], false))?.label).toBe("Creé 1 borrador");
+  });
+
+  it("en curso, detenida y sin poder", () => {
+    const sinOutput = memory({ estado: "error" }, "input-available");
+    expect(turnSteps([sinOutput], true)[0]).toMatchObject({
+      state: "live",
+      text: "Actualizando tu memoria…",
+    });
+    expect(stepsHeader(turnSteps([sinOutput], false))).toEqual({
+      state: "stop",
+      label: "Se detuvo mientras actualizaba tu memoria",
+    });
+    for (const part of [memory({ estado: "error" }), memory({ estado: "error" }, "output-error")]) {
+      expect(stepsHeader(turnSteps([part], false))).toEqual({
+        state: "fail",
+        label: "No pude actualizar tu memoria",
+      });
+    }
   });
 });

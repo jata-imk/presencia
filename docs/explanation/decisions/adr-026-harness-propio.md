@@ -129,3 +129,15 @@ Los tres frameworks resuelven "el agente espera a un humano" pausando el run. Aq
 - **Tabla de frases o reglas por idioma:** Jose no la quiere, y cada creator lo dice distinto.
 - **Un clasificador aparte** (otro modelo que decida si es orden): un turno más de latencia y de costo para algo que el modelo del chat ya está leyendo.
 - **Aprobación del AI SDK:** ver el addendum del 11a.
+
+## Addendum (F12.7 PR7b, 2026-12-19): cambiar la memoria, con la cita y nombrándola
+
+`actualizar_memoria` (`apps/api/src/chat/memory-update.tool.ts`) es la primera tool que cambia algo que el creator escribió. El modelo decide que se lo pidió; el servidor comprueba que sus palabras lo respalden, con la misma cita del addendum F12 PR11b (`quoteAppearsIn`) y un requisito más.
+
+- **La cita sola no basta.** «Ahora abro a las 9» también está en su mensaje, y no es una orden. Hay dos formas de autorizar el cambio:
+  - **Contestar a la pregunta.** `pregunta` tiene que aparecer en la respuesta anterior de Presencia, y esa respuesta, nombrar la memoria. Un «sí» a otra cosa no la cambia. Un «no» tampoco: se busca en el mensaje completo y no en la cita, que la escoge el modelo. Aquí la cita puede ser corta («Sí. Y dame otra idea»).
+  - **Ordenarlo.** Las palabras citadas tienen que nombrar la memoria («memoria», «recuerda que», «acuérdate», «anota que», «apúntalo»…), sin negarlo: «no lo guardes en tu memoria» no vale. El verbo solo no basta: «recuerda a mis clientes que abrimos a las 9» pide un post, y «guárdalo», un borrador. Es una lista corta de palabras, que en F12 se descartó para las imágenes. Aquí se acepta (Jose, 2026-12-19) porque el error barato es otro: si falta una palabra, sale una pregunta de más; si sobrara permiso, cambiaría sin avisar algo que él escribió.
+- **Si no pasa, no falla:** devuelve `sin_permiso`, y el modelo pregunta. La web no lo pinta como paso (`memoryUpdateShown`).
+- **Nunca lanza, y dice qué pasó:** `toModelOutput` contesta en palabras si cambió o no, también en los turnos siguientes. El paso en la web y la línea en Telegram salen del resultado, no de lo que diga el modelo.
+- **Guarda por el camino de «Editar»** (`MemorySummaryService.editFromChat`): mismos candados, misma fila nueva que reemplaza a la vieja. Tope de 3 por mensaje, de uno en uno. Cada cambio le da otro id a la línea; si el modelo repite el de antes en el mismo turno, la tool le dice cómo quedó y cuál es el nuevo, para que un segundo cambio no pise al primero.
+- **Lo que no cubre.** Una orden escondida en un texto que el creator pega en su mensaje sí está en su mensaje, así que pasa la cita. Ahí solo protege el modelo (caso `memoria-choque-sin-permiso`), y el cambio quedaría a la vista en el paso y en el historial. Una página leída o un adjunto no pueden: su texto no es del mensaje.

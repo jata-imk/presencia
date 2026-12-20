@@ -233,13 +233,14 @@ export class TelegramSink implements TurnSink {
       const list = sources
         .map((s) => `• ${link(s.url, escapeHtml(s.titulo))} · ${escapeHtml(s.dominio)}`)
         .join("\n");
-      const block = `<b>${copy.sourcesTitle}</b>\n${list}`;
-      const last = messages.at(-1);
-      if (last && last.length + block.length + 2 <= TELEGRAM_MESSAGE_LIMIT) {
-        messages[messages.length - 1] = `${last}\n\n${block}`;
-      } else {
-        messages.push(block);
-      }
+      appendBlock(messages, `<b>${copy.sourcesTitle}</b>\n${list}`);
+    }
+    // F12.7 PR7b: los pasos se van con el draft, y que su memoria cambió no se
+    // puede ir con ellos: lo dice el servidor, no solo el modelo.
+    const updates = progress.memoryUpdates;
+    if (updates.length > 0) {
+      const lines = updates.map((text) => `<i>${escapeHtml(copy.memoryUpdated(text))}</i>`);
+      appendBlock(messages, lines.join("\n"));
     }
 
     for (const html of messages) await this.send(html);
@@ -394,5 +395,15 @@ export async function sendHtml(
     } catch (plainError) {
       console.error("[telegram] No se pudo mandar la respuesta:", plainError);
     }
+  }
+}
+
+/** Al final del último mensaje si cabe; si no, en uno propio. */
+function appendBlock(messages: string[], block: string): void {
+  const last = messages.at(-1);
+  if (last && last.length + block.length + 2 <= TELEGRAM_MESSAGE_LIMIT) {
+    messages[messages.length - 1] = `${last}\n\n${block}`;
+  } else {
+    messages.push(block);
   }
 }

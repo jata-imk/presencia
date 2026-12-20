@@ -174,3 +174,65 @@ export const MemoriaSoloDeLaCarpeta: Story = {
     ]),
   },
 };
+
+/** F12.7 PR7b: el creator dijo que sí al aviso de choque. `part` es lo que cambia en cada historia. */
+const memoriaActualizada = (part: object) => ({
+  type: "tool-actualizar_memoria",
+  toolCallId: "actualizar-1",
+  state: "output-available",
+  input: {
+    entrada: "a1b2c3d4",
+    texto: "Abre de martes a domingo, de 9 a 14",
+    pedido: "sí",
+    pregunta: "¿Lo cambio a las 9?",
+  },
+  ...part,
+});
+const CAMBIADA = memoriaActualizada({
+  output: { estado: "cambiada", ahora: "Abre de martes a domingo, de 9 a 14" },
+});
+
+export const MemoriaActualizando: Story = {
+  name: "Memoria: actualizando",
+  args: {
+    message: respuesta([memoriaActualizada({ state: "input-available" })]),
+    streamingNow: true,
+    canRegenerate: false,
+  },
+};
+
+export const MemoriaActualizada: Story = {
+  name: "Memoria: actualizada",
+  args: {
+    message: respuesta([
+      CAMBIADA,
+      { type: "text", text: "Listo, ya tengo que abres a las 9.", state: "done" },
+    ]),
+  },
+};
+
+export const MemoriaActualizadaConBorrador: Story = {
+  name: "Memoria: actualizada, con un borrador",
+  args: {
+    message: respuesta([
+      CAMBIADA,
+      cardPart(IG, "instagram", CONTENIDO.instagram),
+      {
+        type: "text",
+        text: "Listo: cambié tu horario y te dejé el borrador para Instagram.",
+        state: "done",
+      },
+    ]),
+  },
+  parameters: { cards: [card(IG)] },
+};
+
+export const MemoriaNoSePudo: Story = {
+  name: "Memoria: no se pudo actualizar",
+  args: {
+    message: respuesta([
+      memoriaActualizada({ output: { estado: "error" } }),
+      { type: "text", text: "No pude guardar el cambio. ¿Lo intentamos otra vez?", state: "done" },
+    ]),
+  },
+};

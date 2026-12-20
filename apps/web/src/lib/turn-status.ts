@@ -4,8 +4,10 @@ import {
   isCardToolPart,
   isImageToolPart,
   isMemoryToolPart,
+  isMemoryUpdateToolPart,
   isViewToolPart,
   isWebToolPart,
+  memoryUpdateVisible,
   type ChatUIMessage,
 } from "./chat-types.js";
 
@@ -95,6 +97,7 @@ export function replyContent(message: ChatUIMessage): ReplyContent {
         isMemoryToolPart(part) ||
         isWebToolPart(part) ||
         isViewToolPart(part) ||
+        (isMemoryUpdateToolPart(part) && memoryUpdateVisible(part)) ||
         (isImageToolPart(part) && (imageProposalOf(part) !== null || imageStepVisible(part))),
     )
   ) {

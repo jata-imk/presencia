@@ -132,6 +132,21 @@ describe("replyContent", () => {
     ).toBe("tools");
   });
 
+  it("cambiar la memoria cuenta; si el servidor pidió preguntar, no (F12.7 PR7b)", () => {
+    const memoria = (estado: string) =>
+      conPartes([
+        {
+          type: "tool-actualizar_memoria",
+          toolCallId: "m",
+          state: "output-available",
+          input: {},
+          output: { estado, ahora: "Abre a las 9" },
+        },
+      ]);
+    expect(replyContent(memoria("cambiada"))).toBe("tools");
+    expect(replyContent(memoria("sin_permiso"))).toBe("none");
+  });
+
   it("una propuesta de imagen sin texto cuenta; pasado el tope, no", () => {
     const imagen = (state: string, output?: unknown) =>
       conPartes([{ type: "tool-crear_imagen", toolCallId: "i", state, input: {}, output }]);

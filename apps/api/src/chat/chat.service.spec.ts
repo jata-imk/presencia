@@ -113,7 +113,17 @@ const userMsg = (text: string): UIMessage => ({
 
 let dbService: DbServiceType;
 /** `folderFiles`: lo que contesta FolderFilesService; sin él, una carpeta sin archivos. */
-let crear: (model: MockLanguageModelV4, folderFiles?: object) => ChatServiceType;
+let crear: (
+  model: MockLanguageModelV4,
+  folderFiles?: object,
+  memoria?: MemoriaDePrueba,
+) => ChatServiceType;
+/** F12.7 PR7b: la memoria del turno; sin ella, prendida y sin leer. */
+interface MemoriaDePrueba {
+  enabled: boolean;
+  summary: object;
+  editFromChat: (...args: string[]) => Promise<object>;
+}
 let modeloLlamado: () => number;
 const usuarios: string[] = [];
 let userId: string;
@@ -167,7 +177,7 @@ describe("ChatService · el turno por un TurnSink", () => {
     const aiUsage = new AiUsageService(dbService, new AiUsageRepository());
     const credits = new CreditsService(dbService, new CreditsRepository());
 
-    crear = (model, folderFiles = { indexForChat: () => Promise.resolve([]) }) => {
+    crear = (model, folderFiles = { indexForChat: () => Promise.resolve([]) }, memoria) => {
       let llamadas = 0;
       const contado = new MockLanguageModelV4({
         provider: model.provider,
@@ -208,10 +218,11 @@ describe("ChatService · el turno por un TurnSink", () => {
           search: () => Promise.resolve([]),
           enqueueIndex: noop,
           // F12.5: el turno pregunta si «Recordar entre chats» está prendida.
-          isEnabled: () => Promise.resolve(true),
-          summaryForPrompt: () => Promise.resolve(null),
+          isEnabled: () => Promise.resolve(memoria?.enabled ?? true),
+          summaryForPrompt: () => Promise.resolve(memoria?.summary ?? null),
         } as never,
         { enqueue: noop } as never,
+        { editFromChat: memoria?.editFromChat } as never,
         {
           resolveForMessage: (_tx: unknown, _chat: string, _id: string, m: UIMessage) =>
             Promise.resolve({ parts: m.parts, ids: [] }),
@@ -368,6 +379,120 @@ describe("ChatService · el turno por un TurnSink", () => {
       expect(visto).toContain("sí te llegó completo");
       expect(visto).not.toContain("vuelve a abrirlo");
       expect(JSON.stringify(prompt[0])).not.toContain("<archivos_de_la_carpeta>");
+    },
+  );
+
+  // F12.7 PR7b: cambiar la memoria desde el chat, si el creator se lo pide.
+  const MEMORIA = {
+    creator: [
+      {
+        id: "a1b2c3d4-0000-4000-8000-000000000000",
+        section: "Café",
+        text: "Abre a las 8",
+        source: "creator",
+      },
+    ],
+    folder: [],
+  };
+
+  it(
+    "una orden directa cambia la memoria con el chat y el creator del turno",
+    { timeout: 20_000 },
+    async () => {
+      const pedido = "Cámbialo en tu memoria: abro a las 9";
+      let paso = 0;
+      const model = new MockLanguageModelV4({
+        provider: "openai",
+        modelId: "mock-chat",
+        doStream: () => {
+          const parts: LanguageModelV4StreamPart[] =
+            paso++ > 0
+              ? textParts("Listo.")
+              : [
+                  { type: "stream-start", warnings: [] },
+                  {
+                    type: "tool-call",
+                    toolCallId: "m1",
+                    toolName: "actualizar_memoria",
+                    input: JSON.stringify({ entrada: "a1b2c3d4", texto: "Abre a las 9", pedido }),
+                  },
+                  {
+                    type: "finish",
+                    finishReason: { unified: "tool-calls", raw: "tool_calls" },
+                    usage: USAGE,
+                  },
+                ];
+          return Promise.resolve({
+            stream: new ReadableStream<LanguageModelV4StreamPart>({
+              start(controller) {
+                for (const part of parts) controller.enqueue(part);
+                controller.close();
+              },
+            }),
+          });
+        },
+      });
+      const editFromChat = vi.fn(() =>
+        Promise.resolve({ estado: "cambiada", ahora: "Abre a las 9" }),
+      );
+      await crear(model, undefined, { enabled: true, summary: MEMORIA, editFromChat }).streamChat(
+        userId,
+        chatId,
+        userMsg(pedido),
+        new SinkDePrueba(),
+      );
+      await hastaQueHaya(2);
+      expect(editFromChat).toHaveBeenCalledWith(userId, chatId, "a1b2c3d4", "Abre a las 9");
+      expect(JSON.stringify((await filas())[1]!.parts)).toContain('"cambiada"');
+      // Lo que el modelo lee de vuelta es lo que pasó, en palabras.
+      expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain("La memoria cambió.");
+    },
+  );
+
+  it(
+    "con la memoria apagada no hay aviso ni herramienta, y lo que cambió antes se lee en palabras",
+    { timeout: 20_000 },
+    async () => {
+      await dbService.runWithTenant(userId, (tx) =>
+        tx.insert(messages).values([
+          {
+            chatId,
+            userId,
+            role: "user",
+            parts: [{ type: "text", text: "sí" }],
+            createdAt: new Date(Date.now() - 2_000),
+          },
+          {
+            chatId,
+            userId,
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-actualizar_memoria",
+                toolCallId: "m0",
+                state: "output-available",
+                input: { entrada: "a1b2c3d4", texto: "Abre a las 9", pedido: "sí" },
+                output: { estado: "cambiada", ahora: "Abre a las 9" },
+              },
+              { type: "text", text: "Listo." },
+            ],
+            createdAt: new Date(Date.now() - 1_000),
+          },
+        ]),
+      );
+      const model = modeloQueContesta("Va.");
+      const editFromChat = vi.fn(() => Promise.resolve({}));
+      await crear(model, undefined, { enabled: false, summary: MEMORIA, editFromChat }).streamChat(
+        userId,
+        chatId,
+        userMsg("Cámbialo en tu memoria: abro a las 10"),
+        new SinkDePrueba(),
+      );
+      await hastaQueHaya(4);
+      const { prompt, tools } = model.doStreamCalls[0]!;
+      expect(tools?.map((t) => t.name)).not.toContain("actualizar_memoria");
+      expect(JSON.stringify(prompt[0])).not.toContain("Cuando algo no coincide");
+      expect(JSON.stringify(prompt.slice(1))).toContain("La memoria cambió.");
     },
   );
 

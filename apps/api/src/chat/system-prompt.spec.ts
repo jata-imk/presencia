@@ -9,11 +9,14 @@ import {
   folderFilesLayer,
   folderLayer,
   MEMORY_LAYER_CHARS,
+  memoryClashLayer,
   memoryEntriesThatFit,
   neutralizeDelimiters,
+  offersMemoryUpdate,
   regionInstruction,
   type FolderFileForPrompt,
   type MemoryEntryForPrompt,
+  type PromptLayers,
 } from "./system-prompt.js";
 import { VOSEO } from "../../scripts/cultural-suite/telegram-prompts.js";
 
@@ -511,7 +514,7 @@ describe("el Resumen de memoria (F12.7 PR6)", () => {
     section: string,
     text: string,
     source: MemoryEntryForPrompt["source"] = "inferred",
-  ): MemoryEntryForPrompt => ({ section, text, source });
+  ): MemoryEntryForPrompt => ({ id: `${text.toLowerCase()}-1234`, section, text, source });
   const folder = { name: "Café La Ceiba", instructions: "Escribe para el café." };
   const archivo: FolderFileForPrompt = {
     id: "1",
@@ -526,9 +529,10 @@ describe("el Resumen de memoria (F12.7 PR6)", () => {
   const FOLDER = "\n<memoria_de_la_carpeta>\n";
 
   it("sin entradas, o apagada, el prompt es el de siempre", () => {
-    const base = assembleSystemPrompt({ voice: null, folder }, "web", today);
+    const vacia = { name: folder.name, instructions: null };
+    const base = assembleSystemPrompt({ voice: null, folder: vacia }, "web", today);
     for (const memory of [null, { creator: [], folder: [] }]) {
-      expect(assembleSystemPrompt({ voice: null, folder, memory }, "web", today)).toBe(base);
+      expect(assembleSystemPrompt({ voice: null, folder: vacia, memory }, "web", today)).toBe(base);
     }
   });
 
@@ -583,8 +587,8 @@ describe("el Resumen de memoria (F12.7 PR6)", () => {
       },
     });
     expect(prompt).toContain(
-      `${CREATOR}Panorama:\n- Se llama Ana\nCafé Uno:\n- Abre a las 8\n- Vende pan\n` +
-        "Personal:\n- Tiene un perro\n</memoria_del_creator>",
+      `${CREATOR}Panorama:\n- [se llama] Se llama Ana\nCafé Uno:\n- [abre a l] Abre a las 8\n` +
+        "- [vende pa] Vende pan\nPersonal:\n- [tiene un] Tiene un perro\n</memoria_del_creator>",
     );
   });
 
@@ -615,5 +619,92 @@ describe("el Resumen de memoria (F12.7 PR6)", () => {
     expect(kept).toContain(entries[entries.length - 1]);
     expect(kept).not.toContain(entries[11]);
     expect(kept.reduce((sum, e) => sum + e.text.length, 0)).toBeLessThanOrEqual(MEMORY_LAYER_CHARS);
+  });
+});
+
+describe("memoryClashLayer: el aviso de choque (F12.7 PR7b)", () => {
+  const entry = (id: string, source: MemoryEntryForPrompt["source"]): MemoryEntryForPrompt => ({
+    id: `${id}-0000-4000-8000-000000000000`,
+    section: "Café",
+    text: `Dato ${id}`,
+    source,
+  });
+  const suya = entry("a1b2c3d4", "creator");
+  const deducida = entry("b7c8d9e0", "inferred");
+  const ceiba = { name: "Café La Ceiba", instructions: "Escribe para el café." };
+  const layers = (rest: Partial<PromptLayers>): PromptLayers => ({
+    voice: null,
+    folder: null,
+    memory: { creator: [], folder: [] },
+    ...rest,
+  });
+
+  it("con la memoria apagada no hay regla, ni herramienta, ni avisos por los datos fijos", () => {
+    const off = layers({
+      voice: makeVoice({ businessFacts: "El envío cuesta $40" }),
+      folder: ceiba,
+      memory: null,
+    });
+    expect(memoryClashLayer(off)).toBeNull();
+    expect(offersMemoryUpdate(off)).toBe(false);
+  });
+
+  it("marca lo que escribió él y le pone id a todo lo que puede cambiar", () => {
+    const prompt = assembleSystemPrompt(
+      layers({ memory: { creator: [suya, deducida], folder: [] } }),
+      "telegram",
+      "Hoy es sábado.",
+    );
+    expect(prompt).toContain("- [a1b2c3d4 · lo escribió él] Dato a1b2c3d4");
+    expect(prompt).toContain("- [b7c8d9e0] Dato b7c8d9e0");
+    // Señala por id lo que escribió él; lo deducido no se compara.
+    expect(prompt).toContain("con lo que él escribió antes: en la memoria, [a1b2c3d4]. No");
+    const at = (text: string) => prompt.indexOf(text);
+    expect(at("Cuando algo no coincide.")).toBeGreaterThan(at("</memoria_del_creator>"));
+    expect(at("Cuando algo no coincide.")).toBeLessThan(at(channelInstruction("telegram")!));
+  });
+
+  it("con solo lo deducido no avisa, pero una orden directa sí lo cambia", () => {
+    const solo = layers({ memory: { creator: [deducida], folder: [] } });
+    expect(memoryClashLayer(solo)).not.toContain("Cuando algo no coincide");
+    expect(memoryClashLayer(solo)).toContain("actualizar_memoria");
+    expect(offersMemoryUpdate(solo)).toBe(true);
+  });
+
+  it("en una carpeta con memoria propia, lo general se lee sin id y no se cambia", () => {
+    const aislada = layers({
+      folder: { ...ceiba, instructions: null, memoryScope: "folder" },
+      memory: { creator: [suya], folder: [] },
+    });
+    expect(buildLayeredPrompt(aislada)).toContain("- [lo escribió él] Dato a1b2c3d4");
+    expect(offersMemoryUpdate(aislada)).toBe(false);
+    const rule = memoryClashLayer(aislada)!;
+    expect(rule).toContain("Configuración › Voz de marca › Memoria. No preguntes");
+    expect(rule).not.toContain("actualizar_memoria");
+    expect(rule).not.toContain("la pantalla de esta carpeta");
+
+    // Una orden sobre algo general y deducido: tampoco puede, y tiene que saberlo.
+    const deducidaGeneral = { ...aislada, memory: { creator: [deducida], folder: [] } };
+    expect(memoryClashLayer(deducidaGeneral)).toContain("Nunca digas que las cambiaste");
+
+    const propia = { ...aislada, memory: { creator: [suya], folder: [deducida] } };
+    expect(offersMemoryUpdate(propia)).toBe(true);
+    // Lo que se quita vive en dos pantallas.
+    expect(memoryClashLayer(propia)).toContain(
+      "lo de <memoria_de_la_carpeta>, en la pantalla de esta carpeta, en Memoria; " +
+        "lo de <memoria_del_creator>, en Configuración › Voz de marca › Memoria",
+    );
+    const compartida = { ...aislada, folder: { ...ceiba, memoryScope: "shared" as const } };
+    expect(offersMemoryUpdate(compartida)).toBe(true);
+  });
+
+  it("los datos fijos se cambian donde viven: la Voz de marca o la voz de la carpeta", () => {
+    const voice = makeVoice({ businessFacts: "El envío cuesta $40" });
+    expect(memoryClashLayer(layers({ voice }))).toContain(
+      "Configuración › Voz de marca › Datos fijos",
+    );
+    const propia = memoryClashLayer(layers({ voice, folder: { ...ceiba, ownVoice: true } }))!;
+    expect(propia).toContain("la voz de esta carpeta, en Datos fijos");
+    expect(propia).toContain("en Instrucciones");
   });
 });

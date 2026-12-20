@@ -299,6 +299,89 @@ describe("MemorySummaryService", { timeout: 60_000 }, () => {
     });
   });
 
+  describe("editar desde un chat (F12.7 PR7b)", () => {
+    const ref = (id: string) => id.slice(0, 8);
+    const fromChat = (chatId: string, id: string, text = "Abre a las 9") =>
+      service.editFromChat(userId, chatId, ref(id), text);
+
+    it("cambia lo que ve el chat y conserva de dónde salió; repetirlo no agrega otra", async () => {
+      const folderId = await newFolder("folder");
+      const source = await newChat(folderId);
+      const old = await insertEntry("Abre a las 8", {
+        folderId,
+        sourceChatId: source,
+        mixedSources: true,
+        source: "creator",
+        section: "Café",
+      });
+      // Otro chat de la misma carpeta: el que pide el cambio no es de donde salió.
+      const chatId = await newChat(folderId);
+      // Con el nombre de su sección pegado, como a veces lo copia el modelo.
+      const out = await fromChat(chatId, old, "Café: Abre a las 9");
+      const now = (await stored()).find((row) => row.status === "active")!;
+      expect(out).toEqual({
+        estado: "cambiada",
+        ahora: "Abre a las 9",
+        entrada: now.id.slice(0, 8),
+      });
+      expect(now).toMatchObject({
+        text: "Abre a las 9",
+        source: "creator",
+        section: "Café",
+        folderId,
+        sourceChatId: source,
+        mixedSources: true,
+      });
+      expect(await fromChat(chatId, now.id)).toEqual({ estado: "igual", ahora: "Abre a las 9" });
+      expect(await stored()).toHaveLength(2);
+      // La vieja ya no está a la vista: no se puede volver a cambiar.
+      expect(await fromChat(chatId, old, "Abre a las 10")).toEqual({ estado: "no_encontrada" });
+    });
+
+    it("en una carpeta aislada solo cambia lo de ella", async () => {
+      const general = await insertEntry("Abre a las 8", { source: "creator" });
+      const folderId = await newFolder("folder");
+      const chatId = await newChat(folderId);
+      expect(await fromChat(chatId, general)).toEqual({ estado: "general" });
+      // Lo de la carpeta no se alcanza desde fuera.
+      const own = await insertEntry("La dueña es Rosa", { folderId });
+      expect(await fromChat(await newChat(), own)).toEqual({ estado: "no_encontrada" });
+      expect(await texts()).toEqual(["Abre a las 8"]);
+      expect(await texts(folderId)).toEqual(["La dueña es Rosa"]);
+
+      const shared = await newChat(await newFolder("shared"));
+      expect((await fromChat(shared, general)).estado).toBe("cambiada");
+    });
+
+    it("no cambia nada de otro creator, con la memoria apagada, ni guarda una contraseña", async () => {
+      const id = await insertEntry("Abre a las 8");
+      const chatId = await newChat();
+      expect(await fromChat(chatId, randomUUID())).toEqual({ estado: "no_encontrada" });
+      expect(await fromChat(chatId, id, "Su contraseña es x")).toEqual({ estado: "secreto" });
+      await setMemory(false);
+      expect(await fromChat(chatId, id)).toEqual({ estado: "apagada" });
+      await setMemory(true);
+
+      const [other] = await dbService.db
+        .insert(users)
+        .values({ name: "Otro", email: `otro-${randomUUID()}@test.local` })
+        .returning({ id: users.id });
+      try {
+        const out = await service.editFromChat(other!.id, chatId, ref(id), "Abre a las 9");
+        expect(out).toEqual({ estado: "no_encontrada" });
+      } finally {
+        await dbService.db.delete(users).where(eq(users.id, other!.id));
+      }
+      expect(await texts()).toEqual(["Abre a las 8"]);
+    });
+
+    it("dos con el mismo id corto: no adivina cuál", async () => {
+      const id = await insertEntry("Abre a las 8");
+      await insertEntry("Cierra a las 14", { id: `${ref(id)}-0000-4000-8000-000000000000` });
+      expect(await fromChat(await newChat(), id)).toEqual({ estado: "no_encontrada" });
+    });
+  });
+
   describe("el resumen redactado", () => {
     const summaries = () => as((tx) => tx.select().from(memorySummaries));
     const proseNow = async (folderId: string | null = null) =>

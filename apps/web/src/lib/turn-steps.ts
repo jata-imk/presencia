@@ -14,9 +14,11 @@ import { networkOfCardPart } from "./card-attempts.js";
 import {
   isCardToolPart,
   isImageToolPart,
+  isMemoryUpdateToolPart,
   isViewToolPart,
   type CardToolPart,
   type ImageToolPart,
+  type MemoryUpdateToolPart,
   type ViewToolPart,
   type WebToolPart,
 } from "./chat-types.js";
@@ -32,7 +34,7 @@ import { NETWORK_LABELS } from "./network-labels.js";
 // es "volver a ver", porque ese archivo nunca pasó por la conversación.
 
 /** `view`: un adjunto del chat; `file`: un archivo de su carpeta. */
-export type StepKind = "search" | "read" | "view" | "file" | "card" | "image";
+export type StepKind = "search" | "read" | "view" | "file" | "card" | "image" | "memory";
 
 /**
  * - live: corriendo; ok: terminó bien; part: terminó a medias (página larga o
@@ -80,8 +82,10 @@ export interface StepsHeader {
  * Un `crear_imagen` solo es paso cuando no es su propio bloque: mientras
  * corre, si falló, o si generó una propuesta anterior (`generaPropuesta`,
  * cuyo bloque es el de esa propuesta). Antes no se veía nada (review del PR 14).
+ * Un `actualizar_memoria` lo es si `memoryUpdateVisible`.
  */
-export type StepPart = CardToolPart | WebToolPart | ViewToolPart | ImageToolPart;
+export type StepPart =
+  CardToolPart | WebToolPart | ViewToolPart | ImageToolPart | MemoryUpdateToolPart;
 
 // F11: vive en shared (las fuentes lo usan, también las de Telegram).
 export { domainOfUrl };
@@ -416,6 +420,31 @@ function imageStep(part: ImageToolPart, streaming: boolean): TurnStep {
     : { kind: "image", state: "stop", text: "Se detuvo la imagen" };
 }
 
+/** F12.7 PR7b. Telegram dice lo mismo al cerrar la respuesta (telegram.copy.ts). */
+function memoryStep(part: MemoryUpdateToolPart, streaming: boolean): TurnStep {
+  const failed: TurnStep = {
+    kind: "memory",
+    state: "fail",
+    text: "No pude actualizar tu memoria",
+  };
+  if (part.state === "output-available") {
+    const out = part.output;
+    if (out.estado === "cambiada") {
+      return { kind: "memory", state: "ok", text: `Actualicé tu memoria: ${out.ahora}` };
+    }
+    // Al rehacer la respuesta a un «sí»: el cambio ya estaba hecho.
+    if (out.estado === "igual") {
+      return { kind: "memory", state: "part", text: `Tu memoria ya dice: ${out.ahora}` };
+    }
+    return failed;
+  }
+  if (part.state === "output-error") return failed;
+  return streaming
+    ? { kind: "memory", state: "live", text: "Actualizando tu memoria…" }
+    : // No dice que no cambió: al detener, el guardado pudo alcanzar a terminar.
+      { kind: "memory", state: "stop", text: "Se detuvo mientras actualizaba tu memoria" };
+}
+
 /** Los pasos de una respuesta en su orden. Un tool sin output solo sigue en curso mientras el turno llega. */
 export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnStep[] {
   return withoutRepeatedViews(parts).map((part) =>
@@ -423,11 +452,13 @@ export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnS
       ? cardStep(part, streaming)
       : isImageToolPart(part)
         ? imageStep(part, streaming)
-        : isViewToolPart(part)
-          ? viewStep(part, streaming)
-          : part.type === `tool-${READ_LINK_TOOL_NAME}`
-            ? readStep(part, streaming)
-            : searchStep(part, streaming),
+        : isMemoryUpdateToolPart(part)
+          ? memoryStep(part, streaming)
+          : isViewToolPart(part)
+            ? viewStep(part, streaming)
+            : part.type === `tool-${READ_LINK_TOOL_NAME}`
+              ? readStep(part, streaming)
+              : searchStep(part, streaming),
   );
 }
 
@@ -452,6 +483,7 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
   ).length;
   const cards = steps.filter((s) => s.kind === "card" && s.state === "ok").length;
   const images = steps.filter((s) => s.kind === "image" && s.state === "ok").length;
+  const memory = steps.some((s) => s.kind === "memory" && s.state === "ok");
   const pieces = [
     searches > 0 ? `busqué ${String(searches)} ${plural(searches, "vez", "veces")}` : null,
     reads > 0 ? `leí ${String(reads)} ${plural(reads, "página", "páginas")}` : null,
@@ -459,6 +491,7 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
     files > 0 ? `abrí ${String(files)} ${plural(files, "archivo", "archivos")}` : null,
     cards > 0 ? `creé ${String(cards)} ${plural(cards, "borrador", "borradores")}` : null,
     images > 0 ? `pedí ${String(images)} ${plural(images, "imagen", "imágenes")}` : null,
+    memory ? "actualicé tu memoria" : null,
   ].filter((p): p is string => p !== null);
   if (pieces.length === 0) return null;
   const text =
@@ -480,10 +513,7 @@ export function stepsHeader(steps: readonly TurnStep[]): StepsHeader | null {
     if (stopped.kind === "read") {
       return { state: "stop", label: `Detuviste la lectura de ${stopped.target ?? "la página"}` };
     }
-    if (stopped.kind === "search") return { state: "stop", label: stopped.text };
-    if (stopped.kind === "view" || stopped.kind === "file" || stopped.kind === "image") {
-      return { state: "stop", label: stopped.text };
-    }
+    if (stopped.kind !== "card") return { state: "stop", label: stopped.text };
     const cards = steps.filter((s) => s.kind === "card").length;
     return {
       state: "stop",

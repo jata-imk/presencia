@@ -1438,8 +1438,30 @@ con memoria propia vive en la carpeta
   en febrero de 2027», en abril lo seguirá diciendo. Por eso
   nunca lleva fechas relativas («en dos meses»).
 
-**Lo que falta (PR7b):** si el creator dice en un chat algo
-que choca con lo que él mismo escribió, Presencia se lo avisa.
+**Cuando algo no coincide** (PR7b): si el creator dice en un
+chat algo que choca con lo que él escribió en su memoria,
+Presencia contesta con lo de hoy y cierra la misma respuesta
+con una línea: «Ojo: en tu memoria tengo que abres a las 8.
+¿Lo cambio a las 9?». Nunca lo cambia sola.
+
+- **Lo cambia** si contesta que sí, o si lo ordena nombrando
+  la memoria («cámbialo en tu memoria», «recuerda que ya abro
+  a las 9»). «Cámbialo» a secas no basta: pregunta antes
+  (decisión de Jose, 2026-12-19). Se ve como un paso,
+  «Actualicé tu memoria: …», y en Telegram, al final del
+  mensaje. Queda en el historial, como si lo hubiera editado.
+- **No avisa** por lo que Presencia dedujo (eso se actualiza
+  solo), por algo de unos días («mañana abrimos a las 9»), por
+  lo de otro negocio, ni dos veces en el mismo chat.
+- **Datos fijos e instrucciones de la carpeta:** avisa y dice
+  dónde se cambian. Desde el chat no se editan.
+- **En una carpeta con memoria propia** se cambia lo de ella.
+  Si choca con la memoria general, avisa y dice dónde: lo que
+  se habla ahí no sale de la carpeta (decisión de Jose,
+  2026-12-19).
+- **Olvidar desde el chat, todavía no:** dice que se quita en
+  «Ver y editar lo que guardé».
+- **Con la memoria apagada** no hay avisos ni cambios.
 
 ### Leer enlaces y buscar en la web (F10.10)
 

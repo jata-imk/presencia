@@ -43,6 +43,8 @@ import { blocksOf, contextTokensOf, textOf } from "./history-compaction.js";
 import { HistoryCompactionService } from "./history-compaction.service.js";
 import { memoryToolDescription } from "./memory.js";
 import { MemoryDistillService } from "./memory-distill.service.js";
+import { MemorySummaryService } from "./memory-summary.service.js";
+import { buildUpdateMemoryTool, previousReplyText } from "./memory-update.tool.js";
 import { MemoryService } from "./memory.service.js";
 import { applySummary, pendingAfterSummary, type HistorySummary } from "./history-window.js";
 import { markUnansweredTurns } from "./unanswered-turns.js";
@@ -66,7 +68,7 @@ import { cardIdsIn, type CompressedCardOutput, type LiveCard } from "./context-d
 import { sanitizeInterruptedParts } from "./interrupted-turn.js";
 import { lastTurnOf, storableMessageId } from "./last-user-message.js";
 import { readPromptLayers, type ChatLayers } from "./prompt-layers.js";
-import { assembleSystemPrompt } from "./system-prompt.js";
+import { assembleSystemPrompt, offersMemoryUpdate } from "./system-prompt.js";
 import { TurnCards } from "./turn-cards.js";
 import { buildReadLinkTool } from "../web/read-link.tool.js";
 import { createViewBudget } from "../attachments/file-viewer.js";
@@ -137,6 +139,7 @@ export class ChatService {
     @Inject(HistoryCompactionService) private readonly compaction: HistoryCompactionService,
     @Inject(MemoryService) private readonly memory: MemoryService,
     @Inject(MemoryDistillService) private readonly memoryDistill: MemoryDistillService,
+    @Inject(MemorySummaryService) private readonly memorySummary: MemorySummaryService,
     @Inject(AttachmentsService) private readonly attachments: AttachmentsService,
     @Inject(AttachmentDigestService) private readonly attachmentDigests: AttachmentDigestService,
     @Inject(WebReadsService) private readonly webReads: WebReadsService,
@@ -811,6 +814,14 @@ export class ChatService {
       budget: viewBudget,
       offered: folderFiles.length > 0,
     });
+    // F12.7 PR7b: cambiar una entrada de la memoria si el creator se lo pide.
+    // La tool revisa sus palabras; el servicio, qué puede cambiar este chat.
+    const memory = await memorySummaryPromise;
+    const updateMemoryTool = buildUpdateMemoryTool({
+      userMessage: lastUserMessage(history)?.text ?? null,
+      previousReply: previousReplyText(history),
+      apply: (entrada, texto) => this.memorySummary.editFromChat(userId, chatId, entrada, texto),
+    });
     const tools = {
       ...buildPublicationCardTools({
         userId,
@@ -908,13 +919,14 @@ export class ChatService {
         : {}),
       // F12.7: abrir un archivo de la carpeta. Solo si tiene alguno.
       ...(folderFiles.length > 0 ? folderFileTool : {}),
+      ...(offersMemoryUpdate({ memory, folder: layers.folder }) ? updateMemoryTool : {}),
     };
 
     // F10.10: la fecha de hoy va al final (today.ts dice por qué). F11: el
     // apéndice del canal va antes de ella; F12.7: la carpeta, antes del canal
     // (system-prompt.ts).
     const system = assembleSystemPrompt(
-      { ...layers, folderFiles, memory: await memorySummaryPromise },
+      { ...layers, folderFiles, memory },
       channel,
       todayInstruction(new Date(), timezone),
     );
@@ -924,10 +936,11 @@ export class ChatService {
     // dieta (web-read-context.ts) ya les pegó: el texto o una línea. F12.7: la
     // de los archivos de la carpeta va siempre aquí, aunque este turno no la
     // ofrezca: un chat que salió de la carpeta conserva lo que abrió antes, y
-    // sin su `toModelOutput` el modelo leería el JSON crudo de la referencia.
+    // sin su `toModelOutput` el modelo leería el JSON crudo de la referencia. La
+    // de la memoria, igual, por si se apagó después de cambiar algo.
     const modelMessages = await convertToModelMessages(
       await this.attachments.materialize(modelHistory, attachmentRows),
-      { tools: { ...tools, ...folderFileTool } },
+      { tools: { ...tools, ...folderFileTool, ...updateMemoryTool } },
     );
 
     // Cortado mientras se armaba el turno (F10.8.2): no hay a quién responder.

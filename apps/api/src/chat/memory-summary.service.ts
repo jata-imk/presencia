@@ -20,6 +20,7 @@ import {
   type MemoryHistoryItem,
   type MemoryProseDto,
   type MemorySummaryDto,
+  type UpdateMemoryOutput,
   normalizeExpression,
 } from "@presencia/shared";
 import { AiService, type ResolvedModel } from "../ai/ai.service.js";
@@ -42,12 +43,13 @@ import {
 import { looksSecret } from "./memory-entries.js";
 import {
   MemoryEntriesRepository,
+  type LayeredMemoryEntry,
   type MemoryEntryRow,
   type MemorySummaryRow,
 } from "./memory-entries.repository.js";
 import { memoryHistory } from "./memory-history.js";
 import { MEMORY_PROSE_SYSTEM, memoryProsePrompt, parseProse } from "./memory-prose.js";
-import { sectionRank } from "./system-prompt.js";
+import { memoryRef, sectionRank } from "./system-prompt.js";
 import { DEFAULT_TIMEZONE } from "./today.js";
 
 // La pantalla del Resumen de memoria (F12.7 PR7, ADR-006 addendum F12.7 PR7a):
@@ -160,20 +162,82 @@ export class MemorySummaryService {
       const before = await this.entries.findById(tx, id);
       if (!before) throw new NotFoundException(STALE);
       const [old] = await this.lockEntries(tx, [before]);
-      if (old!.text === text) return toDto(old!);
-      const newId = await this.entries.insert(tx, {
-        userId,
-        folderId: old!.folderId,
-        section: old!.section,
-        text,
-        source: "creator",
-        // De dónde salió no cambia: si su chat se mueve, la corrección va con él.
-        sourceChatId: old!.sourceChatId,
-        mixedSources: old!.mixedSources,
-      });
-      await this.entries.supersede(tx, [id], newId);
-      return { id: newId, section: old!.section, text, source: "creator" };
+      return this.replace(tx, userId, old!, text);
     });
+  }
+
+  /**
+   * El cambio que el creator pidió en un chat (F12.7 PR7b, la tool
+   * `actualizar_memoria`). Guarda igual que «Editar»; lo distinto es qué puede
+   * tocar: solo lo que ve ese chat y, en una carpeta con memoria propia, solo lo
+   * de ella. Que de verdad lo pidió lo revisa la tool. `ref`: el id corto con que
+   * el modelo nombra la entrada.
+   */
+  async editFromChat(
+    userId: string,
+    chatId: string,
+    ref: string,
+    text: string,
+  ): Promise<UpdateMemoryOutput> {
+    if (looksSecret(text)) return { estado: "secreto" };
+    try {
+      return await this.dbService.runWithTenant(userId, async (tx) => {
+        const prefs = await this.chats.lockMemoryPreferences(tx, userId);
+        if (!prefs?.enabled) return { estado: "apagada" };
+        const found = await this.findFromChat(tx, chatId, ref);
+        if ("estado" in found) return found;
+        const [old] = await this.lockEntries(tx, [found]);
+        // Otra vez, ya con los candados: el chat pudo moverse o la carpeta aislarse.
+        const still = await this.findFromChat(tx, chatId, ref);
+        if ("estado" in still) return still;
+        const line = withoutSection(text, old!);
+        if (old!.text === line) return { estado: "igual", ahora: line };
+        const { id } = await this.replace(tx, userId, old!, line);
+        return { estado: "cambiada", ahora: line, entrada: memoryRef(id) };
+      });
+    } catch (error) {
+      if (error instanceof ConflictException) return { estado: "no_encontrada" };
+      throw error;
+    }
+  }
+
+  private async findFromChat(
+    tx: Tx,
+    chatId: string,
+    ref: string,
+  ): Promise<LayeredMemoryEntry | { estado: "no_encontrada" | "general" }> {
+    const rows = await this.entries.activeForChat(tx, chatId);
+    const matches = rows.filter((row) => row.id === ref || memoryRef(row.id) === ref);
+    const [row] = matches;
+    if (!row || matches.length > 1) return { estado: "no_encontrada" };
+    if (row.layer === "creator") {
+      const folder = await this.folders.findForChat(tx, chatId);
+      if (folder?.memoryScope === "folder") return { estado: "general" };
+    }
+    return row;
+  }
+
+  /** Anota la corrección en el lugar de `old`, que ya está bloqueada. */
+  private async replace(
+    tx: Tx,
+    userId: string,
+    old: MemoryEntryRow,
+    text: string,
+  ): Promise<MemoryEntryDto> {
+    if (old.text === text) return toDto(old);
+    const { folderId, section, sourceChatId, mixedSources } = old;
+    const id = await this.entries.insert(tx, {
+      userId,
+      folderId,
+      section,
+      text,
+      source: "creator",
+      // De dónde salió no cambia: si su chat se mueve, la corrección va con él.
+      sourceChatId,
+      mixedSources,
+    });
+    await this.entries.supersede(tx, [old.id], id);
+    return { id, section, text, source: "creator" };
   }
 
   /** «Quitar»: también con la memoria apagada. Quitarla dos veces no es un error. */
@@ -452,6 +516,13 @@ const proseDto = ({ sections, writtenAt }: MemorySummaryRow): MemoryProseDto => 
   sections,
   writtenAt: writtenAt.toISOString(),
 });
+
+/** El prompt muestra la línea bajo su sección, y el modelo a veces copia las dos («Café: Abre…»). */
+const withoutSection = (text: string, old: Pick<MemoryEntryRow, "section" | "text">): string => {
+  const prefix = `${old.section}:`.toLowerCase();
+  const copied = (line: string) => line.toLowerCase().startsWith(prefix);
+  return copied(text) && !copied(old.text) ? text.slice(prefix.length).trim() || text : text;
+};
 
 const toDto = ({ id, section, text, source }: MemoryEntryRow): MemoryEntryDto => ({
   id,
