@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentType } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType } from "react";
 import {
   ArrowUp,
   BookOpen,
@@ -34,7 +34,9 @@ import {
   type ImageStyle,
 } from "@presencia/shared";
 import { GENERATION_NOT_DONE_COPY } from "../../lib/library/generation.js";
+import { isSubmitKey, useAutoGrow } from "../../lib/use-message-input.js";
 import { useToastStore } from "../../stores/toast-store.js";
+import { ExpandableText } from "../ui/ExpandableText.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import {
@@ -505,9 +507,10 @@ function AdjustCard({
 /**
  * El texto alternativo de la imagen elegida: lo que lee un lector de
  * pantalla. Las generadas nacen con la descripción que se pidió; las subidas,
- * vacías hasta que el usuario lo escriba. F10.6.1: una fila con su estado a
- * la vista (antes era un "▸ Texto alternativo" perdido al final): si falta,
- * se nota.
+ * vacías hasta que el usuario lo escriba. F10.6.1: su estado a la vista (antes
+ * era un "▸ Texto alternativo" perdido al final): si falta, se nota. Pulido
+ * post-F12.7: se lee hasta en 3 líneas con "Ver más" (en una, cortado, no se
+ * sabía qué decía) y se edita en un área que crece.
  */
 function AltTextRow({
   assetId,
@@ -521,7 +524,7 @@ function AltTextRow({
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(initial);
   const [saving, setSaving] = useState(false);
-  const inputId = useId();
+  const formId = useId();
   const dirty = value.trim() !== initial.trim();
   const written = initial.trim().length > 0;
   return (
@@ -529,32 +532,40 @@ function AltTextRow({
       <div className="flex items-center gap-2 px-3 py-2">
         <TextQuote size={14} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden />
         <span className="shrink-0 text-xs font-semibold text-fg">Texto alternativo</span>
-        {written ? (
-          <Tooltip label={initial}>
-            <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{initial}</span>
-          </Tooltip>
-        ) : (
-          <span className="inline-flex min-w-0 flex-1 items-center gap-1 text-xs font-medium text-warning-fg">
-            <TriangleAlert size={12} aria-hidden />
-            Sin escribir
-          </span>
-        )}
+        <span className="inline-flex min-w-0 flex-1 items-center gap-1 text-xs font-medium text-warning-fg">
+          {!written && (
+            <>
+              <TriangleAlert size={12} aria-hidden />
+              Sin escribir
+            </>
+          )}
+        </span>
         <button
           type="button"
           aria-expanded={open}
-          aria-controls={inputId}
+          aria-controls={formId}
           onClick={() => setOpen(!open)}
           className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-accent hover:bg-secondary"
         >
           {open ? "Cerrar" : written ? "Editar" : "Escribir"}
         </button>
       </div>
+      {written && !open && (
+        <div className="px-3 pb-2.5">
+          <ExpandableText
+            text={initial}
+            lines={3}
+            className="text-xs leading-normal text-fg-secondary"
+          />
+        </div>
+      )}
       {open && (
         <form
-          className="flex items-center gap-1.5 border-t border-line px-3 py-2"
+          id={formId}
+          className="flex flex-col gap-2 border-t border-line px-3 py-2.5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!dirty) return;
+            if (!dirty || saving) return;
             setSaving(true);
             void generation
               .updateAlt(assetId, value.trim())
@@ -564,28 +575,49 @@ function AltTextRow({
               .finally(() => setSaving(false));
           }}
         >
-          <label htmlFor={inputId} className="sr-only">
-            Texto alternativo de la imagen
-          </label>
-          <input
-            id={inputId}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            maxLength={500}
-            autoFocus
-            placeholder="Describe la imagen para quien no la ve"
-            className="min-w-0 flex-1 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-muted focus:border-line-focus focus:outline-none"
-          />
+          <AltTextArea value={value} onChange={setValue} />
           <button
             type="submit"
             disabled={!dirty || saving}
-            className="shrink-0 rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-fg disabled:cursor-not-allowed disabled:opacity-50"
+            className="self-end rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Guardando…" : "Guardar"}
           </button>
         </form>
       )}
     </div>
+  );
+}
+
+/** Unas siete líneas: 500 caracteres en el panel angosto son más, y hacen scroll dentro. */
+const ALT_TEXT_MAX_HEIGHT_PX = 144;
+
+/** Aparte, para que crezca y tome el foco al montarse (al abrir la edición). */
+function AltTextArea({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useAutoGrow(ref, value, ALT_TEXT_MAX_HEIGHT_PX);
+  useEffect(() => {
+    const area = ref.current;
+    if (!area) return;
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+  }, []);
+  return (
+    <textarea
+      ref={ref}
+      rows={2}
+      aria-label="Texto alternativo de la imagen"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (!isSubmitKey(event)) return;
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }}
+      maxLength={500}
+      placeholder="Describe la imagen para quien no la ve"
+      className="w-full resize-none rounded-md border border-line bg-card px-2.5 py-1.5 text-xs leading-normal text-fg placeholder:text-fg-muted focus:border-line-focus focus:outline-none"
+    />
   );
 }
 
@@ -632,16 +664,10 @@ export function ImageActionStrip({
     });
   };
   return (
-    <section className="mt-3">
-      {/* Mismo encabezado que "Ajustar con IA": ícono + título, no la
-          etiqueta gris en mayúsculas de antes (dos estilos de título en la
-          misma sección se leían como jerarquías distintas). */}
-      <div className="mb-2 flex items-center gap-1.5">
-        <RefreshCw size={14} strokeWidth={2} className="text-fg-secondary" aria-hidden />
-        <h3 className="font-display text-[13px] font-semibold text-fg">
-          {canRegenerate ? "Generar de nuevo" : "Imagen"}
-        </h3>
-      </div>
+    // Sin encabezado a la vista (pulido post-F12.7): "Generar de nuevo" justo
+    // encima de "Regenerar" decía lo mismo dos veces. El nombre se queda para
+    // quien usa lector de pantalla.
+    <section aria-label={canRegenerate ? "Generar de nuevo" : "Imagen"} className="mt-3">
       <div className="flex flex-wrap items-center gap-2">
         {canRegenerate && style && !generation.styleControl && (
           <StyleChip value={style} onChange={onStyleChange} disabled={busy} />

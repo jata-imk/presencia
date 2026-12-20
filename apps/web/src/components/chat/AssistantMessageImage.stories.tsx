@@ -77,9 +77,56 @@ export const Generandose: Story = {
   parameters: { chatImages: [chatGeneration("generating")] },
 };
 
+/** Con la línea de cierre al pie (pulido post-F12.7). */
 export const Lista: Story = {
   name: "Imagen lista",
   parameters: { chatImages: [chatGeneration("done")] },
+};
+
+const DOS = respuesta([
+  texto("Aquí van dos direcciones."),
+  imagePart(),
+  imagePart({ proposalId: "propuesta-kraft", description: DESCRIPCION_KRAFT }),
+]);
+const deKraft = (status: Parameters<typeof chatGeneration>[0]) =>
+  chatGeneration(status, { requestId: "propuesta-kraft", description: DESCRIPCION_KRAFT });
+
+/** Un solo cierre para las dos, en plural. */
+export const DosListas: Story = {
+  name: "Dos imágenes listas (un cierre)",
+  args: { message: DOS },
+  parameters: { chatImages: [chatGeneration("done"), deKraft("done")] },
+};
+
+export const UnaListaUnaEnCamino: Story = {
+  name: "Una lista y otra en camino (sin cierre)",
+  args: { message: DOS },
+  parameters: { chatImages: [chatGeneration("done"), deKraft("generating")] },
+};
+
+export const UnaListaUnaFallo: Story = {
+  name: "Una lista y otra que falló (cierre de una)",
+  args: { message: DOS },
+  parameters: { chatImages: [chatGeneration("done"), deKraft("failed")] },
+};
+
+export const TodasFallaron: Story = {
+  name: "Todas fallaron (sin cierre)",
+  args: { message: DOS },
+  parameters: { chatImages: [chatGeneration("failed"), deKraft("blocked")] },
+};
+
+/** La imagen ya está pintada y el texto sigue llegando: entra arriba de ella. */
+export const TextoLlegando: Story = {
+  name: "El texto llega con la imagen ya pintada",
+  args: {
+    message: respuesta([
+      imagePart(),
+      { type: "text", text: "Te propongo un fondo suave, sin nada que", state: "streaming" },
+    ]),
+    streamingNow: true,
+    canRegenerate: false,
+  },
 };
 
 // Post-F12 PR3: varias versiones de la misma propuesta, cruzadas por el store

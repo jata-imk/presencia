@@ -18,6 +18,7 @@ import {
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { assetContentUrl, type CarouselSlide, type ImageAspectRatio } from "@presencia/shared";
 import type { CarouselActions } from "../../lib/cards/use-card-controller.js";
+import { edgeFadeClass, useScrollEdges } from "../../lib/use-scroll-edges.js";
 import { EmptyImageState, SelectedImage } from "../cards/CardMedia.js";
 import { StyleChip } from "../cards/StyleChip.js";
 import { ImageViewer, type ViewerItem } from "../ui/ImageViewer.js";
@@ -128,26 +129,7 @@ export function CarouselEditor({
     }
   }, [selectedId, order]);
 
-  // Qué orilla de la tira tiene más slides escondidos: esa se desvanece, para
-  // que un corte a media miniatura se lea como "hay más" y no como un error.
-  const [edges, setEdges] = useState({ left: false, right: false });
-  useEffect(() => {
-    const row = strip.current;
-    if (!row) return;
-    const update = () => {
-      const left = row.scrollLeft > 2;
-      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
-      setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
-    };
-    update();
-    row.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
-    observer.observe(row);
-    return () => {
-      row.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [slides.length]);
+  const edges = useScrollEdges(strip, slides.length);
 
   function reorderTo(from: number, to: number) {
     // Con un cambio en camino el orden de acá puede ser viejo, y la API lo
@@ -184,9 +166,7 @@ export function CarouselEditor({
       <ol
         ref={strip}
         aria-label="Slides del carrusel"
-        className={`@container -mx-1 flex [scrollbar-width:thin] gap-2 overflow-x-auto px-1 pt-1 pb-2 ${
-          edges.left ? "mask-l-from-[calc(100%-2.5rem)]" : ""
-        } ${edges.right ? "mask-r-from-[calc(100%-2.5rem)]" : ""}`}
+        className={`@container -mx-1 flex [scrollbar-width:thin] gap-2 overflow-x-auto px-1 pt-1 pb-2 ${edgeFadeClass(edges)}`}
       >
         {slides.map((slide, index) => (
           <SlideTile

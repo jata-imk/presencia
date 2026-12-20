@@ -4,6 +4,7 @@ import { dayMonthLabel } from "../library/library.js";
 import {
   imageBlockStage,
   imageBlockState,
+  imagesClosing,
   initialValues,
   isEditableStage,
   isValidDescription,
@@ -203,5 +204,44 @@ describe("pickNewer con chosenAt (post-F12 PR3)", () => {
     const elegida = { ...lista, chosenAt: "2026-11-10T16:00:00.000Z" };
     expect(pickNewer(lista, elegida)).toBe(elegida);
     expect(pickNewer(elegida, lista)).toBe(elegida);
+  });
+});
+
+describe("imagesClosing (pulido post-F12.7)", () => {
+  it("una lista, en singular; dos, en plural", () => {
+    expect(imagesClosing(["lista"])).toContain("ya quedó tu imagen");
+    expect(imagesClosing(["lista", "lista"])).toContain("ya quedaron tus imágenes");
+  });
+
+  it("no sale si alguna sigue en camino, aunque otra ya esté", () => {
+    expect(imagesClosing(["lista", "generando"])).toBeNull();
+    expect(imagesClosing(["generando"])).toBeNull();
+  });
+
+  it("no sale si ninguna salió", () => {
+    expect(imagesClosing([])).toBeNull();
+    expect(imagesClosing(["fallo", "rechazada"])).toBeNull();
+    expect(imagesClosing(["propuesta"])).toBeNull();
+    expect(imagesClosing(["eliminada"])).toBeNull();
+  });
+
+  it("otra versión que falló lo quita, aunque la anterior siga en la tira", () => {
+    const lista = gen({ status: "done", assetId: "a1" });
+    const fallo = gen({
+      id: "g2",
+      batchId: "b2",
+      status: "failed",
+      createdAt: "2026-11-10T16:00:00.000Z",
+    });
+    const state = imageBlockState([lista, fallo]);
+    expect(state.versions).toHaveLength(1);
+    expect(imagesClosing([state.stage])).toBeNull();
+    const elegida = { ...lista, chosenAt: "2026-11-10T17:00:00.000Z" };
+    expect(imagesClosing([imageBlockState([elegida, fallo]).stage])).not.toBeNull();
+  });
+
+  it("cuenta solo las que salieron: una lista y una que falló es una", () => {
+    expect(imagesClosing(["lista", "fallo"])).toContain("ya quedó tu imagen");
+    expect(imagesClosing(["propuesta", "lista"])).toContain("ya quedó tu imagen");
   });
 });

@@ -26,14 +26,14 @@ import type { ImageProposal } from "../../lib/chat-image/block.js";
 import { usePublicationPanelStore } from "../../stores/publication-panel-store.js";
 import { CompactCard } from "../cards/CompactCard.js";
 import { GlowFrame } from "../cards/GlowFrame.js";
-import { ImageProposalBlock } from "./ImageProposalBlock.js";
+import { ImageProposalBlock, ImagesClosing } from "./ImageProposalBlock.js";
 import { MessageAI } from "./MessageAI.js";
 import { Steps } from "./Steps.js";
 import { WebSources } from "./WebSources.js";
 
 // Una respuesta completa de Presencia (F10.5, Chat Rediseño.html → AIMsg):
 // arriba la línea de pasos, luego el texto y las cards en el orden en que
-// llegaron, y al pie las acciones en hover. Las cards que llegan seguidas se
+// llegaron, al final las imágenes propuestas, y al pie las acciones en hover. Las cards que llegan seguidas se
 // juntan bajo un encabezado ("3 borradores · Instagram, LinkedIn, X"): es la
 // unidad que el usuario pidió en un solo mensaje.
 //
@@ -99,8 +99,8 @@ export function AssistantMessage({
       if (memoryUpdateVisible(part)) stepParts.push(part);
       return;
     }
-    // F12 PR11a-2: la imagen que propone el asistente es su propio bloque, en
-    // el orden en que llegó, y no un paso (el bloque ya dice qué pasó). Lo
+    // F12 PR11a-2: la imagen que propone el asistente es su propio bloque, al
+    // final de la respuesta, y no un paso (el bloque ya dice qué pasó). Lo
     // que no es bloque (corriendo, falló, generó una propuesta anterior) va a
     // la línea de pasos; pasado el tope del turno no se pinta (review del PR 14).
     if (isImageToolPart(part)) {
@@ -125,6 +125,18 @@ export function AssistantMessage({
       }
     }
   });
+
+  // Pulido post-F12.7: el modelo llama la tool y luego escribe, así que en el
+  // orden de llegada la imagen salía antes del texto que la presenta. Las
+  // imágenes van al final; las cards se quedan donde llegaron. Una sola lista,
+  // con la `key` de siempre: el texto que sigue llegando entra ARRIBA de un
+  // bloque ya pintado, y así ese bloque no se vuelve a montar.
+  const proposals: ImageProposal[] = [];
+  for (const b of blocks) if (b.kind === "image") proposals.push(b.proposal);
+  const ordered = [
+    ...blocks.filter((b) => b.kind !== "image"),
+    ...blocks.filter((b) => b.kind === "image"),
+  ];
 
   const fullText = blocks
     .filter((b): b is Extract<Block, { kind: "text" }> => b.kind === "text")
@@ -154,7 +166,7 @@ export function AssistantMessage({
     <div className="group/msg flex flex-col gap-3">
       <MemoryNote parts={memoryParts} streaming={streaming} />
       <Steps parts={stepParts} streaming={streaming} />
-      {blocks.map((block) =>
+      {ordered.map((block) =>
         block.kind === "text" ? (
           <MessageAI key={block.index} text={block.text} streaming={block.streaming} />
         ) : block.kind === "image" ? (
@@ -169,6 +181,7 @@ export function AssistantMessage({
           />
         ),
       )}
+      {!streaming && proposals.length > 0 && <ImagesClosing proposals={proposals} />}
       {/* F10.10: al terminar, de dónde salió lo que la respuesta dice. */}
       {!streaming && <WebSources sources={sources} />}
       {!streaming && (fullText || canRegenerate) && (

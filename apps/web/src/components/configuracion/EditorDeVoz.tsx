@@ -640,11 +640,6 @@ export function EditorDeVoz({ destino }: { destino: DestinoDeVoz }) {
           <GaleriaDeEstilos
             ruta={ruta}
             insignia="Elegido"
-            notaSinElegir={
-              <>
-                Empieza con <b>Fotográfico natural</b>. Elige otro cuando quieras; se guarda solo.
-              </>
-            }
             avisoAlGuardar={(nombre) =>
               `Guardado. Las imágenes de esta carpeta saldrán en ${nombre}.`
             }

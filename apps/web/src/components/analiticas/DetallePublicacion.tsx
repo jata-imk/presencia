@@ -31,6 +31,7 @@ import {
   textoLift,
 } from "../../lib/analiticas/formato.js";
 import { haceCuanto } from "../../lib/relative-time.js";
+import { ExpandableText } from "../ui/ExpandableText.js";
 
 // El detalle de una publicación (lore doc §3, diseño 2c de "Presencia
 // Analytics Overview"). Desde @lg es un panel de 470 px encima de la pantalla,
@@ -208,7 +209,13 @@ function Contenido({
           </div>
         </div>
 
-        {texto && <Texto texto={texto} />}
+        {texto && (
+          <ExpandableText
+            text={texto}
+            lines={4}
+            className="text-[13px] leading-relaxed text-fg-secondary"
+          />
+        )}
 
         <LiftPropio detalle={detalle} ahora={ahora} />
 
@@ -386,39 +393,6 @@ function VistaPrevia({ detalle }: { detalle: AnaliticasPublicacionDetalleDto }) 
       <p className="relative line-clamp-5 font-display text-sm leading-snug font-semibold text-fg @lg:text-[15px]">
         {detalle.titulo || "Publicación sin texto"}
       </p>
-    </div>
-  );
-}
-
-/** El texto completo, recortado a 4 líneas con "Ver más". */
-function Texto({ texto }: { texto: string }) {
-  const [abierto, setAbierto] = useState(false);
-  const caja = useRef<HTMLParagraphElement>(null);
-  const [recortado, setRecortado] = useState(false);
-  useEffect(() => {
-    const el = caja.current;
-    if (el && !abierto) setRecortado(el.scrollHeight > el.clientHeight + 1);
-  }, [texto, abierto]);
-
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <p
-        ref={caja}
-        className={`text-[13px] leading-relaxed whitespace-pre-line text-fg-secondary ${
-          abierto ? "" : "line-clamp-4"
-        }`}
-      >
-        {texto}
-      </p>
-      {(recortado || abierto) && (
-        <button
-          type="button"
-          onClick={() => setAbierto((a) => !a)}
-          className="font-display text-xs font-semibold text-accent hover:underline"
-        >
-          {abierto ? "Ver menos" : "Ver más"}
-        </button>
-      )}
     </div>
   );
 }

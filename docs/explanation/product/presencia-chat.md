@@ -429,6 +429,7 @@ El tratamiento depende del arquetipo de la card:
 > - **Texto alternativo** editable bajo la imagen. Las generadas nacen
 >   con la descripción que se pidió (un ajuste hereda el de su imagen
 >   de partida); las subidas, vacías hasta que el usuario lo escriba.
+>   Se lee hasta en 3 líneas con "Ver más", y Enter guarda.
 >
 > Sin imagen, la card dice qué pasa en esa red, sin inventar: Instagram
 > la necesita para programar; Facebook publica solo el texto; en
@@ -1528,6 +1529,20 @@ generó en él. «Quítale el fondo» la edita; «algo de este
 estilo» hace otra con su estilo. El bloque enseña de cuál
 parte, y si esa imagen ya no está, el asistente lo dice y no
 genera otra desde cero.
+
+**Orden y cierre (pulido post-F12.7).** En la respuesta va
+primero el texto y al final los bloques de imagen, aunque el
+modelo los haya pedido antes de escribir; las cards se quedan
+donde llegaron. Cuando ya no queda ninguna generándose y al
+menos una salió, una sola línea al pie lo avisa: «Listo, ya
+quedó tu imagen. Si quieres cambiarle algo, dímelo.» (o su
+plural). Es un texto fijo nuestro, no del modelo, que para
+entonces ya terminó de escribir. Sobrevive a recargar y no
+sale si todas fallaron, ni debajo de un bloque único cuya
+«Otra versión» falló: ahí manda el error. Mientras el texto
+llega, el chat lo sigue a él y no al final, para que una
+imagen alta no lo tape. En Telegram no existe: ahí la foto
+que llega ya es el aviso.
 
 ### El indicador de canales en chats recientes
 
