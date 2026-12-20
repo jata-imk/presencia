@@ -327,6 +327,27 @@ export class AttachmentsService {
   }
 
   /**
+   * Pulido post-F12.7: como `findForView`, para partir de una imagen. Por
+   * nombre no elige la más nueva: una imagen hecha con la foto equivocada se
+   * cobra igual, y las de Telegram se llaman todas `foto.jpg`.
+   */
+  async findForReference(
+    userId: string,
+    chatId: string,
+    ref: string,
+  ): Promise<AttachmentRow | "ambigua" | null> {
+    const wanted = normalizeAttachmentRef(ref);
+    if (z.uuid().safeParse(wanted).success) return this.findForView(userId, chatId, wanted);
+    const sent = await this.dbService.runWithTenant(userId, (tx) =>
+      this.repo.sentInChat(tx, chatId),
+    );
+    const named = sent.filter(
+      (row) => row.kind === "image" && sameAttachmentName(wanted, row.filename),
+    );
+    return named.length > 1 ? "ambigua" : (named[0] ?? null);
+  }
+
+  /**
    * F10.11: los bytes que ve el modelo, en base64, con la misma caché que
    * `materialize`: un adjunto que se vuelve a ver suele haber viajado hace
    * unos turnos.

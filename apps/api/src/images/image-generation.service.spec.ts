@@ -1847,8 +1847,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       }
 
       /** La propuesta, guardada en el mensaje del asistente como la deja la tool. */
-      async function propose(reference: ImageReference | undefined, inChat = chatId) {
-        const b = body();
+      async function propose(reference: ImageReference | undefined, inChat = chatId, b = body()) {
         await dbService.runWithTenant(userId, (tx) =>
           tx.insert(messages).values({
             chatId: inChat,
@@ -2007,6 +2006,25 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         const retry = await service.requestFromChat(userId, chatId, { ...b, withReference: true });
         await run(service, retry.batchId);
         expect(provider.requests[0]!.reference).toBeDefined();
+      });
+
+      it("reusar una directa contesta la imagen de la que partió, no la que se pide ahora", async () => {
+        const service = make(fake());
+        const suya = { use: "edit", attachmentId: await attach() } as const;
+        const b = body();
+        await service.requestDirect(userId, chatId, b, [], false, suya);
+        const again = () => service.requestDirect(userId, chatId, b, ["generating"], false, null);
+        expect(await again()).toMatchObject({ kind: "reused", reference: suya });
+
+        // Se borró: el part queda sin ella, y «Otra versión» no la dibuja de cero.
+        await removeAttachment(suya.attachmentId);
+        expect(await again()).toMatchObject({ kind: "reused", reference: null });
+        const [row] = (await chatRows()).filter((r) => r.requestId === b.requestId);
+        await settleRow(row!.id, "failed");
+        const guardada = await propose(undefined, chatId, b);
+        await expect(service.requestFromChat(userId, chatId, guardada)).rejects.toMatchObject({
+          status: 410,
+        });
       });
 
       it("borrada antes de pedirla: 410, sin fila ni job", async () => {

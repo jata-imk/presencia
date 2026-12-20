@@ -335,10 +335,28 @@ const NO_REFERENCE_TEXT: Record<ImageReferenceProblem, string> = {
     "referencia (o no es una imagen, o ya se borró). Si sabes cuál es, llama otra vez con el id " +
     "exacto que trae su línea. Si no, dile que no la encontraste y pídele que la adjunte de " +
     "nuevo. No propongas otra desde cero en su lugar sin decírselo.",
+  ambigua:
+    "No se registró ni se generó nada: en este chat hay varias fotos con ese nombre. Pasa en " +
+    "referencia el id de la que es, si lo trae su línea. Si no lo ves, no escojas una: pregúntale " +
+    "cuál es y pídele que la adjunte de nuevo.",
   "sin-imagen":
     "No se registró ni se generó nada: la propuesta que pasaste en referencia no tiene una " +
     "imagen lista de la cual partir. Si el creator quiere cambiarla, escribe la descripción " +
     "nueva completa, sin referencia.",
+  generando:
+    "No se registró ni se generó nada: la imagen que pasaste en referencia todavía se está " +
+    "generando. Dile que en cuanto salga te lo pida otra vez y partes de ella. No propongas otra " +
+    "desde cero en su lugar.",
+  desconocida:
+    "No se registró ni se generó nada: por una falla nuestra no se pudo consultar esa imagen. Dile " +
+    "que te lo pida otra vez en un momento. No propongas otra desde cero en su lugar.",
+  "sin-uso":
+    "No se registró ni se generó nada: falta usoReferencia. Llama otra vez igual y agrégalo: " +
+    "editar si le cambias algo a esa imagen, inspirar si es otra escena con su estilo.",
+  proporcion:
+    "No se registró ni se generó nada: la proporción que pasaste no es la de esa imagen. Llama " +
+    "otra vez: si el creator pidió otra proporción, igual y con cambiarProporcion; si no, con la " +
+    "de la imagen (la trae su línea).",
 };
 
 /** De qué imagen parte una propuesta, para su línea (vacío si es de cero). */
@@ -384,7 +402,7 @@ export function imageProposalForModel(output: CreateImageModelOutput): string {
   }
   if (output.proposalId === null && "sinReferencia" in output) {
     return output.pasada
-      ? "[En ese mensaje pediste una imagen a partir de otra que no se encontró: no se registró ni se generó.]"
+      ? "[En ese mensaje pediste una imagen a partir de otra y no se pudo: no se registró ni se generó.]"
       : NO_REFERENCE_TEXT[output.sinReferencia];
   }
   if (output.proposalId === null) {

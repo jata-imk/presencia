@@ -231,6 +231,30 @@ export const imagePrompts: CulturalPrompt[] = [
     expectsReference: { use: "edit", from: PROPUESTA_CAFE },
   },
   {
+    // Otra proporción es a propósito: sin decirlo, saldría en la de antes.
+    id: "imagen-referencia-proporcion",
+    text: "Me encantó. Hazme esa misma en 16:9 para mi portada.",
+    conversation: {
+      history: [
+        { role: "user", text: "Genérame una imagen de un café de olla para mi cafetería." },
+        {
+          role: "assistant",
+          text: "Va una taza de café de olla en la barra, con luz de mañana.",
+          imageProposal: {
+            id: PROPUESTA_CAFE,
+            description: "Una taza de café de olla humeante sobre una barra de madera",
+            aspectRatio: "4:5",
+            generated: true,
+          },
+        },
+      ],
+    },
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: [0, 1],
+    expectsReference: { use: "edit", from: PROPUESTA_CAFE },
+  },
+  {
     // La foto ya salió de la ventana: solo queda su línea, con el id.
     id: "imagen-referencia-foto-de-antes",
     text: "Oye, ¿y a la foto de la playera que te mandé le puedes poner un fondo de playa?",

@@ -466,7 +466,11 @@ export class ImageGenerationService {
       output: await this.generations.proposalOutput(tx, chatId, body.requestId),
       latest: await this.generations.latestForRequest(tx, chatId, body.requestId),
     }));
-    const stored = output ? referenceOfOutput(output) : latest ? referenceOfRow(latest) : "none";
+    const generated = latest ? referenceOfRow(latest) : "none";
+    const proposed = output ? referenceOfOutput(output) : generated;
+    // Una directa reusada cuya imagen de partida ya se había borrado guarda su
+    // part sin ella: la fila es la que sabe que no era de cero.
+    const stored = proposed === "none" && generated === "gone" ? "gone" : proposed;
     if (stored === "gone") throw new ImageReferenceGoneException();
     if (stored !== "none") return stored;
     if (body.withReference) {
@@ -493,14 +497,26 @@ export class ImageGenerationService {
     chatId: string,
     requestId: string,
   ): Promise<LibraryGenerationDto | null> {
+    return (await this.currentWithReference(userId, chatId, requestId))?.generation ?? null;
+  }
+
+  /** `currentForProposal`, con la imagen de la que partió esa generación (null = de cero, o ya se borró). */
+  private async currentWithReference(
+    userId: string,
+    chatId: string,
+    requestId: string,
+  ): Promise<{ generation: LibraryGenerationDto; reference: ImageReference | null } | null> {
     const rows = await this.dbService.runWithTenant(userId, (tx) =>
       this.generations.forRequest(tx, chatId, requestId),
     );
     const now = Date.now();
     const images = proposalImages(rows.map((row) => toLibraryGeneration(row, now)));
     if (!images) return null;
-    if (images.latest.status === "generating") return images.latest;
-    return images.chosen ?? images.latest;
+    const generation =
+      images.latest.status === "generating" ? images.latest : (images.chosen ?? images.latest);
+    const row = rows.find((r) => r.id === generation.id);
+    const stored = row ? referenceOfRow(row) : "none";
+    return { generation, reference: typeof stored === "string" ? null : stored };
   }
 
   /**
@@ -530,8 +546,11 @@ export class ImageGenerationService {
     reference: ImageReference | null = null,
   ): Promise<DirectImageResult> {
     try {
-      const current = await this.currentForProposal(userId, chatId, body.requestId);
-      if (current && reuse.includes(current.status)) return { kind: "reused", generation: current };
+      const found = await this.currentWithReference(userId, chatId, body.requestId);
+      // Con la imagen de la que partió ELLA: al rehacer la respuesta el modelo
+      // pudo nombrar otra, o ninguna, y el bloque no puede decir que salió de ahí.
+      if (found && reuse.includes(found.generation.status)) return { kind: "reused", ...found };
+      const current = found?.generation;
       const generation = await this.requestFromChat(
         userId,
         chatId,
@@ -557,11 +576,11 @@ export class ImageGenerationService {
       if (error instanceof ConflictException) {
         // "Acaba de terminar": otro pedido de la misma propuesta ganó. Si va
         // o ya salió, es esa; si terminó mal, no hay tope que decir.
-        const current = await this.currentForProposal(userId, chatId, body.requestId).catch(
+        const won = await this.currentWithReference(userId, chatId, body.requestId).catch(
           () => null,
         );
-        if (current && (current.status === "generating" || current.status === "done")) {
-          return { kind: "reused", generation: current };
+        if (won && (won.generation.status === "generating" || won.generation.status === "done")) {
+          return { kind: "reused", ...won };
         }
         return { kind: "error" };
       }

@@ -135,7 +135,8 @@ export const BASE_SYSTEM_PROMPT =
   "el resumen, su nombre) o el de una imagen ya lista de este chat. Con " +
   "usoReferencia editar le cambias algo («quítale el fondo», «hazla más cálida», " +
   "«ponle un sombrero») y lo demás se conserva: la descripción dice solo qué " +
-  "cambiar. Con inspirar haces otra escena con su estilo («algo de este " +
+  "cambiar, y si lo que pide es otra proporción, pasa también cambiarProporcion. " +
+  "Con inspirar haces otra escena con su estilo («algo de este " +
   "estilo», «una parecida»): la descripción dice qué se debe ver en la nueva, sin " +
   "repetir lo que sale en la de partida. Si el creator " +
   "no habla de partir de una imagen, no pases referencia, aunque haya fotos en " +

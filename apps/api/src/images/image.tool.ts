@@ -60,7 +60,15 @@ import { nearestAspect } from "./image-fit.js";
 
 /** Lo que contesta el motor al pedir una directa. Nunca un error lanzado. */
 export type DirectImageResult =
-  | { kind: "started" | "reused"; generation: Pick<LibraryGenerationDto, "status"> }
+  | {
+      kind: "started" | "reused";
+      generation: Pick<LibraryGenerationDto, "status">;
+      /**
+       * La imagen de la que partió de verdad (null = de cero). Una reusada pudo
+       * partir de otra que la que se pide ahora. Ausente: la que se pidió.
+       */
+      reference?: ImageReference | null;
+    }
   | { kind: "quota" | "full" | "error" | "reference-gone" };
 
 /** Quien genera la directa: el motor en producción, un falso en la suite. */
@@ -106,8 +114,13 @@ export interface EarlierProposal {
   generated?: { description: string; aspectRatio: ImageAspectRatio };
   /** La imagen de la que parte, si alguna. */
   reference?: ImageReference;
-  /** Su imagen de hoy (la versión elegida), si tiene: de ella puede partir otra. */
-  image?: { assetId: string; aspectRatio: ImageAspectRatio };
+  /**
+   * Su imagen de hoy (la versión elegida), si tiene: de ella puede partir otra.
+   * `versions`: los ids de todas sus versiones vivas, la elegida incluida.
+   */
+  image?: { assetId: string; aspectRatio: ImageAspectRatio; versions: readonly string[] };
+  /** Por qué no tiene imagen, si no es que nunca se generó: se dibuja ahora, o no se pudo leer. */
+  imageUnavailable?: "generando" | "desconocida";
 }
 
 /** Un adjunto enviado en el chat, con lo que la tool necesita para partir de él. */
@@ -125,14 +138,19 @@ export interface CreateImageToolOptions {
   earlier: readonly EarlierProposal[];
   /** Sin él, la tool solo propone. */
   direct: DirectImageRequester | null;
-  /** Busca un adjunto de ESTE chat por su id o su nombre. Sin él, solo se parte de imágenes generadas. */
-  findAttachment?: (ref: string) => Promise<ReferenceAttachment | null>;
+  /**
+   * Busca un adjunto de ESTE chat por su id o su nombre (`ambigua`: varias
+   * imágenes se llaman así). Sin él, solo se parte de imágenes generadas.
+   */
+  findAttachment?: (ref: string) => Promise<ReferenceAttachment | "ambigua" | null>;
 }
 
 /** La imagen de partida, ya encontrada, con la proporción que le queda. */
 interface FoundReference {
   target: { attachmentId: string } | { assetId: string };
   aspectRatio: ImageAspectRatio | null;
+  /** Si es una generada aquí: todas sus versiones (son la misma imagen para el creator). */
+  versions?: readonly string[];
 }
 
 /**
@@ -188,11 +206,13 @@ function isSameImage(
   previous: EarlierProposal,
   descripcion: string,
   proporcion: ImageAspectRatio,
-  reference: ImageReference | null,
+  found: FoundReference | null,
+  use: ImageReference["use"] | null,
 ): boolean {
   // Partir de otra imagen que la suya es otra imagen. Sin decirlo, vale la
   // suya: "¿me la das?" no tiene por qué repetir de qué foto salía.
-  if (reference && !sameReference(previous.reference, reference)) return false;
+  if (found && !sameSource(previous.reference, found)) return false;
+  if (use && previous.reference && use !== previous.reference.use) return false;
   const asked = comparable(descripcion);
   // La que propuso y, si se editó en la web, la que se generó: el modelo pudo
   // copiar cualquiera de las dos (review del PR).
@@ -207,9 +227,21 @@ function isSameImage(
   });
 }
 
-function sameReference(a: ImageReference | undefined, b: ImageReference): boolean {
-  return a?.use === b.use && a.attachmentId === b.attachmentId && a.assetId === b.assetId;
+/**
+ * Si una propuesta ya partía de esa imagen. Cualquier versión cuenta: la
+ * propuesta fijó una, y el creator pudo elegir otra después. Se genera con la
+ * que fijó, que es la de su miniatura.
+ */
+function sameSource(stored: ImageReference | undefined, { target, versions }: FoundReference) {
+  if (!stored) return false;
+  if ("attachmentId" in target) return stored.attachmentId === target.attachmentId;
+  return (
+    stored.assetId !== undefined &&
+    (stored.assetId === target.assetId || versions?.includes(stored.assetId) === true)
+  );
 }
+
+const USES = { editar: "edit", inspirar: "inspire" } as const;
 
 export function buildCreateImageTool(
   options: CreateImageToolOptions = { chatId: "", userMessage: null, earlier: [], direct: null },
@@ -228,13 +260,18 @@ export function buildCreateImageTool(
     if (proposal) {
       const { image } = proposal;
       return image
-        ? { target: { assetId: image.assetId }, aspectRatio: image.aspectRatio }
-        : "sin-imagen";
+        ? {
+            target: { assetId: image.assetId },
+            aspectRatio: image.aspectRatio,
+            versions: image.versions,
+          }
+        : (proposal.imageUnavailable ?? "sin-imagen");
     }
     const attachment = await findAttachment?.(wanted).catch((error: unknown) => {
       console.error("[images] no se pudo buscar la imagen de partida:", error);
-      return null;
+      return "desconocida" as const;
     });
+    if (typeof attachment === "string") return attachment;
     if (attachment?.kind !== "image") return "no-encontrada";
     const { id, width, height } = attachment;
     return {
@@ -311,9 +348,7 @@ export function buildCreateImageTool(
         // No gasta el tope del mensaje, así el modelo puede corregir el id.
         const found = referencia ? await findReference(referencia) : null;
         if (typeof found === "string") return { proposalId: null, sinReferencia: found };
-        const reference: ImageReference | null = found
-          ? { use: usoReferencia === "inspirar" ? "inspire" : "edit", ...found.target }
-          : null;
+        const askedUse = usoReferencia ? USES[usoReferencia] : null;
 
         // Generar una propuesta que ya hizo: el bloque es el de esa propuesta,
         // y este part no abre otro. Solo si es ESA tal cual: con otra
@@ -322,7 +357,7 @@ export function buildCreateImageTool(
         const named =
           wantsNow && propuestaAnterior ? findEarlier(earlier, propuestaAnterior) : null;
         const previous =
-          named && isSameImage(named, descripcion, proporcion, reference) ? named : null;
+          named && isSameImage(named, descripcion, proporcion, found, askedUse) ? named : null;
         if (previous) {
           const reason = await blockedBy(pedido, previous.proposalId);
           if (reason)
@@ -350,8 +385,22 @@ export function buildCreateImageTool(
         }
 
         // Dijo cómo usar una imagen y no cuál: es el mismo hueco.
-        if (usoReferencia && !reference) {
-          return { proposalId: null, sinReferencia: "no-encontrada" };
+        if (askedUse && !found) return { proposalId: null, sinReferencia: "no-encontrada" };
+        // Dijo cuál y no cómo. No se supone: editar e inspirar mandan al
+        // generador dos cosas distintas, y la equivocada se cobra igual.
+        if (found && !askedUse) return { proposalId: null, sinReferencia: "sin-uso" };
+        const reference: ImageReference | null =
+          found && askedUse ? { use: askedUse, ...found.target } : null;
+        // De una generada el modelo sí sabe la proporción: si pasa otra, o el
+        // creator la pidió («hazla en 16:9») o se equivocó. Que lo aclare antes
+        // de cobrar una que no era.
+        if (
+          reference?.use === "edit" &&
+          found?.versions &&
+          found.aspectRatio !== proporcion &&
+          !cambiarProporcion
+        ) {
+          return { proposalId: null, sinReferencia: "proporcion" };
         }
 
         if (proposals >= IMAGE_PROPOSALS_PER_TURN) return { proposalId: null, limite: true };
@@ -361,12 +410,12 @@ export function buildCreateImageTool(
         const aspectRatio =
           (reference?.use === "edit" && !cambiarProporcion ? found?.aspectRatio : null) ??
           proporcion;
-        const proposal = (proposalId: string) => ({
+        const proposal = (proposalId: string, from = reference) => ({
           proposalId,
           description: descripcion,
           aspectRatio,
           proposedAt: new Date().toISOString(),
-          ...(reference ? { reference } : {}),
+          ...(from ? { reference: from } : {}),
         });
         if (!wantsNow) return proposal(randomUUID());
         // Nombró una propuesta que no existe (o no se distingue): no se
@@ -395,7 +444,13 @@ export function buildCreateImageTool(
           const status = result.generation.status;
           const reusada =
             status === "done" ? "lista" : status === "deleted" ? "eliminada" : undefined;
-          return { ...proposal(requestId), directa: true, ...(reusada ? { reusada } : {}) };
+          // Con la imagen de la que partió ESA generación: el bloque la enseña,
+          // y «Otra versión» vuelve a partir de ella.
+          return {
+            ...proposal(requestId, result.reference === undefined ? reference : result.reference),
+            directa: true,
+            ...(reusada ? { reusada } : {}),
+          };
         }
         // Se borró entre que se encontró y que se pidió: una propuesta que ya
         // no se puede generar no se deja en el chat.

@@ -967,12 +967,16 @@ function suiteImageTool(
           ? {
               ...proposal,
               // El asset es de mentira: su id dice de qué propuesta es (`referenceOk`).
-              image: { assetId: proposal.proposalId, aspectRatio: proposal.aspectRatio },
+              image: {
+                assetId: proposal.proposalId,
+                aspectRatio: proposal.aspectRatio,
+                versions: [proposal.proposalId],
+              },
             }
           : proposal,
       ),
       direct,
-      // Como `AttachmentsService.findForView`: por id o por nombre, en este chat.
+      // Como `AttachmentsService.findForReference`: por id o por nombre, en este chat.
       findAttachment: (ref) =>
         Promise.resolve(
           files.find((f) => f.id === ref.toLowerCase() || sameAttachmentName(ref, f.filename)) ??

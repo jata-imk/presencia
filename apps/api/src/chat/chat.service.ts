@@ -881,7 +881,11 @@ export class ChatService {
         earlier: earlierProposalsIn(history).map((proposal) => {
           const images = imageGenerations?.get(proposal.proposalId);
           const generation = images ? representativeOf(images) : undefined;
-          if (!images || !generation) return proposal;
+          if (!images || !generation) {
+            return imageGenerations
+              ? proposal
+              : { ...proposal, imageUnavailable: "desconocida" as const };
+          }
           return {
             ...proposal,
             generated: {
@@ -895,13 +899,16 @@ export class ChatService {
                   image: {
                     assetId: images.chosen.assetId,
                     aspectRatio: images.chosen.aspectRatio,
+                    versions: images.versions.flatMap((v) => (v.assetId ? [v.assetId] : [])),
                   },
                 }
-              : {}),
+              : images.latest.status === "generating"
+                ? { imageUnavailable: "generando" as const }
+                : {}),
           };
         }),
         // Solo los enviados en este chat: un id de otro chat no se encuentra.
-        findAttachment: (ref) => this.attachments.findForView(userId, chatId, ref),
+        findAttachment: (ref) => this.attachments.findForReference(userId, chatId, ref),
         direct: {
           request: ({ requestId, description, aspectRatio, reuse, keepRequested, reference }) =>
             this.images.requestDirect(

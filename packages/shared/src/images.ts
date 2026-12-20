@@ -412,9 +412,22 @@ export type ImageReference = { use: ImageReferenceUse } & (
  * Por qué no se registró una propuesta que pedía partir de otra imagen:
  * - `no-encontrada`: no hay en el chat ninguna imagen con ese id (o no es una
  *   imagen, o ya se borró);
- * - `sin-imagen`: es de una propuesta que todavía no tiene imagen.
+ * - `ambigua`: la nombró por su archivo y hay varias fotos con ese nombre (las
+ *   de Telegram se llaman todas igual);
+ * - `sin-imagen`: es de una propuesta que no tiene imagen;
+ * - `generando`: es de una que se está dibujando;
+ * - `desconocida`: no se pudo consultar;
+ * - `sin-uso`: no dijo si editarla o inspirarse en ella;
+ * - `proporcion`: pidió otra que la de la imagen sin decir que era a propósito.
  */
-export type ImageReferenceProblem = "no-encontrada" | "sin-imagen";
+export type ImageReferenceProblem =
+  | "no-encontrada"
+  | "ambigua"
+  | "sin-imagen"
+  | "generando"
+  | "desconocida"
+  | "sin-uso"
+  | "proporcion";
 
 /**
  * Lo que guarda el part. `proposalId` es la llave del bloque y el `requestId`

@@ -146,9 +146,12 @@ Los tres frameworks resuelven "el agente espera a un humano" pausando el run. Aq
 
 `crear_imagen` solo aceptaba texto. El modelo veía la foto del creator y la describía, y el generador dibujaba otra. El input suma `referencia` (el id de un adjunto, o el id corto de una imagen que ya se generó en el chat), `usoReferencia` (`editar` | `inspirar`) y `cambiarProporcion`.
 
-- **El modelo nombra, el servidor resuelve.** El id se busca contra este chat: primero las propuestas con imagen (la versión elegida), luego los adjuntos enviados (`findForView`, por id o por nombre). Los bytes nunca pasan por la tool.
+- **El modelo nombra, el servidor resuelve.** El id se busca contra este chat: primero las propuestas con imagen (la versión elegida), luego los adjuntos enviados (`findForReference`, por id o por nombre). Los bytes nunca pasan por la tool.
 - **Se fija al proponer.** El part guarda la imagen exacta: la miniatura del bloque y lo que recibe el generador son la misma, aunque se genere días después o el creator elija otra versión.
 - **Si no la encuentra, no hay propuesta** (`sinReferencia`). No abre bloque, no cobra y no gasta el tope del mensaje, para que el modelo pueda corregir el id. También cuando dice cómo usar una imagen y no cuál. La línea que lee le pide decirlo y no ofrecer otra de cero en su lugar.
+- **Si hay duda, se pregunta antes de cobrar** (review del PR). Con el mismo `sinReferencia` y sin costo: dos fotos con el mismo nombre (las de Telegram se llaman todas `foto.jpg`), una imagen que todavía se dibuja, una consulta que falló, una referencia sin `usoReferencia`, o una edición con otra proporción que la de la imagen generada y sin `cambiarProporcion`.
+- **Una directa reusada guarda la imagen de la que partió ella**, no la que el modelo nombró al rehacer la respuesta. Si no, «Otra versión» mandaba la orden vieja con otra foto.
+- **Las versiones de una imagen son la misma imagen** al generar una propuesta anterior: si el creator elige otra versión después, la propuesta se genera con la que fijó.
 - **La proporción de una edición la pone el servidor**, la más cercana a la de la imagen: el modelo no conoce sus medidas. Con `cambiarProporcion` vale la que pidió el creator.
 - **Una reciente también trae su id** (`[Adjunto: imagen "…", id: …]`). Antes solo lo traían las que ya habían salido de la ventana.
 
@@ -159,7 +162,7 @@ Los tres frameworks resuelven "el agente espera a un humano" pausando el run. Aq
 - **Google ADK** ([codelab de tools multimodales](https://codelabs.developers.google.com/adk-multimodal-tool-part-1)): la tool recibe el identificador del archivo y no sus bytes, y ese identificador se escribe junto a la imagen en el contexto. Es la forma que se usa aquí.
 - **OpenAI, guía de imágenes** ([Image generation](https://developers.openai.com/api/docs/guides/image-generation)): `gpt-image-2` procesa siempre la imagen de entrada en alta fidelidad, sin perilla, y eso cuesta más tokens de entrada.
 
-**Medido con Luna** (`docs/reference/suite-cultural/2026-12-20-reporte-imagen-referencia.md`, 18 casos `imagen-*`, 3 corridas): partió de la imagen correcta, y con el uso correcto, 15 de 15 veces. Con un PDF adjunto no propuso nada y lo dijo, 3 de 3. El único fallo fue de otra regla: «una imagen para otra publicación» se leyó una vez como borrador. **Sin medir:** los respaldos. Las keys de dev de Anthropic y Google no tienen saldo.
+**Medido con Luna** (`docs/reference/suite-cultural/2026-12-20-reporte-imagen-referencia.md`, 19 casos `imagen-*`, 3 corridas): partió de la imagen correcta, y con el uso correcto, 18 de 18 veces. Con un PDF adjunto no propuso nada y lo dijo, 3 de 3. El único fallo fue de otra regla: «una imagen para otra publicación» se leyó una vez como borrador. **Sin medir:** los respaldos. Las keys de dev de Anthropic y Google no tienen saldo.
 
 **La suite también encontró un error de antes:** con dos `crear_imagen` en el mismo paso, las dos pasaban el tope de una directa por mensaje, porque el contador subía después de un `await`. Compartían la llave del mensaje, así que el asistente decía que iban dos y salía una. Ahora el lugar se aparta antes de esperar nada.
 
