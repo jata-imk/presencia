@@ -99,6 +99,15 @@ export function ResumenDeMemoria({ folderId = null }: { folderId?: string | null
         </div>
       )}
 
+      {/* Lo de abajo es lo último que llegó: puede no traer el cambio de ahora. */}
+      {failed && (
+        <NoCargo
+          mensaje="No pudimos actualizar la lista. Puede faltar lo último que cambiaste."
+          onRetry={reload}
+          className="mb-4 rounded-lg border border-line bg-card p-4"
+        />
+      )}
+
       <Seccion
         icono={BrainCircuit}
         titulo="Lo que recuerdo"

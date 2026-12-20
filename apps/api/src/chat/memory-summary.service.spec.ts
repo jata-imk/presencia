@@ -230,6 +230,47 @@ describe("MemorySummaryService", { timeout: 60_000 }, () => {
       expect(await texts()).toEqual(["Está a dieta"]);
     });
 
+    it("no restaura lo que volvió a anotarse, salvo que sea de otra memoria", async () => {
+      const id = await insertEntry("Su gata se llama Canela");
+      await service.remove(userId, id);
+      const folderId = await newFolder("folder");
+      await insertEntry("Su gata se llama Canela", { folderId });
+      await service.restore(userId, id);
+      expect(await texts()).toEqual(["Su gata se llama Canela"]);
+
+      await service.remove(userId, id);
+      await insertEntry("su gata se llama canela");
+      await expect(service.restore(userId, id)).rejects.toThrow(/ya está/);
+      expect(await texts()).toEqual(["su gata se llama canela"]);
+    });
+
+    it("mover el chat espera a la corrección, y se la lleva", async () => {
+      const chatId = await newChat();
+      const id = await insertEntry("Abre a las 8", { sourceChatId: chatId });
+      const folderId = await newFolder("folder");
+      const repo = service["entries"];
+      const insert = repo.insert.bind(repo);
+      let moving: Promise<unknown> | undefined;
+      let moved = false;
+      // El movimiento llega justo cuando la corrección está por guardarse.
+      repo.insert = async (tx, row) => {
+        moving = as((other) => service["chats"].moveToFolder(other, chatId, folderId)).then(() => {
+          moved = true;
+        });
+        await new Promise((done) => setTimeout(done, 500));
+        expect(moved).toBe(false);
+        return insert(tx, row);
+      };
+      try {
+        await service.edit(userId, id, "Abre a las 9");
+        await moving;
+      } finally {
+        repo.insert = insert;
+      }
+      expect(await texts()).toEqual([]);
+      expect(await texts(folderId)).toEqual(["Abre a las 9"]);
+    });
+
     it("una reemplazada no se quita ni se restaura", async () => {
       const id = await insertEntry("Vieja", { status: "superseded", endedAt: new Date() });
       await expect(service.remove(userId, id)).rejects.toThrow(/ya cambió/);
@@ -336,6 +377,21 @@ describe("MemorySummaryService", { timeout: 60_000 }, () => {
           .where(eq(users.id, userId));
       await expect(service.ask(userId, { text: "Vendo pan" })).rejects.toThrow(/ya cambió/);
       expect(await texts()).toEqual([]);
+    });
+
+    it("no cambia lo de una carpeta que se aisló mientras el modelo pensaba", async () => {
+      const folderId = await newFolder("shared");
+      await insertEntry("Abre a las 8", { folderId });
+      answer = {
+        respuesta: "Listo.",
+        operaciones: [op("Abre a las 9", { op: "reemplazar", ids: ["m1"] })],
+      };
+      meanwhile = () =>
+        as((tx) =>
+          tx.update(folders).set({ memoryScope: "folder" }).where(eq(folders.id, folderId)),
+        );
+      await expect(service.ask(userId, { text: "Abro a las 9" })).rejects.toThrow(/ya cambió/);
+      expect(await texts(folderId)).toEqual(["Abre a las 8"]);
     });
 
     it("tiene tope al día, y lo de ayer no cuenta", async () => {

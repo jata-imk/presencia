@@ -209,6 +209,18 @@ export const Quitada: Story = {
   },
 };
 
+/** El cambio se guardó y la recarga no: la lista de abajo puede ser la de antes. */
+export const NoSeActualizo: Story = {
+  name: "Recién quitada (la lista no se pudo actualizar)",
+  parameters: {
+    api: api({
+      "/api/memoria": { body: RESUMEN, despues: { status: 500, body: { message: "x" } } },
+      "/api/memoria/entradas/e5": { body: {} },
+    }),
+  },
+  play: Quitada.play,
+};
+
 /** Escribe en «Pregunta o actualiza» y lo manda. */
 const preguntar = (text: string): Story["play"] =>
   async function play({ canvas, userEvent }) {

@@ -19,6 +19,7 @@ import {
   type MemoryEntryDto,
   type MemoryHistoryItem,
   type MemorySummaryDto,
+  normalizeExpression,
 } from "@presencia/shared";
 import { AiService } from "../ai/ai.service.js";
 import { AiUsageRepository } from "../ai/ai-usage.repository.js";
@@ -55,6 +56,7 @@ import { DEFAULT_TIMEZONE } from "./today.js";
 const TASK_KIND = "memory_ask" as const;
 
 const OFF = "Tienes apagada «Recordar entre chats». Préndela para cambiar lo que recuerdo.";
+const ALREADY = "Eso ya está en lo que recuerdo.";
 const STALE = "Esa entrada ya cambió. Actualizamos la lista para que la revises.";
 const GONE = "Esta carpeta ya no tiene memoria propia.";
 const SECRET = "Por seguridad no guardo contraseñas ni números de tarjetas o cuentas.";
@@ -133,12 +135,23 @@ export class MemorySummaryService {
     });
   }
 
-  /** «Deshacer» y «Restaurar» del historial. */
+  /**
+   * «Deshacer» y «Restaurar» del historial. Si mientras tanto volvió a anotarse
+   * lo mismo, no: viajaría dos veces en cada chat.
+   */
   restore(userId: string, id: string): Promise<void> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       await this.lockEnabled(tx, userId);
       const row = await this.entries.findById(tx, id);
       if (row?.status === "active") return;
+      if (row?.status !== "removed") throw new ConflictException(STALE);
+      const folder = row.folderId ? await this.folders.find(tx, row.folderId) : null;
+      const layer = folder?.memoryScope === "folder" ? folder.id : null;
+      const text = normalizeExpression(row.text);
+      const shown = await this.entries.listShown(tx, layer);
+      if (shown.some((e) => e.status === "active" && normalizeExpression(e.text) === text)) {
+        throw new ConflictException(ALREADY);
+      }
       if (!(await this.entries.restore(tx, id))) throw new ConflictException(STALE);
     });
   }
@@ -214,7 +227,7 @@ export class MemorySummaryService {
       const ids = [...changes.end, ...changes.add.flatMap((entry) => entry.replaces)];
       const rows = await this.entries.listByIds(tx, ids);
       if (rows.length !== ids.length) throw new ConflictException(STALE);
-      const locked = await this.lockEntries(tx, rows, folderId);
+      const locked = await this.lockEntries(tx, rows, { folderId });
       const byId = new Map(locked.map((row) => [row.id, row]));
       for (const { section, text, folderId: target, replaces } of changes.add) {
         const old = replaces.flatMap((id) => byId.get(id) ?? []);
@@ -269,16 +282,25 @@ export class MemorySummaryService {
 
   /**
    * Bloquea las carpetas y los chats de unas entradas, y luego las entradas.
-   * Conflicto si algo ya no está como se leyó. `folderId` se bloquea también
-   * cuando lo que se anota es nuevo.
+   * Conflicto si algo ya no está como se leyó. `screen` es la memoria desde la
+   * que se preguntó: sus carpetas tienen que seguir en ella, porque una que se
+   * aisló mientras el modelo contestaba se llevaría el cambio.
    */
   private async lockEntries(
     tx: Tx,
     rows: MemoryEntryRow[],
-    folderId: string | null = null,
+    screen?: { folderId: string | null },
   ): Promise<MemoryEntryRow[]> {
-    await this.entries.lockFolders(tx, [folderId, ...rows.map((row) => row.folderId)]);
-    if (folderId) await this.assertOwnMemory(tx, folderId);
+    const folderIds = rows.map((row) => row.folderId);
+    if (screen) {
+      const layer = screen.folderId ? "folder" : "creator";
+      if (!(await this.chats.lockFoldersScope(tx, [screen.folderId, ...folderIds], layer))) {
+        await this.assertOwnMemory(tx, screen.folderId);
+        throw new ConflictException(STALE);
+      }
+    } else {
+      await this.entries.lockFolders(tx, folderIds);
+    }
     await this.entries.lockSourceChats(
       tx,
       rows.map((row) => row.sourceChatId),

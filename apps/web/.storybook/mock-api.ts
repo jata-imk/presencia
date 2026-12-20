@@ -43,12 +43,17 @@ export interface RespuestaDeHistoria {
   headers?: Record<string, string>;
   /** F12 PR5: nunca responde, para ver el estado de carga. */
   pending?: boolean;
+  /**
+   * F12.7 PR7: lo que responde de la segunda petición en adelante, para lo que
+   * solo falla al recargar. Con «Lado a lado», cada mitad gasta una: usa un tema.
+   */
+  despues?: RespuestaDeHistoria;
 }
 
 let deLaHistoria: Record<string, RespuestaDeHistoria> = {};
 
 export function usarRespuestas(respuestas: Record<string, RespuestaDeHistoria>): void {
-  deLaHistoria = respuestas;
+  deLaHistoria = { ...respuestas };
 }
 
 /** El fetch del navegador, guardado una sola vez: el HMR re-evalúa el preview. */
@@ -66,6 +71,7 @@ export function installMockApi(): void {
       return real(input, init);
     }
     const propia = deLaHistoria[url.pathname];
+    if (propia?.despues) deLaHistoria[url.pathname] = propia.despues;
     if (propia?.pending) return new Promise<Response>(() => {});
     if (propia) {
       return Promise.resolve(

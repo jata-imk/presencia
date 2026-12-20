@@ -104,7 +104,8 @@ export class MemoryEntriesRepository {
   /**
    * Bloquea los chats de donde salieron unas entradas, antes que ellas: una que
    * las reemplaza apunta al mismo chat, y borrarlo a la vez toma los candados
-   * en ese orden.
+   * en ese orden. `share` y no `key share`, que deja pasar un cambio de carpeta:
+   * mover el chat no vería la entrada nueva y la dejaría en la carpeta de antes.
    */
   async lockSourceChats(tx: Tx, chatIds: (string | null)[]): Promise<void> {
     const ids = [...new Set(chatIds.filter((id) => id !== null))];
@@ -114,7 +115,7 @@ export class MemoryEntriesRepository {
       .from(chats)
       .where(inArray(chats.id, ids))
       .orderBy(asc(chats.id))
-      .for("key share");
+      .for("share");
   }
 
   /** Bloquea las que el creator quiere cambiar, si siguen vigentes. Las suyas también valen. */
