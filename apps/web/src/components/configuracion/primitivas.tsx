@@ -18,9 +18,18 @@ import type { EstadoDeCampo } from "../../lib/autoguardado.js";
 // el label en mayúsculas chicas, la marca "Guardado" por campo— y no del resto
 // de la app. Los inputs sí son de ui/: los comparte el onboarding.
 
-export function EncabezadoDePagina({ titulo, subtitulo }: { titulo: string; subtitulo: string }) {
+export function EncabezadoDePagina({
+  titulo,
+  subtitulo,
+  className = "mb-4",
+}: {
+  titulo: string;
+  subtitulo: string;
+  /** Sin margen cuando comparte fila con algo alineado abajo (Estilo visual). */
+  className?: string;
+}) {
   return (
-    <div className="mb-4">
+    <div className={className}>
       <h1 className="mb-1 font-display text-xl font-bold text-fg">{titulo}</h1>
       <p className="text-sm text-fg-secondary">{subtitulo}</p>
     </div>

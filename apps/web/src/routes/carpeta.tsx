@@ -97,7 +97,7 @@ export function CarpetaPage() {
   } else if (!deleting) content = <CarpetaQueNoExiste />;
 
   return (
-    <div className="mx-auto w-full max-w-(--content-max-w) px-4 py-6 md:px-6">
+    <div className="mx-auto w-full max-w-[calc(var(--content-max-w)+3rem)] px-4 py-6 md:px-6">
       {content}
       {deleting && (
         <ModalDeleteFolder

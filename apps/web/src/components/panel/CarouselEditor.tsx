@@ -18,7 +18,6 @@ import {
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { assetContentUrl, type CarouselSlide, type ImageAspectRatio } from "@presencia/shared";
 import type { CarouselActions } from "../../lib/cards/use-card-controller.js";
-import { edgeFadeClass, useScrollEdges } from "../../lib/use-scroll-edges.js";
 import { EmptyImageState, SelectedImage } from "../cards/CardMedia.js";
 import { StyleChip } from "../cards/StyleChip.js";
 import { ImageViewer, type ViewerItem } from "../ui/ImageViewer.js";
@@ -129,8 +128,6 @@ export function CarouselEditor({
     }
   }, [selectedId, order]);
 
-  const edges = useScrollEdges(strip, slides.length);
-
   function reorderTo(from: number, to: number) {
     // Con un cambio en camino el orden de acá puede ser viejo, y la API lo
     // rechazaría (409): se espera a que llegue.
@@ -166,7 +163,7 @@ export function CarouselEditor({
       <ol
         ref={strip}
         aria-label="Slides del carrusel"
-        className={`@container -mx-1 flex [scrollbar-width:thin] gap-2 overflow-x-auto px-1 pt-1 pb-2 ${edgeFadeClass(edges)}`}
+        className={`@container -mx-1 flex [scrollbar-width:thin] gap-2 overflow-x-auto px-1 pt-1 pb-2`}
       >
         {slides.map((slide, index) => (
           <SlideTile
