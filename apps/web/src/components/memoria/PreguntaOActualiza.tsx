@@ -1,5 +1,6 @@
 import { LoaderCircle, MessageCircleQuestion } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { MEMORY_QUESTION_MAX, type MemoryAnswerDto, type MemoryChangeDto } from "@presencia/shared";
 import { ApiError } from "../../lib/api.js";
 import { askMemory } from "../../lib/memoria/memory-api.js";
@@ -8,7 +9,8 @@ import { Button } from "../ui/Button.js";
 import { Textarea } from "../ui/Textarea.js";
 
 // «Pregunta o actualiza» (F12.7 PR7): el creator escribe y el modelo lo vuelve
-// cambios, o le contesta. Lo que se lista abajo es lo que la API guardó, no lo
+// cambios, o le contesta. Va junto al resumen redactado, que cambia con lo que
+// se guarde aquí. Lo que se lista abajo es lo que la API guardó, no lo
 // que dijo el modelo.
 
 /** A partir de cuántas se avisa que se acaban: antes sería un contador de más. */
@@ -17,12 +19,12 @@ const FEW_LEFT = 3;
 export function PreguntaOActualiza({
   folderId,
   questionsLeft,
-  onChanged,
+  entriesPath,
 }: {
   folderId: string | null;
   questionsLeft: number;
-  /** Se guardó algo, o la lista que se ve ya no es la de la API. */
-  onChanged: () => void;
+  /** Dónde se corrigen una por una. */
+  entriesPath: string;
 }) {
   const id = useId();
   const [text, setText] = useState("");
@@ -44,8 +46,6 @@ export function PreguntaOActualiza({
       setError(e instanceof ApiError ? e.message : "No pudimos contestarte. Inténtalo de nuevo.");
     } finally {
       setSending(false);
-      // También si falló: un conflicto es que la lista de aquí ya es vieja.
-      onChanged();
     }
   }
 
@@ -81,11 +81,19 @@ export function PreguntaOActualiza({
         />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11.5px] text-fg-muted">
-            {full
-              ? "Llegaste al tope de hoy. Mañana puedes seguir, o corrige las entradas una por una."
-              : questionsLeft <= FEW_LEFT
-                ? `${questionsLeft === 1 ? "Te queda 1" : `Te quedan ${String(questionsLeft)}`} por hoy.`
-                : "No gasta tu cuota."}
+            {full ? (
+              <>
+                Llegaste al tope de hoy. Mañana puedes seguir, o{" "}
+                <Link to={entriesPath} className="font-semibold text-accent hover:underline">
+                  corrige lo que guardé
+                </Link>
+                .
+              </>
+            ) : questionsLeft <= FEW_LEFT ? (
+              `${questionsLeft === 1 ? "Te queda 1" : `Te quedan ${String(questionsLeft)}`} por hoy.`
+            ) : (
+              "No gasta tu cuota."
+            )}
           </p>
           <Button type="submit" className="ml-auto" disabled={sending || full || !text.trim()}>
             {sending ? (

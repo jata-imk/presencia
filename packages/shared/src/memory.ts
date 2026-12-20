@@ -31,7 +31,8 @@ export interface MemoryHit {
 
 // El Resumen de memoria (F12.7 PR6): lo que el asistente sabe del creator,
 // anotado en silencio cuando un chat queda inactivo. Por dentro son entradas
-// cortas (`memory_entries`); por fuera, un resumen por secciones.
+// cortas (`memory_entries`), que son lo que viaja al chat; por fuera, un resumen
+// redactado a partir de ellas (`memory_summaries`), que solo se lee.
 
 /** `inferred`: la anotó el job al leer un chat. `creator`: la escribió o corrigió él; la inferencia nunca la cambia. */
 export const MEMORY_ENTRY_SOURCES = ["inferred", "creator"] as const;
@@ -89,11 +90,26 @@ export interface MemoryEntryDto {
   source: MemoryEntrySource;
 }
 
+/** Una sección del resumen redactado. El texto puede traer más de un párrafo. */
+export interface MemoryProseSection {
+  title: string;
+  text: string;
+}
+
+/** El resumen redactado (F12.7 PR7a-2): se deriva de las entradas y solo se lee. */
+export interface MemoryProseDto {
+  sections: MemoryProseSection[];
+  /** ISO 8601. */
+  writtenAt: string;
+}
+
 export interface MemorySummaryDto {
   /** «Recordar entre chats». Apagada, el resumen se ve y se puede quitar, pero no cambiar. */
   enabled: boolean;
   /** Ya en orden: quién es, sus negocios y lo personal. */
   entries: MemoryEntryDto[];
+  /** null: no hay uno que diga lo que dicen hoy las entradas. Se pide con POST /memoria/resumen. */
+  prose: MemoryProseDto | null;
   /** Cuándo cambió por última vez. ISO 8601; null si nunca se ha anotado nada. */
   updatedAt: string | null;
   /** Cuántas «Pregunta o actualiza» le quedan hoy. */

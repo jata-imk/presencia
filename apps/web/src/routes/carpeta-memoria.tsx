@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 import { EncabezadoDePagina, SkeletonDePagina } from "../components/configuracion/primitivas.js";
 import { CarpetaQueNoExiste, NoCargo } from "../components/folders/EstadosDeCarpeta.js";
+import { EntradasDeMemoria } from "../components/memoria/EntradasDeMemoria.js";
 import { ResumenDeMemoria } from "../components/memoria/ResumenDeMemoria.js";
 import { buttonClass } from "../components/ui/Button.js";
 import { useFoldersStore } from "../stores/folders-store.js";
@@ -11,7 +12,8 @@ import { useFoldersStore } from "../stores/folders-store.js";
 // creator, con lo que se aprendió en sus chats. Solo si está aislada: lo de una
 // compartida vive en la memoria del creator.
 
-export function CarpetaMemoriaPage() {
+/** `entradas`: «Ver y editar lo que guardé», en vez del resumen. */
+export function CarpetaMemoriaPage({ entradas = false }: { entradas?: boolean }) {
   const { id = "" } = useParams();
   const folders = useFoldersStore((s) => s.folders);
   const loadFailed = useFoldersStore((s) => s.loadFailed);
@@ -40,20 +42,28 @@ export function CarpetaMemoriaPage() {
     content = (
       <>
         <Link
-          to={`/carpetas/${folder.id}`}
+          to={`/carpetas/${folder.id}${entradas ? "/memoria" : ""}`}
           className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-md text-sm font-semibold text-accent hover:underline"
         >
           <ArrowLeft size={15} strokeWidth={2} className="shrink-0" aria-hidden />
-          <span className="truncate">{folder.name}</span>
+          <span className="truncate">{entradas ? `Memoria de ${folder.name}` : folder.name}</span>
         </Link>
         {folder.memoryScope === "folder" ? (
           <>
             <EncabezadoDePagina
-              titulo={`Memoria de ${folder.name}`}
-              subtitulo="Lo que aprendí en los chats de esta carpeta. No sale de ella."
+              titulo={entradas ? `Lo que guardé de ${folder.name}` : `Memoria de ${folder.name}`}
+              subtitulo={
+                entradas
+                  ? "De aquí sale su resumen, y esto es lo que uso en sus chats. Lo que tú escribas aquí, yo no lo cambio."
+                  : "Lo que aprendí en los chats de esta carpeta. No sale de ella."
+              }
             />
             {/* key: lo escrito y la respuesta son de UNA memoria. */}
-            <ResumenDeMemoria key={folder.id} folderId={folder.id} />
+            {entradas ? (
+              <EntradasDeMemoria key={folder.id} folderId={folder.id} />
+            ) : (
+              <ResumenDeMemoria key={folder.id} folderId={folder.id} />
+            )}
           </>
         ) : (
           <div className="rounded-lg border border-line bg-card p-6 text-center">

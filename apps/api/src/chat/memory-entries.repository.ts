@@ -1,14 +1,16 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, eq, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
-import { MEMORY_HISTORY_DAYS } from "@presencia/shared";
+import { and, arrayOverlaps, asc, eq, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { MEMORY_HISTORY_DAYS, type MemoryProseSection } from "@presencia/shared";
 import type { Tx } from "../db/db.service.js";
-import { chats, folders, memoryEntries } from "../db/schema.js";
+import { chats, folders, memoryEntries, memorySummaries } from "../db/schema.js";
 
-// Todo acceso a `memory_entries` vive aquí, salvo olvidar las de una carpeta
+// Todo acceso a `memory_entries` y al resumen redactado que sale de ellas
+// (`memory_summaries`) vive aquí, salvo olvidar las de una carpeta
 // (forget-folder-memory.ts) y mover las de un chat (ChatRepository.moveToFolder).
 // Las queries no filtran por user_id: el RLS de la transacción es el filtro.
 
 export type MemoryEntryRow = typeof memoryEntries.$inferSelect;
+export type MemorySummaryRow = typeof memorySummaries.$inferSelect;
 
 /** De quién es una entrada para un chat: del creator en general, o de la carpeta aislada del chat. */
 export type MemoryLayer = "creator" | "folder";
@@ -137,6 +139,7 @@ export class MemoryEntriesRepository {
       .set({ status: "removed", endedAt: sql`now()` })
       .where(and(inArray(memoryEntries.id, ids), eq(memoryEntries.status, "active")))
       .returning({ id: memoryEntries.id });
+    await this.dropSummariesOf(tx, ids);
     return rows.length;
   }
 
@@ -187,11 +190,53 @@ export class MemoryEntriesRepository {
       .update(memoryEntries)
       .set({ status: "superseded", endedAt: sql`now()`, replacedBy })
       .where(inArray(memoryEntries.id, ids));
+    await this.dropSummariesOf(tx, ids);
   }
 
-  /** «Borrar todo lo que recuerdo»: también el historial. RLS acota al usuario. */
+  /** El resumen redactado de una pantalla, vigente o no. */
+  async findSummary(tx: Tx, folderId: string | null): Promise<MemorySummaryRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(memorySummaries)
+      .where(folderId ? eq(memorySummaries.folderId, folderId) : isNull(memorySummaries.folderId));
+    return row;
+  }
+
+  /** Uno por pantalla: el nuevo ocupa el lugar del anterior. */
+  async saveSummary(
+    tx: Tx,
+    row: {
+      userId: string;
+      folderId: string | null;
+      sections: MemoryProseSection[];
+      entryIds: string[];
+    },
+  ): Promise<MemorySummaryRow> {
+    const { sections, entryIds } = row;
+    const [saved] = await tx
+      .insert(memorySummaries)
+      .values(row)
+      .onConflictDoUpdate({
+        target: [memorySummaries.userId, memorySummaries.folderId],
+        set: { sections, entryIds, writtenAt: sql`now()` },
+      })
+      .returning();
+    if (!saved) throw new Error("No se pudo guardar el resumen de memoria");
+    return saved;
+  }
+
+  /**
+   * Lo que dejó de ser vigente no se queda escrito en un resumen. Ya no se
+   * enseñaría (memory-summary.service.ts), pero quitar es quitar.
+   */
+  private async dropSummariesOf(tx: Tx, entryIds: string[]): Promise<void> {
+    await tx.delete(memorySummaries).where(arrayOverlaps(memorySummaries.entryIds, entryIds));
+  }
+
+  /** «Borrar todo lo que recuerdo»: también el historial y lo redactado. RLS acota al usuario. */
   async deleteAll(tx: Tx): Promise<number> {
     const rows = await tx.delete(memoryEntries).returning({ id: memoryEntries.id });
+    await tx.delete(memorySummaries);
     return rows.length;
   }
 

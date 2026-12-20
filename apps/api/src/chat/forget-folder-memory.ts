@@ -1,6 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, arrayOverlaps, eq, inArray } from "drizzle-orm";
 import type { Tx } from "../db/db.service.js";
-import { chats, memoryChunks, memoryEntries, messages } from "../db/schema.js";
+import { chats, memoryChunks, memoryEntries, memorySummaries, messages } from "../db/schema.js";
 
 /**
  * F12.7 PR4: olvida lo que se dijo en los chats de una carpeta (también los
@@ -37,5 +37,14 @@ export async function forgetFolderMemory(tx: Tx, folderId: string): Promise<void
     await tx.delete(memoryChunks).where(inArray(memoryChunks.chatId, chatIds));
   }
   // Por carpeta y no por chat: el chat donde se aprendió una pudo borrarse.
-  await tx.delete(memoryEntries).where(eq(memoryEntries.folderId, folderId));
+  const entries = await tx
+    .delete(memoryEntries)
+    .where(eq(memoryEntries.folderId, folderId))
+    .returning({ id: memoryEntries.id });
+  // Su resumen redactado se va con la carpeta (cascade). Uno general escrito
+  // antes de aislarla también cuenta lo suyo: ya no se enseña, pero ahí sigue.
+  if (entries.length > 0) {
+    const ids = entries.map((entry) => entry.id);
+    await tx.delete(memorySummaries).where(arrayOverlaps(memorySummaries.entryIds, ids));
+  }
 }

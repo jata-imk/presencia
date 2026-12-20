@@ -9,7 +9,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { generateObject, NoObjectGeneratedError, type LanguageModelUsage } from "ai";
+import { generateObject, generateText, NoObjectGeneratedError, type LanguageModelUsage } from "ai";
 import { eq } from "drizzle-orm";
 import {
   MEMORY_QUESTIONS_PER_DAY,
@@ -18,10 +18,11 @@ import {
   type MemoryChangeDto,
   type MemoryEntryDto,
   type MemoryHistoryItem,
+  type MemoryProseDto,
   type MemorySummaryDto,
   normalizeExpression,
 } from "@presencia/shared";
-import { AiService } from "../ai/ai.service.js";
+import { AiService, type ResolvedModel } from "../ai/ai.service.js";
 import { AiUsageRepository } from "../ai/ai-usage.repository.js";
 import { AiUsageService } from "../ai/ai-usage.service.js";
 import { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
@@ -39,8 +40,13 @@ import {
   type AskOutput,
 } from "./memory-ask.js";
 import { looksSecret } from "./memory-entries.js";
-import { MemoryEntriesRepository, type MemoryEntryRow } from "./memory-entries.repository.js";
+import {
+  MemoryEntriesRepository,
+  type MemoryEntryRow,
+  type MemorySummaryRow,
+} from "./memory-entries.repository.js";
 import { memoryHistory } from "./memory-history.js";
+import { MEMORY_PROSE_SYSTEM, memoryProsePrompt, parseProse } from "./memory-prose.js";
 import { sectionRank } from "./system-prompt.js";
 import { DEFAULT_TIMEZONE } from "./today.js";
 
@@ -52,12 +58,20 @@ import { DEFAULT_TIMEZONE } from "./today.js";
 // El texto de una entrada no se edita: se crea otra y la vieja pasa al
 // historial. Los candados van en el orden del job y de quien elimina una
 // carpeta: usuario, carpeta, chat, entradas.
+//
+// Lo que se lee al abrirla es un resumen redactado (F12.7 PR7a-2). Se deriva de
+// las entradas y vale mientras sean exactamente las mismas: como su texto no se
+// edita, esa sola regla cubre corregir, quitar, restaurar, mover un chat y
+// aislar una carpeta.
 
 const TASK_KIND = "memory_ask" as const;
+const PROSE_TASK = "memory_summary" as const;
 
 const OFF = "Tienes apagada «Recordar entre chats». Préndela para cambiar lo que recuerdo.";
+const OFF_PROSE = "Tienes apagada «Recordar entre chats». Préndela para que redacte tu resumen.";
 const ALREADY = "Eso ya está en lo que recuerdo.";
 const STALE = "Esa entrada ya cambió. Actualizamos la lista para que la revises.";
+const CHANGED = "Lo que recuerdo cambió mientras redactaba tu resumen.";
 const GONE = "Esta carpeta ya no tiene memoria propia.";
 const SECRET = "Por seguridad no guardo contraseñas ni números de tarjetas o cuentas.";
 
@@ -83,15 +97,51 @@ export class MemorySummaryService {
       const rows = await this.entries.listShown(tx, folderId);
       const times = rows.flatMap((row) => [row.notedAt, ...(row.endedAt ? [row.endedAt] : [])]);
       const last = Math.max(...times.map((time) => time.getTime()));
+      const active = rows.filter((row) => row.status === "active");
       return {
         enabled: user.memoryEnabled,
-        entries: rows
-          .filter((row) => row.status === "active")
+        entries: [...active]
           .sort((a, b) => sectionRank(a.section) - sectionRank(b.section))
           .map(toDto),
+        prose: proseOf(await this.entries.findSummary(tx, folderId), active),
         updatedAt: times.length > 0 ? new Date(last).toISOString() : null,
         questionsLeft: await this.questionsLeft(tx, user.timezone),
       };
+    });
+  }
+
+  /**
+   * Redacta el resumen de una pantalla, o devuelve el que hay si todavía dice lo
+   * mismo que las entradas. null si no hay nada que contar. No se cobra ni tiene
+   * tope: solo llama al modelo si algo cambió.
+   */
+  async write(userId: string, folderId: string | null): Promise<MemoryProseDto | null> {
+    const user = await this.user(userId);
+    const { active, current } = await this.dbService.runWithTenant(userId, async (tx) => {
+      await this.assertOwnMemory(tx, folderId);
+      const read = await this.active(tx, folderId);
+      const summary = await this.entries.findSummary(tx, folderId);
+      return { active: read, current: proseOf(summary, read) };
+    });
+    if (current || active.length === 0) return current;
+    if (!user.memoryEnabled) throw new ConflictException(OFF_PROSE);
+
+    const sections = await this.writeModel(userId, {
+      entries: active,
+      now: new Date(),
+      timezone: user.timezone,
+      ofFolder: folderId !== null,
+    });
+    // Con candado y otra vez: lo que el creator quitó mientras tanto no se guarda
+    // ni se enseña. Quien quita después espera, y se lleva este resumen.
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      await this.lockEnabled(tx, userId);
+      await this.entries.lockFolders(tx, [folderId]);
+      await this.assertOwnMemory(tx, folderId);
+      const entryIds = active.map((entry) => entry.id);
+      await this.entries.lockActive(tx, entryIds);
+      if (!sameIds(entryIds, await this.active(tx, folderId))) throw new ConflictException(CHANGED);
+      return proseDto(await this.entries.saveSummary(tx, { userId, folderId, sections, entryIds }));
     });
   }
 
@@ -167,8 +217,6 @@ export class MemorySummaryService {
     if (!user.memoryEnabled) throw new ConflictException(OFF);
     const { input, left } = await this.dbService.runWithTenant(userId, async (tx) => {
       const folder = await this.assertOwnMemory(tx, folderId);
-      const active = async (shown: string | null) =>
-        (await this.entries.listShown(tx, shown)).filter((row) => row.status === "active");
       const voice = await this.voices.findForPrompt(tx, folder?.brandVoiceId ?? null);
       const read: AskInput = {
         text: body.text,
@@ -176,15 +224,15 @@ export class MemorySummaryService {
         timezone: user.timezone,
         folder,
         businessFacts: voice?.businessFacts ?? null,
-        entries: await active(folderId),
-        known: folderId ? await active(null) : [],
+        entries: await this.active(tx, folderId),
+        known: folderId ? await this.active(tx, null) : [],
       };
       return { input: read, left: await this.questionsLeft(tx, user.timezone) };
     });
     if (left <= 0) {
       throw new HttpException(
         `Llegaste al tope de ${String(MEMORY_QUESTIONS_PER_DAY)} por hoy. Mañana puedes seguir, o ` +
-          "corrige las entradas una por una.",
+          "corrígelo en «Ver y editar lo que guardé».",
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -248,19 +296,50 @@ export class MemorySummaryService {
     });
   }
 
-  private async askModel(userId: string, input: AskInput): Promise<AskOutput> {
-    const modelo = this.ai.resolveForTask(TASK_KIND);
+  /** El uso de una llamada: se anota también cuando la salida no sirvió. */
+  private recorder(
+    userId: string,
+    task: typeof TASK_KIND | typeof PROSE_TASK,
+    modelo: ResolvedModel,
+  ) {
     const arranque = Date.now();
-    const registrar = (usage: LanguageModelUsage, finishReason: unknown) =>
+    return (usage: LanguageModelUsage, finishReason: unknown) =>
       this.aiUsage.registrar({
         userId,
-        task: TASK_KIND,
+        task,
         modelo,
         usage,
         stepsCount: 1,
         arranque,
         providerRaw: { usage, finishReason },
       });
+  }
+
+  private async writeModel(userId: string, input: Parameters<typeof memoryProsePrompt>[0]) {
+    const modelo = this.ai.resolveForTask(PROSE_TASK);
+    const registrar = this.recorder(userId, PROSE_TASK, modelo);
+    try {
+      const result = await generateText({
+        model: modelo.model,
+        system: MEMORY_PROSE_SYSTEM,
+        prompt: memoryProsePrompt(input),
+      });
+      await registrar(result.usage, result.finishReason);
+      // Cortado a media frase se quedaría guardado hasta que cambie una entrada.
+      const cut = ["length", "content-filter"].includes(result.finishReason);
+      const sections = cut ? null : parseProse(result.text, input.entries);
+      if (sections) return sections;
+      // Sin el texto: cuenta cosas del creator.
+      this.logger.warn(`El resumen de memoria no se pudo leer (${String(result.finishReason)})`);
+    } catch (error) {
+      this.logger.warn(`No se pudo redactar el resumen de memoria: ${String(error)}`);
+    }
+    throw new ServiceUnavailableException("No pude redactar tu resumen. Inténtalo de nuevo.");
+  }
+
+  private async askModel(userId: string, input: AskInput): Promise<AskOutput> {
+    const modelo = this.ai.resolveForTask(TASK_KIND);
+    const registrar = this.recorder(userId, TASK_KIND, modelo);
     try {
       const result = await generateObject({
         model: modelo.model,
@@ -318,6 +397,11 @@ export class MemorySummaryService {
     return locked;
   }
 
+  /** Las vigentes de una pantalla. */
+  private async active(tx: Tx, folderId: string | null) {
+    return (await this.entries.listShown(tx, folderId)).filter((row) => row.status === "active");
+  }
+
   private async lockEnabled(tx: Tx, userId: string): Promise<{ forgottenAt: Date | null }> {
     const prefs = await this.chats.lockMemoryPreferences(tx, userId);
     if (!prefs?.enabled) throw new ConflictException(OFF);
@@ -351,6 +435,23 @@ export class MemorySummaryService {
     return { ...row, timezone: row.timezone || DEFAULT_TIMEZONE };
   }
 }
+
+const sameIds = (ids: readonly string[], rows: readonly { id: string }[]) => {
+  const current = new Set(rows.map((row) => row.id));
+  return ids.length === current.size && ids.every((id) => current.has(id));
+};
+
+/** El resumen redactado, solo si dice lo que dicen hoy las entradas de su pantalla. */
+const proseOf = (
+  summary: MemorySummaryRow | undefined,
+  active: readonly MemoryEntryRow[],
+): MemoryProseDto | null =>
+  summary && active.length > 0 && sameIds(summary.entryIds, active) ? proseDto(summary) : null;
+
+const proseDto = ({ sections, writtenAt }: MemorySummaryRow): MemoryProseDto => ({
+  sections,
+  writtenAt: writtenAt.toISOString(),
+});
 
 const toDto = ({ id, section, text, source }: MemoryEntryRow): MemoryEntryDto => ({
   id,

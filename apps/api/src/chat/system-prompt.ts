@@ -155,9 +155,10 @@ const VOICE_PREAMBLE =
 // F12.7: las de la carpeta y la memoria (ADR-006 addendum F12.7).
 // `conversacion`, `entradas`, `fijas`, `quitadas` y `ya_se_sabe` son del job
 // que anota la memoria (memory-entries.ts); `mensaje`, `datos_fijos` e
-// `instrucciones` se suman en «Pregunta o actualiza» (memory-ask.ts).
+// `instrucciones` se suman en «Pregunta o actualiza» (memory-ask.ts), y `notas`
+// es de quien redacta el resumen (memory-prose.ts).
 const DELIMITERS =
-  /<(\/?\s*)(conversacion|entradas|fijas|quitadas|ya_se_sabe|mensaje|datos_fijos|instrucciones|voz_de_marca|datos_de_la_marca|ejemplo_de_referencia|publicacion|nunca_diria|edicion|borrador|publicado|instrucciones_de_la_carpeta|memoria_del_creator|memoria_de_la_carpeta|archivos_de_la_carpeta)\b/gi;
+  /<(\/?\s*)(notas|conversacion|entradas|fijas|quitadas|ya_se_sabe|mensaje|datos_fijos|instrucciones|voz_de_marca|datos_de_la_marca|ejemplo_de_referencia|publicacion|nunca_diria|edicion|borrador|publicado|instrucciones_de_la_carpeta|memoria_del_creator|memoria_de_la_carpeta|archivos_de_la_carpeta)\b/gi;
 
 /**
  * Texto del usuario listo para ir DENTRO de un delimitador nuestro: si trae
@@ -505,8 +506,10 @@ export function memoryEntriesThatFit(
   return entries.filter((_, i) => kept.has(i));
 }
 
-/** Las entradas por sección, en viñetas. La usan el prompt del chat y el job que la anota. */
-export function renderMemory(entries: readonly MemoryEntryForPrompt[]): string {
+/** Las entradas por sección, en viñetas. La usan el prompt del chat, el job que la anota y quien redacta el resumen. */
+export function renderMemory(
+  entries: readonly Pick<MemoryEntryForPrompt, "section" | "text">[],
+): string {
   const sections = new Map<string, string[]>();
   for (const { section, text } of entries) {
     const lines = sections.get(section) ?? [];

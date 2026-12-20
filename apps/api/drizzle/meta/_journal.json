@@ -575,6 +575,13 @@
       "when": 1797724390584,
       "tag": "0081_memoria_en_pantalla",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797730092950,
+      "tag": "0082_resumen_redactado",
+      "breakpoints": true
     }
   ]
 }
