@@ -4,6 +4,7 @@ import {
   Gauge,
   Hourglass,
   ImageIcon,
+  ImageOff,
   ImagePlus,
   Library,
   Loader2,
@@ -15,7 +16,13 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { assetContentUrl, retryableGenerator, type ImageAspectRatio } from "@presencia/shared";
+import {
+  assetContentUrl,
+  attachmentContentUrl,
+  retryableGenerator,
+  type ImageAspectRatio,
+  type ImageReference,
+} from "@presencia/shared";
 import {
   imageBlockState,
   initialValues,
@@ -76,6 +83,8 @@ export interface ImageProposalViewProps {
   outcome: ImageBlockOutcome | null;
   /** "9 de nov" si la propuesta no es de hoy. */
   dateLabel: string | null;
+  /** La imagen de la que parte (pulido post-F12.7), si alguna. */
+  reference?: ImageReference;
   /** La imagen, cuando está lista. */
   assetId: string | null;
   /**
@@ -111,6 +120,7 @@ export function ImageProposalView({
   busy,
   outcome,
   dateLabel,
+  reference,
   assetId,
   retryGenerator,
   onGenerate,
@@ -121,7 +131,13 @@ export function ImageProposalView({
 }: ImageProposalViewProps) {
   const [viewing, setViewing] = useState(false);
   const editable = isEditableStage(stage);
-  const quota = outcome?.kind === "quota";
+  // Sin cuota, o sin la imagen de la que partía: pedirla otra vez daría lo mismo.
+  const stuck = outcome?.kind === "quota" || outcome?.kind === "gone";
+  // La descripción de una edición es el cambio («quita el fondo»), no lo que se ve.
+  const alt =
+    reference?.use === "edit"
+      ? `Tu imagen, con este cambio: ${values.description}`
+      : values.description;
   const ready = isValidDescription(values.description) && !busy;
 
   const generateButton = (
@@ -164,11 +180,11 @@ export function ImageProposalView({
           disabled={busy}
         />
         <span className="hidden flex-1 sm:block" />
-        {!quota && generateButton}
+        {!stuck && generateButton}
       </div>
       {/* En su fila y discreto, bajo "Generar": en los 460 px del bloque no
           caben la proporción y los dos botones en una línea. */}
-      {!quota && generatorCount > 1 && (
+      {!stuck && generatorCount > 1 && (
         <div className="flex justify-center sm:justify-end">
           <OtherGeneratorButton
             count={generatorCount}
@@ -227,7 +243,7 @@ export function ImageProposalView({
               bloque (lo manda el marco en su proporción). */}
           <img
             src={assetContentUrl(assetId)}
-            alt={values.description}
+            alt={alt}
             className="absolute inset-0 size-full object-cover"
           />
         </button>
@@ -247,7 +263,7 @@ export function ImageProposalView({
         {strip}
         {/* Post-F12 PR3: otra imagen con la misma descripción. Cambiarla es
             pedírselo al asistente (otro bloque), así que aquí no se edita. */}
-        {!quota && (
+        {!stuck && (
           <div className="flex flex-wrap items-center justify-center gap-1 sm:justify-end">
             <Tooltip
               label={
@@ -283,11 +299,7 @@ export function ImageProposalView({
           </div>
         )}
         {viewing && (
-          <ImageViewer
-            items={[{ assetId, alt: values.description }]}
-            onClose={() => setViewing(false)}
-            downloadable
-          />
+          <ImageViewer items={[{ assetId, alt }]} onClose={() => setViewing(false)} downloadable />
         )}
       </>
     );
@@ -296,7 +308,7 @@ export function ImageProposalView({
       <>
         <Description text={values.description} />
         <Notice kind="error">{GENERATION_NOT_DONE_COPY.failed}</Notice>
-        {!quota && (
+        {!stuck && (
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -364,6 +376,7 @@ export function ImageProposalView({
           <span className="font-medium">{values.aspectRatio}</span>
         )}
       </div>
+      {reference && <ReferenceLine reference={reference} />}
       {body}
       {outcome?.kind === "quota" && (
         <Notice kind="quota">
@@ -377,7 +390,37 @@ export function ImageProposalView({
         </Notice>
       )}
       {outcome?.kind === "conflict" && <Notice kind="conflict">{outcome.message}</Notice>}
+      {outcome?.kind === "gone" && <Notice kind="gone">{outcome.message}</Notice>}
     </section>
+  );
+}
+
+/**
+ * Pulido post-F12.7: de qué imagen parte, en todos los estados. Se ve antes de
+ * generar, que es cuando todavía se puede notar que el asistente tomó otra. Si
+ * el archivo ya no carga (se borró), queda el ícono.
+ */
+function ReferenceLine({ reference }: { reference: ImageReference }) {
+  const src = reference.attachmentId
+    ? attachmentContentUrl(reference.attachmentId)
+    : assetContentUrl(reference.assetId!);
+  const [broken, setBroken] = useState(false);
+  return (
+    <div className="flex items-center gap-2 text-[13px] leading-normal text-fg-secondary">
+      <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-secondary">
+        {broken ? (
+          <ImageOff size={14} aria-hidden className="text-fg-muted" />
+        ) : (
+          <img
+            src={src}
+            alt=""
+            className="size-full object-cover"
+            onError={() => setBroken(true)}
+          />
+        )}
+      </span>
+      {reference.use === "edit" ? "A partir de tu imagen" : "Inspirada en tu imagen"}
+    </div>
   );
 }
 
@@ -387,6 +430,7 @@ const NOTICE_ICON = {
   quota: { Icon: Gauge, tone: "text-warning-fg" },
   conflict: { Icon: Hourglass, tone: "text-fg-secondary" },
   deleted: { Icon: Trash2, tone: "text-fg-secondary" },
+  gone: { Icon: ImageOff, tone: "text-fg-secondary" },
 } as const;
 
 function Notice({ kind, children }: { kind: keyof typeof NOTICE_ICON; children: ReactNode }) {
@@ -549,6 +593,7 @@ export function ImageProposalBlock({
       busy={busy}
       outcome={outcome}
       dateLabel={dateLabel}
+      reference={proposal.reference}
       assetId={generation?.assetId ?? null}
       retryGenerator={retryableGenerator(generation?.generator, config?.generatorCount ?? 1)}
       onGenerate={(generator) => {
@@ -558,6 +603,8 @@ export function ImageProposalBlock({
           key,
           { description: values.description.trim(), aspectRatio: values.aspectRatio },
           generator,
+          false,
+          proposal.reference !== undefined,
         );
       }}
       versions={versions}
@@ -576,6 +623,7 @@ export function ImageProposalBlock({
           { description: chosen.description, aspectRatio: chosen.aspectRatio },
           generator,
           true,
+          proposal.reference !== undefined,
         );
       }}
     />

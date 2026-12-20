@@ -67,6 +67,33 @@ export function composeImagePrompt(
 }
 
 /**
+ * Pulido post-F12.7: «algo de este estilo». Va con la imagen del creator, y es
+ * ella la que manda en cómo se ve: ni el estilo de la Voz de marca ni ninguno
+ * del catálogo entran aquí, porque el creator acaba de enseñar cuál quiere. Se
+ * dice qué tomar y qué no: sin la segunda parte, los generadores devuelven casi
+ * la misma foto en vez de otra escena.
+ */
+export function composeInspiredPrompt(description: string, voice: VoiceForImage | null): string {
+  const parts = [
+    "Crea una imagen nueva con el mismo estilo visual que la imagen adjunta: su técnica, su " +
+      "paleta de colores, su luz, su textura y su ánimo. Úsala solo como referencia de estilo: " +
+      "no copies su sujeto, sus personas, su texto ni su composición, salvo que la descripción " +
+      "lo pida.",
+    // Con un nicho de tecnología, a una concha con chocolate le salían una
+    // laptop y una libreta (2026-12-20).
+    "No agregues objetos que la descripción no menciona.",
+    `Qué se ve: ${description.trim()}`,
+  ];
+  const niche = voice?.niche.filter((n) => n.trim().length > 0) ?? [];
+  if (niche.length > 0) {
+    parts.push(`Es para una publicación de un creador de contenido de ${niche.join(", ")}.`);
+  }
+  parts.push(SAFE_FRAMING);
+  parts.push(NO_TEXT_NO_LOGOS);
+  return parts.join("\n\n");
+}
+
+/**
  * El prompt de una edición ("más cálida"). Va con la imagen elegida como
  * referencia, y lo que más importa es lo que NO se pide: sin esa cola, los
  * generadores tienden a rehacer la escena entera y la edición deja de

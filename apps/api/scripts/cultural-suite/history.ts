@@ -16,6 +16,8 @@ import { loadSuiteAttachment } from "./attachments.js";
 import { suiteViewAttachmentTools, type ViewableFile } from "./view-attachment.js";
 import { assembleContext } from "../../src/chat/context-builder.js";
 import { CREATE_IMAGE_TOOL_NAME, type ImageAspectRatio } from "@presencia/shared";
+import { proposalWith } from "../../src/test-support/proposal-images.js";
+import type { ReferenceAttachment } from "../../src/images/image.tool.js";
 import type { HistorySummary } from "../../src/chat/history-window.js";
 
 /**
@@ -37,8 +39,17 @@ export interface SuiteTurn {
    * F12 PR11b: una respuesta que propuso una imagen (crear_imagen), con el
    * part real de la tool, sin generar. El caso "¿me la das?" la necesita.
    */
-  imageProposal?: { id: string; description: string; aspectRatio: ImageAspectRatio };
+  imageProposal?: {
+    id: string;
+    description: string;
+    aspectRatio: ImageAspectRatio;
+    /** Pulido post-F12.7: ya se generó y está lista; de ella puede partir otra. */
+    generated?: boolean;
+  };
 }
+
+/** Un archivo como lo busca crear_imagen. */
+export type SuiteReferenceFile = ReferenceAttachment & { filename: string };
 
 export interface SuiteConversation {
   /** Los mensajes anteriores al del caso, en orden. */
@@ -68,6 +79,10 @@ export async function messagesWithHistory(
   notes: string[];
   /** F12 PR11b: la conversación como UIMessage (la tool de imagen lee el último mensaje y las propuestas). */
   history: UIMessage[];
+  /** Pulido post-F12.7: los archivos de la conversación, para `referencia`. */
+  files: SuiteReferenceFile[];
+  /** Los ids de las propuestas que ya tienen imagen. */
+  generated: string[];
   /**
    * F10.11: la tool ver_adjunto, si el chat de producción la daría (hay
    * adjuntos fuera de la vista). Una fábrica: cada corrida lleva su tope.
@@ -78,6 +93,8 @@ export async function messagesWithHistory(
   const loaded = new Map<string, string | null>();
   const names = new Map<string, string>();
   const viewable: ViewableFile[] = [];
+  const files: SuiteReferenceFile[] = [];
+  const images = new Map<string, ReturnType<typeof proposalWith>>();
 
   const partsOf = async (turn: SuiteTurn): Promise<UIMessage["parts"]> => {
     const parts: UIMessage["parts"] = [];
@@ -89,13 +106,16 @@ export async function messagesWithHistory(
       );
       names.set(row.id, file.filename);
       viewable.push({ row, mimeType: processed.mimeType, dataUrl });
+      const { kind, width, height } = processed;
+      files.push({ id: row.id, filename: file.filename, kind, width, height });
       rows.set(row.id, row);
       loaded.set(row.id, dataUrl);
       parts.push(part);
     }
     if (turn.text) parts.push({ type: "text", text: turn.text });
     if (turn.imageProposal) {
-      const { id, description, aspectRatio } = turn.imageProposal;
+      const { id, description, aspectRatio, generated } = turn.imageProposal;
+      if (generated) images.set(id, proposalWith({ requestId: id, description, aspectRatio }));
       parts.push({
         type: `tool-${CREATE_IMAGE_TOOL_NAME}`,
         toolCallId: `call-${id.slice(0, 8)}`,
@@ -134,7 +154,15 @@ export async function messagesWithHistory(
 
   // Lo del resumen ya no se carga en producción (attachmentIdsForContext): da
   // igual pasarle la fila, porque assembleContext quita esos mensajes.
-  const context = assembleContext(history, summary, new Map(), SUITE_CAP_TOKENS, rows, new Map());
+  const context = assembleContext(
+    history,
+    summary,
+    new Map(),
+    SUITE_CAP_TOKENS,
+    rows,
+    new Map(),
+    images,
+  );
   // Cómo viajó cada uno: un texto completo ya no es una parte `file` (la
   // dieta lo vuelve <adjunto>), así que lo que se busca es su línea.
   const summarized = new Set(
@@ -155,6 +183,8 @@ export async function messagesWithHistory(
     }),
     notes,
     history,
+    files,
+    generated: [...images.keys()],
     tools: () => (context.hiddenAttachments ? suiteViewAttachmentTools(viewable) : {}),
   };
 }

@@ -1522,6 +1522,13 @@ al tema cuando termina (solo lo pedido desde Telegram: lo
 generado con clic en la web se queda en la web). Estados,
 tope y por qué, en `presencia-biblioteca.md` §4.
 
+La imagen puede **partir de otra** (pulido post-F12.7): una
+foto que el creator adjuntó en el chat, o una que ya se
+generó en él. «Quítale el fondo» la edita; «algo de este
+estilo» hace otra con su estilo. El bloque enseña de cuál
+parte, y si esa imagen ya no está, el asistente lo dice y no
+genera otra desde cero.
+
 ### El indicador de canales en chats recientes
 
 **Qué es:** Un ícono pequeño al lado del título de los chats

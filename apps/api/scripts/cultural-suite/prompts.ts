@@ -92,6 +92,12 @@ export interface CulturalPrompt {
    * o una propuesta anterior con propuestaAnterior). Sin el campo, no se mide.
    */
   expectsDirect?: number | [number, number];
+  /**
+   * Pulido post-F12.7: la imagen de la que debe partir. `from` es el archivo, o
+   * el id de la propuesta. `null`: de ninguna (hay fotos en el chat, pero no
+   * la pidió así). Sin el campo, no se mide.
+   */
+  expectsReference?: { use: "edit" | "inspire"; from: string } | null;
   /** F12 PR11b: lo que contesta el generador falso de la directa (sin campo: arranca). */
   directFake?: "quota" | "full";
   /**

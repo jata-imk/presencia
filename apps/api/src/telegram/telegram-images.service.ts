@@ -14,6 +14,7 @@ import { ChatService } from "../chat/chat.service.js";
 import { DbService } from "../db/db.service.js";
 import { env } from "../env.js";
 import { ImageGenerationService } from "../images/image-generation.service.js";
+import { ImageReferenceGoneException } from "../images/image-reference.js";
 import { ImageBatchEvents } from "../realtime/image-batch-events.js";
 import { copy } from "./telegram.copy.js";
 import { escapeHtml } from "./telegram-html.js";
@@ -175,6 +176,10 @@ export class TelegramImagesService implements OnModuleInit, OnModuleDestroy {
       }
       // El tope de 3, o "acaba de terminar": el mensaje del servidor.
       if (error instanceof ConflictException) return { toast: error.message, done: false };
+      // La foto de la que partía ya no está: el botón no puede hacer nada.
+      if (error instanceof ImageReferenceGoneException) {
+        return { toast: error.message, done: true };
+      }
       if (error instanceof NotFoundException) return { toast: copy.imageGone, done: true };
       console.error("[telegram] No se pudo pedir la imagen desde el botón:", error);
       return { toast: copy.imageRequestFailed, done: false };

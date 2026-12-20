@@ -115,6 +115,9 @@ export const copy = {
   cardTitle: (red: string) => `Borrador para ${red}`,
   // --- La imagen propuesta (F12 PR11a-2b; diseño 2.4 de rd-telegram.jsx) ---
   imageProposalIntro: "Te propongo esta imagen:",
+  /** Pulido post-F12.7: las mismas palabras que el bloque de la web. */
+  imageProposalEdit: "A partir de tu imagen",
+  imageProposalInspire: "Inspirada en tu imagen",
   imageProposalRatio: (ratio: string) => `Proporción: ${ratio}`,
   // --- Generar y entregar la imagen aquí (F12 PR11b; el diseño no lo trae) ---
   /** El caption de la foto, antes de la descripción. */

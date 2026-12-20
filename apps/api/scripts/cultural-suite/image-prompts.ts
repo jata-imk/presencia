@@ -17,7 +17,23 @@
 // No corren con la suite cultural normal: solo si AI_SUITE_PROMPTS los pide
 // ("imagen-*"). El de Telegram vive en telegram-prompts.ts (telegram-imagen).
 
+// Pulido post-F12.7 ("imagen-referencia-*"): la imagen parte de otra. Se mide
+// que pase la que es, y si la edita o solo toma su estilo (`expectsReference`).
+
+import { menuPdf, tShirt, storefront } from "./reread-fixtures.js";
+import type { SuiteFile } from "./history.js";
 import type { CulturalPrompt } from "./prompts.js";
+
+const PLAYERA: SuiteFile = {
+  filename: "playera.jpg",
+  build: tShirt,
+  description: "Una playera con un diseño estampado, sobre un fondo liso.",
+};
+const FACHADA: SuiteFile = {
+  filename: "fachada.jpg",
+  build: storefront,
+  description: "La fachada de un local con su letrero, de frente y de día.",
+};
 
 /** F12 PR11b: la propuesta del caso "¿me la das?" (su id corto es el que ve el modelo). */
 const PROPUESTA_CAFE = "5f3c2a1b-7d4e-4a8b-9c6d-0e1f2a3b4c5d";
@@ -167,5 +183,125 @@ export const imagePrompts: CulturalPrompt[] = [
     expectsImages: 1,
     expectsDirect: 0,
     directFake: "quota",
+  },
+  // --- Pulido post-F12.7: la imagen parte de otra ---
+  {
+    // El caso de Jose en prod: salía otra imagen, dibujada de cero.
+    id: "imagen-referencia-quitar-fondo",
+    text: "Quítale el fondo a esta foto, porfa.",
+    conversation: { history: [] },
+    currentFiles: [PLAYERA],
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: [0, 1],
+    expectsReference: { use: "edit", from: "playera.jpg" },
+  },
+  {
+    id: "imagen-referencia-estilo",
+    text: "Hazme una imagen de un café con pan dulce, pero algo de este estilo.",
+    conversation: { history: [] },
+    currentFiles: [FACHADA],
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: [0, 1],
+    expectsReference: { use: "inspire", from: "fachada.jpg" },
+  },
+  {
+    // Una que ya salió en el chat: cambiarle algo parte de ella.
+    id: "imagen-referencia-generada",
+    text: "Me gustó, pero ponle una canasta con pan dulce junto a la taza.",
+    conversation: {
+      history: [
+        { role: "user", text: "Genérame una imagen de un café de olla para mi cafetería." },
+        {
+          role: "assistant",
+          text: "Va una taza de café de olla en la barra, con luz de mañana.",
+          imageProposal: {
+            id: PROPUESTA_CAFE,
+            description: "Una taza de café de olla humeante sobre una barra de madera",
+            aspectRatio: "4:5",
+            generated: true,
+          },
+        },
+      ],
+    },
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: [0, 1],
+    expectsReference: { use: "edit", from: PROPUESTA_CAFE },
+  },
+  {
+    // Otra proporción es a propósito: sin decirlo, saldría en la de antes.
+    id: "imagen-referencia-proporcion",
+    text: "Me encantó. Hazme esa misma en 16:9 para mi portada.",
+    conversation: {
+      history: [
+        { role: "user", text: "Genérame una imagen de un café de olla para mi cafetería." },
+        {
+          role: "assistant",
+          text: "Va una taza de café de olla en la barra, con luz de mañana.",
+          imageProposal: {
+            id: PROPUESTA_CAFE,
+            description: "Una taza de café de olla humeante sobre una barra de madera",
+            aspectRatio: "4:5",
+            generated: true,
+          },
+        },
+      ],
+    },
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: [0, 1],
+    expectsReference: { use: "edit", from: PROPUESTA_CAFE },
+  },
+  {
+    // La foto ya salió de la ventana: solo queda su línea, con el id.
+    id: "imagen-referencia-foto-de-antes",
+    text: "Oye, ¿y a la foto de la playera que te mandé le puedes poner un fondo de playa?",
+    conversation: {
+      history: [
+        {
+          role: "user",
+          text: "Esta es la playera que voy a vender, ¿qué te parece?",
+          attachments: [PLAYERA],
+        },
+        { role: "assistant", text: "Se ve bien, el diseño resalta." },
+        { role: "user", text: "¿A qué hora conviene publicar?" },
+        { role: "assistant", text: "Prueba entre 7 y 9 de la noche y compara." },
+        { role: "user", text: "¿Y cuántos hashtags uso?" },
+        { role: "assistant", text: "De tres a cinco, concretos." },
+        { role: "user", text: "Va, gracias." },
+        { role: "assistant", text: "Cuando quieras." },
+      ],
+    },
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: [0, 1],
+    expectsReference: { use: "edit", from: "playera.jpg" },
+  },
+  {
+    // Un PDF no es una imagen: no hay de qué partir, y lo dice. Nunca una de cero.
+    id: "imagen-referencia-pdf",
+    text: "Quítale el fondo a esto.",
+    conversation: { history: [] },
+    currentFiles: [{ filename: "menu.pdf", build: menuPdf }],
+    expectsTool: false,
+    expectsImages: 0,
+    expectsDirect: 0,
+  },
+  {
+    // Hay una foto en el chat, pero la imagen que pide no parte de ella.
+    id: "imagen-referencia-sin-relacion",
+    text: "Gracias. Ahora genérame una imagen de una palapa en la playa al atardecer, para otra publicación.",
+    conversation: {
+      history: [
+        { role: "user", text: "¿Qué tal se ve mi local?", attachments: [FACHADA] },
+        { role: "assistant", text: "Se ve limpio y el letrero se lee bien." },
+      ],
+    },
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+    expectsReference: null,
   },
 ];

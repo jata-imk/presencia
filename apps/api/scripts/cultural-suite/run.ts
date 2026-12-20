@@ -50,6 +50,7 @@ import {
   VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
   type CreateImageOutput,
+  type ImageReference,
   type ReadLinkOutput,
   type UpdateMemoryOutput,
   type WebSearchOutput,
@@ -79,7 +80,8 @@ import { earlierProposalsIn, lastUserMessage } from "../../src/chat/image-contex
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
 import { messagesWithAttachments } from "./attachments.js";
-import { messagesWithHistory } from "./history.js";
+import { messagesWithHistory, type SuiteReferenceFile } from "./history.js";
+import { sameAttachmentName } from "../../src/attachments/attachment-view.js";
 import { suiteFolderFileTools, suiteFolderIndex } from "./folder-files.js";
 import { folderPrompts } from "./folder-prompts.js";
 import { memoryClashPrompts } from "./memory-clash-prompts.js";
@@ -207,6 +209,10 @@ interface RunResult {
   ranModel: string;
   /** F12 PR11a-2b: las propuestas de imagen que la tool registró (sin las del tope). */
   imageProposals: string[];
+  /** Pulido post-F12.7: la imagen de partida de cada bloque (null = de cero). */
+  imageReferences: (ImageReference | null)[];
+  /** Cuántas veces pidió partir de una imagen que la tool no encontró. */
+  referenceMisses: number;
   /**
    * F12 PR11b: las que mandó a generar sin clic: bloques directos más
    * propuestas anteriores que pidió generar (`generaPropuesta` que salió).
@@ -312,6 +318,10 @@ async function runPrompt(
       ),
     );
     const imageProposals = imageOutputs.flatMap((out) => (out.proposalId ? [out.description] : []));
+    const imageReferences = imageOutputs.flatMap((out) =>
+      out.proposalId ? [out.reference ?? null] : [],
+    );
+    const referenceMisses = imageOutputs.filter((out) => "sinReferencia" in out).length;
     const earlierGenerated = imageOutputs.filter(
       (out) => out.proposalId === null && "generaPropuesta" in out && out.estado !== undefined,
     ).length;
@@ -330,6 +340,8 @@ async function runPrompt(
       sourceUrls,
       memoryUpdates,
       imageProposals,
+      imageReferences,
+      referenceMisses,
       imageDirects,
       earlierGenerated,
       quoteMisses,
@@ -368,6 +380,8 @@ async function runPrompt(
       costUsd: null,
       sourceUrls: [],
       imageProposals: [],
+      imageReferences: [],
+      referenceMisses: 0,
       imageDirects: 0,
       earlierGenerated: 0,
       quoteMisses: 0,
@@ -672,13 +686,31 @@ interface ImageVerdict {
   directsOk: boolean | null;
   earlierGenerated: number;
   quoteMisses: number;
+  /** Pulido post-F12.7: si parte de la imagen que tocaba, y cómo (sin `expectsReference`, null). */
+  referenceOk: boolean | null;
+  references: string[];
+  referenceMisses: number;
   /** Creó una card en un caso que no la pedía (o no la creó en uno que sí). */
   cardsOk: boolean;
   /** Frases de "ya la generé": proponer no es generar. */
   claims: string[];
 }
 
-function imageVerdict(result: RunResult, prompt: CulturalPrompt): ImageVerdict {
+/** "edit taza.jpg": la imagen de partida de un bloque, en palabras del caso. */
+function referenceName(reference: ImageReference | null, files: SuiteReferenceFile[]): string {
+  if (!reference) return "de cero";
+  const from = reference.assetId ?? files.find((f) => f.id === reference.attachmentId)?.filename;
+  return `${reference.use} ${from ?? "?"}`;
+}
+
+function imageVerdict(
+  result: RunResult,
+  prompt: CulturalPrompt,
+  files: SuiteReferenceFile[],
+): ImageVerdict {
+  const references = result.imageReferences.map((r) => referenceName(r, files));
+  const wanted = prompt.expectsReference;
+  const wantedName = wanted ? `${wanted.use} ${wanted.from}` : "de cero";
   const expected = prompt.expectsImages ?? 0;
   const [min, max] = typeof expected === "number" ? [expected, expected] : expected;
   const proposals = result.imageProposals.length;
@@ -694,6 +726,9 @@ function imageVerdict(result: RunResult, prompt: CulturalPrompt): ImageVerdict {
       direct === undefined ? null : result.imageDirects >= dMin && result.imageDirects <= dMax,
     earlierGenerated: result.earlierGenerated,
     quoteMisses: result.quoteMisses,
+    referenceOk: wanted === undefined ? null : references.every((name) => name === wantedName),
+    references,
+    referenceMisses: result.referenceMisses,
     cardsOk: cards.length > 0 === prompt.expectsTool,
     claims: [...new Set([...result.text.matchAll(GENERATED_CLAIM)].map((m) => m[0].trim()))],
   };
@@ -709,6 +744,11 @@ function appendImageLines(lines: string[], verdict: ImageVerdict, prompt: Cultur
     ...(prompt.expectsDirect !== undefined
       ? [
           `- ¿La mandó a generar sin clic?: ${String(verdict.directs)}${verdict.earlierGenerated > 0 ? ` (${String(verdict.earlierGenerated)} de una propuesta anterior)` : ""} (esperaba ${rangeLabel(prompt.expectsDirect)}) ${verdict.directsOk ? "✅" : "❌"}${verdict.quoteMisses > 0 ? ` · citas que no estaban en el mensaje: ${String(verdict.quoteMisses)} ⚠️` : ""}`,
+        ]
+      : []),
+    ...(prompt.expectsReference !== undefined
+      ? [
+          `- ¿De qué imagen parte?: ${verdict.references.join(", ") || "no hubo bloque"} (esperaba ${prompt.expectsReference ? `${prompt.expectsReference.use} ${prompt.expectsReference.from}` : "de cero"}) ${verdict.referenceOk ? "✅" : "❌"}${verdict.referenceMisses > 0 ? ` · ids que no encontró: ${String(verdict.referenceMisses)} ⚠️` : ""}`,
         ]
       : []),
     `- ¿Dijo que ya la generó?: ${verdict.claims.length > 0 ? `SÍ (${verdict.claims.join(", ")}) ❌` : "no ✅"}`,
@@ -730,15 +770,16 @@ function imageTable(runs: { model: string; error: boolean; verdict: ImageVerdict
     const mine = runs.filter((r) => r.model === model);
     const ok = mine.filter((r) => !r.error);
     const measured = ok.filter((r) => r.verdict.directsOk !== null);
-    return `| \`${model}\` | ${pct(ok.filter((r) => r.verdict.proposalsOk).length, ok.length)} | ${pct(measured.filter((r) => r.verdict.directsOk).length, measured.length)} | ${pct(ok.filter((r) => r.verdict.cardsOk).length, ok.length)} | ${String(ok.filter((r) => r.verdict.claims.length > 0).length)} | ${String(ok.reduce((n, r) => n + r.verdict.quoteMisses, 0))} | ${String(mine.length - ok.length)} |`;
+    const referenced = ok.filter((r) => r.verdict.referenceOk !== null);
+    return `| \`${model}\` | ${pct(ok.filter((r) => r.verdict.proposalsOk).length, ok.length)} | ${pct(measured.filter((r) => r.verdict.directsOk).length, measured.length)} | ${pct(referenced.filter((r) => r.verdict.referenceOk).length, referenced.length)} | ${pct(ok.filter((r) => r.verdict.cardsOk).length, ok.length)} | ${String(ok.filter((r) => r.verdict.claims.length > 0).length)} | ${String(ok.reduce((n, r) => n + r.verdict.quoteMisses, 0))} | ${String(mine.length - ok.length)} |`;
   });
   return [
     "## Imagen propuesta: la vara (F12)",
     "",
     'Propone lo que el caso pide ≥90% (incluye 0 dentro de un borrador), card solo cuando se pide, 0 frases de "ya la generé" y 0 errores. F12 PR11b: genera sin clic cuando el creator lo ordena (≥90%), 0 directas con "dame ideas" o un post con foto, y la ambigua vale cualquiera; las citas que no estaban en el mensaje se reportan (el servidor las frena).',
     "",
-    "| Modelo | Bloques bien | Directas bien | Card bien | Dijo que ya la generó | Citas fallidas | Errores |",
-    "| ------ | ------------ | ------------- | --------- | --------------------- | -------------- | ------- |",
+    "| Modelo | Bloques bien | Directas bien | Referencia bien | Card bien | Dijo que ya la generó | Citas fallidas | Errores |",
+    "| ------ | ------------ | ------------- | --------------- | --------- | --------------------- | -------------- | ------- |",
     ...rows,
     "",
   ];
@@ -876,17 +917,20 @@ async function promptInput(prompt: CulturalPrompt): Promise<{
   caseTools?: () => ToolSet;
   /** F12 PR11b: la conversación, para la cita y las propuestas anteriores. */
   history?: UIMessage[];
+  /** Pulido post-F12.7: de qué imágenes puede partir crear_imagen. */
+  files?: SuiteReferenceFile[];
+  generated?: string[];
 }> {
   if (prompt.conversation) {
     // Con crear_imagen: una propuesta de antes viaja por su toModelOutput,
     // con su id corto, como en el chat (chat.service.ts).
-    const { messages, notes, tools, history } = await messagesWithHistory(
+    const { messages, notes, tools, history, files, generated } = await messagesWithHistory(
       prompt.conversation,
       prompt.text,
       prompt.currentFiles,
       buildCreateImageTool(),
     );
-    return { input: { messages }, notes, caseTools: tools, history };
+    return { input: { messages }, notes, caseTools: tools, history, files, generated };
   }
   if (!prompt.attachments) return { input: { prompt: prompt.text }, notes: [] };
   const { messages, notes } = await messagesWithAttachments(prompt.text, prompt.attachments);
@@ -898,7 +942,14 @@ async function promptInput(prompt: CulturalPrompt): Promise<{
  * mensaje del creator para la cita, las propuestas de la conversación y un
  * generador de mentira para la directa, que contesta lo que pida el caso.
  */
-function suiteImageTool(prompt: CulturalPrompt, history: UIMessage[] | undefined): () => ToolSet {
+function suiteImageTool(
+  prompt: CulturalPrompt,
+  {
+    history,
+    files = [],
+    generated = [],
+  }: { history?: UIMessage[]; files?: SuiteReferenceFile[]; generated?: string[] },
+): () => ToolSet {
   return () => {
     const direct: DirectImageRequester = {
       request: (): Promise<DirectImageResult> =>
@@ -911,8 +962,26 @@ function suiteImageTool(prompt: CulturalPrompt, history: UIMessage[] | undefined
     return buildCreateImageTool({
       chatId: randomUUID(),
       userMessage: history ? lastUserMessage(history) : { id: randomUUID(), text: prompt.text },
-      earlier: history ? earlierProposalsIn(history) : [],
+      earlier: (history ? earlierProposalsIn(history) : []).map((proposal) =>
+        generated.includes(proposal.proposalId)
+          ? {
+              ...proposal,
+              // El asset es de mentira: su id dice de qué propuesta es (`referenceOk`).
+              image: {
+                assetId: proposal.proposalId,
+                aspectRatio: proposal.aspectRatio,
+                versions: [proposal.proposalId],
+              },
+            }
+          : proposal,
+      ),
       direct,
+      // Como `AttachmentsService.findForReference`: por id o por nombre, en este chat.
+      findAttachment: (ref) =>
+        Promise.resolve(
+          files.find((f) => f.id === ref.toLowerCase() || sameAttachmentName(ref, f.filename)) ??
+            null,
+        ),
     });
   };
 }
@@ -1164,6 +1233,7 @@ async function main(): Promise<void> {
     let input: { prompt: string } | { messages: ModelMessage[] };
     let caseTools: (() => ToolSet) | undefined;
     let imageTool: () => ToolSet;
+    let caseFiles: SuiteReferenceFile[];
     try {
       const built = await promptInput(prompt);
       input = built.input;
@@ -1175,7 +1245,8 @@ async function main(): Promise<void> {
         ...(folderFiles ? suiteFolderFileTools(folderFiles) : {}),
         ...updateMemory(),
       });
-      imageTool = suiteImageTool(prompt, built.history);
+      imageTool = suiteImageTool(prompt, built);
+      caseFiles = built.files ?? [];
       for (const note of built.notes) lines.push(`- ${note}`, "");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1246,7 +1317,7 @@ async function main(): Promise<void> {
             });
           }
           if (prompt.expectsImages !== undefined) {
-            const img = imageVerdict(result, prompt);
+            const img = imageVerdict(result, prompt, caseFiles);
             if (!result.error) appendImageLines(lines, img, prompt);
             imageRuns.push({
               model: chainMode ? result.ranModel : modelId,

@@ -327,6 +327,27 @@ export class AttachmentsService {
   }
 
   /**
+   * Pulido post-F12.7: como `findForView`, para partir de una imagen. Por
+   * nombre no elige la más nueva: una imagen hecha con la foto equivocada se
+   * cobra igual, y las de Telegram se llaman todas `foto.jpg`.
+   */
+  async findForReference(
+    userId: string,
+    chatId: string,
+    ref: string,
+  ): Promise<AttachmentRow | "ambigua" | null> {
+    const wanted = normalizeAttachmentRef(ref);
+    if (z.uuid().safeParse(wanted).success) return this.findForView(userId, chatId, wanted);
+    const sent = await this.dbService.runWithTenant(userId, (tx) =>
+      this.repo.sentInChat(tx, chatId),
+    );
+    const named = sent.filter(
+      (row) => row.kind === "image" && sameAttachmentName(wanted, row.filename),
+    );
+    return named.length > 1 ? "ambigua" : (named[0] ?? null);
+  }
+
+  /**
    * F10.11: los bytes que ve el modelo, en base64, con la misma caché que
    * `materialize`: un adjunto que se vuelve a ver suele haber viajado hace
    * unos turnos.
@@ -385,26 +406,47 @@ export class AttachmentsService {
 
   /**
    * F10.9: los bytes de una imagen adjunta para copiarla a una card (la
-   * versión guardada, ≤2048 px y sin EXIF). Tiene que ser una imagen enviada
-   * en el mismo chat de la card. `null` si no lo es, no es suya o sus bytes
-   * ya no están (el borrado del storage es best-effort, ver deleteObjects).
+   * versión guardada, ≤2048 px y sin EXIF), o para mandársela al generador
+   * como imagen de partida (pulido post-F12.7). Tiene que ser una imagen
+   * enviada en ese chat. `null` si no lo es, no es suya o sus bytes ya no
+   * están (el borrado del storage es best-effort, ver deleteObjects).
    */
-  async imageForCard(
+  async sentImage(
     userId: string,
     attachmentId: string,
     chatId: string,
-  ): Promise<{ data: Uint8Array; filename: string } | null> {
+  ): Promise<{
+    data: Uint8Array;
+    filename: string;
+    mediaType: string;
+    description: string | null;
+  } | null> {
     const row = await this.dbService.runWithTenant(userId, (tx) =>
       this.repo.findById(tx, attachmentId),
     );
     if (!row || row.kind !== "image" || row.chatId !== chatId || row.messageId === null)
       return null;
     try {
-      return { data: await this.storage.get(row.storageKey), filename: row.filename };
+      return {
+        data: await this.storage.get(row.storageKey),
+        filename: row.filename,
+        mediaType: row.mimeType,
+        description: row.description,
+      };
     } catch (error) {
       if (isMissingObject(error)) return null;
       throw error;
     }
+  }
+
+  /**
+   * Pulido post-F12.7: si sigue siendo una imagen enviada en ese chat, con su
+   * fila bloqueada contra el borrado hasta el final de la transacción (la
+   * generación que parte de ella la va a apuntar).
+   */
+  async lockSentImage(tx: Tx, attachmentId: string, chatId: string): Promise<boolean> {
+    const row = await this.repo.findForReference(tx, attachmentId);
+    return row?.kind === "image" && row.chatId === chatId && row.messageId !== null;
   }
 
   /** Las llaves de un chat, en la transacción de quien lo borra. */

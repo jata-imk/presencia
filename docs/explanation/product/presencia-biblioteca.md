@@ -160,7 +160,9 @@ en móvil ocupa la pantalla con "Volver". Muestra:
 - **Historial de versiones:** la original y sus ediciones (también las
   ediciones de una edición), con la actual marcada. Se puede saltar de una a
   otra. No son todas las variantes de la card: las que salieron de otro
-  "Generar" son imágenes aparte, cada una con su historial.
+  "Generar" son imágenes aparte, cada una con su historial. Una imagen del
+  chat que edita otra del chat también entra aquí; una que solo tomó su estilo,
+  no (ver "A partir de tu imagen", §4).
 - Fecha, dimensiones, peso y formato.
 
 ### Selección múltiple
@@ -321,6 +323,18 @@ El mismo botón del borrador (ADR-025, F10.7), ahora en el modal de Biblioteca y
 - **Con la imagen lista:** en el bloque del chat, ver "Versiones en el bloque del chat" abajo. En Biblioteca, "Generar otra" sigue empezando de cero.
 - **Mismo precio**: una imagen cuesta lo mismo con cualquier generador.
 - **Lo que no cambia:** la directa del chat y "Generar" en Telegram van con el principal. Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
+
+### A partir de tu imagen (pulido post-F12.7)
+
+El creator puede pedir que la imagen parta de una que adjuntó en el chat, o de una que ya se generó en él. El generador la recibe de verdad: antes el asistente la describía y salía otra.
+
+- **Dos formas.** Cambiarle algo («quítale el fondo», «ponle una canasta»): conserva lo que no se pidió cambiar y la proporción más cercana a la original, salvo que se pida otra. O «algo de este estilo»: otra escena con su paleta, su luz y su técnica, no con el estilo de la Voz de marca.
+- **En el bloque,** una miniatura con «A partir de tu imagen» o «Inspirada en tu imagen», en todos los estados. En Telegram, la misma línea en el mensaje.
+- **Se repite siempre:** «Generar», «Reintentar», «Otra versión», «Con otro generador», la que el asistente genera sin clic y el botón de Telegram parten de la misma imagen.
+- **Si ya no está** (se borró, o es de otro chat), no se genera ni se cobra, y se dice: "La imagen de la que partía ya no está. Adjúntala de nuevo y pídela otra vez." Nunca sale una dibujada de cero en su lugar.
+- **En el historial de versiones** de Biblioteca entran solo las que editan una imagen generada (Jose, 2026-12-20). Una inspirada es otra imagen, y la que parte de una foto adjunta no tiene original en Biblioteca.
+- **Quitar el fondo** lo deja blanco liso, o del color que se pida. No hay fondo transparente: los generadores de hoy no lo dan, y el asistente no lo promete.
+- **No en esta versión:** partir de varias imágenes a la vez, o de una de Biblioteca o de los archivos de la carpeta sin adjuntarla.
 
 ### Versiones en el bloque del chat (post-F12 PR3)
 

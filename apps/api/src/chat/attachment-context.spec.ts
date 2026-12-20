@@ -66,7 +66,10 @@ describe("dietAttachments", () => {
   it("una imagen reciente se queda como parte file, con su nombre y su peso", () => {
     const foto = attachment();
     const [out] = dietAttachments([user("¿qué ves?", [foto])], new Map([[foto.id, foto]]));
-    expect(out!.parts[0]).toEqual({ type: "text", text: '[Adjunto: imagen "foto.jpg"]' });
+    expect(out!.parts[0]).toEqual({
+      type: "text",
+      text: `[Adjunto: imagen "foto.jpg", id: ${foto.id}]`,
+    });
     expect(out!.parts[1]).toMatchObject({
       type: "file",
       url: attachmentContentUrl(foto.id),

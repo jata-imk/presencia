@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, desc, eq, gte, isNotNull, lt, or, sql } from "drizzle-orm";
+import { CREATE_IMAGE_TOOL_NAME } from "@presencia/shared";
 import { chats, imageGenerations } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { IMAGE_BATCH_CHANGED_CHANNEL, encodeImageBatchChanged } from "../realtime/card-events.js";
@@ -238,6 +239,26 @@ export class ImageGenerationsRepository {
       .orderBy(desc(imageGenerations.createdAt))
       .limit(1);
     return row ?? null;
+  }
+
+  /**
+   * Pulido post-F12.7: lo que guardó la tool de una propuesta del chat, o null
+   * si su mensaje todavía no se guarda (la respuesta se está escribiendo) o ya
+   * no existe. Se lee de aquí y no de ChatRepository: ChatModule ya depende de
+   * este módulo. La más nueva, por si la respuesta se rehizo con la misma llave.
+   */
+  async proposalOutput(tx: Tx, chatId: string, requestId: string): Promise<unknown> {
+    const result = await tx.execute<{ output: unknown }>(sql`
+      select p.part -> 'output' as output
+      from messages m
+      cross join lateral jsonb_array_elements(m.parts) as p(part)
+      where m.chat_id = ${chatId}::uuid
+        and m.role = 'assistant'
+        and p.part ->> 'type' = ${`tool-${CREATE_IMAGE_TOOL_NAME}`}
+        and p.part #>> '{output,proposalId}' = ${requestId}
+      order by m.created_at desc
+      limit 1`);
+    return result.rows[0]?.output ?? null;
   }
 
   /**

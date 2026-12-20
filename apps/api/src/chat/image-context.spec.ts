@@ -148,6 +148,53 @@ describe("withLiveImages", () => {
   });
 });
 
+// Pulido post-F12.7: la imagen de la que parte.
+describe("imagen de partida", () => {
+  const base = {
+    proposalId: PROPUESTA,
+    description: "Quita el fondo",
+    aspectRatio: "4:5",
+    proposedAt: "2026-12-01T18:00:00.000Z",
+  } as const;
+
+  it("la línea dice de cuál parte y cómo, también días después", () => {
+    const reference = { use: "edit", attachmentId: OTRA } as const;
+    for (const output of [
+      { ...base, reference },
+      { ...base, reference, estado: "lista" as const },
+    ]) {
+      const texto = imageProposalForModel(output);
+      expect(texto).toContain("Es una edición de la imagen que adjuntó el creator");
+      expect(texto).toContain(OTRA);
+    }
+    expect(
+      imageProposalForModel({ ...base, reference: { use: "inspire", assetId: OTRA } }),
+    ).toContain("Toma el estilo de una imagen que ya se había generado aquí");
+    expect(imageProposalForModel(base)).not.toContain("el generador la recibe");
+  });
+
+  it("la que no se encontró: qué decir hoy, y en pasado después", () => {
+    expect(imageProposalForModel({ proposalId: null, sinReferencia: "no-encontrada" })).toContain(
+      "No propongas otra desde cero en su lugar sin decírselo",
+    );
+    expect(imageProposalForModel({ proposalId: null, sinReferencia: "sin-imagen" })).toContain(
+      "sin referencia",
+    );
+    const part = {
+      type: `tool-${CREATE_IMAGE_TOOL_NAME}`,
+      toolCallId: "x",
+      state: "output-available",
+      input: {},
+      output: { proposalId: null, sinReferencia: "no-encontrada" },
+    } as unknown as UIMessage["parts"][number];
+    const mensajes = [asistente("a", part)];
+    expect(imageProposalIdsIn(mensajes)).toEqual([]);
+    expect(earlierProposalsIn(mensajes)).toEqual([]);
+    const pasada = salidaDe(withLiveImages(mensajes, new Map()));
+    expect(imageProposalForModel(pasada)).toContain("En ese mensaje");
+  });
+});
+
 describe("imageProposalForModel", () => {
   const base = {
     proposalId: PROPUESTA,

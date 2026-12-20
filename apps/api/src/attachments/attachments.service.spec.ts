@@ -7,7 +7,7 @@ import path from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachmentContentUrl } from "@presencia/shared";
-import { chats, messageAttachments, users } from "../db/schema.js";
+import { chats, messageAttachments, messages, users } from "../db/schema.js";
 import { LocalAssetStorage } from "../assets/asset-storage.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { AttachmentsService as AttachmentsServiceType } from "./attachments.service.js";
@@ -240,6 +240,46 @@ describe("AttachmentsService", { timeout: 30_000 }, () => {
     });
     expect(await service.findForView(userA, otroChat, viejo)).toBeNull();
     expect(await service.findForView(userB, chatA, viejo)).toBeNull();
+  });
+
+  it("partir de una imagen: por su nombre solo si no hay dos que se llamen igual", async () => {
+    const chatId = await dbService.runWithTenant(userA, async (tx) => {
+      const [chat] = await tx.insert(chats).values({ userId: userA }).returning({ id: chats.id });
+      return chat!.id;
+    });
+    const send = (filename: string, kind: "image" | "text") =>
+      dbService.runWithTenant(userA, async (tx) => {
+        const [message] = await tx
+          .insert(messages)
+          .values({ chatId, userId: userA, role: "user", parts: [] })
+          .returning({ id: messages.id });
+        const [row] = await tx
+          .insert(messageAttachments)
+          .values({
+            userId: userA,
+            chatId,
+            messageId: message!.id,
+            kind,
+            filename,
+            mimeType: kind === "image" ? "image/jpeg" : "text/plain",
+            sizeBytes: 10,
+            storageKey: `adjuntos/${randomUUID()}`,
+            tokenEstimate: 10,
+          })
+          .returning({ id: messageAttachments.id });
+        return row!.id;
+      });
+    const playera = await send("foto.jpg", "image");
+    // Un archivo que se llama igual no la vuelve ambigua.
+    await send("foto.jpg", "text");
+    expect(await service.findForReference(userA, chatId, "foto.jpg")).toMatchObject({
+      id: playera,
+    });
+    await send("foto.jpg", "image");
+    expect(await service.findForReference(userA, chatId, "Foto.jpg")).toBe("ambigua");
+    expect(await service.findForReference(userA, chatId, playera)).toMatchObject({ id: playera });
+    expect(await service.findForReference(userA, chatId, "otra.jpg")).toBeNull();
+    expect(await service.findForReference(userB, chatId, playera)).toBeNull();
   });
 
   it("el barrido borra los que llevan más de un día sin enviarse, con sus bytes", async () => {

@@ -123,10 +123,27 @@ export const BASE_SYSTEM_PROMPT =
   "a una propuesta tuya), llama crear_imagen con generarAhora y copia en " +
   "pedido sus palabras exactas de su último mensaje; si es una que ya " +
   "propusiste tal cual, pasa su id en propuestaAnterior. Si te pide cambiarle " +
-  "algo (quitar o agregar algo, otra proporción), es una imagen nueva: escribe " +
-  "la descripción nueva sin propuestaAnterior. Una por mensaje. Aun así no " +
+  "algo (quitar o agregar algo, otra proporción), es una imagen nueva, sin " +
+  "propuestaAnterior: si esa imagen ya está lista, parte de ella (referencia, " +
+  "abajo); si nunca se generó, escribe la descripción nueva completa. Una por mensaje. Aun así no " +
   "está lista: dile que se está generando y que aparece cuando termine. Si " +
   "solo la menciona o te pide ideas, propón. " +
+  // Pulido post-F12.7 (ADR-026): el creator pedía cambiar SU foto y salía otra
+  // dibujada desde cero, porque el generador nunca la recibía.
+  "Cuando la imagen parte de otra, el generador solo la recibe si pasas su id en " +
+  "referencia: el de una foto que adjuntó (lo trae su línea; si solo aparece en " +
+  "el resumen, su nombre) o el de una imagen ya lista de este chat. Con " +
+  "usoReferencia editar le cambias algo («quítale el fondo», «hazla más cálida», " +
+  "«ponle un sombrero») y lo demás se conserva: la descripción dice solo qué " +
+  "cambiar, y si lo que pide es otra proporción, pasa también cambiarProporcion. " +
+  "Con inspirar haces otra escena con su estilo («algo de este " +
+  "estilo», «una parecida»): la descripción dice qué se debe ver en la nueva, sin " +
+  "repetir lo que sale en la de partida. Si el creator " +
+  "no habla de partir de una imagen, no pases referencia, aunque haya fotos en " +
+  "el chat. Si quiere juntar varias fotos en una imagen, dile que por ahora " +
+  "solo puede partir de una. Si pide quitar el fondo, sale sobre un fondo blanco " +
+  "liso (o el color que diga): no prometas un fondo transparente ni un PNG " +
+  "recortado, y si lo quería transparente, díselo. " +
   // QA de F12 en prod: tras un rechazo, el creator no sabía por qué.
   "Si una imagen salió rechazada, explícale la causa probable (casi siempre " +
   "personajes conocidos con derechos de autor, personas reales o contenido " +

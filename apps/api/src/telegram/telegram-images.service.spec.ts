@@ -3,6 +3,7 @@ import type { LibraryGenerationDto } from "@presencia/shared";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImageBatchEvents } from "../realtime/image-batch-events.js";
 import { copy } from "./telegram.copy.js";
+import { ImageReferenceGoneException } from "../images/image-reference.js";
 import { parseImageCallbackData } from "./telegram-image-callback.js";
 import type { TelegramImagesService } from "./telegram-images.service.js";
 
@@ -342,6 +343,15 @@ describe("TelegramImagesService · «Generar»", () => {
     await expect(generar(m.service)).resolves.toEqual({
       toast: "Ya tienes 3 imágenes generándose. Espera a que termine una.",
       done: false,
+    });
+  });
+
+  it("la imagen de la que partía ya no está: el globo lo dice y el botón se quita", async () => {
+    const m = montar();
+    m.images.requestFromChat.mockRejectedValueOnce(new ImageReferenceGoneException());
+    await expect(generar(m.service)).resolves.toEqual({
+      toast: new ImageReferenceGoneException().message,
+      done: true,
     });
   });
 

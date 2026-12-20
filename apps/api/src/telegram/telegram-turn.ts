@@ -14,6 +14,7 @@ import {
   type CardContent,
   type CreateImageOutput,
   type ImageAspectRatio,
+  type ImageReferenceUse,
   type SocialNetwork,
   type UpdateMemoryOutput,
   type WebSourcePart,
@@ -51,7 +52,14 @@ export interface TurnCard {
  * propio, la foto llega sola al terminar.
  */
 export type TurnImage =
-  | { kind: "proposal"; proposalId: string; description: string; aspectRatio: ImageAspectRatio }
+  | {
+      kind: "proposal";
+      proposalId: string;
+      description: string;
+      aspectRatio: ImageAspectRatio;
+      /** Parte de otra imagen del chat (pulido post-F12.7): el mensaje lo dice. */
+      reference?: ImageReferenceUse;
+    }
   | { kind: "generating"; proposalId: string };
 
 // El modelo pide un adjunto por su id: eso no se le enseña al creator.
@@ -189,7 +197,8 @@ export class TurnProgress {
 
   /**
    * F12 PR11a-2b: las imágenes que el turno propuso, en orden. Pasado el tope
-   * del turno la tool no registra nada (`proposalId: null`): esa no se manda.
+   * del turno, o si no encontró la imagen de la que partía, la tool no
+   * registra nada (`proposalId: null`): esa no se manda.
    */
   get images(): TurnImage[] {
     return [...this.tools.values()].flatMap((t): TurnImage[] => {
@@ -212,6 +221,7 @@ export class TurnProgress {
           proposalId: out.proposalId,
           description: out.description,
           aspectRatio: out.aspectRatio,
+          ...(out.reference ? { reference: out.reference.use } : {}),
         },
       ];
     });

@@ -218,7 +218,8 @@ function fullAttachment(
   const label =
     row.kind === "pdf"
       ? `[Adjunto: "${safeName(row.filename)}", PDF escaneado de ${row.pages ?? "?"} páginas, que ves como imágenes]`
-      : `[Adjunto: imagen "${safeName(row.filename)}"]`;
+      : // Con su id: es como crear_imagen parte de ella (`referencia`).
+        `[Adjunto: imagen "${safeName(row.filename)}", id: ${row.id}]`;
   return [
     { type: "text", text: label },
     // El estimado viaja en la parte para el techo del contexto

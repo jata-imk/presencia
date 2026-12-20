@@ -312,6 +312,13 @@ export class TelegramSink implements TurnSink {
       [
         escapeHtml(copy.imageProposalIntro),
         escapeHtml(image.description),
+        ...(image.reference
+          ? [
+              escapeHtml(
+                image.reference === "edit" ? copy.imageProposalEdit : copy.imageProposalInspire,
+              ),
+            ]
+          : []),
         escapeHtml(copy.imageProposalRatio(image.aspectRatio)),
       ],
       generate ? [generate] : [],
