@@ -427,7 +427,7 @@ La migración `0079` crea `memory_entries` vacía. Desde el deploy, cada chat qu
 pnpm --filter @presencia/api memoria:destilar
 ```
 
-- **No antes de que esté la pantalla (F12.7 PR7):** sin ella, el creator no puede ver ni corregir lo que se anotó.
+- **Con las migraciones hasta la `0081`:** trae la pantalla donde el creator ve y corrige lo que se anotó (Configuración › Voz de marca › Memoria). Antes de ella no se corre.
 - Lee los chats del más viejo al más nuevo. Imprime cuántos revisó y cuántos cambios hizo por usuario, nunca el contenido. Se puede repetir: solo lee lo que falte.
 - Respeta «Recordar entre chats» apagada, «Borrar todo lo que recuerdo» y lo que se olvidó con una carpeta.
 - Es una llamada de `AI_MODEL_ADAPT` por chat (~1,000 tokens más los de la conversación, hasta ~15,000). No se le cobra al creator.

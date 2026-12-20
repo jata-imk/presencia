@@ -104,6 +104,13 @@ export function ConfiguracionLayout() {
       ?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
 
+  // Cada página abre desde arriba: el scroll es de este contenedor, no de la
+  // ventana, y «Ver lo que recuerdo de ti» está casi al final de Voz de marca.
+  const contenido = useRef<HTMLElement>(null);
+  useEffect(() => {
+    contenido.current?.scrollTo(0, 0);
+  }, [pathname]);
+
   return (
     <div className="flex h-dvh flex-col bg-surface text-fg">
       <header className="flex h-15 shrink-0 items-center gap-3 border-b border-line bg-card px-4 md:px-5">
@@ -172,7 +179,7 @@ export function ConfiguracionLayout() {
           ))}
         </nav>
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <main ref={contenido} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="max-w-(--content-max-w) px-4 pt-6 pb-20 md:px-12 md:pt-10">
             <Outlet />
           </div>

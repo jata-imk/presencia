@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { eq, and, sql } from "drizzle-orm";
 import { aiRunSteps, aiUsageEvents } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import type { AiTaskKind } from "./provider-registry.js";
@@ -45,6 +46,23 @@ export class AiUsageRepository {
     const [event] = await tx.insert(aiUsageEvents).values(input).returning();
     if (!event) throw new Error("No se pudo registrar el evento de usage");
     return event;
+  }
+
+  /**
+   * F12.7 PR7: cuántas llamadas de una tarea lleva hoy el usuario, en su día
+   * local (`users.timezone`). Para un tope diario sin cobro ni tabla propia.
+   */
+  async countToday(tx: Tx, task: AiTaskKind, timezone: string): Promise<number> {
+    const [row] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(aiUsageEvents)
+      .where(
+        and(
+          eq(aiUsageEvents.taskKind, task),
+          sql`${aiUsageEvents.createdAt} >= date_trunc('day', now(), ${timezone})`,
+        ),
+      );
+    return row?.n ?? 0;
   }
 
   /** F10.8.1: los pasos de un turno, de una vez (append-only, como los eventos). */

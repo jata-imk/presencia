@@ -1354,7 +1354,7 @@ Se puede cambiar cuando sea, y vale también para lo que ya se
 dijo. Lo único que no se deshace es lo que un chat ya había
 recordado antes: quedó escrito en esa respuesta.
 
-### El Resumen de memoria (F12.7 PR6)
+### El Resumen de memoria (F12.7 PR6 y PR7)
 
 **Qué pasa:** Cuando un chat se queda quieto (30 minutos sin
 mensajes), Presencia lo lee y anota lo que aprendió del
@@ -1397,9 +1397,30 @@ a decir se puede anotar otra vez.
 
 **No se cobra:** nadie lo pidió.
 
-**Lo que falta (PR7):** la pantalla para verlo, corregirlo y
-quitar entradas, con su historial de 30 días. Mientras no
-esté, solo se puede apagar o borrar todo.
+**Su pantalla** (PR7, `/configuracion/voz-de-marca/memoria`):
+se llega desde «Memoria», en Voz de marca. La de una carpeta
+con memoria propia vive en la carpeta
+(`/carpetas/:id/memoria`), y la general enlaza a ellas.
+
+- **Lo que recuerdo:** las entradas por secciones, con cuándo
+  se actualizó. Las que escribió el creator lo dicen.
+- **Editar** cambia una en su lugar, y desde ahí es suya:
+  Presencia ya no la cambia. **Quitar** es al instante, con
+  «Deshacer» en el aviso (decisión de Jose, 2026-12-19).
+- **Pregunta o actualiza:** el creator escribe "ya no grabo
+  los martes", "olvida lo de Titán" o "¿qué sabes de mi
+  gata?". Presencia contesta y, debajo, enlista lo que de
+  verdad cambió. Si choca con sus datos fijos, lo dice, porque
+  esos mandan. No gasta cuota y tiene un tope de 20 al día.
+- **Historial** de 30 días: qué se agregó, cambió o quitó,
+  cuándo, quién fue y «Abrir el chat» de donde salió, si sigue
+  existiendo. Lo quitado se puede restaurar.
+- **Con la memoria apagada** se puede ver y quitar, pero no
+  editar, preguntar ni restaurar: apagada promete no guardar
+  nada nuevo.
+
+**Lo que falta (PR7b):** si el creator dice en un chat algo
+que choca con lo que él mismo escribió, Presencia se lo avisa.
 
 ### Leer enlaces y buscar en la web (F10.10)
 
@@ -1558,8 +1579,9 @@ sin inventar datos.
   `/carpetas/:id/voz`. El detalle vive en
   `presencia-configuracion-voz-de-marca.md`, sección 15.
 - **Su memoria** (F12.7 PR4): compartida con los demás chats
-  (el default) o «Solo esta carpeta». Ver "La memoria entre
-  chats".
+  (el default) o «Solo esta carpeta». Si es solo suya, «Ver lo
+  que aprendí en esta carpeta» abre su resumen; si no, el
+  general. Ver "La memoria entre chats".
 - **Sus archivos** (F12.7 PR5): hasta 20 por carpeta, entre
   documentos que se suben (PDF, .md, .txt, .csv, .json, de
   hasta 25 MB) e imágenes que se eligen de Biblioteca. El
@@ -1606,10 +1628,6 @@ sin inventar datos.
   aislado. Olvidar no se deshace y no borra los chats; lo que
   se escriba en ellos después se recuerda como en cualquier
   otro. Apagado, esa memoria pasa a ser compartida.
-
-**Lo que llega en F12.7:** la pantalla del Resumen de memoria
-de la carpeta (PR7). Lo que se aprende en ella ya se anota y
-viaja en sus chats desde el PR6.
 
 ### El banner de contexto en conversaciones de carpeta
 

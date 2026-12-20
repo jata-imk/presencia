@@ -568,6 +568,13 @@
       "when": 1797722624923,
       "tag": "0080_memoria_de_varios_chats",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797724390584,
+      "tag": "0081_memoria_en_pantalla",
+      "breakpoints": true
     }
   ]
 }

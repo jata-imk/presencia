@@ -1,0 +1,2 @@
+ALTER TYPE "public"."ai_task_kind" ADD VALUE 'memory_ask' BEFORE 'content_digest';--> statement-breakpoint
+ALTER TABLE "memory_entries" ADD COLUMN "noted_at" timestamp with time zone DEFAULT now() NOT NULL;

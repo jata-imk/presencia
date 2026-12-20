@@ -1,5 +1,6 @@
 import { BrainCircuit, MessageSquareX, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { Link } from "react-router";
 import type { ProfileDto } from "@presencia/shared";
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { Button } from "../ui/Button.js";
@@ -14,6 +15,8 @@ import { Aviso, Seccion } from "./primitivas.js";
 //
 // - «Recordar entre chats» vive en el usuario (PATCH /api/me): apagada, el
 //   chat no busca en sus otros chats y no se guarda nada nuevo para recordar.
+// - «Ver lo que recuerdo de ti» (F12.7 PR7) abre el resumen: lo que aprendió,
+//   para corregirlo o quitarlo. Vive en su página; aquí solo se llega a él.
 // - «Borrar todo lo que recuerdo» (DELETE /api/memoria) borra los recuerdos,
 //   no los chats. Pide confirmación: no se deshace.
 
@@ -95,6 +98,13 @@ export function MemoriaSeccion() {
           label="Recordar entre chats"
         />
       </div>
+
+      <Link
+        to="/configuracion/voz-de-marca/memoria"
+        className="self-start text-sm font-semibold text-accent hover:underline"
+      >
+        Ver lo que recuerdo de ti
+      </Link>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-1.5 text-[11.5px] text-fg-muted">

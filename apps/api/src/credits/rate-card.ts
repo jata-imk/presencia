@@ -29,7 +29,8 @@ export type CreditReason = (typeof creditReason.enumValues)[number];
  * proveedor reporte por ella.
  *
  * Anotar el Resumen de memoria (F12.7) tampoco: nadie lo pidió, corre solo
- * cuando un chat queda inactivo, y lo absorbe el negocio.
+ * cuando un chat queda inactivo, y lo absorbe el negocio. Ni corregirlo desde
+ * su pantalla: se arregla algo que Presencia anotó sola (tiene tope diario).
  *
  * Ni la búsqueda web ni la transcripción (F11): no son modelos de texto, y
  * cobran con tarifa fija (`flat.web_search`, `flat.audio_transcription`).
@@ -39,6 +40,7 @@ export type TokenBilledTaskKind = Exclude<
   | "trends_search"
   | "trends_structure"
   | "memory_distill"
+  | "memory_ask"
   | NonLanguageTaskKind
   | ImageTaskKind
   | MemoryTaskKind

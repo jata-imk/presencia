@@ -6,6 +6,7 @@ import { ArchivedChatsPage } from "./routes/archived-chats.js";
 import { LibraryPage } from "./routes/biblioteca.js";
 import { CalendarioPage } from "./routes/calendario.js";
 import { CarpetaPage } from "./routes/carpeta.js";
+import { CarpetaMemoriaPage } from "./routes/carpeta-memoria.js";
 import { CarpetaVozPage } from "./routes/carpeta-voz.js";
 import { RitmoPage } from "./routes/ritmo.js";
 import { ChatPage } from "./routes/chat.js";
@@ -14,6 +15,7 @@ import { AparienciaPage } from "./routes/configuracion/apariencia.js";
 import { CanalesDesconectadasPage } from "./routes/configuracion/canales-desconectadas.js";
 import { CanalesPage } from "./routes/configuracion/canales.js";
 import { ConfiguracionLayout } from "./routes/configuracion/layout.js";
+import { MemoriaPage } from "./routes/configuracion/memoria.js";
 import { MiPerfilPage } from "./routes/configuracion/mi-perfil.js";
 import { PlanPage } from "./routes/configuracion/plan.js";
 import { ProximamentePage } from "./routes/configuracion/proximamente.js";
@@ -44,6 +46,7 @@ const router = createBrowserRouter([
       // F12.7: la pantalla de una carpeta (instrucciones, voz, sus chats).
       { path: "/carpetas/:id", element: <CarpetaPage /> },
       { path: "/carpetas/:id/voz", element: <CarpetaVozPage /> },
+      { path: "/carpetas/:id/memoria", element: <CarpetaMemoriaPage /> },
       // handle.ownScroll: el Calendario se hace cargo de su propio alto y de
       // sus regiones de scroll, así que ProtectedLayout apaga el contenedor
       // genérico `overflow-y-auto`. Declarativo en la ruta y no en un
@@ -72,6 +75,7 @@ const router = createBrowserRouter([
             element: <Navigate to="/configuracion/voz-de-marca" replace />,
           },
           { path: "/configuracion/voz-de-marca", element: <VozDeMarcaPage /> },
+          { path: "/configuracion/voz-de-marca/memoria", element: <MemoriaPage /> },
           { path: "/configuracion/tendencias", element: <TendenciasPage /> },
           { path: "/configuracion/estilo-visual", element: <EstiloVisualPage /> },
           { path: "/configuracion/mi-perfil", element: <MiPerfilPage /> },
