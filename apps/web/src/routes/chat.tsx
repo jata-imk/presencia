@@ -1,7 +1,7 @@
 import { Chat, useChat } from "@ai-sdk/react";
 import type { FileUIPart } from "ai";
 import { ArrowDown } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { BannerDeCarpeta } from "../components/chat/BannerDeCarpeta.js";
 import { Composer } from "../components/chat/Composer.js";
@@ -36,6 +36,9 @@ import { useChatsStore } from "../stores/chats-store.js";
 import { useToastStore } from "../stores/toast-store.js";
 import { ChatLoading } from "../components/chat/ChatLoading.js";
 import { Tooltip } from "../components/ui/Tooltip.js";
+
+/** Cuánto del texto que llega queda a la vista encima de una imagen alta: unas cuatro líneas. */
+const TEXT_ABOVE_IMAGE_PX = 120;
 
 export function ChatPage() {
   const { id } = useParams<{ id: string }>();
@@ -149,6 +152,9 @@ function ChatView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  // Ver `imageBelowText`.
+  const followText = useRef(true);
+  const streamingRef = useRef(false);
   // Un "Ir al final" suave en camino: sus propios eventos de scroll (todavía
   // lejos del final) no deben apagar `stick` a medio viaje.
   const seeking = useRef(false);
@@ -282,7 +288,16 @@ function ChatView({
     if (!box || !content) return;
     const follow = () => {
       if (!stick.current) return;
-      box.scrollTop = box.scrollHeight;
+      const image = imageBelowText();
+      box.scrollTop = image
+        ? Math.min(
+            box.scrollHeight - box.clientHeight,
+            box.scrollTop +
+              image.getBoundingClientRect().top -
+              box.getBoundingClientRect().top -
+              TEXT_ABOVE_IMAGE_PX,
+          )
+        : box.scrollHeight;
       // El salto es nuestro: la referencia de "subir" parte de aquí.
       lastTop.current = box.scrollTop;
     };
@@ -312,6 +327,29 @@ function ChatView({
       box.removeEventListener("touchstart", takeOver);
     };
   }, []);
+  /**
+   * La primera imagen de la respuesta que está llegando, si el chat debe
+   * seguir al texto y no al final (pulido post-F12.7). Las imágenes van al pie
+   * y el texto crece ARRIBA de ellas: en móvil, pegado al final, una imagen
+   * alta llenaba la pantalla y lo que se iba escribiendo quedaba escondido.
+   */
+  function imageBelowText(): Element | null {
+    if (!streamingRef.current || !followText.current) return null;
+    return contentRef.current?.lastElementChild?.querySelector("[data-chat-image]") ?? null;
+  }
+  // Al terminar, si el final quedó lejos no se salta a él: todavía se está
+  // leyendo el texto, y "Ir al final" lleva a la imagen. De layout, para correr
+  // antes de que el observador siga al contenido.
+  useLayoutEffect(() => {
+    const image = imageBelowText();
+    streamingRef.current = status === "streaming";
+    const box = scrollRef.current;
+    if (!image || streamingRef.current || !box || !stick.current) return;
+    if (box.scrollHeight - box.scrollTop - box.clientHeight > 80) {
+      stick.current = false;
+      setAtBottom(false);
+    }
+  }, [status]);
   function onScroll() {
     const box = scrollRef.current;
     if (!box) return;
@@ -322,6 +360,9 @@ function ChatView({
     const up = box.scrollTop < lastTop.current - 1 && !atMax;
     const down = box.scrollTop > lastTop.current + 1;
     lastTop.current = box.scrollTop;
+    // La persona movió el chat: en este turno ya no se sigue al texto (si baja
+    // a ver la imagen, el siguiente token no la regresa arriba).
+    if (up || down) followText.current = false;
     if (seeking.current) {
       if (near) seeking.current = false;
       return;
@@ -336,6 +377,8 @@ function ChatView({
   function scrollToEnd(smooth: boolean) {
     stick.current = true;
     seeking.current = smooth;
+    // Al mandar (sin animar) empieza otro turno; el botón pide ver el final.
+    followText.current = !smooth;
     setAtBottom(true);
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,

@@ -17,11 +17,6 @@ export function EstiloVisualPage() {
       <GaleriaDeEstilos
         ruta={RUTA_DE_MI_VOZ}
         insignia="Tu estilo"
-        notaSinElegir={
-          <>
-            Empezamos con <b>Fotográfico natural</b>. Elige otro cuando quieras; se guarda solo.
-          </>
-        }
         avisoAlGuardar={(nombre) => `Guardado. Generaremos tus imágenes en ${nombre}.`}
       />
       <IdentidadVisual />

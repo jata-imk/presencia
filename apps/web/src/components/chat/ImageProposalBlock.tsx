@@ -25,6 +25,7 @@ import {
 } from "@presencia/shared";
 import {
   imageBlockState,
+  imagesClosing,
   initialValues,
   isEditableStage,
   isValidDescription,
@@ -41,6 +42,7 @@ import { useChatImageStore } from "../../stores/chat-image-store.js";
 import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
 import { OtherGeneratorButton } from "../images/OtherGenerator.js";
 import { VersionStrip, type VersionStripItem } from "../images/VersionStrip.js";
+import { ExpandableText } from "../ui/ExpandableText.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
 import { Tooltip } from "../ui/Tooltip.js";
 
@@ -247,10 +249,14 @@ export function ImageProposalView({
             className="absolute inset-0 size-full object-cover"
           />
         </button>
-        <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
-          <p className="w-full min-w-0 truncate text-[13px] leading-normal text-fg-secondary sm:w-auto sm:flex-1">
-            {values.description}
-          </p>
+        {/* Por versión: elegir otra vuelve a empezar recortada. */}
+        <ExpandableText
+          key={assetId}
+          text={values.description}
+          lines={2}
+          className="text-[13px] leading-normal text-fg-secondary"
+        />
+        <div className="flex flex-wrap items-center justify-center gap-1 sm:justify-end">
           <Link to={`/biblioteca?imagen=${encodeURIComponent(assetId)}`} className={GHOST}>
             <Library size={14} aria-hidden />
             Ver en Biblioteca
@@ -365,6 +371,8 @@ export function ImageProposalView({
   return (
     <section
       aria-label="Imagen propuesta"
+      // El chat lo busca para no tapar el texto que llega arriba (routes/chat.tsx).
+      data-chat-image
       className="flex w-full max-w-[460px] flex-col gap-2.5 rounded-xl border border-line bg-card p-3"
     >
       <div className="flex items-center gap-1.5 font-display text-xs font-semibold text-fg-muted">
@@ -627,5 +635,30 @@ export function ImageProposalBlock({
         );
       }}
     />
+  );
+}
+
+/**
+ * La línea al pie de las imágenes de una respuesta: avisa que ya quedaron y que
+ * se les puede pedir un cambio (`imagesClosing`). Sale del store, como los
+ * bloques: al recargar, el GET del chat la vuelve a poner.
+ */
+export function ImagesClosing({ proposals }: { proposals: readonly ImageProposal[] }) {
+  const closing = useChatImageStore((s) =>
+    imagesClosing(
+      proposals.map(
+        (proposal) =>
+          imageBlockState(
+            Object.values(s.byBatch[proposal.proposalId] ?? {}),
+            proposal.directa === true,
+          ).stage,
+      ),
+    ),
+  );
+  if (!closing) return null;
+  return (
+    <p role="status" className="text-[15px] leading-[1.68] text-pretty text-fg">
+      {closing}
+    </p>
   );
 }

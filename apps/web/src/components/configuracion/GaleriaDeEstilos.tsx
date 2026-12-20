@@ -1,5 +1,5 @@
-import { Check, Maximize2, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   IMAGE_STYLES,
   imageStyleDef,
@@ -10,11 +10,12 @@ import {
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { forgetImagesConfig } from "../../lib/use-images-config.js";
 import { useMediaQuery } from "../../lib/use-media-query.js";
+import { edgeFadeClass, useScrollEdges } from "../../lib/use-scroll-edges.js";
 import type { RutaDeVoz } from "../../lib/voz/ruta-de-voz.js";
 import { showToast } from "../../stores/toast-store.js";
 import { BottomSheet } from "../calendar/BottomSheet.js";
 import { Modal } from "../ui/Modal.js";
-import { NotaInfo, SkeletonDePagina } from "./primitivas.js";
+import { SkeletonDePagina } from "./primitivas.js";
 
 // La galería de estilos de imagen (F10.6, diseño "Configuracion v2" de Claude
 // Design). La usan Configuración › Estilo visual y, desde F12.7, la voz propia
@@ -45,8 +46,6 @@ function srcDe(id: ImageStyle, escena: string): string {
 interface GaleriaDeEstilosProps {
   /** De qué voz es el estilo. */
   ruta: RutaDeVoz;
-  /** Lo que se lee mientras nunca eligió uno. */
-  notaSinElegir: ReactNode;
   /** Lo que dice el toast al guardar, con el nombre del estilo. */
   avisoAlGuardar: (nombre: string) => string;
   /** La insignia del elegido. */
@@ -56,7 +55,6 @@ interface GaleriaDeEstilosProps {
 
 export function GaleriaDeEstilos({
   ruta,
-  notaSinElegir,
   avisoAlGuardar,
   insignia,
   onElegido,
@@ -90,7 +88,7 @@ export function GaleriaDeEstilos({
   if (loadError) return <p className="text-sm text-error-fg">{loadError}</p>;
   if (guardado === undefined) return <SkeletonDePagina />;
 
-  // null = nunca eligió: se genera en Fotográfico natural, y la página lo dice.
+  // null = nunca eligió: se genera en Fotográfico natural, y lleva la insignia.
   const actual = imageStyleDef(guardado).id;
 
   function elegir(estilo: ImageStyleDef) {
@@ -130,28 +128,12 @@ export function GaleriaDeEstilos({
 
   return (
     <>
-      {guardado === null && (
-        <div className="max-w-155">
-          <NotaInfo>{notaSinElegir}</NotaInfo>
-        </div>
-      )}
-
-      <div
-        role="radiogroup"
-        aria-label={insignia}
-        className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4 lg:gap-5"
-      >
-        {IMAGE_STYLES.map((estilo) => (
-          <TarjetaDeEstilo
-            key={estilo.id}
-            estilo={estilo}
-            elegido={estilo.id === actual}
-            insignia={insignia}
-            onElegir={() => elegir(estilo)}
-            onAbrir={() => setDetalle(estilo.id)}
-          />
-        ))}
-      </div>
+      <TiraDeEstilos
+        actual={actual}
+        insignia={insignia}
+        onElegir={elegir}
+        onAbrir={(estilo) => setDetalle(estilo.id)}
+      />
 
       {abierto && (
         <DetalleDeEstilo
@@ -166,6 +148,142 @@ export function GaleriaDeEstilos({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Los estilos en una línea (pulido post-F12.7; antes una cuadrícula de cuatro
+ * columnas, con tarjetas angostas). Se desliza en móvil y, desde `md`, también
+ * con flechas. Abre con el elegido a la vista.
+ */
+function TiraDeEstilos({
+  actual,
+  insignia,
+  onElegir,
+  onAbrir,
+}: {
+  actual: ImageStyle;
+  insignia: string;
+  onElegir: (estilo: ImageStyleDef) => void;
+  onAbrir: (estilo: ImageStyleDef) => void;
+}) {
+  const tira = useRef<HTMLDivElement>(null);
+  const orillas = useScrollEdges(tira, IMAGE_STYLES.length);
+
+  // El elegido se trae a la vista con el scroll de la tira, no con
+  // scrollIntoView, que también movería la página. Al abrir, centrado y sin
+  // animar, en cuanto la tira tenga ancho: en la voz de una carpeta puede
+  // montarse dentro de una sección plegada.
+  const colocada = useRef(false);
+  useLayoutEffect(() => {
+    const fila = tira.current;
+    if (!fila) return;
+    const tarjeta = () => fila.querySelector<HTMLElement>('[data-elegido="true"]');
+    const colocar = () => {
+      const el = tarjeta();
+      if (colocada.current || fila.clientWidth === 0 || !el) return;
+      colocada.current = true;
+      fila.scrollLeft = centroDe(fila, el);
+    };
+    if (colocada.current) {
+      // Después, solo si quedó cortado: elegir desde el detalle, o una
+      // elección que no se guardó y regresa a la de antes.
+      const el = tarjeta();
+      if (el) mostrar(fila, el, comoDeslizar());
+      return;
+    }
+    colocar();
+    const observador = new ResizeObserver(colocar);
+    observador.observe(fila);
+    return () => observador.disconnect();
+  }, [actual]);
+
+  /** Avanza las tarjetas enteras que caben, al menos una. */
+  function avanzar(sentido: 1 | -1) {
+    const fila = tira.current;
+    const [primera, segunda] = fila?.children ?? [];
+    if (!fila || !(primera instanceof HTMLElement) || !(segunda instanceof HTMLElement)) return;
+    const paso = segunda.offsetLeft - primera.offsetLeft;
+    const cuantas = Math.max(1, Math.floor(fila.clientWidth / paso));
+    fila.scrollBy({ left: sentido * cuantas * paso, behavior: comoDeslizar() });
+  }
+
+  return (
+    <div className="relative">
+      {/* El padding deja ver el anillo del elegido y la sombra, que el scroll
+          recortaría; el margen negativo lo compensa. */}
+      <div
+        ref={tira}
+        role="radiogroup"
+        aria-label={insignia}
+        // Con Tab se ve la tarjeta entera, no solo el botón que recibió el
+        // foco. Sin animar, como el salto que da el navegador. Con el mouse
+        // no: se movería a medio clic.
+        onFocus={(event) => {
+          if (!event.target.matches(":focus-visible")) return;
+          const el = event.target.closest<HTMLElement>("[data-elegido]");
+          if (el) mostrar(event.currentTarget, el, "auto");
+        }}
+        className={`-mx-1 flex [scrollbar-width:thin] gap-3 overflow-x-auto px-1 pt-1 pb-3 max-md:snap-x max-md:snap-mandatory md:gap-4 ${edgeFadeClass(orillas)}`}
+      >
+        {IMAGE_STYLES.map((estilo) => (
+          <TarjetaDeEstilo
+            key={estilo.id}
+            estilo={estilo}
+            elegido={estilo.id === actual}
+            insignia={insignia}
+            onElegir={() => onElegir(estilo)}
+            onAbrir={() => onAbrir(estilo)}
+          />
+        ))}
+      </div>
+      {orillas.left && <Flecha sentido="anteriores" onClick={() => avanzar(-1)} />}
+      {orillas.right && <Flecha sentido="siguientes" onClick={() => avanzar(1)} />}
+    </div>
+  );
+}
+
+function centroDe(fila: HTMLElement, el: HTMLElement): number {
+  return el.offsetLeft - fila.offsetLeft - (fila.clientWidth - el.offsetWidth) / 2;
+}
+
+/** Centra la tarjeta en la tira, solo si se ve cortada. */
+function mostrar(fila: HTMLElement, el: HTMLElement, behavior: ScrollBehavior): void {
+  const izquierda = el.offsetLeft - fila.offsetLeft;
+  const cortada =
+    izquierda < fila.scrollLeft || izquierda + el.offsetWidth > fila.scrollLeft + fila.clientWidth;
+  if (cortada) fila.scrollTo({ left: centroDe(fila, el), behavior });
+}
+
+function comoDeslizar(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
+/**
+ * Solo para el mouse: con teclado, el Tab recorre las tarjetas y trae cada una
+ * a la vista (`onFocus` de la tira). Por eso no entra al tab, y porque al llegar a la orilla
+ * desaparece y se llevaría el foco. A la altura del centro de la imagen.
+ */
+function Flecha({
+  sentido,
+  onClick,
+}: {
+  sentido: "anteriores" | "siguientes";
+  onClick: () => void;
+}) {
+  const Icono = sentido === "anteriores" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={`Ver estilos ${sentido}`}
+      onClick={onClick}
+      className={`absolute top-39 hidden size-10 items-center justify-center rounded-full border border-line bg-card text-fg shadow-md transition-colors hover:bg-secondary md:flex ${
+        sentido === "anteriores" ? "left-1" : "right-1"
+      }`}
+    >
+      <Icono size={18} strokeWidth={2} aria-hidden />
+    </button>
   );
 }
 
@@ -185,7 +303,8 @@ function TarjetaDeEstilo({
   const id = estilo.id;
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-lg border border-line bg-card transition-shadow duration-150 hover:shadow-md ${
+      data-elegido={elegido}
+      className={`flex w-70 max-w-[85%] shrink-0 snap-center flex-col overflow-hidden rounded-lg border border-line bg-card transition-shadow duration-150 hover:shadow-md ${
         elegido ? "ring-2 ring-line-focus dark:ring-accent-cta" : ""
       }`}
     >

@@ -521,14 +521,20 @@ Vive bajo CONTENIDO, después de Tendencias, y se guarda en la misma Voz de
 marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
 
 - **Galería de 7 estilos**, cada uno con la misma escena de ejemplo para
-  que se comparen estilos y no escenas. Cuatro columnas en escritorio, dos
-  en tablet y en móvil. Tocar el círculo lo elige; el resto de la tarjeta
-  abre el detalle.
+  que se comparen estilos y no escenas. Van en **una línea** (pulido
+  post-F12.7), con tarjetas de 280 px: en móvil se desliza y en escritorio
+  también tiene flechas. Las orillas se desvanecen donde hay más, y abre con
+  el elegido a la vista. Antes era una cuadrícula de cuatro columnas y las
+  tarjetas quedaban angostas. Tocar el círculo lo elige; el botón de ampliar
+  y el texto de la tarjeta abren el detalle.
 - **Se guarda al elegir**, sin botón, con un toast que dice en qué se van
   a generar las imágenes. Es un solo valor: no hace falta la marca
   "✓ Guardado" por campo de la sección 11.
-- **Primer uso:** si nunca eligió (NULL), un aviso dice que empezamos con
-  Fotográfico natural. Se va en cuanto elige cualquiera, incluso el mismo.
+- **Primer uso:** si nunca eligió (NULL), Fotográfico natural lleva la
+  insignia "Tu estilo", porque es con el que se genera. El aviso azul que lo
+  explicaba se quitó: la insignia ya lo dice.
+- **La misma galería** elige el estilo en la voz propia de una carpeta
+  (sección 15), donde la insignia dice "Elegido".
 - **Detalle:** tres ejemplos más (comida, persona, producto), en modal en
   escritorio y en hoja inferior en móvil, con "Usar este estilo".
 - **El estilo es el default, no una jaula:** en cada imagen, el chip

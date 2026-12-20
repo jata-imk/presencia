@@ -77,6 +77,18 @@ export const Lista: Story = {
   args: { stage: "lista", assetId: LIBRARY_GENERATED_ASSET_ID },
 };
 
+export const ListaConDescripcionLarga: Story = {
+  name: "Lista · descripción larga (Ver más)",
+  args: {
+    stage: "lista",
+    assetId: LIBRARY_GENERATED_ASSET_ID,
+    initial: {
+      description: `${DESCRIPCION_CITA} Trazos sueltos con bordes que se difuminan, papel de algodón con textura visible y un par de salpicaduras pequeñas en la esquina inferior, sin letras ni figuras.`,
+      aspectRatio: "4:5",
+    },
+  },
+};
+
 export const ListaCuadrada: Story = {
   name: "Lista · 1:1",
   args: {

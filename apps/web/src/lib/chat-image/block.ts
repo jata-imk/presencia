@@ -107,6 +107,24 @@ export function imageBlockState(
     : { stage: imageBlockStage(latest, directa), shown: latest, versions, chosen };
 }
 
+/**
+ * El cierre de una respuesta con imágenes (pulido post-F12.7): una línea
+ * nuestra, no del modelo, que para cuando la imagen sale ya terminó de
+ * escribir. Solo cuando ya no queda ninguna en camino y al menos una salió;
+ * una propuesta sin generar, una que falló o una borrada no cuentan. Manda lo
+ * que el bloque enseña: si «Otra versión» falló, dice que falló aunque la
+ * anterior siga en la tira, y un "ya quedó" debajo lo contradiría. Vuelve al
+ * elegir esa versión.
+ */
+export function imagesClosing(stages: readonly ImageBlockStage[]): string | null {
+  if (stages.includes("generando")) return null;
+  const ready = stages.filter((stage) => stage === "lista").length;
+  if (ready === 0) return null;
+  return ready === 1
+    ? "Listo, ya quedó tu imagen. Si quieres cambiarle algo, dímelo."
+    : "Listo, ya quedaron tus imágenes. Si quieres cambiarles algo, dímelo.";
+}
+
 /** Los estados donde el creator puede editar la descripción y la proporción. */
 export function isEditableStage(stage: ImageBlockStage): boolean {
   return stage === "propuesta" || stage === "rechazada" || stage === "eliminada";
