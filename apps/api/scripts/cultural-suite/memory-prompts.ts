@@ -9,11 +9,13 @@
 // No corren con la suite cultural normal: solo si AI_SUITE_PROMPTS los pide
 // ("memoria-*").
 
+import { createHash } from "node:crypto";
 import type { MemoryForPrompt } from "../../src/chat/system-prompt.js";
 import { cafeLaCeiba, voiceAgenciaMerida } from "./folder-prompts.js";
 import type { CulturalPrompt } from "./prompts.js";
 
 const inferred = (section: string, text: string) => ({
+  id: createHash("sha256").update(text).digest("hex").slice(0, 8),
   section,
   text,
   source: "inferred" as const,

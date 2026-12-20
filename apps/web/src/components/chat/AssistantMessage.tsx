@@ -6,8 +6,10 @@ import {
   isCardToolPart,
   isImageToolPart,
   isMemoryToolPart,
+  isMemoryUpdateToolPart,
   isViewToolPart,
   isWebToolPart,
+  memoryUpdateVisible,
   type CardToolPart,
   type ChatUIMessage,
   type MemoryToolPart,
@@ -90,6 +92,11 @@ export function AssistantMessage({
     }
     if (isWebToolPart(part) || isViewToolPart(part)) {
       stepParts.push(part);
+      return;
+    }
+    // F12.7 PR7b: cambió algo de la memoria porque el creator se lo pidió.
+    if (isMemoryUpdateToolPart(part)) {
+      if (memoryUpdateVisible(part)) stepParts.push(part);
       return;
     }
     // F12 PR11a-2: la imagen que propone el asistente es su propio bloque, en

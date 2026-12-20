@@ -33,7 +33,8 @@ import {
 // La línea de pasos de una respuesta (F10.5, Chat Rediseño.html → Steps;
 // F10.10, Chat Web.html → WLine). Una sola lista con todo lo que la IA hizo en
 // el turno, en orden: buscar, leer, volver a ver un adjunto (F10.11), abrir un
-// archivo de la carpeta (F12.7) y crear borradores (Jose, 2026-10-28). Se
+// archivo de la carpeta (F12.7), cambiar la memoria (F12.7 PR7b) y crear
+// borradores (Jose, 2026-10-28). Se
 // deriva solo de los tool parts reales del mensaje (lib/turn-steps.ts): no se
 // inventan pasos que el backend no reporta.
 //
@@ -83,7 +84,7 @@ export function Steps({ parts, streaming }: { parts: StepPart[]; streaming: bool
       ) : (
         <Spinner />
       )}
-      <span className="min-w-0 truncate">{header.label}</span>
+      <span className={stepWidth(expandable ? undefined : steps[0])}>{header.label}</span>
     </>
   );
 
@@ -113,7 +114,7 @@ export function Steps({ parts, streaming }: { parts: StepPart[]; streaming: bool
             <li key={i} className="flex min-w-0 items-center gap-2">
               <StepIcon step={step} />
               <span
-                className={`min-w-0 truncate ${
+                className={`${stepWidth(step)} ${
                   step.state === "ok" || step.state === "part"
                     ? "text-fg-muted"
                     : "text-fg-secondary"
@@ -128,6 +129,14 @@ export function Steps({ parts, streaming }: { parts: StepPart[]; streaming: bool
       )}
     </div>
   );
+}
+
+/**
+ * Un paso va en una línea. El de la memoria no se corta (F12.7 PR7b): dice qué
+ * quedó guardado, y en un teléfono no cabía.
+ */
+function stepWidth(step: TurnStep | undefined): string {
+  return step?.kind === "memory" ? "min-w-0 break-words" : "min-w-0 truncate";
 }
 
 function StepIcon({ step }: { step: TurnStep }) {

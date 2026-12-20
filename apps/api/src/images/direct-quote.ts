@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
  * copia con otra puntuación o sin acentos sigue siendo lo que el creator
  * escribió.
  */
-function normalize(text: string): string {
+export function normalizeQuote(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -39,9 +39,9 @@ export const MIN_QUOTE_CHARS = 8;
  * Sigue sin interpretar: quien decide que es una orden es el modelo.
  */
 export function quoteAppearsIn(quote: string, message: string): boolean {
-  const q = normalize(quote);
+  const q = normalizeQuote(quote);
   if (!q) return false;
-  const m = normalize(message);
+  const m = normalizeQuote(message);
   if (q.length < Math.min(MIN_QUOTE_CHARS, Math.ceil(m.length / 2))) return false;
   return ` ${m} `.includes(` ${q} `);
 }

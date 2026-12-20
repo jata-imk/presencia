@@ -6,12 +6,14 @@ import type { FolderForPrompt, PromptLayers } from "./system-prompt.js";
 
 /**
  * Las capas del prompt más lo que el turno necesita de la carpeta y no va en
- * él: con quién comparte memoria (F12.7 PR4). Solo sirve para decírselo al
- * modelo; el aislamiento lo aplica la búsqueda (ChatRepository.searchMemory),
- * que no depende de que esta lectura haya salido bien.
+ * él: con quién comparte memoria (F12.7 PR4) y si tiene voz propia (PR7b: dónde
+ * se cambian sus datos fijos). Solo sirve para decírselo al modelo; el
+ * aislamiento lo aplican la búsqueda (ChatRepository.searchMemory) y el cambio
+ * de una entrada (MemorySummaryService.editFromChat), que no dependen de que
+ * esta lectura haya salido bien.
  */
 export interface ChatLayers extends PromptLayers {
-  folder: (FolderForPrompt & { memoryScope: FolderMemoryScope }) | null;
+  folder: (FolderForPrompt & { memoryScope: FolderMemoryScope; ownVoice: boolean }) | null;
 }
 
 /**
@@ -35,6 +37,7 @@ export async function readPromptLayers(
           name: folder.name,
           instructions: folder.instructions,
           memoryScope: folder.memoryScope,
+          ownVoice: folder.brandVoiceId !== null,
         }
       : null,
   };

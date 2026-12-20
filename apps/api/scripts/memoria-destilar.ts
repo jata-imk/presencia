@@ -14,8 +14,10 @@
 // migraciones. No se le cobra al creator: es una llamada de AI_MODEL_ADAPT por
 // chat (más si es muy largo), y queda en `ai_usage_events`.
 import { asc, sql } from "drizzle-orm";
+import { printDatabase } from "./print-database.js";
 
 async function main(): Promise<void> {
+  printDatabase();
   const { AiService } = await import("../src/ai/ai.service.js");
   const { AiUsageRepository } = await import("../src/ai/ai-usage.repository.js");
   const { AiUsageService } = await import("../src/ai/ai-usage.service.js");

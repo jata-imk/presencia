@@ -10,6 +10,10 @@ import {
   type CardToolOutput,
   type MemorySearchInput,
   type MemorySearchOutput,
+  UPDATE_MEMORY_TOOL_NAME,
+  type UpdateMemoryInput,
+  memoryUpdateShown,
+  type UpdateMemoryOutput,
   READ_LINK_TOOL_NAME,
   type ReadLinkInput,
   type ReadLinkOutput,
@@ -35,6 +39,11 @@ export type CardArchetypeUITools = {
 /** F10.8: la memoria entre chats, una tool que no crea una card. */
 export type MemoryUITools = {
   [MEMORY_TOOL_NAME]: { input: MemorySearchInput; output: MemorySearchOutput };
+};
+
+/** F12.7 PR7b: cambiar una entrada de la memoria que el creator pidió cambiar. */
+export type MemoryUpdateUITools = {
+  [UPDATE_MEMORY_TOOL_NAME]: { input: UpdateMemoryInput; output: UpdateMemoryOutput };
 };
 
 /**
@@ -73,6 +82,7 @@ export type ChatUIMessage = UIMessage<
   never,
   CardArchetypeUITools &
     MemoryUITools &
+    MemoryUpdateUITools &
     WebUITools &
     AttachmentUITools &
     FolderFileUITools &
@@ -80,6 +90,7 @@ export type ChatUIMessage = UIMessage<
 >;
 export type CardToolPart = ToolUIPart<CardArchetypeUITools>;
 export type MemoryToolPart = ToolUIPart<MemoryUITools>;
+export type MemoryUpdateToolPart = ToolUIPart<MemoryUpdateUITools>;
 export type WebToolPart = ToolUIPart<WebUITools>;
 export type ViewToolPart = ToolUIPart<AttachmentUITools & FolderFileUITools>;
 export type ImageToolPart = ToolUIPart<ImageUITools>;
@@ -118,6 +129,18 @@ export function isCardToolPart(part: ChatPart): part is CardToolPart {
 
 export function isMemoryToolPart(part: ChatPart): part is MemoryToolPart {
   return part.type === `tool-${MEMORY_TOOL_NAME}`;
+}
+
+export function isMemoryUpdateToolPart(part: ChatPart): part is MemoryUpdateToolPart {
+  return part.type === `tool-${UPDATE_MEMORY_TOOL_NAME}`;
+}
+
+/**
+ * Si un `actualizar_memoria` va a la línea de pasos. Sin permiso no: el servidor
+ * le pidió al modelo que preguntara, y la pregunta ya está en el texto.
+ */
+export function memoryUpdateVisible(part: MemoryUpdateToolPart): boolean {
+  return part.state !== "output-available" || memoryUpdateShown(part.output);
 }
 
 /**

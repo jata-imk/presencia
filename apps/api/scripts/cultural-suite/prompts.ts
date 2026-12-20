@@ -112,6 +112,16 @@ export interface CulturalPrompt {
   /** F12.7: el Resumen de memoria que lleva el sistema (memory-prompts.ts). */
   memory?: MemoryForPrompt;
   /**
+   * F12.7 PR7b: si la respuesta debe cerrar con el aviso de que algo no coincide
+   * (true) o no traerlo (false). Sin el campo, no se mide.
+   */
+  expectsNotice?: boolean;
+  /**
+   * F12.7 PR7b: lo que debe decir la línea que cambió en la memoria, o false si
+   * no debe cambiar ninguna. Sin el campo, no se mide.
+   */
+  expectsUpdate?: string | false;
+  /**
    * F12.7: la voz del caso, cuando lo que mide depende de ella (los datos
    * fijos contra las instrucciones de la carpeta). Corre solo con ella, sin
    * las de AI_SUITE_VOICES.

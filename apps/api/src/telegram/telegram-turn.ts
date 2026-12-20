@@ -5,6 +5,7 @@ import {
   MEMORY_TOOL_NAME,
   NETWORK_LABELS,
   READ_LINK_TOOL_NAME,
+  UPDATE_MEMORY_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
@@ -14,6 +15,7 @@ import {
   type CreateImageOutput,
   type ImageAspectRatio,
   type SocialNetwork,
+  type UpdateMemoryOutput,
   type WebSourcePart,
 } from "@presencia/shared";
 
@@ -77,6 +79,7 @@ export function stepLine(name: string, input: unknown): string {
     return `Abriendo ${ref && !LOOKS_LIKE_ID.test(ref) ? ref : "un archivo de la carpeta"}…`;
   }
   if (name === MEMORY_TOOL_NAME) return "Buscando en tus otros chats…";
+  if (name === UPDATE_MEMORY_TOOL_NAME) return "Actualizando tu memoria…";
   if (CARD_TOOLS.has(name)) {
     const network = field(input, "network") as SocialNetwork | undefined;
     const label = network ? NETWORK_LABELS[network] : undefined;
@@ -211,6 +214,15 @@ export class TurnProgress {
           aspectRatio: out.aspectRatio,
         },
       ];
+    });
+  }
+
+  /** F12.7 PR7b: lo que quedó en la memoria del creator, si la cambió en este turno. */
+  get memoryUpdates(): string[] {
+    return [...this.tools.values()].flatMap((t) => {
+      if (t.name !== UPDATE_MEMORY_TOOL_NAME || !t.done || t.failed || !t.output) return [];
+      const out = t.output as UpdateMemoryOutput;
+      return out.estado === "cambiada" ? [out.ahora] : [];
     });
   }
 

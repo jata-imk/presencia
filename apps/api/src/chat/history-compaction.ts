@@ -79,6 +79,7 @@ Conserva todo lo que el asistente necesitaría para seguir ayudando sin pregunta
 - Datos concretos tal cual: nombres, cifras, fechas, frases exactas que el creator quiere usar.
 - El tono, estilo o formato que pidió.
 - Lo que quedó pendiente o a medias.
+- Si Presencia le avisó que algo no coincide con su memoria, sus datos fijos o las instrucciones de la carpeta: qué era y qué contestó, para no avisarle dos veces.
 
 No conserves saludos, rodeos ni explicaciones que ya no sirven. Escribe en español mexicano, en tercera persona ("El creator vende…"), en viñetas cortas agrupadas por tema, en no más de 300 palabras.
 
@@ -86,7 +87,7 @@ Si te dan resúmenes anteriores, son de solo lectura: el asistente ya los tiene.
 
 export const CONSOLIDATE_SYSTEM = `Juntas en uno solo los resúmenes por partes de una conversación entre un creator mexicano y Presencia, su asistente de contenido para redes sociales. El resultado reemplaza a todas las partes.
 
-Conserva todo lo que sigue vigente: el negocio y lo que ofrece, lo decidido o rechazado, los datos concretos tal cual, el tono pedido y lo pendiente. Cuando una parte posterior cambia algo de una anterior, gana la posterior: escribe solo el dato vigente. Quita lo que ya se resolvió y no vuelve a importar.
+Conserva todo lo que sigue vigente: el negocio y lo que ofrece, lo decidido o rechazado, los datos concretos tal cual, el tono pedido y lo pendiente. Cuando una parte posterior cambia algo de una anterior, gana la posterior: escribe solo el dato vigente. Quita lo que ya se resolvió y no vuelve a importar, menos los avisos de que algo no coincidía con su memoria, sus datos fijos o las instrucciones de la carpeta: di qué era y qué contestó, para no avisarle dos veces.
 
 Escribe en español mexicano, en tercera persona, en viñetas cortas agrupadas por tema, en no más de 600 palabras.`;
 

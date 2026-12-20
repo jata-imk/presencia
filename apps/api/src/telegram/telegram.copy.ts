@@ -104,6 +104,8 @@ export const copy = {
   openButton: "Abrir en Presencia",
   openInWeb: (url: string) => `Ábrelo en Presencia: ${url}`,
   sourcesTitle: "Fuentes",
+  /** F12.7 PR7b: el mismo texto que el paso de la web (turn-steps.ts). */
+  memoryUpdated: (text: string) => `Actualicé tu memoria: ${text}`,
   // --- "Continuar en Telegram" desde la web (F11 PR7b) ---
   /** El primer mensaje del tema que el bot abre para un chat de la web. */
   continued: (title: string) =>

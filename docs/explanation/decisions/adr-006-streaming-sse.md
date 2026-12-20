@@ -437,11 +437,11 @@ Hasta aquí, lo que Presencia recordaba de otros chats había que ir a buscarlo 
 - **Tope de 6,000 caracteres por capa.** Entra primero lo que escribió el creator, luego lo de su negocio y al final lo personal (la preferencia que pidió Jose); dentro de cada grupo, lo más nuevo. Al 80 %, el job le pide al modelo juntar entradas.
 - **Envenenar la memoria** es el riesgo propio de esto: una orden escondida en una página quedaría en todos los chats. Solo se anota lo que el creator dijo o confirmó, la conversación llega delimitada como datos, al leer las entradas se neutralizan sus etiquetas, y el código descarta lo que parezca una contraseña, una tarjeta o una CLABE.
 - **Medido con la cadena real.** `pnpm --filter @presencia/api sonda:memoria` prueba qué anota (11 casos: actualiza, termina, no revive lo quitado, ignora el pedido del día y una orden escondida, no guarda secretos…): todos bien con GPT-6 Luna y con Gemini 3.8 Flash, leídos uno por uno. La suite cultural suma los casos `memoria-*`, que prueban cómo se usa: 14 de 14 (`docs/reference/suite-cultural/2026-12-19-reporte-memoria.md`).
-- **Lo que no cubre.** Una corrección del creator puede quedar vieja: si escribió "abre a las 8" y meses después dice en un chat que abre a las 9, el job no la toca. El PR7b le avisa en el chat.
+- **Lo que no cubre.** Una corrección del creator puede quedar vieja: si escribió "abre a las 8" y meses después dice en un chat que abre a las 9, el job no la toca. Para eso está el aviso en el chat (addendum F12.7 PR7b).
 
 ## Addendum (F12.7 PR7a, 2026-12-19): el Resumen de memoria en pantalla
 
-El creator ya puede ver, corregir y quitar lo que Presencia anotó, preguntarle y revisar 30 días de cambios (`memory-summary.service.ts`, `GET /memoria` y sus hermanas). El aviso cuando lo que dice en un chat choca con lo que él escribió es el PR7b.
+El creator ya puede ver, corregir y quitar lo que Presencia anotó, preguntarle y revisar 30 días de cambios (`memory-summary.service.ts`, `GET /memoria` y sus hermanas). El aviso cuando lo que dice en un chat choca con lo que él escribió está en el addendum F12.7 PR7b.
 
 - **Cómo lo resuelven otros** (regla dura #8).
   - ChatGPT: un resumen que se corrige escribiendo en un campo; las memorias se actualizan solas ([FAQ](https://help.openai.com/en/articles/8590148-memory-faq), [notas de versión](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)).
@@ -478,3 +478,21 @@ Al abrir la pantalla se lee un texto redactado a partir de las entradas, y la li
   - El texto no envejece solo: se redacta si cambia una entrada, no si pasa el tiempo. Por eso el prompt prohíbe las fechas relativas.
   - El código cuida que estén todas las secciones, no que cada frase sea cierta. Un detalle inventado se leería en pantalla, pero no llegaría a los chats.
 - **Medido con la cadena real.** `sonda:memoria` suma 9 casos `resumen-*` (pocas y muchas entradas, puras negativas, género sin decir, una orden escondida, un gusto que suena a orden) que revisan nombres, números, fechas relativas y largo; el tono y los inventos finos se leen a mano. GPT-6 Luna no inventa, pero tiende a poner los datos en fila. Gemini 3.8 Flash, el respaldo, se lee mejor y a veces agrega un detalle de ambiente («en casa andas aprendiendo a nadar»).
+
+## Addendum (F12.7 PR7b, 2026-12-19): el aviso de choque
+
+Lo que el creator escribió en su memoria no lo cambia el job, así que puede quedar viejo. Si en un chat dice algo que lo contradice, el asistente contesta con lo de hoy y cierra con una línea que lo avisa y pregunta si lo cambia.
+
+- **Cómo lo resuelven otros** (regla dura #8, páginas leídas el 2026-12-19). Ninguno de los tres documenta que avise ni pregunte por una contradicción.
+  - ChatGPT: se le puede decir que algo está mal o viejo; no dice qué hace si nadie se lo pide ([FAQ](https://help.openai.com/en/articles/8590148-memory-faq)).
+  - Claude: actualiza solo mientras se platica y acepta la orden desde el chat («Tell Claude what you'd like it to remember, change, or forget»); lo viejo pasa a un historial ([Help](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context), [changelog](https://claude.com/changelog/memory-as-entries)). De ahí sale la orden directa.
+  - Gemini: pregunta solo si lo que se le pide cambiar es ambiguo ([Help](https://support.google.com/gemini/answer/18617127)).
+  - Preguntar hay que pedirlo por escrito: en «Remember, Verify, or Ask?» ([NORA 2026](https://aclanthology.org/2026.nora-1.2.pdf)), Haiku 4.5 preguntó en 6 de los 12 casos en que debía, y en 9 con la política en el prompt. Otro trabajo encuentra que los modelos reconocen el conflicto mejor de lo que actúan ([arXiv 2608.13921](https://arxiv.org/abs/2608.13921), solo el resumen), y STALE, que casi nunca viene como negación explícita ([arXiv 2605.06527](https://arxiv.org/abs/2605.06527)): por eso la regla lo dice con un ejemplo.
+- **Una capa más en el prompt** (`memoryClashLayer`), entre los archivos de la carpeta y el canal. Es nuestra, va fuera de los bloques y solo lleva los renglones que le tocan al chat: memoria, datos fijos, instrucciones. Dónde se cambia cada cosa lo escribe el servidor. Con la memoria apagada no sale, ni por los datos fijos.
+- **Cada entrada lleva su id corto y, si es `creator`, «lo escribió él»**: `- [a1b2c3d4 · lo escribió él] Abre de…`. Solo en el chat; el job y la pantalla siguen leyendo el texto solo. Se avisa por lo que escribió él; una orden directa puede cambiar cualquiera.
+- **En una carpeta aislada, lo general va sin id.** Se usa y se avisa, pero desde ahí no se cambia: lo que se dice en la carpeta no sale (Jose, 2026-12-19). `editFromChat` lo vuelve a revisar en la transacción, por si las capas no se pudieron leer.
+- **El cambio** lo hace `actualizar_memoria` con la comprobación del ADR-026, addendum F12.7 PR7b.
+- **Lo decide el modelo, no el servidor:** qué es de unos días y si ya se avisó. Para que un chat largo no lo repita, el resumen de la compactación guarda qué se avisó y qué contestó, también al juntar los resúmenes (`SUMMARY_SYSTEM` y `CONSOLIDATE_SYSTEM`).
+- **La regla señala por id las líneas que escribió él.** Con la memoria real de la cuenta de dev (30 entradas, dos suyas), Luna se saltaba el choque: avisó 7 de 12 veces en la misma frase. Con los ids en la regla, 23 de 24, sin avisos de más. Van solo los ids: el texto se queda en su bloque de datos.
+- **Medido con Luna** (casos `memoria-choque-*`, 3 corridas por caso, reporte `docs/reference/suite-cultural/2026-12-20-reporte-memoria-choque.md`): avisó 27 de 27 en los choques claros y 0 de 36 donde no debía; cambió la memoria solo con permiso. Límites: un dato que se menciona de pasada y es ambiguo («los miércoles que grabo…»), 2 de 3; y alguna vez pregunta también por algo deducido.
+- **Sin medir:** la redacción final con los respaldos. Gemini 3.8 Flash pasó los 23 casos que había con la primera versión de la regla, en una sola corrida; después se acabó el saldo de las keys de dev de Google y Anthropic.

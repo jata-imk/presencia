@@ -16,8 +16,10 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { DEFAULT_EMBEDDING_MODEL_ID } from "../src/ai/provider-registry.js";
 import { env } from "../src/env.js";
+import { printDatabase } from "./print-database.js";
 
 async function main(): Promise<void> {
+  printDatabase();
   const { DbService } = await import("../src/db/db.service.js");
   const { AiUsageRepository } = await import("../src/ai/ai-usage.repository.js");
   const { AiUsageService } = await import("../src/ai/ai-usage.service.js");

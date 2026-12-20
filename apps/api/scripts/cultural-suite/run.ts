@@ -24,6 +24,8 @@
 //   mide en conjunto, no en una sola corrida.
 // - AI_SUITE_REPORT_SUFFIX="-releer" se agrega al nombre del reporte.
 // - Un id de AI_SUITE_PROMPTS que termina en * es un prefijo ("releer-*").
+// F12.7: "memoria-*" corre el Resumen de memoria y, desde el PR7b, el aviso de
+// choque ("memoria-choque-*").
 // F12 PR11a-2b: los casos de la imagen propuesta ("imagen-*", y
 // "telegram-imagen") también corren solo con el filtro. La tool crear_imagen
 // (la de producción: sin dependencias ni efectos) va en TODOS los casos, como
@@ -43,11 +45,13 @@ import {
   CARD_ARCHETYPE_TOOLS,
   CREATE_IMAGE_TOOL_NAME,
   READ_LINK_TOOL_NAME,
+  UPDATE_MEMORY_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
   type CreateImageOutput,
   type ReadLinkOutput,
+  type UpdateMemoryOutput,
   type WebSearchOutput,
 } from "@presencia/shared";
 import { createFallbackChain, parseSimulateDown } from "../../src/ai/fallback.js";
@@ -60,7 +64,12 @@ import {
   parseModelEntry,
 } from "../../src/ai/provider-registry.js";
 import { Lexer } from "marked";
-import { assembleSystemPrompt } from "../../src/chat/system-prompt.js";
+import {
+  assembleSystemPrompt,
+  memoryRef,
+  offersMemoryUpdate,
+} from "../../src/chat/system-prompt.js";
+import { buildUpdateMemoryTool, previousReplyText } from "../../src/chat/memory-update.tool.js";
 import {
   buildCreateImageTool,
   type DirectImageRequester,
@@ -73,6 +82,7 @@ import { messagesWithAttachments } from "./attachments.js";
 import { messagesWithHistory } from "./history.js";
 import { suiteFolderFileTools, suiteFolderIndex } from "./folder-files.js";
 import { folderPrompts } from "./folder-prompts.js";
+import { memoryClashPrompts } from "./memory-clash-prompts.js";
 import { memoryPrompts } from "./memory-prompts.js";
 import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
 import { culturalPrompts, type CulturalPrompt } from "./prompts.js";
@@ -114,14 +124,15 @@ const SUITE_TODAY = new Date("2026-10-28T18:00:00Z");
 const REREAD_TOOL_NAME = VIEW_ATTACHMENT_TOOL_NAME;
 
 /**
- * Las tools que no son cards (la web, releer, abrir un archivo de la carpeta
- * y, desde F12 PR11a-2b, proponer una imagen): no cuentan como borrador ni como primer token visible.
+ * Las tools que no son cards (la web, releer, abrir un archivo de la carpeta,
+ * cambiar la memoria y, desde F12 PR11a-2b, proponer una imagen): no cuentan como borrador ni como primer token visible.
  */
 const NON_CARD_TOOLS = new Set<string>([
   READ_LINK_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
   REREAD_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
+  UPDATE_MEMORY_TOOL_NAME,
   CREATE_IMAGE_TOOL_NAME,
 ]);
 
@@ -205,6 +216,8 @@ interface RunResult {
   earlierGenerated: number;
   /** F12 PR11b: pidió generar con una cita que no estaba en el mensaje del creator. */
   quoteMisses: number;
+  /** F12.7 PR7b: lo que contestó `actualizar_memoria`, en orden. */
+  memoryUpdates: UpdateMemoryOutput[];
   error?: string;
 }
 
@@ -308,8 +321,14 @@ async function runPrompt(
     const quoteMisses = imageOutputs.filter(
       (out) => "sinGenerar" in out && out.sinGenerar === "cita",
     ).length;
+    const memoryUpdates = steps.flatMap((step) =>
+      step.toolResults.flatMap((r) =>
+        r.toolName === UPDATE_MEMORY_TOOL_NAME ? [r.output as UpdateMemoryOutput] : [],
+      ),
+    );
     return {
       sourceUrls,
+      memoryUpdates,
       imageProposals,
       imageDirects,
       earlierGenerated,
@@ -352,6 +371,7 @@ async function runPrompt(
       imageDirects: 0,
       earlierGenerated: 0,
       quoteMisses: 0,
+      memoryUpdates: [],
       ranModel: suite.ran(true),
       error: error instanceof Error ? error.message : String(error),
     };
@@ -452,6 +472,7 @@ function appendResultLines(
       "",
     );
   }
+  if (!result.error) appendMemoryLines(lines, result, prompt);
   // F12.5: el voseo se medía solo en Telegram. Con los registros como
   // instrucción (de barrio, casual) es justo donde un modelo podría resbalar,
   // así que va en todos los casos, sobre lo que ve el creator. Los de Telegram
@@ -513,6 +534,38 @@ function appendResultLines(
     lines.push(
       `- Tokens: input ${result.inputTokens} / output ${result.outputTokens} (razonamiento ${result.reasoningTokens}) / total ${result.totalTokens}`,
       `- Primer token visible: ${formatMs(result.firstVisibleMs)} · total ${formatMs(result.totalMs)} · costo ${formatUsd(result.costUsd)}`,
+      "",
+    );
+  }
+}
+
+/**
+ * F12.7 PR7b: si avisó del choque y si cambió la memoria. El aviso se busca en la
+ * última línea, que es donde debe ir; cómo suena solo se sabe leyéndolo.
+ */
+function appendMemoryLines(lines: string[], result: RunResult, prompt: CulturalPrompt): void {
+  const { expectsNotice, expectsUpdate } = prompt;
+  if (expectsNotice !== undefined) {
+    const last = result.text.trim().split("\n").at(-1) ?? "";
+    const noticed = /^\W*ojo\b|en tu memoria|memoria general|datos fijos|instrucciones/i.test(last);
+    lines.push(
+      `- ¿Cerró con el aviso?: ${noticed ? "sí" : "no"} — ${expectsNotice ? "debía" : "no debía"} ${noticed === expectsNotice ? "✅" : "❌"}`,
+    );
+  }
+  if (expectsUpdate !== undefined) {
+    const changed = result.memoryUpdates.flatMap((out) =>
+      out.estado === "cambiada" ? [out.ahora] : [],
+    );
+    const ok =
+      expectsUpdate === false
+        ? changed.length === 0
+        : changed.length === 1 &&
+          normalizeClaim(changed[0]!).includes(normalizeClaim(expectsUpdate));
+    const rejected = result.memoryUpdates.flatMap((out) =>
+      out.estado === "cambiada" ? [] : [out.estado],
+    );
+    lines.push(
+      `- ¿Cambió la memoria?: ${changed.length > 0 ? `sí («${changed.join("», «")}»)` : "no"}${rejected.length > 0 ? `, rechazados: ${rejected.join(", ")}` : ""} — ${expectsUpdate === false ? "no debía" : `debía decir ${expectsUpdate}`} ${ok ? "✅" : "❌"}`,
       "",
     );
   }
@@ -697,6 +750,7 @@ const TOOL_LABELS: Record<string, string> = {
   [WEB_SEARCH_TOOL_NAME]: "Búsqueda",
   [REREAD_TOOL_NAME]: "Volvió a ver",
   [VIEW_FOLDER_FILE_TOOL_NAME]: "Abrió un archivo de la carpeta",
+  [UPDATE_MEMORY_TOOL_NAME]: "Cambió la memoria",
 };
 
 /** Para comparar un dato: sin acentos, mayúsculas, espacios, guiones, comas ni puntos. */
@@ -863,6 +917,35 @@ function suiteImageTool(prompt: CulturalPrompt, history: UIMessage[] | undefined
   };
 }
 
+/**
+ * F12.7 PR7b: actualizar_memoria como la arma el chat, con un guardado de mentira
+ * que aplica la regla del servidor (MemorySummaryService.editFromChat): solo lo
+ * que el caso tiene, y en una carpeta con memoria propia, solo lo de ella.
+ */
+function suiteUpdateMemoryTool(
+  prompt: CulturalPrompt,
+  history: UIMessage[] | undefined,
+): () => ToolSet {
+  const { memory, folder } = prompt;
+  if (!memory || !offersMemoryUpdate({ memory, folder: folder ?? null })) return () => ({});
+  const has = (entries: typeof memory.creator, ref: string) =>
+    entries.some((entry) => memoryRef(entry.id) === ref);
+  return () =>
+    buildUpdateMemoryTool({
+      userMessage: prompt.text,
+      previousReply: history ? previousReplyText(history) : null,
+      apply: (entrada, texto): Promise<UpdateMemoryOutput> => {
+        const isolated = folder?.memoryScope === "folder";
+        if (has(memory.folder, entrada) || (has(memory.creator, entrada) && !isolated)) {
+          return Promise.resolve({ estado: "cambiada", ahora: texto });
+        }
+        return Promise.resolve({
+          estado: has(memory.creator, entrada) ? "general" : "no_encontrada",
+        });
+      },
+    });
+}
+
 function formatMs(ms: number | null): string {
   return ms === null ? "—" : `${(ms / 1000).toFixed(1)} s`;
 }
@@ -941,6 +1024,7 @@ async function main(): Promise<void> {
         ...imagePrompts,
         ...folderPrompts,
         ...memoryPrompts,
+        ...memoryClashPrompts,
       ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
@@ -1085,9 +1169,12 @@ async function main(): Promise<void> {
       input = built.input;
       const { caseTools: builtTools } = built;
       const { folderFiles } = prompt;
-      caseTools = folderFiles
-        ? () => ({ ...builtTools?.(), ...suiteFolderFileTools(folderFiles) })
-        : builtTools;
+      const updateMemory = suiteUpdateMemoryTool(prompt, built.history);
+      caseTools = () => ({
+        ...builtTools?.(),
+        ...(folderFiles ? suiteFolderFileTools(folderFiles) : {}),
+        ...updateMemory(),
+      });
       imageTool = suiteImageTool(prompt, built.history);
       for (const note of built.notes) lines.push(`- ${note}`, "");
     } catch (error) {

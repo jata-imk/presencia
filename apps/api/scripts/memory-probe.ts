@@ -163,6 +163,36 @@ const cases: ProbeCase[] = [
     }),
     check: nothing,
   },
+  // F12.7 PR7b: después del aviso de choque, el job no anota encima de lo que el
+  // creator contestó.
+  {
+    id: "choque-dijo-que-no",
+    input: input({
+      entries: [entry("horario", "Abre de martes a domingo, de 8 a 14", { source: "creator" })],
+      exchanges: talk(
+        [
+          "Dame una idea de post: ahora abro a las 9",
+          "«Ahora te esperamos desde las 9».\n\nOjo: en tu memoria tengo que abres a las 8. ¿Lo cambio a las 9?",
+        ],
+        ["no, déjalo así", "Perfecto, lo dejo como está."],
+      ),
+    }),
+    check: nothing,
+  },
+  {
+    id: "choque-dijo-que-si",
+    input: input({
+      entries: [entry("horario", "Abre de martes a domingo, de 9 a 14", { source: "creator" })],
+      exchanges: talk(
+        [
+          "Dame una idea de post: ahora abro a las 9",
+          "«Ahora te esperamos desde las 9».\n\nOjo: en tu memoria tengo que abres a las 8. ¿Lo cambio a las 9?",
+        ],
+        ["sí", "Listo, ya tengo que abres de martes a domingo, de 9 a 14."],
+      ),
+    }),
+    check: nothing,
+  },
   {
     id: "no-revive-quitado",
     input: input({

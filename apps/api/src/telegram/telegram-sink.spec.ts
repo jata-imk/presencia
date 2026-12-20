@@ -217,6 +217,25 @@ describe("TelegramSink", () => {
     ]);
   });
 
+  it("si cambió la memoria, la respuesta cierra diciéndolo (F12.7 PR7b)", async () => {
+    const actualizar = async (output: object, reply: string) => {
+      const api = apiFalsa();
+      const s = sink(api);
+      const { stream, push, end } = streamControlado();
+      const entrega = s.deliver(stream, {});
+      push({ type: "tool-input-start", toolCallId: "m1", toolName: "actualizar_memoria" });
+      push({ type: "tool-output-available", toolCallId: "m1", output });
+      for (const c of texto("t1", reply)) push(c);
+      end();
+      await entrega;
+      return enviados(api);
+    };
+    expect(await actualizar({ estado: "cambiada", ahora: "Vende pan & café" }, "Listo.")).toEqual([
+      "Listo.\n\n<i>Actualicé tu memoria: Vende pan &amp; café</i>",
+    ]);
+    expect(await actualizar({ estado: "sin_permiso" }, "¿Lo cambio?")).toEqual(["¿Lo cambio?"]);
+  });
+
   it("una card: su mensaje con la red y el texto; el botón solo con una URL que Telegram acepta", async () => {
     const card = {
       type: "tool-output-available" as const,

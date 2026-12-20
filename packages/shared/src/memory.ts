@@ -29,6 +29,45 @@ export interface MemoryHit {
   mismoChat?: boolean;
 }
 
+// El aviso de choque (F12.7 PR7b): si lo que dice el creator en un chat no
+// coincide con lo que él escribió en su memoria, Presencia se lo avisa y lo
+// cambia solo si él se lo pide.
+
+export const UPDATE_MEMORY_TOOL_NAME = "actualizar_memoria";
+
+/** Cuántas entradas puede cambiar el asistente en un mensaje. */
+export const MEMORY_UPDATES_PER_TURN = 3;
+
+/**
+ * Por qué no cambió una entrada. `sin_permiso`: la cita del creator no aparece,
+ * o no nombra la memoria ni contesta a la pregunta de cambiarla. `general`: es
+ * de la memoria general, y el chat está en una carpeta con memoria propia.
+ * `larga`: pasa de `MEMORY_ENTRY_TEXT_MAX`.
+ */
+export type MemoryNotUpdatedReason =
+  | "sin_permiso"
+  | "no_encontrada"
+  | "general"
+  | "secreto"
+  | "apagada"
+  | "larga"
+  | "limite"
+  | "error";
+
+/**
+ * `igual`: la entrada ya decía eso (se rehízo la respuesta a un «sí»).
+ * `ya_cambiada`: este mismo mensaje ya la cambió y ahora tiene otro id.
+ * `entrada`: el id corto que le tocó al cambiarla.
+ */
+export type UpdateMemoryOutput =
+  | { estado: "cambiada" | "ya_cambiada"; ahora: string; entrada?: string }
+  | { estado: "igual"; ahora: string }
+  | { estado: MemoryNotUpdatedReason };
+
+/** Si se le muestra al creator. Las demás son avisos para que el modelo pregunte o corrija. */
+export const memoryUpdateShown = ({ estado }: UpdateMemoryOutput): boolean =>
+  estado !== "sin_permiso" && estado !== "larga" && estado !== "ya_cambiada";
+
 // El Resumen de memoria (F12.7 PR6): lo que el asistente sabe del creator,
 // anotado en silencio cuando un chat queda inactivo. Por dentro son entradas
 // cortas (`memory_entries`), que son lo que viaja al chat; por fuera, un resumen
@@ -48,6 +87,22 @@ export type MemoryEntryStatus = (typeof MEMORY_ENTRY_STATUSES)[number];
 /** Una entrada es un hecho en una línea. */
 export const MEMORY_ENTRY_TEXT_MAX = 200;
 export const MEMORY_ENTRY_SECTION_MAX = 40;
+
+export const updateMemoryInputSchema = z.object({
+  /** El id corto de la línea, como viene en el prompt (`memoryRef`). */
+  entrada: z.string().trim().min(1).max(40),
+  /** Con espacio para la marca del prompt, que el modelo a veces copia: el tope lo revisa la tool. */
+  texto: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MEMORY_ENTRY_TEXT_MAX * 2),
+  /** Las palabras del creator con que lo pidió o dijo que sí. */
+  pedido: z.string().trim().min(1).max(500),
+  /** La pregunta de Presencia a la que contestó; sin ella, fue una orden directa. */
+  pregunta: z.string().trim().max(500).optional(),
+});
+export type UpdateMemoryInput = z.infer<typeof updateMemoryInputSchema>;
 
 /** Cuántos días queda en el historial lo que dejó de ser vigente o se quitó. */
 export const MEMORY_HISTORY_DAYS = 30;
