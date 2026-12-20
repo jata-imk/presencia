@@ -608,8 +608,9 @@ export const messages = pgTable(
     // es la transcripción; cuánto duraba, en segundos. `null` = se escribió.
     // El audio no se guarda (ADR-030).
     voiceSeconds: smallint("voice_seconds"),
-    // F12.5: la respuesta se dijo con «Recordar entre chats» apagada (lo marca
-    // el job de `memory.index` al encontrarla así). Nunca se guarda para
+    // F12.5: se dijo con «Recordar entre chats» apagada. El mensaje del creator
+    // lo marca el envío al guardarlo (F12.7); la respuesta, el job de
+    // `memory.index` si al correr la encuentra apagada. Nunca se guarda para
     // recordar, tampoco en un `memoria:reindexar` posterior: es lo que la
     // pantalla promete. Por respuesta y no un sello en el usuario, porque un
     // sello borraría también lo de antes de la pausa al reindexar por cambio

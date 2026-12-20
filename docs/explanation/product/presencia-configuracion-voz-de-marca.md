@@ -685,7 +685,9 @@ algo de su voz. Nada cambia sin que diga que sí.
   hallazgo no sale aquí: gana la regla, que viene de lo que corregiste a mano,
   y el hallazgo sigue en Analíticas. Si Analíticas no responde, las de las
   reglas se ven igual. Con el
-  interruptor apagado no salen aquí, pero sí en Analíticas. El detalle vive
+  interruptor apagado no salen aquí, pero sí en Analíticas. Solo miran lo
+  escrito con la Voz de marca: lo de una carpeta con voz propia no propone
+  nada aquí, igual que sus ediciones (F12.7). El detalle vive
   en el lore doc de Analíticas §5 y en ADR-022 (addendum F12, regla 15).
 
 **Más compacta (F12.5, a pedido de Jose).** Configuración se sentía "muy

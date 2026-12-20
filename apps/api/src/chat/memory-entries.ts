@@ -245,6 +245,9 @@ type MemoryInput = Pick<DistillInput, "entries" | "removed" | "known" | "folderI
  *   termina y vuelve a decir en la misma corrida no se pierde.
  * - Nunca junta lo de dos carpetas: si después una se aísla o se olvida, lo suyo
  *   seguiría vivo en la otra.
+ * - Lo general que se actualiza desde una carpeta pasa a ser de ella, y se va
+ *   con ella si se aísla o se olvida. A propósito: se prefirió perder un dato a
+ *   abrir uno (ADR-006, addendum F12.7 PR6).
  *
  * `byCreator`: lo pidió el creator en la pantalla del resumen (memory-ask.ts).
  * Ahí puede cambiar también lo que él escribió; lo que quitó puede volver si

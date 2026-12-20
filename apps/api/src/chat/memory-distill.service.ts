@@ -133,9 +133,9 @@ export class MemoryDistillService {
     if (read.kind === "active") return { status: "active", waitSeconds: read.waitSeconds };
 
     const { chat, rows, layers } = read;
-    // Solo intercambios completos, con la misma regla que `memory.index`: es
-    // quien marca lo que se dijo con la memoria apagada, y a un mensaje sin
-    // respuesta completa nadie lo revisó.
+    // Solo intercambios completos, con la misma regla que `memory.index`. Lo
+    // que se dijo con la memoria apagada lo marca el envío en el mensaje del
+    // creator, y ese job en la respuesta si la apagó mientras le contestaban.
     const pending = rows.flatMap(({ message: reply, pending: isPending }, i) =>
       isPending && reply.role === "assistant" && reply.status === "complete"
         ? [{ reply, said: rows[i - 1]?.message }]

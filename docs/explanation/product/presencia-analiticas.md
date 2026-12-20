@@ -337,6 +337,9 @@ caption: el gancho y el guion se dicen, no se leen.
   el corte: "tus publicaciones de menos de 180 caracteres". Un corte fijo no
   sirve: un caption de TikTok y un post de LinkedIn viven en largos distintos.
 - **Emojis, hashtags y signos de exclamación:** ninguno contra al menos uno.
+- **Solo cuenta lo que escribiste con tu Voz de marca** (F12.7). Lo que salió
+  de una carpeta con voz propia es de ese cliente, y no dice nada de cómo
+  escribes tú. En formato y día sí cuenta.
 
 - **Formato** es lo que se publicó (carrusel, una imagen, video o solo texto),
   no el tipo de card: en cada red el tipo de card es siempre el mismo
@@ -521,7 +524,8 @@ fuera, y por qué:
   La ingesta es por publicación; esto sería otra tabla y otro job, y nacería
   vacío.
 - **Reporte en PDF** y **filtro por carpeta o cliente.** Son la herramienta
-  del community manager; van cuando las carpetas sean clientes (F12.7).
+  del community manager. F12.7 hizo de cada carpeta un cliente, pero estos dos
+  quedaron en el backlog, sin fase.
 - **Periodo personalizado.** Tres ventanas alcanzan, y las publicaciones dejan
   de medirse a los 30 días.
 - **Guardadas, tiempo de visualización, espectadores únicos.** La ingesta

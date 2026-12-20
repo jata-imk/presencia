@@ -433,7 +433,8 @@ export class ChatService {
             if (textOf(toUIMessage(old)) === textOf(userMessage)) {
               resentVoiceSeconds = old.voiceSeconds;
               resentChannel = old.channel;
-              // F12.7: lo que se olvidó al eliminar su carpeta sigue olvidado.
+              // F12.7: lo que se olvidó al eliminar su carpeta, o se dijo con
+              // la memoria apagada, sigue sin recordarse.
               resentMemorySkipped = old.memorySkipped;
             }
             await this.dropStaleReply(tx, last.staleReply);
@@ -460,7 +461,10 @@ export class ChatService {
             parts: attached.parts,
             channel: resentChannel ?? channel,
             voiceSeconds: options.voiceSeconds ?? resentVoiceSeconds,
-            memorySkipped: resentMemorySkipped,
+            // Dicho con la memoria apagada: se marca aquí y no solo en el job
+            // `memory.index`, que puede no correr, o correr cuando ya la
+            // volvió a prender (revisión de la fase F12.7).
+            memorySkipped: resentMemorySkipped || !(await this.repo.isMemoryEnabled(tx, userId)),
           });
           // Ya con el id guardado. Un reintento o una edición borraron el
           // mensaje arriba, y el SET NULL de la FK los dejó sueltos un instante.

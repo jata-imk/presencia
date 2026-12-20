@@ -291,6 +291,20 @@ export class ChatRepository {
   }
 
   /**
+   * ¿«Recordar entre chats» está prendida? Para marcar lo que dice el creator
+   * al guardarlo. Sin bloquear la fila, y sin tragarse el error como
+   * `MemoryService.isEnabled`: contarlo como apagada dejaría el mensaje sin
+   * recordarse para siempre.
+   */
+  async isMemoryEnabled(tx: Tx, userId: string): Promise<boolean> {
+    const [row] = await tx
+      .select({ enabled: users.memoryEnabled })
+      .from(users)
+      .where(eq(users.id, userId));
+    return row?.enabled ?? false;
+  }
+
+  /**
    * F12.5: esta respuesta se dijo con la memoria apagada. `memory.index` y
    * `memoria:reindexar` ya no la guardan nunca.
    */

@@ -94,7 +94,8 @@ export class MemoryService {
     //
     // Apagada, la respuesta se marca (`memory_skipped`) en vez de solo
     // saltarla: así tampoco la guarda un `memoria:reindexar` después de
-    // volver a prenderla (revisión del PR7).
+    // volver a prenderla (revisión del PR7). Lo que dijo el creator ya lo marcó
+    // el envío (F12.7); esto cubre a quien la apaga mientras le contestan.
     const prefs = await this.readPreferences(userId);
     if (!prefs.enabled) {
       await this.dbService.runWithTenant(userId, (tx) =>

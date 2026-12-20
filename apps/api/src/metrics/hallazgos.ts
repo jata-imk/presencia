@@ -136,6 +136,8 @@ export function compararGrupos(
 export interface PublicacionConFormato extends PublicacionMedible {
   archetype: PublicationArchetype;
   content: unknown;
+  /** La voz propia de la carpeta con la que nació (F12.7); null = la Voz de marca. */
+  folderVoiceId: string | null;
 }
 
 /**
@@ -154,6 +156,8 @@ interface Punto {
   dia: DiaDeLaSemana;
   /** El texto que se leyó en la red; `null` si el contenido no se pudo leer. */
   texto: TextoDePublicacion | null;
+  /** Se escribió con la voz propia de una carpeta, no con la del creator. */
+  deOtraVoz: boolean;
   publishedAt: Date;
 }
 
@@ -225,12 +229,17 @@ function hallazgoDeDia(network: SocialNetwork, puntos: readonly Punto[]): Hallaz
  * Un hallazgo al que el creator dijo "No" se calla hasta que haya
  * `NUEVAS_PARA_VOLVER` publicaciones medidas nuevas en la red; mientras, su
  * lugar lo toma el siguiente rasgo.
+ *
+ * Solo cuenta lo escrito con la Voz de marca: es a la que se le propone el
+ * rasgo, y lo de un cliente con voz propia hablaría por el creator (revisión de
+ * la fase F12.7; mismo filtro que «Aprender de mis ediciones»).
  */
 function candidatosDeVoz(
   network: SocialNetwork,
-  puntos: readonly Punto[],
+  todos: readonly Punto[],
   descartes: DescartesDeVoz,
 ): HallazgoVozDelMotor[] {
+  const puntos = todos.filter((p) => !p.deOtraVoz);
   const conTexto = puntos.filter(
     (p): p is Punto & { texto: TextoDePublicacion } => p.texto !== null,
   );
@@ -297,6 +306,7 @@ function puntosDe<P extends PublicacionConFormato>(
         formato: formatoPublicado(post.publicacion.archetype, post.publicacion.content),
         dia: fechaLocal(post.publicacion.publishedAt, timezone).diaSemana as DiaDeLaSemana,
         texto: textoPublicado(post.publicacion.content),
+        deOtraVoz: post.publicacion.folderVoiceId !== null,
         publishedAt: post.publicacion.publishedAt,
       },
     ];

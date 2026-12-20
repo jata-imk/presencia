@@ -571,6 +571,34 @@ describe("ChatService · el turno por un TurnSink", () => {
     },
   );
 
+  // Revisión de la fase F12.7: la marca dependía del job `memory.index`, que
+  // puede no correr o correr cuando ya la volvieron a prender.
+  it(
+    "lo dicho con la memoria apagada se guarda marcado, sin esperar a ningún job",
+    { timeout: 30_000 },
+    async () => {
+      const memoria = (memoryEnabled: boolean) =>
+        dbService.db.update(users).set({ memoryEnabled }).where(eq(users.id, userId));
+      const mensaje = userMsg("me estoy divorciando");
+      const enviar = async (m: typeof mensaje) => {
+        await crear(modeloQueContesta("Va.")).streamChat(userId, chatId, m, new SinkDePrueba());
+        await hastaQueHaya(2);
+        return (await filas())[0]!.memorySkipped;
+      };
+      try {
+        await memoria(false);
+        expect(await enviar(mensaje)).toBe(true);
+        await memoria(true);
+        // Reintentado es lo mismo que dijo en pausa; editado, ya lo dice ahora.
+        expect(await enviar(mensaje)).toBe(true);
+        const editado = { ...mensaje, parts: [{ type: "text" as const, text: "vendo café" }] };
+        expect(await enviar(editado)).toBe(false);
+      } finally {
+        await memoria(true);
+      }
+    },
+  );
+
   it("sin canal, el turno es de la web", { timeout: 20_000 }, async () => {
     await crear(modeloQueContesta("Listo.")).streamChat(
       userId,

@@ -38,6 +38,8 @@ export interface FilaPublicacionAnalizable {
   groupId: string | null;
   chatId: string | null;
   carpeta: { nombre: string; icono: string | null } | null;
+  /** La voz propia de la carpeta con la que nació (F12.7); null = la Voz de marca. */
+  folderVoiceId: string | null;
   postUrl: string | null;
   platformPostId: string | null;
   publishedAt: Date;
@@ -197,6 +199,7 @@ export class MetricsReadRepository {
         chatId: publicationCards.chatId,
         carpetaNombre: folders.name,
         carpetaIcono: folders.icon,
+        folderVoiceId: publicationCards.folderVoiceId,
         postUrl: publicationCards.postUrl,
         platformPostId: publicationCards.platformPostId,
         publishedAt: publicationCards.publishedAt,
