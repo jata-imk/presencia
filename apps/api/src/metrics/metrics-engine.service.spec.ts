@@ -171,6 +171,7 @@ function analizable(campos: Partial<FilaPublicacionAnalizable> = {}): FilaPublic
     groupId: null,
     chatId: null,
     carpeta: null,
+    folderVoiceId: null,
     postUrl: null,
     platformPostId: `p-${Math.random()}`,
     publishedAt: new Date("2026-09-15T19:00:00.000Z"),

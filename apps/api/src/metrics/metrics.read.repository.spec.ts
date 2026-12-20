@@ -281,8 +281,9 @@ describe("MetricsReadRepository.ultimosNumeros", () => {
 });
 
 describe("MetricsReadRepository: publicaciones de Analíticas", () => {
-  it("trae la carpeta del chat de origen", { timeout: 15_000 }, async () => {
+  it("trae la carpeta del chat de origen y la voz con que nació", { timeout: 15_000 }, async () => {
     const publishedAt = new Date(AHORA.getTime() - 2 * 24 * HORA);
+    const folderVoiceId = randomUUID();
     const cardId = await dbService.runWithTenant(userA, async (tx) => {
       const [folder] = await tx
         .insert(folders)
@@ -302,6 +303,7 @@ describe("MetricsReadRepository: publicaciones de Analíticas", () => {
           status: "published",
           content: { text: "con carpeta" },
           publishedAt,
+          folderVoiceId,
         })
         .returning({ id: publicationCards.id });
       return card?.id;
@@ -310,9 +312,9 @@ describe("MetricsReadRepository: publicaciones de Analíticas", () => {
     const filas = await dbService.runWithTenant(userA, (tx) =>
       repo.publicacionesAnalizables(tx, new Date(publishedAt.getTime() - HORA), AHORA),
     );
-    expect(filas.find((f) => f.cardId === cardId)?.carpeta).toEqual({
-      nombre: "Productividad",
-      icono: "🧠",
+    expect(filas.find((f) => f.cardId === cardId)).toMatchObject({
+      carpeta: { nombre: "Productividad", icono: "🧠" },
+      folderVoiceId,
     });
   });
 

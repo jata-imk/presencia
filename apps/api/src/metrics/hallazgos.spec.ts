@@ -47,6 +47,8 @@ interface Opciones {
   content?: unknown;
   archetype?: PublicacionConFormato["archetype"];
   publishedAt?: Date;
+  /** La voz propia de la carpeta con la que nació (la de un cliente). */
+  folderVoiceId?: string;
 }
 
 function post(a24h: number | null, op: Opciones = {}): PostAnalizado<PublicacionConFormato> {
@@ -64,6 +66,7 @@ function post(a24h: number | null, op: Opciones = {}): PostAnalizado<Publicacion
         new Date(LUNES + (op.dia ?? 0) * DIA - (op.semana ?? secuencia % 12) * 7 * DIA),
       archetype,
       content,
+      folderVoiceId: op.folderVoiceId ?? null,
     },
     estado: "medida",
     ultimos: null,
@@ -406,6 +409,42 @@ describe("hallazgosDe: rasgo del texto (voz)", () => {
     expect(hallazgos.filter((h) => h.tipo === "voz")).toEqual([]);
   });
 
+  // Revisión de la fase F12.7: lo de un cliente se escribió con la voz de su
+  // carpeta, y proponía rasgos para la del creator.
+  describe("lo escrito con la voz de una carpeta", () => {
+    const cliente = { folderVoiceId: randomUUID() };
+
+    it("no dice nada de la voz del creator, en la sección ni en Configuración", () => {
+      const posts = [
+        ...varios(6, 0.09, { content: CON_EMOJI, ...cliente }),
+        ...varios(8, 0.05, { content: SIN }),
+      ];
+      expect(voz(posts)).toEqual([]);
+      expect(hallazgosDeVoz(posts, ctx, ZONA)).toEqual([]);
+    });
+
+    it("ni tapa lo que sí dicen las suyas", () => {
+      const posts = [
+        ...varios(6, 0.09, { content: SIN }),
+        ...varios(8, 0.05, { content: CON_EMOJI }),
+        ...varios(8, 0.2, { content: CON_EMOJI, ...cliente }),
+      ];
+      expect(voz(posts)).toMatchObject([
+        { rasgo: "emojis", ganador: "sin", nGanador: 6, nPerdedor: 8 },
+      ]);
+    });
+
+    it("sí cuenta para el formato: ahí no se habla de la voz", () => {
+      const posts = [
+        ...varios(6, 0.09, { content: CARRUSEL, ...cliente }),
+        ...varios(6, 0.05, { content: TEXTO }),
+      ];
+      expect(hallazgosDe(posts, ctx, ZONA, null).hallazgos).toContainEqual(
+        expect.objectContaining({ tipo: "formato", ganador: "carrusel", nGanador: 6 }),
+      );
+    });
+  });
+
   describe("después de un «No»", () => {
     // Dos rasgos que se sostienen igual: el emoji y el "!" van juntos.
     const CON_LOS_DOS = texto("Hola amig!☕");
@@ -434,6 +473,19 @@ describe("hallazgosDe: rasgo del texto (voz)", () => {
       expect(voz([...fuerte(), ...despues(5)], descartes)).toMatchObject([
         { rasgo: "emojis", ganador: "sin", nGanador: 11 },
       ]);
+    });
+
+    it("las nuevas de un cliente no cuentan para volver a preguntar", () => {
+      const descartes = new Map([
+        ["m-emojis-sin-instagram", dijoNo],
+        ["m-exclamaciones-sin-instagram", dijoNo],
+      ]);
+      const deCliente = post(0.09, {
+        content: SIN,
+        publishedAt: new Date(LUNES + 6 * DIA),
+        folderVoiceId: randomUUID(),
+      });
+      expect(voz([...fuerte(), ...despues(4), deCliente], descartes)).toEqual([]);
     });
 
     it("un «No» en otra red no calla esta", () => {

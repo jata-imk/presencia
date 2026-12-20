@@ -168,7 +168,14 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
   const talk = (
     chatId: string,
     text: string,
-    options: { hoursAgo?: number; status?: "complete" | "stopped"; skipped?: boolean } = {},
+    options: {
+      hoursAgo?: number;
+      status?: "complete" | "stopped";
+      /** La marca de la respuesta (la pone `memory.index`). */
+      skipped?: boolean;
+      /** La de lo que dijo el creator (la pone el envío). */
+      saidSkipped?: boolean;
+    } = {},
   ) => {
     const base = Date.now() - (options.hoursAgo ?? 2) * HOUR;
     return as(async (tx) => {
@@ -177,6 +184,7 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
         userId,
         role: "user",
         parts: [{ type: "text", text }],
+        memorySkipped: options.saidSkipped ?? false,
         createdAt: new Date(base),
       });
       const [reply] = await tx
@@ -353,6 +361,8 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
     it("ni lo dicho con ella apagada, ni lo que se quedó sin respuesta completa", async () => {
       const chatId = await newChat();
       await talk(chatId, "Dicho en pausa", { hoursAgo: 6, skipped: true });
+      // Solo lo que dijo él: `memory.index` no alcanzó a marcar la respuesta.
+      await talk(chatId, "También en pausa", { hoursAgo: 5.5, saidSkipped: true });
       await talk(chatId, "Se cortó", { hoursAgo: 5, status: "stopped" });
       await service.distill(userId, chatId);
       expect(prompts).toHaveLength(0);
@@ -362,6 +372,7 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).toContain("Esto sí");
       expect(prompts[0]).not.toContain("Dicho en pausa");
+      expect(prompts[0]).not.toContain("También en pausa");
       expect(prompts[0]).not.toContain("Se cortó");
     });
 
