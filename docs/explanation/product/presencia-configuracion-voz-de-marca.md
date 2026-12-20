@@ -522,11 +522,15 @@ marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
 
 - **Galería de 7 estilos**, cada uno con la misma escena de ejemplo para
   que se comparen estilos y no escenas. Van en **una línea** (pulido
-  post-F12.7), con tarjetas de 280 px: en móvil se desliza y en escritorio
-  también tiene flechas. Las orillas se desvanecen donde hay más, y abre con
-  el elegido a la vista. Antes era una cuadrícula de cuatro columnas y las
-  tarjetas quedaban angostas. Tocar el círculo lo elige; el botón de ampliar
-  y el texto de la tarjeta abren el detalle.
+  post-F12.7), que aguanta más estilos sin crecer hacia abajo: tarjetas de
+  180 px con solo el nombre sobre la imagen, en un degradado oscuro (la
+  descripción tapaba la imagen; está en el detalle). Caben cuatro en el
+  ancho de la página. Se desliza, y las flechas van arriba a la derecha,
+  junto al título, con la página en la que vas ("1/2"): no tapan ninguna
+  tarjeta. Las orillas no se desvanecen: el corte a media tarjeta y el
+  contador ya dicen que hay más. Abre con el elegido a la vista. Tocar el círculo lo elige; el resto de la tarjeta abre el
+  detalle, que dice para qué funciona y tiene "Usar este estilo". Ver no
+  elige: elegir cambia todas las imágenes que vienen, y se guarda solo.
 - **Se guarda al elegir**, sin botón, con un toast que dice en qué se van
   a generar las imágenes. Es un solo valor: no hace falta la marca
   "✓ Guardado" por campo de la sección 11.

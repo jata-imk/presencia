@@ -1,5 +1,5 @@
-import { Check, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   IMAGE_STYLES,
   imageStyleDef,
@@ -10,7 +10,7 @@ import {
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { forgetImagesConfig } from "../../lib/use-images-config.js";
 import { useMediaQuery } from "../../lib/use-media-query.js";
-import { edgeFadeClass, useScrollEdges } from "../../lib/use-scroll-edges.js";
+import { useScrollEdges } from "../../lib/use-scroll-edges.js";
 import type { RutaDeVoz } from "../../lib/voz/ruta-de-voz.js";
 import { showToast } from "../../stores/toast-store.js";
 import { BottomSheet } from "../calendar/BottomSheet.js";
@@ -50,6 +50,8 @@ interface GaleriaDeEstilosProps {
   avisoAlGuardar: (nombre: string) => string;
   /** La insignia del elegido. */
   insignia: string;
+  /** A la izquierda de las flechas, en la misma fila (el título de la página). */
+  encabezado?: ReactNode;
   onElegido?: (id: ImageStyle) => void;
 }
 
@@ -57,6 +59,7 @@ export function GaleriaDeEstilos({
   ruta,
   avisoAlGuardar,
   insignia,
+  encabezado,
   onElegido,
 }: GaleriaDeEstilosProps) {
   const [guardado, setGuardado] = useState<ImageStyle | null | undefined>(undefined);
@@ -131,6 +134,7 @@ export function GaleriaDeEstilos({
       <TiraDeEstilos
         actual={actual}
         insignia={insignia}
+        encabezado={encabezado}
         onElegir={elegir}
         onAbrir={(estilo) => setDetalle(estilo.id)}
       />
@@ -153,17 +157,21 @@ export function GaleriaDeEstilos({
 
 /**
  * Los estilos en una línea (pulido post-F12.7; antes una cuadrícula de cuatro
- * columnas, con tarjetas angostas). Se desliza en móvil y, desde `md`, también
- * con flechas. Abre con el elegido a la vista.
+ * columnas): una línea aguanta más estilos sin crecer hacia abajo. Tarjetas de
+ * 180 px: caben cuatro en el ancho útil de Configuración. Se desliza, y las
+ * flechas van arriba a la derecha, con la página en la que vas ("1/2"), para no
+ * tapar ninguna tarjeta. Abre con el elegido a la vista.
  */
 function TiraDeEstilos({
   actual,
   insignia,
+  encabezado,
   onElegir,
   onAbrir,
 }: {
   actual: ImageStyle;
   insignia: string;
+  encabezado: ReactNode;
   onElegir: (estilo: ImageStyleDef) => void;
   onAbrir: (estilo: ImageStyleDef) => void;
 }) {
@@ -198,18 +206,51 @@ function TiraDeEstilos({
     return () => observador.disconnect();
   }, [actual]);
 
-  /** Avanza las tarjetas enteras que caben, al menos una. */
+  // En qué página vas: una página es lo que avanza una flecha.
+  const [vista, setVista] = useState({ pagina: 1, paginas: 1 });
+  useEffect(() => {
+    const fila = tira.current;
+    if (!fila) return;
+    const medir = () => {
+      const ancho = anchoDePagina(fila);
+      if (!ancho) return;
+      const max = fila.scrollWidth - fila.clientWidth;
+      const paginas = max <= 2 ? 1 : Math.ceil(max / ancho - 0.01) + 1;
+      const pagina = fila.scrollLeft >= max - 2 ? paginas : Math.round(fila.scrollLeft / ancho) + 1;
+      setVista((v) => (v.pagina === pagina && v.paginas === paginas ? v : { pagina, paginas }));
+    };
+    medir();
+    fila.addEventListener("scroll", medir, { passive: true });
+    const observador = new ResizeObserver(medir);
+    observador.observe(fila);
+    return () => {
+      fila.removeEventListener("scroll", medir);
+      observador.disconnect();
+    };
+  }, []);
+
   function avanzar(sentido: 1 | -1) {
     const fila = tira.current;
-    const [primera, segunda] = fila?.children ?? [];
-    if (!fila || !(primera instanceof HTMLElement) || !(segunda instanceof HTMLElement)) return;
-    const paso = segunda.offsetLeft - primera.offsetLeft;
-    const cuantas = Math.max(1, Math.floor(fila.clientWidth / paso));
-    fila.scrollBy({ left: sentido * cuantas * paso, behavior: comoDeslizar() });
+    const ancho = fila && anchoDePagina(fila);
+    if (fila && ancho) fila.scrollBy({ left: sentido * ancho, behavior: comoDeslizar() });
   }
 
   return (
-    <div className="relative">
+    <div>
+      {/* Las flechas le quitan ancho al título, en su misma fila, alineadas
+          con su última línea. */}
+      <div className={`flex items-end gap-4 ${encabezado ? "mb-4" : "mb-3"}`}>
+        <div className="min-w-0 flex-1">{encabezado}</div>
+        {vista.paginas > 1 && (
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="mr-1 text-sm font-medium text-fg-muted tabular-nums">
+              {vista.pagina}/{vista.paginas}
+            </span>
+            <Flecha sentido="anteriores" disabled={!orillas.left} onClick={() => avanzar(-1)} />
+            <Flecha sentido="siguientes" disabled={!orillas.right} onClick={() => avanzar(1)} />
+          </div>
+        )}
+      </div>
       {/* El padding deja ver el anillo del elegido y la sombra, que el scroll
           recortaría; el margen negativo lo compensa. */}
       <div
@@ -224,7 +265,7 @@ function TiraDeEstilos({
           const el = event.target.closest<HTMLElement>("[data-elegido]");
           if (el) mostrar(event.currentTarget, el, "auto");
         }}
-        className={`-mx-1 flex [scrollbar-width:thin] gap-3 overflow-x-auto px-1 pt-1 pb-3 max-md:snap-x max-md:snap-mandatory md:gap-4 ${edgeFadeClass(orillas)}`}
+        className={`-mx-1 flex scroll-px-1 [scrollbar-width:thin] gap-3 overflow-x-auto px-1 pt-1 pb-3 max-md:snap-x max-md:snap-mandatory`}
       >
         {IMAGE_STYLES.map((estilo) => (
           <TarjetaDeEstilo
@@ -237,10 +278,16 @@ function TiraDeEstilos({
           />
         ))}
       </div>
-      {orillas.left && <Flecha sentido="anteriores" onClick={() => avanzar(-1)} />}
-      {orillas.right && <Flecha sentido="siguientes" onClick={() => avanzar(1)} />}
     </div>
   );
+}
+
+/** Las tarjetas enteras que caben, al menos una, en px. */
+function anchoDePagina(fila: HTMLElement): number | null {
+  const [primera, segunda] = fila.children;
+  if (!(primera instanceof HTMLElement) || !(segunda instanceof HTMLElement)) return null;
+  const paso = segunda.offsetLeft - primera.offsetLeft;
+  return Math.max(1, Math.floor(fila.clientWidth / paso)) * paso;
 }
 
 function centroDe(fila: HTMLElement, el: HTMLElement): number {
@@ -259,34 +306,36 @@ function comoDeslizar(): ScrollBehavior {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
-/**
- * Solo para el mouse: con teclado, el Tab recorre las tarjetas y trae cada una
- * a la vista (`onFocus` de la tira). Por eso no entra al tab, y porque al llegar a la orilla
- * desaparece y se llevaría el foco. A la altura del centro de la imagen.
- */
+/** Arriba a la derecha de la tira; en una orilla, deshabilitada (no se va, así no se mueve la fila). */
 function Flecha({
   sentido,
+  disabled,
   onClick,
 }: {
   sentido: "anteriores" | "siguientes";
+  disabled: boolean;
   onClick: () => void;
 }) {
   const Icono = sentido === "anteriores" ? ChevronLeft : ChevronRight;
   return (
     <button
       type="button"
-      tabIndex={-1}
       aria-label={`Ver estilos ${sentido}`}
+      disabled={disabled}
       onClick={onClick}
-      className={`absolute top-39 hidden size-10 items-center justify-center rounded-full border border-line bg-card text-fg shadow-md transition-colors hover:bg-secondary md:flex ${
-        sentido === "anteriores" ? "left-1" : "right-1"
-      }`}
+      className="flex size-10 items-center justify-center rounded-full border border-line bg-card text-fg transition-colors hover:bg-secondary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-card"
     >
-      <Icono size={18} strokeWidth={2} aria-hidden />
+      <Icono size={20} strokeWidth={2} aria-hidden />
     </button>
   );
 }
 
+/**
+ * Una tarjeta chica con solo el nombre sobre la imagen, en un degradado oscuro
+ * en los dos temas (el del visor de imágenes): la descripción tapaba la imagen,
+ * y está en el detalle. Toda la tarjeta abre el detalle; el círculo de la
+ * esquina lo elige. Ver no elige: elegir cambia todas las imágenes que vienen.
+ */
 function TarjetaDeEstilo({
   estilo,
   elegido,
@@ -304,57 +353,46 @@ function TarjetaDeEstilo({
   return (
     <div
       data-elegido={elegido}
-      className={`flex w-70 max-w-[85%] shrink-0 snap-center flex-col overflow-hidden rounded-lg border border-line bg-card transition-shadow duration-150 hover:shadow-md ${
+      className={`group relative aspect-4/5 w-45 shrink-0 snap-start overflow-hidden rounded-lg bg-tint-plum transition-shadow duration-150 hover:shadow-md ${
         elegido ? "ring-2 ring-line-focus dark:ring-accent-cta" : ""
       }`}
     >
-      <div className="relative aspect-4/5 w-full bg-tint-plum">
-        <img
-          src={srcDe(id, "base")}
-          alt={`Ejemplo en estilo ${estilo.name}`}
-          loading="lazy"
-          className="size-full object-cover"
-        />
-        {elegido && <InsigniaElegido texto={insignia} className="absolute top-2.5 left-2.5" />}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={elegido}
-          aria-label={estilo.name}
-          title="Elegir este estilo"
-          onClick={onElegir}
-          className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-card/90 shadow-sm"
-        >
-          <span
-            aria-hidden
-            className={`size-4.5 rounded-full bg-card transition-[border] duration-150 ${
-              elegido ? "border-5 border-primary" : "border-2 border-fg-muted"
-            }`}
-          />
-        </button>
-        <button
-          type="button"
-          aria-label={`Ver ejemplos de ${estilo.name}`}
-          title="Ver ejemplos"
-          onClick={onAbrir}
-          className="absolute right-2 bottom-2 flex size-8 items-center justify-center rounded-md bg-card/90 text-brand shadow-sm"
-        >
-          <Maximize2 size={15} strokeWidth={1.5} aria-hidden />
-        </button>
-      </div>
-      {/* El texto también abre el detalle, como en el diseño; el botón de
-          arriba es el camino con teclado, así que este no entra al tab. */}
-      <div
+      <img
+        src={srcDe(id, "base")}
+        alt=""
+        loading="lazy"
+        className="absolute inset-0 size-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-105"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-linear-to-t from-viewer/85 via-viewer/35 to-transparent"
+      />
+      <button
+        type="button"
+        aria-label={`Ver ejemplos de ${estilo.name}`}
+        title="Ver ejemplos"
         onClick={onAbrir}
-        className="flex flex-1 cursor-pointer flex-col gap-1 px-3.5 pt-3 pb-3.5"
+        className="absolute inset-0 flex cursor-pointer flex-col justify-end p-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-viewer"
       >
-        <p className="font-display text-base font-semibold text-fg">{estilo.name}</p>
-        <p className="text-xs leading-normal text-pretty text-fg-secondary">{estilo.desc}</p>
-        <p className="mt-1 text-xs leading-normal text-pretty text-fg-muted">
-          <span className="font-semibold text-fg-secondary">Funciona bien para</span>{" "}
-          {estilo.goodFor}
-        </p>
-      </div>
+        <span className="font-display text-sm font-semibold text-on-viewer">{estilo.name}</span>
+      </button>
+      {elegido && <InsigniaElegido texto={insignia} className="absolute top-2 left-2" />}
+      <button
+        type="button"
+        role="radio"
+        aria-checked={elegido}
+        aria-label={estilo.name}
+        title="Elegir este estilo"
+        onClick={onElegir}
+        className="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-card/90 shadow-sm"
+      >
+        <span
+          aria-hidden
+          className={`size-4.5 rounded-full bg-card transition-[border] duration-150 ${
+            elegido ? "border-5 border-primary" : "border-2 border-fg-muted"
+          }`}
+        />
+      </button>
     </div>
   );
 }

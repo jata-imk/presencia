@@ -6,10 +6,11 @@ export interface ScrollEdges {
 }
 
 /**
- * Qué orilla de una fila con scroll horizontal tiene más escondido. Esa se
- * desvanece (`edgeFadeClass`), para que un corte a media tarjeta se lea como
- * "hay más" y no como un error. Nació en la tira del carrusel (F10.6.1) y
- * desde el pulido post-F12.7 también la usa la galería de Estilo visual.
+ * Si una fila con scroll horizontal tiene más escondido a cada lado. La
+ * galería de Estilo visual lo usa para apagar sus flechas en las orillas.
+ * Nació en la tira del carrusel (F10.6.1) para desvanecer la orilla con más;
+ * ese desvanecido se quitó en el pulido post-F12.7 (a Jose no le gustó): el
+ * corte a media tarjeta y el contador ya dicen que hay más.
  *
  * `count` es cuántas piezas hay: al cambiar, se vuelve a medir (el ancho de la
  * fila no cambia, así que el ResizeObserver no se entera).
@@ -34,10 +35,4 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, count: number
     };
   }, [ref, count]);
   return edges;
-}
-
-export function edgeFadeClass({ left, right }: ScrollEdges): string {
-  return `${left ? "mask-l-from-[calc(100%-2.5rem)]" : ""} ${
-    right ? "mask-r-from-[calc(100%-2.5rem)]" : ""
-  }`;
 }

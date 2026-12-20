@@ -9,12 +9,15 @@ import { RUTA_DE_MI_VOZ } from "../../lib/voz/ruta-de-voz.js";
 
 export function EstiloVisualPage() {
   return (
-    <div className="max-w-260">
-      <EncabezadoDePagina
-        titulo="Estilo visual"
-        subtitulo="Con qué estilo generamos tus imágenes cuando no pides otro. Puedes cambiarlo en cada imagen desde el chat."
-      />
+    <div>
       <GaleriaDeEstilos
+        encabezado={
+          <EncabezadoDePagina
+            className=""
+            titulo="Estilo visual"
+            subtitulo="Con qué estilo generamos tus imágenes cuando no pides otro. Puedes cambiarlo en cada imagen desde el chat."
+          />
+        }
         ruta={RUTA_DE_MI_VOZ}
         insignia="Tu estilo"
         avisoAlGuardar={(nombre) => `Guardado. Generaremos tus imágenes en ${nombre}.`}

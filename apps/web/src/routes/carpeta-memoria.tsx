@@ -85,5 +85,9 @@ export function CarpetaMemoriaPage({ entradas = false }: { entradas?: boolean })
     );
   }
 
-  return <div className="mx-auto w-full max-w-(--content-max-w) px-4 py-6 md:px-6">{content}</div>;
+  return (
+    <div className="mx-auto w-full max-w-[calc(var(--content-max-w)+3rem)] px-4 py-6 md:px-6">
+      {content}
+    </div>
+  );
 }

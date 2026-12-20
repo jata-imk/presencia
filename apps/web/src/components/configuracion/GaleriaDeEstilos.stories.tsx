@@ -34,7 +34,7 @@ type Story = StoryObj<typeof meta>;
 /** Sin aviso: Fotográfico natural ya lleva la insignia "Tu estilo". */
 export const NuncaEligio: Story = { name: "Nunca eligió" };
 
-/** La tira abre con el elegido a la vista y las dos orillas desvanecidas. */
+/** La tira abre con el elegido a la vista y las dos flechas prendidas. */
 export const ElegidoEnMedio: Story = {
   name: "Elegido a media tira",
   parameters: conEstilo("neo"),

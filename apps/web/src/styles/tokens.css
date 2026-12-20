@@ -469,7 +469,10 @@
   --sidebar-width-min: 200px;
   --sidebar-width-max: 320px;
   --topbar-height: 56px;
-  --content-max-w: 800px;
+  /* El ancho útil del contenido de Configuración y de las carpetas, sin su
+     padding, centrado (antes 800 px con el padding adentro y pegado a la
+     izquierda: en Configuración quedaban 704). */
+  --content-max-w: 768px;
 
   /* Animación (duraciones fuera de @theme: se usan como var()) */
   --duration-fast: 150ms;

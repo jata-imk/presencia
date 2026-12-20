@@ -180,8 +180,10 @@ export function ConfiguracionLayout() {
         </nav>
 
         <main ref={contenido} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="max-w-(--content-max-w) px-4 pt-6 pb-20 md:px-12 md:pt-10">
-            <Outlet />
+          <div className="px-4 pt-6 pb-20 md:px-8 md:pt-10 lg:px-12">
+            <div className="mx-auto max-w-(--content-max-w)">
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>
