@@ -937,6 +937,33 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       expect(child!.metadata).toMatchObject({ alt: "Foto del puesto" });
     });
 
+    it("aplicar a todo: si renovar el trabajo falla, las imágenes se dibujan y se colocan igual", async () => {
+      const service = make(fake());
+      const { cardId, parents } = await restyleFixture(service);
+      const dto = await service.requestRestyle(userId, cardId, { style: "neo", generator: 1 });
+      const cards = (
+        service as unknown as {
+          cards: { renewImageJob: (...args: unknown[]) => Promise<unknown> };
+        }
+      ).cards;
+      const renew = vi
+        .spyOn(cards, "renewImageJob")
+        .mockRejectedValueOnce(new Error("corte de la base"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+      } finally {
+        renew.mockRestore();
+        warn.mockRestore();
+      }
+      // Antes, el rechazo tumbaba el trabajo entero: quedaba "generando" con
+      // imágenes cobradas y sin colocar.
+      const final = await card(cardId);
+      expect(final.imageJob).toMatchObject({ status: "done", kind: "restyle" });
+      const after = (final.content as CardContent & { slides: { assetId?: string }[] }).slides;
+      after.forEach((slide, i) => expect(slide.assetId).not.toBe(parents[i]));
+    });
+
     it("aplicar a todo: no manda más de 3 a la vez al generador", async () => {
       let enVuelo = 0;
       let maximo = 0;

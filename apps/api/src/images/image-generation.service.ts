@@ -1097,9 +1097,18 @@ export class ImageGenerationService {
     const outcomes = await inPool(
       pending.map((row) => async () => {
         if (restyle) {
-          await this.dbService.runWithTenant(userId, (tx) =>
-            this.cards.renewImageJob(tx, card.id, batchId),
-          );
+          // Renovar es una ayuda, no una condición: si falla (un corte de la
+          // base), la imagen se dibuja igual. Sin este catch, el rechazo
+          // tumbaba el inPool entero sin cerrar el trabajo, mientras las
+          // imágenes que ya iban en vuelo se cobraban sin colocarse (review
+          // del rango del pulido).
+          try {
+            await this.dbService.runWithTenant(userId, (tx) =>
+              this.cards.renewImageJob(tx, card.id, batchId),
+            );
+          } catch (error) {
+            console.warn(`[images] no se pudo renovar el trabajo ${batchId}:`, error);
+          }
         }
         return this.generateOne(userId, row, provider, this.cardTarget(card, row));
       }),
