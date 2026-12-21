@@ -155,7 +155,18 @@ export interface CardImageJob {
   generator?: number;
   /** Legado: los trabajos de antes de F10.7 guardaban "primary" | "alternate". */
   provider?: LegacyImageProviderSlot;
-  kind: "generate" | "edit";
+  /**
+   * Pulido post-F12.7, PR C: `restyle` es «Aplicar a todo» del carrusel. Sus
+   * filas son ediciones (`edit` en `image_generations`); el trabajo lo marca
+   * aparte para que la web diga «aplicando el estilo» y no «generando».
+   */
+  kind: "generate" | "edit" | "restyle";
+  /**
+   * PR C: los slides de un `restyle` que no salieron (fallaron o el generador
+   * se negó). Conservan su imagen y no se cobraron; la web ofrece reintentarlos.
+   * Ausente si salieron todos, y en los demás trabajos.
+   */
+  failedSlideIds?: string[];
   /** La proporción pedida: con ella la card dibuja el hueco mientras genera. */
   aspectRatio: ImageAspectRatio;
   /**
@@ -500,6 +511,28 @@ export const editCardImageBodySchema = z.object({
   slideId: z.uuid().optional(),
 });
 export type EditCardImageBody = z.infer<typeof editCardImageBodySchema>;
+
+/**
+ * Pulido post-F12.7, PR C: «Aplicar a las N imágenes». Pasa las imágenes del
+ * carrusel al estilo elegido conservando cada una (no se regeneran desde su
+ * prompt): cada slide se edita con su imagen como referencia. Sin `slideIds`,
+ * todos los slides con imagen; con ellos, solo esos («Reintentar las que no
+ * salieron»).
+ */
+export const restyleCarouselBodySchema = z.object({
+  style: imageStyleSchema,
+  generator: imageGeneratorSchema.default(1),
+  slideIds: z.array(z.uuid()).min(1).max(10).optional(),
+});
+export type RestyleCarouselBody = z.input<typeof restyleCarouselBodySchema>;
+
+/**
+ * Cuántas imágenes de un «Aplicar a todo» se dibujan a la vez: el mismo tope
+ * que las del chat (`MAX_CHAT_IN_FLIGHT` en la API). Un carrusel de 10 no
+ * manda 10 pedidos de golpe al generador; de 3 en 3 tarda ~1 min con 4
+ * imágenes y ~2 min con 10 (medido con gpt-image-2, 2026-12-20).
+ */
+export const RESTYLE_CONCURRENCY = 3;
 
 /**
  * Los atajos de la card (mock: "Regenerar imagen" con dirección y "Variar

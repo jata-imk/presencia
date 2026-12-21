@@ -393,6 +393,34 @@ export class CardsRepository {
    * choca con él y las transacciones se esperaban mutuamente (deadlock en CI); `NO KEY UPDATE`
    * es compatible y sigue ordenando a las escrituras de la card.
    */
+  /**
+   * PR C: renueva el `startedAt` de un trabajo vivo. «Aplicar a todo» va de 3
+   * en 3, y un carrusel de 10 puede pasar del corte de IMAGE_JOB_STALE_MS
+   * aunque cada imagen tarde lo de siempre. Renovarlo al empezar cada imagen
+   * mueve el corte, y todo lo que lo lee (el cobro, el panel, la web) sigue
+   * igual: ninguna imagen pasa de la cadena (IMAGE_CHAIN_BUDGET_MS) contada
+   * desde que empezó. Un trabajo ya vencido no revive: false.
+   */
+  async renewImageJob(tx: Tx, id: string, batchId: string): Promise<boolean> {
+    const staleBefore = new Date(Date.now() - IMAGE_JOB_STALE_MS).toISOString();
+    const [row] = await tx
+      .update(publicationCards)
+      .set({
+        imageJob: sql`jsonb_set(${publicationCards.imageJob}, '{startedAt}', to_jsonb(${new Date().toISOString()}::text))`,
+      })
+      .where(
+        and(
+          eq(publicationCards.id, id),
+          sql`${publicationCards.imageJob}->>'id' = ${batchId}`,
+          sql`${publicationCards.imageJob}->>'status' = 'generating'`,
+          sql`${publicationCards.imageJob}->>'startedAt' >= ${staleBefore}`,
+        ),
+      )
+      .returning();
+    if (row) await notifyChanged(tx, [row]);
+    return row !== undefined;
+  }
+
   async isImageJobCurrent(tx: Tx, id: string, batchId: string): Promise<boolean> {
     const [row] = await tx
       .select({ imageJob: publicationCards.imageJob })

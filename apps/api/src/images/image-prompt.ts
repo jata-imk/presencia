@@ -94,6 +94,25 @@ export function composeInspiredPrompt(description: string, voice: VoiceForImage 
 }
 
 /**
+ * Pulido post-F12.7, PR C: pasar una imagen que ya existe (un slide del
+ * carrusel, generado o subido) a otro estilo del catálogo, conservándola. Es
+ * una edición: va con la imagen como referencia, y lo que manda es la escena
+ * de esa imagen, no una descripción. Se dice qué cambiar (la técnica) y qué
+ * no (todo lo demás): sin la segunda parte, el generador redibuja otra escena
+ * "en el estilo" y el carrusel deja de contar lo mismo.
+ */
+export function composeStyleConvertPrompt(style: ImageStyle): string {
+  const def = imageStyleDef(style);
+  return [
+    `Vuelve a dibujar esta misma imagen en otro estilo. El estilo nuevo: ${def.prompt}`,
+    "Conserva la escena tal cual: el sujeto, los objetos, cuántos son, dónde está cada uno, el " +
+      "encuadre y la proporción. Cambia solo la técnica visual: el trazo, la paleta de colores, " +
+      "la luz y la textura. No agregues ni quites elementos.",
+    NO_TEXT_NO_LOGOS,
+  ].join("\n\n");
+}
+
+/**
  * El prompt de una edición ("más cálida"). Va con la imagen elegida como
  * referencia, y lo que más importa es lo que NO se pide: sin esa cola, los
  * generadores tienden a rehacer la escena entera y la edición deja de

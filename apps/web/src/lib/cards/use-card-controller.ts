@@ -27,6 +27,7 @@ import {
   generateCardImage,
   reorderCardSlides,
   rescheduleCard,
+  restyleCarousel,
   selectCardImage,
   setCardSlidesAspect,
   updateAssetAlt,
@@ -83,6 +84,38 @@ export interface CarouselActions {
   /** Lo que costaría `generateMissing`, en % del mes; null si no hay nada que generar. */
   missingPercent: number | null;
   missingCount: number;
+  /**
+   * Pulido post-F12.7, PR C: pasar las imágenes que ya tiene el carrusel al
+   * estilo del chip, conservando cada una. Undefined si no hay imágenes.
+   */
+  restyle: CarouselRestyle | undefined;
+}
+
+/** «Aplicar a las N imágenes» y lo que dejó el último intento (ver `CarouselActions.restyle`). */
+export interface CarouselRestyle {
+  /** Cuántos slides tienen imagen: los que se convierten. */
+  count: number;
+  /**
+   * El estilo elegido en el chip si es otro que el de las imágenes (el del
+   * último trabajo, o el de la voz): entonces se ofrece aplicarlo. Null si no.
+   */
+  pending: ImageStyle | null;
+  /** Lo que cuesta aplicarlo a las `count`, en % del mes. */
+  percent: number | null;
+  apply: () => void;
+  /** El «Aplicar a todo» que corre ahora: a qué estilo y cuántas. */
+  running: { style: ImageStyle; count: number } | null;
+  /**
+   * Las que no salieron en el último «Aplicar a todo» (siguen en el carrusel
+   * con imagen): conservan la suya y no se cobraron.
+   */
+  failed: {
+    count: number;
+    total: number;
+    style: ImageStyle;
+    percent: number | null;
+    retry: () => void;
+  } | null;
 }
 
 export interface CardController {
@@ -408,7 +441,9 @@ export function useCardController(
           ? {
               ...base,
               // El trabajo de la card solo es "de este slide" si lo está llenando.
-              job: here ? imageJob : null,
+              // PR C: cómo terminó un «Aplicar a todo» lo dice la barra del
+              // carrusel, no cada slide (que conserva su imagen si falló).
+              job: here && !(imageJob?.kind === "restyle" && !running) ? imageJob : null,
               // F10.6.1: el historial de ESTE slide, no el de toda la card.
               versions: versionsOfSlide(base.versions, slide, aspect),
               versionsLabel: "Versiones de este slide",
@@ -456,6 +491,70 @@ export function useCardController(
         Math.round(missing.length * imagesConfig.generatePercent * 10) / 10)
       : null;
 
+  // ── PR C: «Aplicar a las N imágenes» ──
+  const withImage = slides ? slides.filter((slide) => slide.assetId) : [];
+  const percentOf = (n: number) =>
+    imagesConfig && n > 0
+      ? (imagesConfig.batchPercents?.[n - 1] ?? Math.round(n * imagesConfig.editPercent * 10) / 10)
+      : null;
+  // El estilo con que quedaron las imágenes: el del último trabajo, o el de la voz.
+  const appliedStyle = imageJob?.style ?? imagesConfig?.defaultStyle;
+  const restyleJob = imageJob?.kind === "restyle" ? imageJob : null;
+  // Sin `failedSlideIds` y fallido, el trabajo murió a la mitad (el worker se
+  // reinició y pasó el corte): ningún slide se reemplazó, así que todos los
+  // que pedía quedan para reintentar.
+  const failedIds =
+    restyleJob && !running
+      ? (
+          restyleJob.failedSlideIds ??
+          (restyleJob.status === "failed" ? (restyleJob.slideIds ?? []) : [])
+        ).filter((id) => withImage.some((s) => s.id === id))
+      : [];
+
+  function handleRestyle(style: ImageStyle, slideIds?: string[]) {
+    if (!card) return;
+    setRequestingImage(true);
+    restyleCarousel(card.id, { style, generator: 1, ...(slideIds ? { slideIds } : {}) })
+      .then((dto) => {
+        applyCards(dto);
+        // El chip ya es el del trabajo: el botón de aplicar se va.
+        setCarouselStyle(null);
+      })
+      .catch((err: unknown) => {
+        const agotada = cuotaAgotadaDe(err);
+        if (agotada) setCuota(agotada);
+        else failToast("No se pudo aplicar el estilo", err);
+      })
+      .finally(() => setRequestingImage(false));
+  }
+
+  const restyle: CarouselRestyle | undefined =
+    withImage.length > 0
+      ? {
+          count: withImage.length,
+          pending:
+            carouselStyle && carouselStyle !== appliedStyle && !running ? carouselStyle : null,
+          percent: percentOf(withImage.length),
+          apply: () => {
+            if (carouselStyle) handleRestyle(carouselStyle);
+          },
+          running:
+            restyleJob && running && restyleJob.style
+              ? { style: restyleJob.style, count: restyleJob.slideIds?.length ?? 0 }
+              : null,
+          failed:
+            restyleJob?.style && failedIds.length > 0
+              ? {
+                  count: failedIds.length,
+                  total: restyleJob.slideIds?.length ?? failedIds.length,
+                  style: restyleJob.style,
+                  percent: percentOf(failedIds.length),
+                  retry: () => handleRestyle(restyleJob.style!, failedIds),
+                }
+              : null,
+        }
+      : undefined;
+
   const carousel: CarouselActions | undefined =
     card && canImage && slides && content
       ? {
@@ -491,6 +590,7 @@ export function useCardController(
           },
           missingPercent,
           missingCount: missing.length,
+          restyle,
         }
       : undefined;
 

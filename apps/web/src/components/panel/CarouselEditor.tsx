@@ -6,8 +6,10 @@ import {
   Loader2,
   Maximize2,
   MoreHorizontal,
+  Paintbrush,
   Plus,
   RectangleHorizontal,
+  RotateCcw,
   RectangleVertical,
   Sparkles,
   Square,
@@ -16,8 +18,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { assetContentUrl, type CarouselSlide, type ImageAspectRatio } from "@presencia/shared";
-import type { CarouselActions } from "../../lib/cards/use-card-controller.js";
+import {
+  assetContentUrl,
+  imageStyleDef,
+  RESTYLE_CONCURRENCY,
+  type CarouselSlide,
+  type ImageAspectRatio,
+} from "@presencia/shared";
+import type { CarouselActions, CarouselRestyle } from "../../lib/cards/use-card-controller.js";
 import { EmptyImageState, SelectedImage } from "../cards/CardMedia.js";
 import { StyleChip } from "../cards/StyleChip.js";
 import { ImageViewer, type ViewerItem } from "../ui/ImageViewer.js";
@@ -250,19 +258,26 @@ export function CarouselEditor({
           {carousel.aspectOptions.length > 1 &&
             " Recortar no usa IA ni gasta tu mes; guardamos las originales."}
         </p>
+        {carousel.restyle && (
+          <RestyleRow restyle={carousel.restyle} disabled={busy || carousel.requesting} />
+        )}
         {carousel.missingPercent !== null && (
           <button
             type="button"
             onClick={carousel.generateMissing}
             disabled={busy || generating}
-            className="inline-flex h-9 items-center justify-center gap-2 self-start rounded-full bg-primary px-4 font-display text-[13px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-9 flex-wrap items-center justify-center gap-x-2 self-start rounded-[18px] bg-primary px-4 py-1.5 font-display text-[13px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Sparkles size={15} aria-hidden />
-            Generar{" "}
-            {carousel.missingCount === 1
-              ? "la que falta"
-              : `las ${String(carousel.missingCount)} que faltan`}
-            <span className="font-medium opacity-80">· {priceLabel(carousel.missingPercent)}</span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+              <Sparkles size={15} aria-hidden />
+              Generar{" "}
+              {carousel.missingCount === 1
+                ? "la que falta"
+                : `las ${String(carousel.missingCount)} que faltan`}
+            </span>
+            <span className="font-medium whitespace-nowrap opacity-80">
+              · {priceLabel(carousel.missingPercent)}
+            </span>
           </button>
         )}
       </div>
@@ -305,6 +320,99 @@ export function CarouselEditor({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Cuánto tarda «Aplicar a todo», en palabras: de 3 en 3, ~35 s por tanda
+ * (medido con gpt-image-2, 2026-12-20).
+ */
+function restyleWait(count: number): string {
+  const seconds = Math.ceil(count / RESTYLE_CONCURRENCY) * 35;
+  return seconds < 60 ? "menos de un minuto" : `unos ${String(Math.round(seconds / 60))} min`;
+}
+
+/**
+ * Pulido post-F12.7, PR C: pasar las imágenes del carrusel al estilo del chip,
+ * conservando cada una. Aparece al elegir otro estilo; mientras corre dice a
+ * qué estilo y cuánto tarda; si alguna no salió, cuántas y que no se cobraron.
+ */
+export function RestyleRow({ restyle, disabled }: { restyle: CarouselRestyle; disabled: boolean }) {
+  const { running, failed, pending } = restyle;
+  if (running) {
+    return (
+      <p role="status" className="flex items-start gap-2 text-xs text-fg-secondary">
+        <Loader2
+          size={14}
+          className="mt-px shrink-0 text-accent motion-safe:animate-spin"
+          aria-hidden
+        />
+        <span>
+          Aplicando {imageStyleDef(running.style).name} a{" "}
+          {running.count === 1 ? "la imagen" : `las ${String(running.count)} imágenes`}. Tarda{" "}
+          {restyleWait(running.count)}.
+        </span>
+      </p>
+    );
+  }
+  return (
+    <>
+      {failed && (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-lg border border-warning-border bg-warning-bg px-3 py-2.5 text-xs text-warning-fg"
+        >
+          <p>
+            {failed.count === failed.total
+              ? `No se pudo aplicar ${imageStyleDef(failed.style).name}.`
+              : `${String(failed.count)} de ${String(failed.total)} no salieron en ${imageStyleDef(failed.style).name}.`}{" "}
+            {failed.count === 1 ? "Conserva su imagen" : "Conservan su imagen"} y no se{" "}
+            {failed.count === 1 ? "cobró" : "cobraron"}.
+          </p>
+          <button
+            type="button"
+            onClick={failed.retry}
+            disabled={disabled}
+            className="inline-flex min-h-8 flex-wrap items-center gap-x-1.5 self-start rounded-2xl border border-line bg-card px-3 py-1 font-display text-xs font-semibold text-fg hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <RotateCcw size={13} aria-hidden />
+              Reintentar {failed.count === 1 ? "la que falta" : `las ${String(failed.count)}`}
+            </span>
+            {failed.percent !== null && (
+              <span className="font-medium whitespace-nowrap opacity-80">
+                · {priceLabel(failed.percent)}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+      {pending && (
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={restyle.apply}
+            disabled={disabled}
+            className="inline-flex min-h-9 flex-wrap items-center justify-center gap-x-2 self-start rounded-[18px] bg-primary px-4 py-1.5 font-display text-[13px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+              <Paintbrush size={15} aria-hidden />
+              Aplicar a{" "}
+              {restyle.count === 1 ? "la imagen" : `las ${String(restyle.count)} imágenes`}
+            </span>
+            {restyle.percent !== null && (
+              <span className="font-medium whitespace-nowrap opacity-80">
+                · {priceLabel(restyle.percent)}
+              </span>
+            )}
+          </button>
+          <p className="text-[11px] leading-snug text-fg-muted">
+            Pasa {restyle.count === 1 ? "tu imagen" : "cada imagen"} a {imageStyleDef(pending).name}{" "}
+            sin cambiar lo que se ve. La anterior queda en sus versiones.
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 
