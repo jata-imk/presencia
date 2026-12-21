@@ -30,8 +30,16 @@ export async function readPromptLayers(
 ): Promise<ChatLayers> {
   const folder = chatId ? await services.folders.findForChat(tx, chatId) : undefined;
   const voice = await services.voices.findForPrompt(tx, folder?.brandVoiceId ?? null);
+  // PR 2a (Jose, 2026-12-21): en una carpeta con voz de cliente, las
+  // publicaciones salen con esa voz, pero el chat le habla al creator con el
+  // registro de la suya (la default), o neutro si no tiene. Sin voz propia no
+  // hace falta: la efectiva ya es la suya.
+  const own = folder?.brandVoiceId
+    ? { chatFormality: (await services.voices.findForPrompt(tx, null))?.formality ?? null }
+    : {};
   return {
     voice,
+    ...own,
     folder: folder
       ? {
           name: folder.name,

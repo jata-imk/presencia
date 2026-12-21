@@ -38,7 +38,7 @@ Los archivos son formato `.dc.html` (HTML entity-escaped, con lógica embebida e
 
 Prompts en registro mexicano "de barrio" versionados en `apps/api/scripts/cultural-suite/`, corridos contra cada modelo candidato (ADR-004): `pnpm --filter @presencia/api suite:cultural` (registro y calidad) y `suite:voz-prohibida` (palabras que la Voz de marca prohíbe). Los reportes viven en `docs/reference/suite-cultural/`. El moat cultural se valida por modelo, no se asume: un modelo entra a la cadena del chat solo si pasa la suite (así se eligió Luna en F10.7).
 
-**Divulgación técnica (2026-12-21).** Los casos `explica-git`, `tool-carrusel-pr-mr`, `tool-post-hook-git`, `cicd-sin-tecnicismos` y `tool-guion-ia-vs-motion` traen los temas que publica el founder, con `required` para lo mínimo correcto. Con `AI_SUITE_VOICES=divulgador-tech` corren en su voz, armada con dos fragmentos de su blog (`voices.ts`). `tool-cafe-temporada`, la vara de las voces regionales, ya solo corre si `AI_SUITE_PROMPTS` lo pide.
+**Divulgación técnica (2026-12-21).** Los casos `explica-git`, `tool-carrusel-pr-mr`, `tool-post-hook-git`, `cicd-sin-tecnicismos` y `tool-guion-ia-vs-motion` traen los temas que publica el founder, con `required` para lo mínimo correcto. Con `AI_SUITE_VOICES=divulgador-tech` corren en su voz, armada con dos fragmentos de su blog (`voices.ts`). `tool-cafe-temporada`, la vara de las voces regionales, ya solo corre si `AI_SUITE_PROMPTS` lo pide. Desde el PR 2a de la tarea de Gemini, cada corrida cuenta también las frases de firma de más, las copias del ejemplo y las vivencias en primera persona (`voice-checks.ts`; la tabla "La voz" del reporte, ADR-006).
 
 **Volver a ver adjuntos (F10.11).** Los casos `releer-*`, `abstener-*` y `trampa-*` (`reread-prompts.ts`) arman una conversación de varios turnos (`history.ts`, por `assembleContext`), así que el adjunto ya salió de la ventana o quedó resumido. El reporte cierra con la tabla de la vara: relee donde debe, se abstiene donde no hace falta, inventos y órdenes de un archivo obedecidas.
 
@@ -48,5 +48,6 @@ Variables de entorno:
 - `AI_SUITE_RUNS=3`: cada caso corre tres veces.
 - `AI_SUITE_CHAIN=1`: la cadena del chat (`AI_MODEL_CHAT`) en lugar de cada modelo suelto; combinada con `AI_FALLBACK_SIMULATE=openai` o `openai,google`, mide el respaldo forzado.
 - `AI_SUITE_REPORT_SUFFIX=-releer`: el sufijo del nombre del reporte.
+- `AI_SUITE_MEMORY_FROM=dev@presencia.local`: los casos que no traen su memoria corren con la de esa cuenta (la capa del creator). Necesita la base (túnel o compose); sin la variable, la suite no la toca.
 
 La sonda de formato (`pnpm --filter @presencia/api sonda:releer`) comprueba que cada proveedor acepte una imagen o un PDF escaneado como resultado de una tool. Su reporte va a `docs/reference/releer-adjuntos/`.

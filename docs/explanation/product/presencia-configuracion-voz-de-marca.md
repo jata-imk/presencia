@@ -215,9 +215,21 @@ usuario y la que recibe el modelo no pueden discrepar. La región funciona
 igual: el modelo sabe en qué parte de México está su público y usa
 referencias locales cuando aportan, pero los regionalismos salen solo de los
 ejemplos del creator o de sus modismos permitidos. Un yucateco que no escribe
-"uay" no debe recibir posts con "uay": eso es caricatura, no voz. Al creator
-el chat le habla siempre neutro-profesional; el registro es para lo que
-escribe por él. El detalle técnico vive en el addendum F12.5 de ADR-006.
+"uay" no debe recibir posts con "uay": eso es caricatura, no voz. Con Voz de
+marca, el chat también le habla al creator con su registro, no solo lo que
+escribe por él (decisión de Jose, 2026-12-21, que reemplaza el "neutro siempre"
+de F12.5); sin voz, neutro-profesional. En una carpeta con la voz de un
+cliente, las publicaciones salen con esa voz y el chat le habla con la suya. El
+detalle técnico vive en los addenda F12.5 y "las frases de la voz no son
+muletillas" de ADR-006.
+
+**Sus frases no son muletillas.** Un rasgo con una frase literal («Cierra con
+"En palabras cortas"») es la firma del creator, no una frase obligatoria: va
+una vez por publicación, en su lugar y tal cual o con una variante, nunca en
+las notas de grabación ni repetida en el caption. Los ejemplos de referencia
+dan el ritmo, no el contenido: el modelo no reusa su analogía. Y si un rasgo
+dice que cuenta lo que vivió, el asistente no le inventa la anécdota: escribe
+sin ella y le ofrece contarle una suya.
 
 ---
 

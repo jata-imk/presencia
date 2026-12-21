@@ -106,6 +106,12 @@ export interface CulturalPrompt {
    */
   folder?: FolderForPrompt;
   /**
+   * PR 2a de la tarea de Gemini: el registro con que el chat le habla al
+   * creator cuando la carpeta trae la voz de un cliente (`voice` es entonces
+   * esa voz). Como `readPromptLayers`: sin la llave, el chat va con `voice`.
+   */
+  chatFormality?: number | null;
+  /**
    * F12.7: los archivos de esa carpeta. El sistema lleva su índice y el caso,
    * la tool ver_archivo_de_carpeta (folder-files.ts).
    */
