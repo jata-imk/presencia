@@ -20,24 +20,41 @@ import { imageStyleDef, type ImageStyle } from "@presencia/shared";
 // perdería.
 
 /**
- * Encuadre completo, siempre. Algunos generadores entregan otra proporción que
- * la pedida y se recorta al guardar (ADR-025), y aun sin recorte un prompt
- * cargado tiende a sacar el sujeto o el texto por el borde (QA de F10: una
- * tira de paneles cortada a los dos lados). Pedir margen hace que lo que se
- * recorte sea fondo.
+ * La imagen llega hasta las orillas, siempre. Hasta el pulido post-F12.7 el
+ * encuadre seguro pedía «deja margen alrededor del sujeto», y Gemini lo leía
+ * como un paspartú: 3 de los 4 ejemplos de Ilustración salieron con un marco
+ * claro alrededor de la escena. Va también en las ediciones: una foto del
+ * creator no debe volver enmarcada. «Que no se pidan», por la misma razón que
+ * el texto (abajo): si el creator pide un marco, la cola no se lo niega.
  */
-export const SAFE_FRAMING =
-  "Encuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.";
+export const FULL_BLEED =
+  "La imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.";
 
 /**
- * Lo que va con CUALQUIER estilo. "Sin texto" no es gusto: los generadores
- * escriben mal y el texto del post vive en el caption (bake-off de ADR-025).
- * "Sin logotipos" es derechos: una imagen que el creator publica con la marca
- * de otro es un problema suyo que nosotros le causamos. Antes vivía pegado al
- * estilo fotográfico; separado, un estilo nuevo no puede olvidarlo.
+ * Lo importante, entero y hacia el centro: la otra mitad del encuadre seguro
+ * de F10, sin la palabra «margen». Una imagen se recorta aunque el generador
+ * entregue la proporción exacta: al pasar un carrusel de 4:5 a 1:1 se va un
+ * 10% arriba y otro abajo, y al meter en la card una de Biblioteca de otra
+ * proporción, más (ADR-025). Así, lo que se pierde es fondo. Solo en imágenes
+ * nuevas: en una edición manda el encuadre de la imagen de partida. La
+ * primera versión («va entero y hacia el centro») fue débil: con gpt-image-2
+ * la taza y el plato quedaron cortados por las orillas (medición del PR D).
  */
-export const NO_TEXT_NO_LOGOS =
-  "Sin texto, letras, marcas de agua ni logotipos dentro de la imagen.";
+export const SUBJECT_SAFE =
+  "Lo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.";
+
+/**
+ * Texto y logotipos, solo si se piden (pulido post-F12.7, decisión de Jose).
+ * Desde F10.6 estaban prohibidos sin condición, y una edición con «ponle
+ * "Abierto"» chocaba con su propia cola: el generador le hacía caso a la cola.
+ * Los generadores de hoy escriben bien (gpt-image-2 escribió exacto en el
+ * bake-off de 2026-09-29). Lo que sí se evita es que INVENTEN: un «GO GIRL» en
+ * la pared o el logotipo de otra marca en una laptop, que el creator
+ * publicaría sin haberlo pedido. Va con cualquier estilo: separado del texto
+ * del estilo, uno nuevo no puede olvidarlo.
+ */
+export const ONLY_REQUESTED_TEXT =
+  "No agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía.";
 
 /** Cómo abre el prompt: el estilo, salvo que la descripción pida otro. */
 export const STYLE_LEAD = "Estilo de la imagen (salvo que la descripción de abajo pida otro):";
@@ -61,8 +78,7 @@ export function composeImagePrompt(
   if (niche.length > 0) {
     parts.push(`Es para una publicación de un creador de contenido de ${niche.join(", ")}.`);
   }
-  parts.push(SAFE_FRAMING);
-  parts.push(NO_TEXT_NO_LOGOS);
+  parts.push(FULL_BLEED, SUBJECT_SAFE, ONLY_REQUESTED_TEXT);
   return parts.join("\n\n");
 }
 
@@ -88,8 +104,8 @@ export function composeInspiredPrompt(description: string, voice: VoiceForImage 
   if (niche.length > 0) {
     parts.push(`Es para una publicación de un creador de contenido de ${niche.join(", ")}.`);
   }
-  parts.push(SAFE_FRAMING);
-  parts.push(NO_TEXT_NO_LOGOS);
+  // FULL_BLEED también evita que copie el marco si la imagen de partida lo trae.
+  parts.push(FULL_BLEED, SUBJECT_SAFE, ONLY_REQUESTED_TEXT);
   return parts.join("\n\n");
 }
 
@@ -108,7 +124,9 @@ export function composeStyleConvertPrompt(style: ImageStyle): string {
     "Conserva la escena tal cual: el sujeto, los objetos, cuántos son, dónde está cada uno, el " +
       "encuadre y la proporción. Cambia solo la técnica visual: el trazo, la paleta de colores, " +
       "la luz y la textura. No agregues ni quites elementos.",
-    NO_TEXT_NO_LOGOS,
+    // Ni ONLY_REQUESTED_TEXT (aquí no hay descripción que pida nada) ni borrar
+    // el texto que el slide ya trae: convertir cambia la técnica, no el mensaje.
+    "Conserva tal cual el texto que ya tenga la imagen; no agregues texto, marcas de agua ni logotipos nuevos.",
   ].join("\n\n");
 }
 
@@ -118,13 +136,14 @@ export function composeStyleConvertPrompt(style: ImageStyle): string {
  * generadores tienden a rehacer la escena entera y la edición deja de
  * parecerse a la foto que el usuario quería ajustar (bake-off de ADR-025: con
  * ella, Gemini conservó composición y rostro). No lleva estilo: el de la
- * imagen de partida es el que se conserva.
+ * imagen de partida es el que se conserva. Tampoco SUBJECT_SAFE: pedir el
+ * sujeto «hacia el centro» invita a reencuadrar la foto que se está editando.
  */
 export function composeEditPrompt(instruction: string): string {
-  return (
-    `${instruction.trim()}\n\n` +
-    "Conserva todo lo que no se pidió cambiar: la composición, el encuadre y el sujeto. " +
-    "Sin texto, letras ni logotipos nuevos.\n\n" +
-    SAFE_FRAMING
-  );
+  return [
+    instruction.trim(),
+    "Conserva todo lo que no se pidió cambiar: la composición, el encuadre y el sujeto.",
+    "No agregues texto, letras ni logotipos que la instrucción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía.",
+    FULL_BLEED,
+  ].join("\n\n");
 }

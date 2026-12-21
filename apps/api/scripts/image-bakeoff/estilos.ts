@@ -9,9 +9,12 @@
 //
 // Uso: pnpm --filter @presencia/api estilos:imagenes
 // IMAGE_ESTILOS="neo,3d" regenera solo esos estilos.
-// IMAGE_ESTILOS_MODEL cambia el modelo (default: el de AI_MODEL_IMAGE o Gemini).
+// IMAGE_ESTILOS_ESCENAS="base" genera solo esas escenas (probar una antes de pagar cuatro).
+// IMAGE_ESTILOS_MODEL cambia el modelo (default: el primero de AI_MODEL_IMAGE, o Gemini).
+// Los 24 ejemplos de 2026-09-30 son de Gemini 3.1 Flash Image; los de
+// Ilustración se rehicieron con el mismo en el pulido post-F12.7, sin marcos.
 //
-// Cuesta dinero de verdad: 28 imágenes ≈ $1.75 con Gemini 3.1 Flash Image. Las
+// Cuesta dinero de verdad: ~$0.065 por imagen con Gemini 3.1 Flash Image (28 ≈ $1.75). Las
 // imágenes SÍ se versionan (son parte de la app), comprimidas a webp de ~600 px.
 //
 // De cada imagen queda además:
@@ -26,7 +29,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { IMAGE_STYLES } from "@presencia/shared";
-import { createImageModelResolver } from "../../src/ai/provider-registry.js";
+import { createImageModelResolver, parseModelChain } from "../../src/ai/provider-registry.js";
 import { AiSdkImageProvider } from "../../src/images/ai-sdk-image.provider.js";
 import { composeImagePrompt } from "../../src/images/image-prompt.js";
 import { registrarGasto, splitModelId } from "../gasto-local.js";
@@ -70,12 +73,23 @@ const EXTENSION: Record<string, string> = {
 };
 
 async function main() {
+  // Desde F10.7 AI_MODEL_IMAGE es una cadena de respaldo: el principal es el primero.
   const modelId =
     process.env.IMAGE_ESTILOS_MODEL ??
-    process.env.AI_MODEL_IMAGE ??
-    "google:gemini-3.1-flash-image";
+    (process.env.AI_MODEL_IMAGE
+      ? parseModelChain(process.env.AI_MODEL_IMAGE)[0]!.id
+      : "google:gemini-3.1-flash-image");
   const only = process.env.IMAGE_ESTILOS?.split(",").map((s) => s.trim());
   const estilos = IMAGE_STYLES.filter((s) => !only || only.includes(s.id));
+  const soloEscenas = process.env.IMAGE_ESTILOS_ESCENAS?.split(",").map((s) => s.trim());
+  const escenas = Object.entries(ESCENAS).filter(
+    ([escena]) => !soloEscenas || soloEscenas.includes(escena),
+  );
+  if (estilos.length === 0 || escenas.length === 0) {
+    throw new Error(
+      "IMAGE_ESTILOS o IMAGE_ESTILOS_ESCENAS no coinciden con nada: no se generó nada.",
+    );
+  }
   const provider = new AiSdkImageProvider(createImageModelResolver(process.env)(modelId), modelId);
   await mkdir(OUT_DIR, { recursive: true });
   await mkdir(ORIGINALES_DIR, { recursive: true });
@@ -84,7 +98,7 @@ async function main() {
 
   const fallas: string[] = [];
   for (const estilo of estilos) {
-    for (const [escena, descripcion] of Object.entries(ESCENAS)) {
+    for (const [escena, descripcion] of escenas) {
       const nombre = `${estilo.id}-${escena}`;
       const prompt = composeImagePrompt(descripcion, null, estilo.id);
       const arranque = Date.now();

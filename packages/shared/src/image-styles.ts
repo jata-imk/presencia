@@ -40,7 +40,7 @@ export interface ImageStyleDef {
   desc: string;
   /** Completa "Funciona bien para…". */
   goodFor: string;
-  /** Lo que se le pide al generador. Sin "sin texto ni logos": eso va aparte. */
+  /** Lo que se le pide al generador. Sin encuadre ni reglas de texto: eso va aparte (image-prompt.ts). */
   prompt: string;
 }
 
