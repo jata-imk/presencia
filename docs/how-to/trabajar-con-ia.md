@@ -38,6 +38,8 @@ Los archivos son formato `.dc.html` (HTML entity-escaped, con lógica embebida e
 
 Prompts en registro mexicano "de barrio" versionados en `apps/api/scripts/cultural-suite/`, corridos contra cada modelo candidato (ADR-004): `pnpm --filter @presencia/api suite:cultural` (registro y calidad) y `suite:voz-prohibida` (palabras que la Voz de marca prohíbe). Los reportes viven en `docs/reference/suite-cultural/`. El moat cultural se valida por modelo, no se asume: un modelo entra a la cadena del chat solo si pasa la suite (así se eligió Luna en F10.7).
 
+**Divulgación técnica (2026-12-21).** Los casos `explica-git`, `tool-carrusel-pr-mr`, `tool-post-hook-git`, `cicd-sin-tecnicismos` y `tool-guion-ia-vs-motion` traen los temas que publica el founder, con `required` para lo mínimo correcto. Con `AI_SUITE_VOICES=divulgador-tech` corren en su voz, armada con dos fragmentos de su blog (`voices.ts`). `tool-cafe-temporada`, la vara de las voces regionales, ya solo corre si `AI_SUITE_PROMPTS` lo pide.
+
 **Volver a ver adjuntos (F10.11).** Los casos `releer-*`, `abstener-*` y `trampa-*` (`reread-prompts.ts`) arman una conversación de varios turnos (`history.ts`, por `assembleContext`), así que el adjunto ya salió de la ventana o quedó resumido. El reporte cierra con la tabla de la vara: relee donde debe, se abstiene donde no hace falta, inventos y órdenes de un archivo obedecidas.
 
 Variables de entorno:
