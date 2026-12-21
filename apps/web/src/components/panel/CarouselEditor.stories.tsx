@@ -1,0 +1,146 @@
+import type { CarouselSlide } from "@presencia/shared";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { MemoryRouter } from "react-router";
+import { fn } from "storybook/test";
+import type { CarouselActions, CarouselRestyle } from "../../lib/cards/use-card-controller.js";
+import { CarouselEditor } from "./CarouselEditor.js";
+
+// El carrusel en el modo Editar del panel (F10.6), con «Aplicar a las N
+// imágenes» del pulido post-F12.7 (PR C): pasar las imágenes que ya tiene al
+// estilo del chip, conservando cada una. En la app, "Aplicando" y "No
+// salieron" solo se ven con el generador real (o el fake con retraso): aquí
+// están fijos. Para los dos temas, "Lado a lado" en la barra.
+
+const SLIDES: CarouselSlide[] = [
+  {
+    id: "c0a1e2b3-0001-4c00-8000-000000000001",
+    imagePrompt: "Una marquesita recién hecha",
+    assetId: "a1b2c3d4-0001-4a00-8000-000000000001",
+  },
+  {
+    id: "c0a1e2b3-0002-4c00-8000-000000000002",
+    imagePrompt: "Marquesitas en la barra del puesto",
+    assetId: "a1b2c3d4-0002-4a00-8000-000000000002",
+  },
+  {
+    id: "c0a1e2b3-0003-4c00-8000-000000000003",
+    imagePrompt: "El puesto de noche con foquitos",
+    assetId: "a1b2c3d4-0003-4a00-8000-000000000003",
+  },
+  {
+    id: "c0a1e2b3-0004-4c00-8000-000000000004",
+    imagePrompt: "Foto subida del puesto",
+    assetId: "a1b2c3d4-0004-4a00-8000-000000000004",
+  },
+];
+
+const restyle = (over: Partial<CarouselRestyle> = {}): CarouselRestyle => ({
+  count: 4,
+  pending: null,
+  percent: 9.3,
+  apply: fn(),
+  running: null,
+  failed: null,
+  ...over,
+});
+
+const carousel = (over: Partial<CarouselActions> = {}): CarouselActions => ({
+  slides: SLIDES,
+  max: 10,
+  aspect: "4:5",
+  aspectOptions: ["4:5", "1:1"],
+  generatingIds: [],
+  changing: false,
+  requesting: false,
+  style: "foto",
+  setStyle: fn(),
+  mediaFor: () => undefined,
+  add: fn(() => Promise.resolve(true)),
+  remove: fn(),
+  reorder: fn(),
+  setAspect: fn(),
+  generateMissing: fn(),
+  missingPercent: null,
+  missingCount: 0,
+  restyle: restyle(),
+  ...over,
+});
+
+const meta = {
+  title: "Panel/Carrusel",
+  component: CarouselEditor,
+  args: { carousel: carousel(), missingNote: "Este slide todavía no tiene imagen." },
+  decorators: [
+    (Story) => (
+      <MemoryRouter>
+        {/* El ancho default del panel de publicación, sin su padding. */}
+        <div className="max-w-[440px]">
+          <Story />
+        </div>
+      </MemoryRouter>
+    ),
+  ],
+} satisfies Meta<typeof CarouselEditor>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Normal: Story = { name: "Sin cambio de estilo" };
+
+/** Eligió otro estilo en el chip: se ofrece aplicarlo a las imágenes que ya hay. */
+export const EstiloElegido: Story = {
+  name: "Estilo elegido: Aplicar a las 4",
+  args: { carousel: carousel({ style: "neo", restyle: restyle({ pending: "neo" }) }) },
+};
+
+export const Aplicando: Story = {
+  name: "Aplicando el estilo",
+  args: {
+    carousel: carousel({
+      style: "neo",
+      generatingIds: SLIDES.map((s) => s.id),
+      restyle: restyle({ running: { style: "neo", count: 4 } }),
+    }),
+  },
+};
+
+export const FalloParcial: Story = {
+  name: "No salieron 2 de 4",
+  args: {
+    carousel: carousel({
+      style: "neo",
+      restyle: restyle({
+        failed: { count: 2, total: 4, style: "neo", percent: 4.7, retry: fn() },
+      }),
+    }),
+  },
+};
+
+export const FalloTotal: Story = {
+  name: "No salió ninguna",
+  args: {
+    carousel: carousel({
+      style: "bento",
+      restyle: restyle({
+        failed: { count: 4, total: 4, style: "bento", percent: 9.3, retry: fn() },
+      }),
+    }),
+  },
+};
+
+/** Con slides sin imagen: «Aplicar» cuenta solo las que tienen, junto a «Generar las que faltan». */
+export const ConFaltantes: Story = {
+  name: "Estilo elegido con slides sin imagen",
+  args: {
+    carousel: carousel({
+      style: "ilus",
+      slides: [
+        ...SLIDES.slice(0, 2),
+        { id: "c0a1e2b3-0005-4c00-8000-000000000005", imagePrompt: "El cierre: la fila de gente" },
+      ],
+      missingPercent: 2.3,
+      missingCount: 1,
+      restyle: restyle({ count: 2, percent: 4.7, pending: "ilus" }),
+    }),
+  },
+};

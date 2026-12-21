@@ -12,6 +12,7 @@ import {
   cardIdParamSchema,
   chatIdParamSchema,
   editCardImageBodySchema,
+  restyleCarouselBodySchema,
   generateCardImageBodySchema,
   generateChatImageBodySchema,
   generateLibraryImageBodySchema,
@@ -78,6 +79,24 @@ export class ImagesController {
     const parsed = editCardImageBodySchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException("Escribe qué quieres cambiar de la imagen.");
     return this.service.requestEdit(user.id, cardId.data.id, parsed.data);
+  }
+
+  /**
+   * Pulido post-F12.7, PR C: «Aplicar a las N imágenes» del carrusel. Pasa
+   * cada slide con imagen al estilo elegido, conservándola. Encola igual que
+   * generar.
+   */
+  @Post("cards/:id/images/restyle")
+  restyle(
+    @CurrentUser() user: SessionUser,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ): Promise<PublicationCardDto> {
+    const cardId = cardIdParamSchema.safeParse({ id });
+    if (!cardId.success) throw new BadRequestException("El id de la publicación no es válido.");
+    const parsed = restyleCarouselBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Elige un estilo para el carrusel.");
+    return this.service.requestRestyle(user.id, cardId.data.id, parsed.data);
   }
 
   /**

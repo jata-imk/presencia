@@ -36,6 +36,7 @@ import {
   composeEditPrompt,
   composeImagePrompt,
   composeInspiredPrompt,
+  composeStyleConvertPrompt,
   NO_TEXT_NO_LOGOS,
   STYLE_LEAD,
 } from "./image-prompt.js";
@@ -798,6 +799,210 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     };
     expect(after.slides[1]!.assetId).not.toBe(parent);
     expect(after.slides[0]!.assetId).toBeUndefined();
+  });
+
+  // ── Pulido post-F12.7, PR C: «Aplicar a las N imágenes» ──
+
+  /** Un carrusel de 4 slides: tres con imagen generada y una foto subida (sin generación). */
+  async function restyleFixture(service: ServiceType) {
+    const R = [randomUUID(), randomUUID(), randomUUID(), randomUUID()] as const;
+    const cardId = await createCard({
+      ...VISUAL,
+      slides: [
+        { id: R[0], imagePrompt: "La portada: una marquesita" },
+        { id: R[1], imagePrompt: "El puesto de noche" },
+        { id: R[2], imagePrompt: "Marquesitas en la barra" },
+        { id: R[3] },
+      ],
+    } as CardContent);
+    const first = await service.request(userId, cardId, {
+      generator: 1,
+      aspectRatio: "4:5",
+      slideIds: [R[0], R[1], R[2]],
+    });
+    await service.run({ userId, cardId, batchId: first.imageJob!.id });
+    // La foto subida: un asset sin fila de generación, puesto en el slide 4.
+    const data = solidPng(64, 80, [200, 120, 40]);
+    const storageKey = `${userId}/${randomUUID()}.png`;
+    await storage.put(storageKey, data);
+    const uploadedId = await dbService.runWithTenant(userId, async (tx) => {
+      const [row] = await tx
+        .insert(assets)
+        .values({
+          userId,
+          cardId,
+          chatId,
+          slideId: R[3],
+          storageKey,
+          mimeType: "image/png",
+          sizeBytes: data.byteLength,
+          source: "uploaded",
+          metadata: { width: 64, height: 80, alt: "Foto del puesto" },
+        })
+        .returning({ id: assets.id });
+      const current = await tx
+        .select({ content: publicationCards.content })
+        .from(publicationCards)
+        .where(eq(publicationCards.id, cardId));
+      const content = current[0]!.content as CardContent & {
+        slides: { id: string; assetId?: string }[];
+      };
+      content.slides[3] = { ...content.slides[3]!, assetId: row!.id };
+      content.assetIds = content.slides.flatMap((sl) => (sl.assetId ? [sl.assetId] : []));
+      await tx.update(publicationCards).set({ content }).where(eq(publicationCards.id, cardId));
+      return row!.id;
+    });
+    const before = (await card(cardId)).content as CardContent & {
+      slides: { id: string; assetId?: string }[];
+    };
+    return { cardId, R, uploadedId, parents: before.slides.map((sl) => sl.assetId!) };
+  }
+
+  it("aplicar a todo: edita cada slide desde SU imagen, también la subida, y cobra una por slide", async () => {
+    const primary = new FakeImageProvider();
+    const service = make({ generators: [primary] });
+    const { cardId, R, uploadedId, parents } = await restyleFixture(service);
+    expect(parents[3]).toBe(uploadedId);
+
+    const dto = await service.requestRestyle(userId, cardId, { style: "neo", generator: 1 });
+    expect(dto.imageJob).toMatchObject({
+      kind: "restyle",
+      status: "generating",
+      style: "neo",
+      slideIds: [...R],
+    });
+    const rows = await batchRows(dto.imageJob!.id);
+    expect(rows).toHaveLength(4);
+    for (const [i, slideId] of R.entries()) {
+      const row = rows.find((r) => r.slideId === slideId)!;
+      // Una edición por slide, con SU imagen de partida: así Biblioteca la
+      // muestra como versión de la anterior y no como imagen nueva.
+      expect(row).toMatchObject({
+        kind: "edit",
+        parentAssetId: parents[i],
+        instruction: `Estilo: ${imageStyleDef("neo").name}`,
+        description: null,
+      });
+      expect(row.prompt).toContain(imageStyleDef("neo").prompt);
+      expect(row.prompt).toContain("Conserva la escena");
+    }
+
+    primary.requests.length = 0;
+    await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+    // Cada pedido lleva su referencia: nada se dibuja de cero.
+    expect(primary.requests).toHaveLength(4);
+    expect(primary.requests.every((r) => r.reference)).toBe(true);
+
+    const final = await card(cardId);
+    const job = final.imageJob as CardImageJob;
+    expect(job).toMatchObject({ status: "done", kind: "restyle", style: "neo" });
+    expect(job.failedSlideIds).toBeUndefined();
+    const after = (final.content as CardContent & { slides: { assetId?: string }[] }).slides;
+    after.forEach((slide, i) => expect(slide.assetId).not.toBe(parents[i]));
+    expect(await ledgerFor(rows.map((r) => r.id))).toHaveLength(4);
+    // La convertida hereda el alt de la anterior (la foto subida también).
+    const [child] = await dbService.runWithTenant(userId, (tx) =>
+      tx.select().from(assets).where(eq(assets.id, after[3]!.assetId!)),
+    );
+    expect(child!.metadata).toMatchObject({ alt: "Foto del puesto" });
+  });
+
+  it("aplicar a todo: no manda más de 3 a la vez al generador", async () => {
+    let enVuelo = 0;
+    let maximo = 0;
+    class Lento extends FakeImageProvider {
+      override async generate(request: ImageRequest): Promise<ImageResult> {
+        enVuelo += 1;
+        maximo = Math.max(maximo, enVuelo);
+        // Más que lo que tarda leer la referencia (túnel a la base): así se enciman.
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        enVuelo -= 1;
+        return super.generate(request);
+      }
+    }
+    const service = make({ generators: [new Lento()] });
+    const { cardId } = await restyleFixture(service);
+    maximo = 0;
+    const dto = await service.requestRestyle(userId, cardId, { style: "ilus", generator: 1 });
+    await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+    expect(maximo).toBe(3);
+    expect((await card(cardId)).imageJob).toMatchObject({ status: "done" });
+  }, 90_000);
+
+  it("aplicar a todo: la que falla conserva su imagen, no se cobra y queda para reintentar", async () => {
+    const service = make({ generators: [new HalfFailingProvider()] });
+    const { cardId, R, parents } = await restyleFixture(service);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const dto = await service.requestRestyle(userId, cardId, { style: "bento", generator: 1 });
+    await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+    vi.mocked(console.error).mockRestore();
+
+    const rows = await batchRows(dto.imageJob!.id);
+    const failed = rows.filter((r) => r.status === "failed");
+    expect(failed.length).toBeGreaterThan(0);
+    const final = await card(cardId);
+    const job = final.imageJob as CardImageJob;
+    expect(job.status).toBe("done");
+    expect([...job.failedSlideIds!].sort()).toEqual(failed.map((r) => r.slideId).sort());
+    const slides = (final.content as CardContent & { slides: { id: string; assetId?: string }[] })
+      .slides;
+    for (const row of failed) {
+      const i = R.indexOf(row.slideId as (typeof R)[number]);
+      expect(slides[i]!.assetId).toBe(parents[i]);
+    }
+    expect(await ledgerFor(rows.map((r) => r.id))).toHaveLength(rows.length - failed.length);
+
+    // «Reintentar las que no salieron»: solo esos slides.
+    const retry = await service.requestRestyle(userId, cardId, {
+      style: "bento",
+      generator: 1,
+      slideIds: job.failedSlideIds,
+    });
+    const retryRows = await batchRows(retry.imageJob!.id);
+    expect(retryRows.map((r) => r.slideId).sort()).toEqual([...job.failedSlideIds!].sort());
+  });
+
+  it("aplicar a todo: sin cuota es un 402 antes de encolar, por todas las imágenes", async () => {
+    const { HttpException } = await import("@nestjs/common");
+    const service = make(fake());
+    const { cardId } = await restyleFixture(service);
+    const credits = (
+      service as unknown as {
+        credits: { assertQuotaOr402: (u: string, n: number) => Promise<void> };
+      }
+    ).credits;
+    const gate = vi
+      .spyOn(credits, "assertQuotaOr402")
+      .mockRejectedValueOnce(new HttpException({ code: "quota_exhausted" }, 402));
+    enqueue.mockClear();
+    await expect(
+      service.requestRestyle(userId, cardId, { style: "neo", generator: 1 }),
+    ).rejects.toMatchObject({ status: 402 });
+    // Pidió el precio de las 4 de una vez.
+    const { quoteFlatAction } = await import("../credits/rate-card.js");
+    expect(gate).toHaveBeenCalledWith(userId, quoteFlatAction("image_generation") * 4);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect((await card(cardId)).imageJob).toMatchObject({ status: "done", kind: "generate" });
+    gate.mockRestore();
+  });
+
+  it("aplicar a todo: fuera de un carrusel, o sin imágenes, es un 400", async () => {
+    const service = make(fake());
+    const suelta = await createCard();
+    await expect(
+      service.requestRestyle(userId, suelta, { style: "neo", generator: 1 }),
+    ).rejects.toMatchObject({ status: 400 });
+    const vacio = await createCard(CAROUSEL);
+    await expect(
+      service.requestRestyle(userId, vacio, { style: "neo", generator: 1 }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.requestRestyle(userId, vacio, {
+        style: "neo",
+        generator: 1,
+        slideIds: [randomUUID()],
+      }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it("el config anuncia el precio en %, nunca en unidades, y el fuerte sin el modelo", async () => {
@@ -2169,6 +2374,15 @@ describe("composeImagePrompt", () => {
 
   it("sin voz de marca no inventa un nicho", () => {
     expect(composeImagePrompt("Taza", null)).not.toContain("creador de contenido de");
+  });
+});
+
+describe("composeStyleConvertPrompt", () => {
+  it("lleva el prompt del estilo del catálogo y pide conservar la escena", () => {
+    const prompt = composeStyleConvertPrompt("neo");
+    expect(prompt).toContain(imageStyleDef("neo").prompt);
+    expect(prompt).toContain("Conserva la escena");
+    expect(prompt).toContain(NO_TEXT_NO_LOGOS);
   });
 });
 

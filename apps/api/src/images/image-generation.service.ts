@@ -14,6 +14,7 @@ import {
   IMAGE_JOB_STALE_MS,
   IMAGES_PER_GENERATION,
   NETWORK_MAX_IMAGES,
+  RESTYLE_CONCURRENCY,
   carouselAspect,
   FIRST_SLIDE_ID,
   imageStyleDef,
@@ -34,6 +35,7 @@ import {
   type LibraryGenerationStatus,
   type PublicationCardDto,
   type ImageReference,
+  type RestyleCarouselBody,
   jobGenerator,
   requestedGenerator,
 } from "@presencia/shared";
@@ -66,7 +68,12 @@ import {
 } from "./image-generations.repository.js";
 import { generatorOfSlot, isStale, toLibraryGeneration } from "./library-generation.js";
 import { CHAT_ORIGIN, LIBRARY_ORIGIN, isLooseOrigin } from "./origins.js";
-import { composeEditPrompt, composeImagePrompt, composeInspiredPrompt } from "./image-prompt.js";
+import {
+  composeEditPrompt,
+  composeImagePrompt,
+  composeInspiredPrompt,
+  composeStyleConvertPrompt,
+} from "./image-prompt.js";
 import {
   ImageReferenceGoneException,
   referenceOfOutput,
@@ -194,6 +201,11 @@ interface RequestedImage {
   /** F12: lo que pidió el creator, sin componer. Null en una edición. */
   description: string | null;
   slideId: string | null;
+  /**
+   * La imagen de partida de una edición. Por imagen y no por trabajo (PR C
+   * del pulido post-F12.7): «Aplicar a todo» edita cada slide desde SU imagen.
+   */
+  parentAssetId?: string | null;
 }
 
 /** Los slides si la card es carrusel; null si es imagen suelta. */
@@ -327,7 +339,6 @@ export class ImageGenerationService {
       images,
       slideIds: [...new Set(images.map((i) => i.slideId!))],
       instruction: null,
-      parentAssetId: null,
       editedPrompt,
     });
   }
@@ -391,11 +402,62 @@ export class ImageGenerationService {
           // Lo que pidió ya está en `instruction`.
           description: null,
           slideId: slide?.id ?? FIRST_SLIDE_ID,
+          parentAssetId: parentId,
         },
       ],
       slideIds: [slide?.id ?? FIRST_SLIDE_ID],
       instruction: body.instruction,
-      parentAssetId: parentId,
+      editedPrompt: undefined,
+    });
+  }
+
+  /**
+   * Pulido post-F12.7, PR C: «Aplicar a las N imágenes». Pasa el carrusel
+   * entero al estilo elegido CONSERVANDO cada imagen (decisión de Jose): cada
+   * slide con imagen se edita con ella como referencia, también una foto
+   * subida o traída de Biblioteca. Un trabajo para todos, con el cobro de
+   * siempre por imagen que sale; cada una queda como versión de la anterior
+   * (`parent_asset_id`, `kind` edit), así que Biblioteca la muestra en su
+   * historial y no como imagen nueva.
+   */
+  async requestRestyle(
+    userId: string,
+    cardId: string,
+    body: RestyleCarouselBody,
+  ): Promise<PublicationCardDto> {
+    const generator = requestedGenerator(body);
+    const provider = this.requireProvider(generator);
+    const card = await this.loadEditableCard(userId, cardId);
+    const content = card.content as CardContent;
+    const slides = slidesIn(content);
+    if (!slides) throw new BadRequestException("Esta publicación no es un carrusel.");
+    const asked = body.slideIds ? new Set(body.slideIds) : null;
+    if (asked && [...asked].some((id) => !slides.some((s) => s.id === id))) {
+      throw new NotFoundException("Ese slide ya no está en el carrusel.");
+    }
+    const withImage = slides.filter((s) => s.assetId && (!asked || asked.has(s.id)));
+    if (withImage.length === 0) {
+      throw new BadRequestException(
+        "Este carrusel todavía no tiene imágenes a las que cambiarles el estilo.",
+      );
+    }
+    const prompt = composeStyleConvertPrompt(body.style);
+    return this.startJob(userId, cardId, {
+      kind: "restyle",
+      generator,
+      provider,
+      aspectRatio: carouselAspect(content, card.network),
+      // El chip del carrusel queda en el estilo nuevo, como tras «Generar».
+      style: body.style,
+      images: withImage.map((slide) => ({
+        prompt,
+        description: null,
+        slideId: slide.id,
+        parentAssetId: slide.assetId!,
+      })),
+      slideIds: withImage.map((s) => s.id),
+      // Lo que lee la tira de versiones y Biblioteca de dónde salió esta.
+      instruction: `Estilo: ${imageStyleDef(body.style).name}`,
       editedPrompt: undefined,
     });
   }
@@ -889,7 +951,8 @@ export class ImageGenerationService {
     userId: string,
     cardId: string,
     spec: {
-      kind: "generate" | "edit";
+      /** `restyle` (PR C) guarda sus filas como ediciones: ver CardImageJob. */
+      kind: CardImageJob["kind"];
       /** F10.7: la posición en AI_MODEL_IMAGE (1 = el principal). */
       generator: number;
       provider: ImageProvider;
@@ -899,7 +962,6 @@ export class ImageGenerationService {
       images: RequestedImage[];
       slideIds: string[] | undefined;
       instruction: string | null;
-      parentAssetId: string | null;
       editedPrompt: string | undefined;
     },
   ): Promise<PublicationCardDto> {
@@ -924,9 +986,16 @@ export class ImageGenerationService {
       // F12: la imagen que se ajusta, bloqueada contra un borrado de
       // Biblioteca (`findForUse`, ver CardMediaService.selectImage). Antes que
       // la card, en el mismo orden que el borrado. Si ya se eliminó, se dice
-      // eso y no un error de llave foránea.
-      if (spec.parentAssetId && !(await this.assets.findForUse(tx, spec.parentAssetId))) {
-        throw new NotFoundException("No encontramos la imagen que quieres ajustar.");
+      // eso y no un error de llave foránea. PR C: con varias (una por slide),
+      // en orden fijo por id, para que dos pedidos no se crucen esperando
+      // cada uno el candado del otro.
+      const parents = [
+        ...new Set(spec.images.flatMap((i) => (i.parentAssetId ? [i.parentAssetId] : []))),
+      ].sort();
+      for (const parentId of parents) {
+        if (!(await this.assets.findForUse(tx, parentId))) {
+          throw new NotFoundException("No encontramos la imagen que quieres ajustar.");
+        }
       }
       const row = await this.cards.startImageJob(tx, cardId, job, spec.editedPrompt);
       if (!row) return null;
@@ -936,7 +1005,7 @@ export class ImageGenerationService {
           userId,
           cardId,
           batchId,
-          kind: spec.kind,
+          kind: spec.kind === "restyle" ? "edit" : spec.kind,
           providerSlot: String(spec.generator),
           provider: spec.provider.provider,
           model: spec.provider.modelName,
@@ -944,7 +1013,7 @@ export class ImageGenerationService {
           description: image.description,
           slideId: image.slideId,
           instruction: spec.instruction,
-          parentAssetId: spec.parentAssetId,
+          parentAssetId: image.parentAssetId ?? null,
           aspectRatio: spec.aspectRatio,
         })),
       );
@@ -1019,8 +1088,13 @@ export class ImageGenerationService {
     }
 
     const provider = this.providerFor(generatorOfSlot(pending[0]!.providerSlot));
-    const outcomes = await Promise.all(
-      pending.map((row) => this.generateOne(userId, row, provider, this.cardTarget(card, row))),
+    // PR C: «Aplicar a todo» va de 3 en 3 (RESTYLE_CONCURRENCY), no las 10 de
+    // golpe. Los demás trabajos siguen como siempre: todas a la vez.
+    const outcomes = await inPool(
+      pending.map(
+        (row) => () => this.generateOne(userId, row, provider, this.cardTarget(card, row)),
+      ),
+      current.kind === "restyle" ? RESTYLE_CONCURRENCY : pending.length,
     );
 
     const assetIds = outcomes.flatMap((o) => (o.status === "succeeded" ? [o.assetId] : []));
@@ -1042,6 +1116,17 @@ export class ImageGenerationService {
           ? "blocked"
           : "failed";
     const previous = card.imageJob as CardImageJob | null;
+    // PR C: los slides que no salieron conservan su imagen; la web los ofrece de nuevo.
+    const failedSlideIds =
+      current.kind === "restyle"
+        ? [
+            ...new Set(
+              pending.flatMap((row) =>
+                row.slideId && !placed.has(row.slideId) ? [row.slideId] : [],
+              ),
+            ),
+          ]
+        : [];
     await this.close(
       userId,
       card.id,
@@ -1055,6 +1140,7 @@ export class ImageGenerationService {
         // el chip de la card caía al default de la voz.
         ...(previous?.style ? { style: previous.style } : {}),
         ...(previous?.slideIds ? { slideIds: previous.slideIds } : {}),
+        ...(failedSlideIds.length > 0 ? { failedSlideIds } : {}),
         assetIds,
         startedAt: previous?.startedAt ?? new Date().toISOString(),
       },
@@ -1404,6 +1490,20 @@ function altFor(row: ImageGenerationRow, card: CardRow): string | undefined {
   return slide
     ? slide.imagePrompt
     : (content as CardContent & { imagePrompt?: string }).imagePrompt;
+}
+
+/** Corre las tareas con a lo más `size` a la vez; los resultados, en el orden de las tareas. */
+async function inPool<T>(tasks: (() => Promise<T>)[], size: number): Promise<T[]> {
+  const results = new Array<T>(tasks.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < tasks.length) {
+      const i = next++;
+      results[i] = await tasks[i]!();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(size, tasks.length)) }, worker));
+  return results;
 }
 
 function messageOf(error: unknown): string {

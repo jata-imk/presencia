@@ -4,6 +4,7 @@ import type {
   CardVersionDto,
   UpdateCardContentBody,
   EditCardImageBody,
+  RestyleCarouselBody,
   GenerateCardImageBody,
   CardStatus,
   PublicationCardDto,
@@ -212,6 +213,20 @@ export function editCardImage(
   body: EditCardImageBody,
 ): Promise<PublicationCardDto> {
   return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images/edit`, { method: "POST", body });
+}
+
+/**
+ * Pulido post-F12.7, PR C: «Aplicar a las N imágenes». Pasa el carrusel al
+ * estilo elegido conservando cada imagen. Devuelve la card generando.
+ */
+export function restyleCarousel(
+  cardId: string,
+  body: RestyleCarouselBody,
+): Promise<PublicationCardDto> {
+  return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images/restyle`, {
+    method: "POST",
+    body,
+  });
 }
 
 /** Todas las imágenes que tuvo la card, de la más vieja a la más nueva. */

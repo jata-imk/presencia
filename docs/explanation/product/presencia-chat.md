@@ -694,6 +694,17 @@ imagen grande arriba (en aspect ratio real de la red: 4:5 o
 - **Acciones de imagen siempre visibles en la card** (no
   escondidas en el panel): "🔄 Regenerar imagen", "🎨 Variar
   estilo", "➕ Agregar slide" (carrusel), "⬆️ Subir propia".
+- **Un estilo para todo el carrusel (pulido post-F12.7).** En el
+  panel, elegir otro estilo en el chip del carrusel ofrece
+  «Aplicar a las N imágenes · X% de tu mes». Cada slide con
+  imagen, también una foto subida o traída de Biblioteca, pasa a
+  ese estilo **conservando lo que se ve**: no se regenera desde
+  su prompt. Se cobra por imagen que sale, como generar. Van de
+  3 en 3: un carrusel de 4 tarda alrededor de un minuto. La
+  imagen anterior queda en las versiones del slide, y en
+  Biblioteca la nueva sale como versión de la anterior, no como
+  otra imagen. Si alguna no sale, conserva la suya, no se cobra,
+  y la barra ofrece «Reintentar las que faltan».
 - **Caption:** el texto debajo, formateado como se ve en el
   feed. Con conteo de caracteres (IG ~2,200).
 - **Hashtags:** bloque dedicado (IG vive de hashtags mucho más
