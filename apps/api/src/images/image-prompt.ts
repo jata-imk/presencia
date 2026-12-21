@@ -20,11 +20,11 @@ import { imageStyleDef, type ImageStyle } from "@presencia/shared";
 // perdería.
 
 /**
- * La imagen llega hasta las orillas, siempre. Hasta el pulido post-F12.7 el
+ * Una imagen nueva llega hasta las orillas. Hasta el pulido post-F12.7 el
  * encuadre seguro pedía «deja margen alrededor del sujeto», y Gemini lo leía
  * como un paspartú: 3 de los 4 ejemplos de Ilustración salieron con un marco
- * claro alrededor de la escena. Va también en las ediciones: una foto del
- * creator no debe volver enmarcada. «Que no se pidan», por la misma razón que
+ * claro alrededor de la escena. En las ediciones va otra (EDIT_NO_NEW_FRAME):
+ * no agregar marcos, sin quitar el que ya traiga la foto. «Que no se pidan», por la misma razón que
  * el texto (abajo): si el creator pide un marco, la cola no se lo niega.
  */
 export const FULL_BLEED =
@@ -130,6 +130,10 @@ export function composeStyleConvertPrompt(style: ImageStyle): string {
   ].join("\n\n");
 }
 
+/** En una edición: el marco que ya trae la imagen se conserva; uno nuevo, no. */
+export const EDIT_NO_NEW_FRAME =
+  "No agregues marcos, bordes, paspartú ni márgenes de color que la instrucción no pida.";
+
 /**
  * El prompt de una edición ("más cálida"). Va con la imagen elegida como
  * referencia, y lo que más importa es lo que NO se pide: sin esa cola, los
@@ -138,12 +142,14 @@ export function composeStyleConvertPrompt(style: ImageStyle): string {
  * ella, Gemini conservó composición y rostro). No lleva estilo: el de la
  * imagen de partida es el que se conserva. Tampoco SUBJECT_SAFE: pedir el
  * sujeto «hacia el centro» invita a reencuadrar la foto que se está editando.
+ * Ni FULL_BLEED entero: «el fondo llega hasta las orillas» le quitaría el borde
+ * a una polaroid o a un diseño que ya lo trae. Solo se pide no AGREGAR marcos.
  */
 export function composeEditPrompt(instruction: string): string {
   return [
     instruction.trim(),
     "Conserva todo lo que no se pidió cambiar: la composición, el encuadre y el sujeto.",
     "No agregues texto, letras ni logotipos que la instrucción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía.",
-    FULL_BLEED,
+    EDIT_NO_NEW_FRAME,
   ].join("\n\n");
 }

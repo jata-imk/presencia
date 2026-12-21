@@ -38,6 +38,7 @@ import {
   composeImagePrompt,
   composeInspiredPrompt,
   composeStyleConvertPrompt,
+  EDIT_NO_NEW_FRAME,
   FULL_BLEED,
   ONLY_REQUESTED_TEXT,
   STYLE_LEAD,
@@ -2464,7 +2465,9 @@ describe("composeEditPrompt", () => {
     const prompt = composeEditPrompt("Ponle un letrero que diga «Abierto»");
     expect(prompt).toContain("que la instrucción no pida");
     expect(prompt).not.toMatch(/Sin texto/);
-    expect(prompt).toContain(FULL_BLEED);
+    // No agrega marcos, pero tampoco quita el que la foto ya traiga (una polaroid).
+    expect(prompt).toContain(EDIT_NO_NEW_FRAME);
+    expect(prompt).not.toContain(FULL_BLEED);
     // «Hacia el centro» invitaría a mover el sujeto de la foto que se edita.
     expect(prompt).not.toContain(SUBJECT_SAFE);
   });
