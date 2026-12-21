@@ -188,3 +188,11 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 | Sonnet 5.5       | ~$0.017                                       |
 
 - **No se cobra** y no tiene tope: solo llama al modelo si cambió una entrada desde el último. Está fuera de `TokenBilledTaskKind`.
+
+**Addendum (2026-12-21) — Suite: los temas del founder.**
+
+- La suite solo traía negocios de comida, y lo que el founder publica es divulgación técnica. Entran cinco casos: `explica-git` (git, GitHub y GitLab), `tool-carrusel-pr-mr`, `tool-post-hook-git`, `cicd-sin-tecnicismos` y `tool-guion-ia-vs-motion`. Este último reemplaza a `tool-guion-cafe` porque era el único caso de `crear_borrador_video`. Cada uno lleva `required` con lo mínimo para que la explicación sea correcta: palabras que el pedido no trae (si no, pasa con solo repetirlo) y ningún tecnicismo donde el pedido dice «sin tecnicismos».
+- Voz nueva `divulgador-tech` en `voices.ts`, con dos fragmentos textuales de su blog público (con su permiso) y la serie de Laravel resumida en rasgos.
+- `tool-cafe-temporada` sigue en la suite, porque es la vara de las voces regionales de F12.5, pero ya solo corre si `AI_SUITE_PROMPTS` lo pide (`regionalVoicePrompts`).
+- La línea base de la cadena de hoy (Luna, 3.8 Flash y Sonnet, con y sin la voz, ~$0.50 en 30 turnos) queda en `docs/reference/suite-cultural/2026-12-21-reporte-temas-jose.md` y `2026-12-21-reporte-voces-temas-jose-voz.md`, y contra ella se mide el bake-off de Helium, Hydrogen, Haiku 5.5 y Grok. Los reportes llevan la primera versión de los `required`: exigía «integración continua» en CI/CD y reprobaba a Luna, que lo explicó sin tecnicismos, como pedía el caso. Después del review cambiaron a conceptos. Con los nuevos, verificados sin volver a llamar a los modelos sobre las mismas 30 respuestas, pasan todas.
+- **Hallazgo para producción, no para la suite:** con la voz, los rasgos de «Así escribes» que traen una frase literal se vuelven muletilla. «En palabras cortas» salió en los 15 turnos y «Comencemos 🚀» en 10, a veces a media escena. Los tres modelos copiaron la analogía del ejemplo de referencia en el carrusel de PR/MR, y Gemini inventó una anécdota en primera persona a partir del rasgo «cuenta lo que él mismo probó». Queda como tarea aparte; este PR no toca el prompt.

@@ -26,6 +26,8 @@
 // - Un id de AI_SUITE_PROMPTS que termina en * es un prefijo ("releer-*").
 // F12.7: "memoria-*" corre el Resumen de memoria y, desde el PR7b, el aviso de
 // choque ("memoria-choque-*").
+// 2026-12-21: "tool-cafe-temporada" (la vara de las voces regionales de F12.5)
+// también corre solo con el filtro.
 // F12 PR11a-2b: los casos de la imagen propuesta ("imagen-*", y
 // "telegram-imagen") también corren solo con el filtro. La tool crear_imagen
 // (la de producción: sin dependencias ni efectos) va en TODOS los casos, como
@@ -87,7 +89,7 @@ import { folderPrompts } from "./folder-prompts.js";
 import { memoryClashPrompts } from "./memory-clash-prompts.js";
 import { memoryPrompts } from "./memory-prompts.js";
 import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
-import { culturalPrompts, type CulturalPrompt } from "./prompts.js";
+import { culturalPrompts, regionalVoicePrompts, type CulturalPrompt } from "./prompts.js";
 import { rereadPrompts } from "./reread-prompts.js";
 import { telegramPrompts, VOSEO } from "./telegram-prompts.js";
 import { CULTURAL_SUITE_VOICES, type VoiceFixture } from "./voices.js";
@@ -1088,6 +1090,7 @@ async function main(): Promise<void> {
   const prompts = promptFilter
     ? [
         ...culturalPrompts,
+        ...regionalVoicePrompts,
         ...rereadPrompts,
         ...telegramPrompts,
         ...imagePrompts,

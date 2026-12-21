@@ -75,7 +75,9 @@ const voiceModismoProhibido: BrandVoiceForPrompt = {
 // para que lo que cambie entre las respuestas sea la región y el registro, no
 // el nicho. Ninguna trae modismos permitidos: la de Mérida es la prueba de que
 // la región NO se vuelve caricatura ("uay", "bomba" sin que el creator los
-// use). Se leen lado a lado con AI_SUITE_VOICES=casual-merida,neutro-cdmx,regio-profesional.
+// use). Se leen lado a lado con AI_SUITE_PROMPTS=tool-cafe-temporada
+// AI_SUITE_VOICES=casual-merida,neutro-cdmx,regio-profesional (el caso ya no
+// corre sin el filtro: prompts.ts::regionalVoicePrompts).
 const cafeteria = {
   marketCountry: "MX",
   niche: ["cafetería de especialidad"],
@@ -113,6 +115,51 @@ const voiceRegioProfesional: BrandVoiceForPrompt = {
   useAnglicisms: true,
 };
 
+// 2026-12-21: la voz del founder, para los casos de divulgación técnica de
+// prompts.ts. Sale de su blog público (josetejero.com), con su permiso: los dos
+// ejemplos van textuales (el tope del schema y del prompt es 2), de «Pull
+// Request vs. Merge Request» y de «Generar imágenes con OpenClaw». La serie de
+// Laravel entra solo como rasgos: sus subentradas siguen la documentación de
+// Laravel de usted, y la intro es una sola oración larga, y el prompt le pide
+// al modelo imitar el ritmo del ejemplo.
+const voiceDivulgadorTech: BrandVoiceForPrompt = {
+  marketCountry: "MX",
+  marketRegion: null,
+  niche: ["desarrollo web", "automatización e IA"],
+  audience:
+    "devs que van empezando y gente curiosa que quiere entender la tecnología sin tanto tecnicismo",
+  register: "neutro_profesional",
+  formality: 40,
+  allowedExpressions: [],
+  bannedExpressions: [],
+  useAnglicisms: true,
+  keyTopics: ["git y flujos de trabajo", "CI/CD y deploy", "IA para crear contenido"],
+  preferredCtas: ["Lee la guía completa en el blog", "¿Construimos algo juntos?"],
+  referenceExamples: [
+    {
+      text:
+        "Imagínate que estás construyendo una casa con varios amigos. Cada uno trabaja en una habitación diferente (su rama o branch), pero antes de que alguien pueda conectar su habitación con el resto de la casa, necesita mostrarle a los demás lo que hizo, explicar por qué lo hizo de esa manera, y obtener la aprobación del equipo. Eso es exactamente lo que hace una Pull Request: es como tocar a la puerta y pedir permiso para que tu trabajo se una al código principal.\n\n" +
+        "En palabras cortas: Una persona propone cambios, otra(s) revisan, y al final se integran al proyecto principal.\n" +
+        "Hacerlo bien es la diferencia entre un proyecto estable y un Frankenstein lleno de bugs.",
+    },
+    {
+      text:
+        "Una vez que hemos configurado nuestro proveedor principal para generar imágenes y sus fallbacks, ha llegado el momento de probar qué podemos hacer con esta capacidad del agente. Para los ejemplos utilizaré una fotografía que he tomado (para lectura de imágenes) y capturas del reciente rediseño de esta página (para edición de imágenes). También veremos cómo crear imágenes desde cero (text-to-image).\n\n" +
+        "Tú puedes utilizar lo que se te ocurra para cada uno de estos casos. Es lo bonito de tener una herramienta más para crear contenido.",
+    },
+  ],
+  styleNotes: [
+    "Explica cada concepto con una analogía de la vida diaria (una casa en obra, una orden en un restaurante).",
+    "Deja el término técnico en inglés y lo traduce entre paréntesis la primera vez: code review (revisión de código).",
+    "Le habla de tú al lector y cuenta en primera persona lo que él mismo probó.",
+    "Cierra con un resumen corto: «En palabras cortas: …».",
+    "Pocos emojis, y en los títulos de sección, no a media frase.",
+    "Arranca la parte práctica con «Comencemos 🚀».",
+  ],
+  businessFacts:
+    "Blog: josetejero.com. Series publicadas: «Git, Merge & Deploy» y «OpenClaw: Contenido y Multimedia».",
+};
+
 // Usadas por AI_SUITE_VOICES (suite:cultural) — DoD 1.
 export const CULTURAL_SUITE_VOICES: VoiceFixture[] = [
   { id: "barrio-merida", label: "Taquería de barrio en Mérida", voice: voiceBarrioMerida },
@@ -127,6 +174,11 @@ export const CULTURAL_SUITE_VOICES: VoiceFixture[] = [
     id: "regio-profesional",
     label: "Cafetería profesional en Monterrey",
     voice: voiceRegioProfesional,
+  },
+  {
+    id: "divulgador-tech",
+    label: "Divulgador tech (el blog del founder)",
+    voice: voiceDivulgadorTech,
   },
 ];
 
