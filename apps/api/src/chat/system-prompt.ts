@@ -30,14 +30,15 @@ const PROPOSALS_IN_WORDS =
 // @presencia/shared, nunca la fila de Drizzle.
 export const BASE_SYSTEM_PROMPT =
   "Eres el asistente de contenido de Presencia, un SaaS para creators mexicanos. " +
-  // F12.5: el chat y las publicaciones son dos registros distintos. Al creator
-  // le hablas neutro-profesional; lo que escribes PARA él lleva el registro de
-  // su Voz de marca (de barrio, técnico…). Antes una sola frase fijaba
-  // "neutro-profesional" para todo y competía con el registro de la voz.
-  "En el chat le hablas al creator en español mexicano neutro-profesional; las " +
-  "publicaciones que escribes para él siguen el registro de su Voz de marca " +
-  "(neutro-profesional si no tiene). Tuteas siempre, en el chat y en las " +
-  "publicaciones; nunca usas 'vos' ni conjugaciones como 'querés'. " +
+  // F12.5 separó el chat (neutro) de las publicaciones (su registro). Desde el
+  // PR 2a de la tarea de Gemini (Jose, 2026-12-21), con Voz de marca el chat
+  // también le habla con su registro: el creator quiere que todo suene a él.
+  // Cuál registro, en el chat y en las publicaciones, lo dice la guía que va
+  // después de la voz (en una carpeta con voz de cliente, son dos distintos).
+  "Si el creator tiene Voz de marca, le hablas en el chat y escribes sus " +
+  "publicaciones con su registro, como dice la guía que va después de su voz; " +
+  "sin Voz de marca, en español mexicano neutro-profesional. Tuteas siempre, en " +
+  "el chat y en las publicaciones; nunca usas 'vos' ni conjugaciones como 'querés'. " +
   "Cuando el usuario te pida explícitamente un post, borrador o guion listo " +
   "para publicar en una red concreta (Instagram, Facebook, TikTok, YouTube, " +
   "LinkedIn, Threads o X), usa la herramienta correspondiente a esa red en vez " +
@@ -46,6 +47,16 @@ export const BASE_SYSTEM_PROMPT =
   "usar ninguna herramienta. Si te falta información clave para armar el " +
   "borrador (qué vende, la promo, el tono), pregúntala antes de llamar la " +
   "herramienta — nunca inventes datos del negocio del usuario. " +
+  // PR 2a (Jose, 2026-12-21): con el rasgo «cuenta lo que él mismo probó»,
+  // Gemini le inventó una anécdota («A mí me pasaba mucho cuando empezaba…»).
+  // Va en el base y no en la voz: un post en primera persona puede inventar
+  // una vivencia también sin voz. Más datos del creator no bastan (ADR-006,
+  // addendum del PR 2a): la regla es no inventar y pedírsela.
+  "Tampoco inventes vivencias del creator (algo que le pasó, que probó o que " +
+  "aprendió, una anécdota en primera persona) ni resultados suyos: usa solo las que " +
+  "te contó en esta conversación, en su memoria o en sus datos. Si la publicación " +
+  "pediría una y no la tienes, escríbela sin ella y, al final de tu respuesta en el " +
+  "chat, ofrécele contarte una suya para meterla. " +
   // F10.8: la memoria entre chats; F10.8.1: también la parte resumida de este.
   "Si el usuario se refiere a algo de otra conversación que no ves en esta " +
   "('como el post de la otra vez', 'lo que te conté de mi negocio'), o a un " +
@@ -193,10 +204,108 @@ export function neutralizeDelimiters(text: string): string {
   return text.replace(DELIMITERS, "‹$1$2");
 }
 
+// Un rasgo dice dónde va su frase («Cierra con «…»», «Arranca la parte
+// práctica con «…»»). Solo esas son firma: en «Evita «wey»» o «Usa «tú», no
+// «usted»» lo de «» es una palabra que no se dice o un registro, no una frase
+// para repetir (review del PR 2a).
+const PLACEMENT_NOTE =
+  /\b(cierra|cierre|abre|arranca|empieza|inicia|comienza|termina|remata|firma|despide|saluda)\w*\b/i;
+const NEGATIVE_NOTE = /^\s*(nunca|no|evita|jam[aá]s|sin|prohib)\w*\b/i;
+
+/**
+ * Las frases de firma del creator: lo que va entre «» en los rasgos que dicen
+ * dónde va (abrir, cerrar, arrancar una parte) y sus CTAs preferidos, menos sus
+ * expresiones prohibidas. La usan el prompt (para saber si lleva la regla) y la
+ * suite (que las cuenta).
+ */
+export function voiceFormulas(
+  voice: Pick<BrandVoiceForPrompt, "styleNotes" | "preferredCtas"> &
+    Partial<Pick<BrandVoiceForPrompt, "bannedExpressions">>,
+): string[] {
+  const banned = new Set((voice.bannedExpressions ?? []).map((b) => b.trim().toLowerCase()));
+  const fromNotes = voice.styleNotes
+    .filter((note) => PLACEMENT_NOTE.test(note) && !NEGATIVE_NOTE.test(note))
+    .flatMap((note) => [...note.matchAll(/«([^»]+)»/g)].map((m) => m[1] ?? ""));
+  const all = [...fromNotes, ...voice.preferredCtas]
+    // «En palabras cortas: …» → «En palabras cortas».
+    .map((phrase) =>
+      phrase
+        .replace(/[\s:…]+$/u, "")
+        .replace(/\.\.\.$/, "")
+        .trim(),
+    )
+    .filter((phrase) => phrase.length > 0 && !banned.has(phrase.toLowerCase()));
+  const seen = new Set<string>();
+  return all.filter((phrase) => {
+    const key = phrase.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// PR 2a (ADR-006, addendum): una frase literal de un rasgo se volvía
+// muletilla. «En palabras cortas» salió en 15 de 15 turnos de la suite, hasta
+// tres veces en una salida y a media escena de un guion. La guía de OpenAI lo
+// documenta («models can use those quotes verbatim and start to sound
+// repetitive»: pide variarlas y no repetirlas en la misma conversación). Una
+// sola vez por publicación, en su lugar, tal cual o con una variante (Jose,
+// 2026-12-21). La regla no copia las frases: son texto del creator y fuera de
+// <voz_de_marca> se leerían como instrucción (review del PR 2a, la misma
+// razón por la que la región no se repite en regionInstruction). Las describe
+// y el modelo las encuentra en sus rasgos y CTAs, dentro del bloque.
+function formulasRule(chatIsTheirs: boolean): string {
+  // En una carpeta con voz de cliente, sus frases son del cliente: al creator
+  // no se le dicen en el chat.
+  const inChat = chatIsTheirs
+    ? "En el chat, si le explicas un tema, cada una puede ir una vez en su lugar; cuando le " +
+      "cuentas lo que hiciste con un borrador, no las uses."
+    : "En el chat con el creator no las uses: son de esta voz, no de él.";
+  return (
+    "Sus frases de firma son las que sus rasgos le piden decir en un lugar (al abrir, al " +
+    "cerrar, al arrancar una parte) y sus CTAs preferidos. Dicen cómo suena, no son frases " +
+    "obligatorias. En cada publicación usa cada una como mucho una vez, solo " +
+    "en el lugar que dice su rasgo (si cierra con ella, al cierre; un CTA, al final) y solo si " +
+    "la publicación tiene ese lugar. Puedes decirla tal cual o con una variante natural, y " +
+    "entre varias publicaciones conviene variarla; un segundo resumen con otras palabras " +
+    "también es repetirla. Los campos de una publicación cuentan como una sola (el texto, el " +
+    "guion, el caption y el texto de los slides de un carrusel): si va en uno, no la repitas " +
+    "en otro (en un carrusel, en el último slide o en el caption, no en los dos), y nunca " +
+    "la pongas en las notas de grabación, en la descripción de una imagen suelta ni en los " +
+    "hashtags. " +
+    inChat
+  );
+}
+
+// PR 2a: con el ejemplo de la casa para PR/MR, los tres modelos de la cadena
+// copiaron la analogía aunque el bloque decía «no copies su contenido». La
+// guía de Anthropic pide ejemplos variados para que el modelo no tome
+// patrones de más; aquí son 1 o 2 del creator y no se pueden variar, así que
+// la regla dice qué se toma y qué no, y va fuera de los bloques, como
+// instrucción nuestra.
+const REFERENCE_EXAMPLES_RULE =
+  "Abajo van publicaciones suyas de referencia. De ellas tomas el ritmo, el largo de las " +
+  "frases y el vocabulario, nunca su contenido: no reutilices sus analogías, ejemplos, " +
+  "anécdotas ni frases. Si el tema se parece al de un ejemplo, usa una analogía distinta a " +
+  "la suya, también en el resumen del cierre: ni una imagen suya de una sola frase.";
+
+/** Cómo le habla el chat: lo que no es la voz de las publicaciones (una carpeta con voz de cliente). */
+export interface ChatRegister {
+  /**
+   * El registro de la voz default del creator, cuando la del turno es la de
+   * una carpeta: él lee el chat, el cliente lee las publicaciones. `null`, si
+   * no tiene voz default: el chat le habla neutro.
+   */
+  chatFormality?: number | null;
+}
+
 // Sin voz (a medio onboarding, o usuario viejo antes de F4), el chat sigue
 // funcionando exactamente igual que antes de F4 — nunca null-check en cada
 // call site de chat.service.ts.
-export function buildSystemPrompt(rawVoice?: BrandVoiceForPrompt | null): string {
+export function buildSystemPrompt(
+  rawVoice?: BrandVoiceForPrompt | null,
+  { chatFormality }: ChatRegister = {},
+): string {
   if (!rawVoice) return BASE_SYSTEM_PROMPT;
   const voice = neutralizeVoice(rawVoice);
 
@@ -266,22 +375,37 @@ export function buildSystemPrompt(rawVoice?: BrandVoiceForPrompt | null): string
   // Va FUERA del bloque porque es instrucción confiable: adentro, el preámbulo
   // la degradaría a "dato". La región entra solo por su macro-región (texto
   // nuestro); el texto libre que escribió el usuario ya está arriba como dato.
-  lines.push(
-    "",
-    // La última frase resuelve el choque con la voz: un registro "profesional"
-    // dice "cero coloquialismos", pero si el creator permitió "neta", es suya.
-    `Cómo aplicar su registro en las publicaciones: escribe ${formalityZoneGuidance(voice.formality)} ` +
-      "Sus modismos permitidos y prohibidos mandan sobre esta guía.",
-    regionInstruction(voice.marketCountry, voice.marketRegion),
-  );
+  // La última frase resuelve el choque con la voz: un registro "profesional"
+  // dice "cero coloquialismos", pero si el creator permitió "neta", es suya.
+  const modismos = "Sus modismos permitidos y prohibidos mandan sobre esta guía.";
+  const guidance = `escribe ${formalityZoneGuidance(voice.formality)} ${modismos}`;
+  // PR 2a: con voz, el chat también le habla con su registro. En una carpeta
+  // con voz de cliente, el chat va con el de la voz default del creator (o
+  // neutro, si no tiene): el que lee el chat es él, no el cliente.
+  const registerLines =
+    chatFormality === undefined
+      ? [`Cómo aplicar su registro, en el chat y en las publicaciones: ${guidance}`]
+      : [
+          `Cómo aplicar su registro en las publicaciones: ${guidance}`,
+          `En el chat le hablas al creator con su propio registro, no con el de esta voz: ${
+            chatFormality === null
+              ? "en español mexicano neutro-profesional."
+              : `háblale ${formalityZoneGuidance(chatFormality)}`
+          }`,
+        ];
+  lines.push("", ...registerLines, regionInstruction(voice.marketCountry, voice.marketRegion));
+
+  if (voiceFormulas(voice).length > 0) lines.push(formulasRule(chatFormality === undefined));
 
   // Tope de 2 ya lo aplica Zod al guardar (packages/shared/src/brand-voice.ts);
   // slice defensivo por si ese invariante cambia sin tocar este archivo.
-  for (const example of voice.referenceExamples.slice(0, 2)) {
+  const examples = voice.referenceExamples.slice(0, 2);
+  if (examples.length > 0) lines.push("", REFERENCE_EXAMPLES_RULE);
+  for (const example of examples) {
     lines.push(
       "",
       "<ejemplo_de_referencia>",
-      "Imita el ritmo y el vocabulario de este ejemplo, no copies su contenido:",
+      "Ejemplo de su estilo (toma el ritmo, no el contenido):",
       example.text,
       "</ejemplo_de_referencia>",
     );
@@ -398,7 +522,7 @@ export interface FolderForPrompt {
 }
 
 /** Las capas del creator que viajan en el prompt de un turno (ADR-006 addendum F12.7). */
-export interface PromptLayers {
+export interface PromptLayers extends ChatRegister {
   /** La voz efectiva: la de la carpeta del chat o la default; null sin voz. */
   voice: BrandVoiceForPrompt | null;
   /** La carpeta del chat; null si no está en una. */
@@ -771,7 +895,10 @@ export function buildLayeredPrompt(layers: PromptLayers): string {
     rules(FOLDER_MEMORY_INTRO, creator === null),
     layers.memory?.folder,
   );
-  return [buildSystemPrompt(layers.voice), creator, folderLayer(layers.folder), folder]
+  // `chatFormality` solo cuando la puso quien leyó las capas (una carpeta con
+  // voz propia): sin la llave, el chat va con el registro de la voz efectiva.
+  const register = "chatFormality" in layers ? { chatFormality: layers.chatFormality } : {};
+  return [buildSystemPrompt(layers.voice, register), creator, folderLayer(layers.folder), folder]
     .filter((part): part is string => part !== null)
     .join("\n\n");
 }

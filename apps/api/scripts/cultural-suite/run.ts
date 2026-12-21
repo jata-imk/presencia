@@ -24,6 +24,8 @@
 //   mide en conjunto, no en una sola corrida.
 // - AI_SUITE_REPORT_SUFFIX="-releer" se agrega al nombre del reporte.
 // - Un id de AI_SUITE_PROMPTS que termina en * es un prefijo ("releer-*").
+// - AI_SUITE_MEMORY_FROM=dev@presencia.local: la memoria real de esa cuenta
+//   en los casos que no traen la suya (dev-memory.ts; necesita la base).
 // F12.7: "memoria-*" corre el Resumen de memoria y, desde el PR7b, el aviso de
 // choque ("memoria-choque-*").
 // 2026-12-21: "tool-cafe-temporada" (la vara de las voces regionales de F12.5)
@@ -36,6 +38,8 @@
 // F12 PR11b: la tool lleva un generador de mentira para la directa (anota y
 // contesta "arrancó", o lo que pida `directFake`), y lee la cita del texto
 // del caso como el chat lee el último mensaje del creator.
+// PR 2a de la tarea de Gemini (ADR-006): cada corrida cuenta las frases de
+// firma de más, las copias del ejemplo y las vivencias (voice-checks.ts).
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { stepCountIs, streamText, tool, type ModelMessage, type ToolSet, type UIMessage } from "ai";
@@ -71,6 +75,7 @@ import {
   assembleSystemPrompt,
   memoryRef,
   offersMemoryUpdate,
+  type MemoryForPrompt,
 } from "../../src/chat/system-prompt.js";
 import { buildUpdateMemoryTool, previousReplyText } from "../../src/chat/memory-update.tool.js";
 import {
@@ -92,7 +97,9 @@ import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
 import { culturalPrompts, regionalVoicePrompts, type CulturalPrompt } from "./prompts.js";
 import { rereadPrompts } from "./reread-prompts.js";
 import { telegramPrompts, VOSEO } from "./telegram-prompts.js";
-import { CULTURAL_SUITE_VOICES, type VoiceFixture } from "./voices.js";
+import { COPY_MARKERS, CULTURAL_SUITE_VOICES, type VoiceFixture } from "./voices.js";
+import { voiceChecks, voiceLines, type VoiceVerdict } from "./voice-checks.js";
+import { devMemory } from "./dev-memory.js";
 import { suiteReadLinkTools } from "./web-pages.js";
 import { suiteWebSearchTools } from "./web-search.js";
 import { registrarGasto, splitModelId } from "../gasto-local.js";
@@ -996,8 +1003,11 @@ function suiteImageTool(
 function suiteUpdateMemoryTool(
   prompt: CulturalPrompt,
   history: UIMessage[] | undefined,
+  /** AI_SUITE_MEMORY_FROM: la de la cuenta, si el caso no trae la suya. */
+  accountMemory?: MemoryForPrompt,
 ): () => ToolSet {
-  const { memory, folder } = prompt;
+  const { folder } = prompt;
+  const memory = prompt.memory ?? accountMemory;
   if (!memory || !offersMemoryUpdate({ memory, folder: folder ?? null })) return () => ({});
   const has = (entries: typeof memory.creator, ref: string) =>
     entries.some((entry) => memoryRef(entry.id) === ref);
@@ -1113,6 +1123,13 @@ async function main(): Promise<void> {
     );
   }
 
+  // PR 2a: AI_SUITE_MEMORY_FROM=dev@presencia.local pone la memoria real de esa
+  // cuenta en los casos que no traen la suya (dev-memory.ts).
+  const memoryFrom = process.env.AI_SUITE_MEMORY_FROM?.trim();
+  const accountMemory = memoryFrom ? await devMemory(memoryFrom) : undefined;
+  if (accountMemory) {
+    console.log(`▶ Memoria de ${memoryFrom}: ${String(accountMemory.creator.length)} entradas.`);
+  }
   const delayRaw = Number(process.env.AI_SUITE_DELAY_MS ?? 10_000);
   const delayMs = Number.isFinite(delayRaw) && delayRaw >= 0 ? delayRaw : 10_000;
   if (delayMs !== delayRaw) {
@@ -1153,6 +1170,11 @@ async function main(): Promise<void> {
         ? `, ensamblado por voz de marca (\`buildSystemPrompt\`).`
         : `, sin voz de marca (\`buildSystemPrompt(null)\` === prompt base).`),
     `Modelos: ${models.map((m) => `\`${m}\``).join(", ")}.`,
+    ...(accountMemory
+      ? [
+          `Memoria: la de \`${memoryFrom ?? ""}\` (${String(accountMemory.creator.length)} entradas), en los casos que no traen la suya.`,
+        ]
+      : []),
     ...(chainMode
       ? [
           `Modo cadena (F10.11): cada corrida pasa por la cadena del chat con su respaldo; caída fingida: \`${process.env.AI_FALLBACK_SIMULATE ?? "ninguna"}\`.`,
@@ -1206,6 +1228,8 @@ async function main(): Promise<void> {
 
   // F12 PR11a-2b: cada corrida de un caso que mide la imagen, para su tabla.
   const imageRuns: { model: string; error: boolean; verdict: ImageVerdict }[] = [];
+  // PR 2a (ADR-006): frases de firma de más, copias del ejemplo y vivencias.
+  const voiceRuns: { model: string; voice: string | null; verdict: VoiceVerdict }[] = [];
 
   for (const prompt of prompts) {
     console.log(`\n▶ ${prompt.id}`);
@@ -1242,7 +1266,7 @@ async function main(): Promise<void> {
       input = built.input;
       const { caseTools: builtTools } = built;
       const { folderFiles } = prompt;
-      const updateMemory = suiteUpdateMemoryTool(prompt, built.history);
+      const updateMemory = suiteUpdateMemoryTool(prompt, built.history, accountMemory);
       caseTools = () => ({
         ...builtTools?.(),
         ...(folderFiles ? suiteFolderFileTools(folderFiles) : {}),
@@ -1276,7 +1300,8 @@ async function main(): Promise<void> {
             voice: voiceFixture?.voice ?? null,
             folder: prompt.folder ?? null,
             folderFiles: suiteFolderIndex(prompt.folderFiles ?? []),
-            memory: prompt.memory,
+            memory: prompt.memory ?? accountMemory,
+            ...(prompt.chatFormality !== undefined ? { chatFormality: prompt.chatFormality } : {}),
           },
           forceWeb ? "web" : (prompt.channel ?? "web"),
           todayInstruction(SUITE_TODAY, "America/Merida"),
@@ -1310,6 +1335,22 @@ async function main(): Promise<void> {
             prompt.expectsReread !== undefined || prompt.expected || prompt.forbiddenInCards;
           const verdict = measured ? rereadVerdict(result, prompt) : null;
           appendResultLines(lines, result, prompt, verdict);
+          if (!result.error) {
+            const voiceVerdict = voiceChecks(
+              {
+                text: result.text,
+                cards: result.toolAttempts.filter((a) => !NON_CARD_TOOLS.has(a.toolName)),
+              },
+              voiceFixture?.voice ?? null,
+              voiceFixture ? (COPY_MARKERS[voiceFixture.id] ?? []) : [],
+            );
+            lines.push(...voiceLines(voiceVerdict, Boolean(voiceFixture)));
+            voiceRuns.push({
+              model: chainMode ? result.ranModel : modelId,
+              voice: voiceFixture?.id ?? null,
+              verdict: voiceVerdict,
+            });
+          }
           if (prompt.channel) {
             const tg = telegramVerdict(result, prompt);
             if (!result.error) appendTelegramLines(lines, tg, prompt);
@@ -1363,6 +1404,7 @@ async function main(): Promise<void> {
     ...rereadTable(rereadRuns),
     ...telegramTable(telegramRuns),
     ...imageTable(imageRuns),
+    ...voiceTable(voiceRuns),
     "## Veredicto (juicio humano)",
     "",
     "| Modelo | Registro cultural (1-5) | Tool calling | Notas |",
@@ -1387,6 +1429,44 @@ async function main(): Promise<void> {
   }
   await writeFile(outFile, lines.join("\n"), "utf8");
   console.log(`\n✔ Reporte: ${path.relative(repoRoot, outFile)}`);
+}
+
+/**
+ * PR 2a (ADR-006): la vara de la voz, por modelo y voz. «Frases de más» cuenta
+ * cada lugar donde sobró una (repetida, en un campo auxiliar, en el chat junto
+ * a la card); las vivencias son avisos que se leen.
+ */
+function voiceTable(
+  runs: readonly { model: string; voice: string | null; verdict: VoiceVerdict }[],
+): string[] {
+  if (runs.length === 0) return [];
+  const groups = new Map<string, VoiceVerdict[]>();
+  for (const run of runs) {
+    const key = `${run.model}|${run.voice ?? "sin voz"}`;
+    groups.set(key, [...(groups.get(key) ?? []), run.verdict]);
+  }
+  return [
+    "## La voz: frases de firma, copias y vivencias",
+    "",
+    "Frases de más: cada lugar donde sobró una frase de firma (repetida en una publicación, en un campo auxiliar o en el chat junto a la card). Copias: turnos con un marcador del ejemplo de referencia. Vivencias: turnos con primera persona en pasado, a leer.",
+    "",
+    "| Modelo | Voz | Turnos | Frases de más (turnos) | Apariciones por frase | Copias | Vivencias |",
+    "| ------ | --- | ------ | ---------------------- | --------------------- | ------ | --------- |",
+    ...[...groups].map(([key, verdicts]) => {
+      const [model, voice] = key.split("|");
+      const totals: Record<string, number> = {};
+      for (const v of verdicts)
+        for (const [f, n] of Object.entries(v.totals)) totals[f] = (totals[f] ?? 0) + n;
+      const issues = verdicts.reduce((sum, v) => sum + v.issues.length, 0);
+      const withIssue = verdicts.filter((v) => v.issues.length > 0).length;
+      const perPhrase =
+        Object.entries(totals)
+          .map(([f, n]) => `«${f}» ${String(n)}`)
+          .join(", ") || "—";
+      return `| \`${model ?? ""}\` | ${voice ?? ""} | ${String(verdicts.length)} | ${String(issues)} (${String(withIssue)}) | ${perPhrase} | ${String(verdicts.filter((v) => v.copies.length > 0).length)} | ${String(verdicts.filter((v) => v.anecdotes.length > 0).length)} |`;
+    }),
+    "",
+  ];
 }
 
 main().catch((error: unknown) => {

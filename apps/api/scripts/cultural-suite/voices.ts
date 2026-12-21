@@ -182,6 +182,23 @@ export const CULTURAL_SUITE_VOICES: VoiceFixture[] = [
   },
 ];
 
+// PR 2a (ADR-006): lo propio de los ejemplos de referencia de cada voz, para
+// contar si un modelo copió su contenido en vez de tomar el ritmo
+// (voice-checks.ts). Frases y no palabras sueltas: «cerrar la puerta de tu
+// casa» es otra analogía, «construyendo una casa» es la del ejemplo.
+export const COPY_MARKERS: Record<string, readonly string[]> = {
+  "divulgador-tech": [
+    "construyendo una casa",
+    "casa en obra",
+    "casa en construccion",
+    "remodelando una casa",
+    "habitacion",
+    "tocar a la puerta",
+    "tocar la puerta",
+    "frankenstein",
+  ],
+};
+
 // Usada por suite:voz-prohibida — DoD 2.
 export const PROHIBITED_WORD_VOICE: VoiceFixture = {
   id: "modismo-prohibido",

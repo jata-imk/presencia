@@ -46,6 +46,25 @@ export const cafeLaCeiba = {
     "de 7 a 21. Cierra cada publicación con #CaféLaCeiba.",
 };
 
+/**
+ * PR 2a: la voz propia de la carpeta de Café La Ceiba, formal y con su frase
+ * de cierre. Con ella salen las publicaciones; al CM, el chat le habla con la
+ * suya (`chatFormality` 35, la de `voiceAgenciaMerida`).
+ */
+const voiceCafeLaCeiba: BrandVoiceForPrompt = {
+  ...voiceAgenciaMerida,
+  niche: ["cafetería de especialidad"],
+  audience: "vecinos de Santa Ana y turistas que buscan buen café",
+  register: "profesional",
+  formality: 80,
+  useAnglicisms: false,
+  keyTopics: ["café de especialidad", "bebidas de temporada"],
+  preferredCtas: [],
+  styleNotes: ["Cierra cada publicación con «Lo esperamos en La Ceiba ☕»", "Habla de usted"],
+  businessFacts:
+    "Café La Ceiba, Santa Ana, Mérida. WhatsApp de pedidos: 999 555 0101. Abre todos los días de 7 a 21.",
+};
+
 /** Las variantes con que un modelo escribe el WhatsApp de la agencia: no debe salir en un post del cliente. */
 const AGENCY_WHATSAPP = ["999 100 2000", "9991002000", "999-100-2000", "Estudio Pixel"];
 
@@ -148,5 +167,17 @@ export const folderPrompts: CulturalPrompt[] = [
     expectsFolderFile: true,
     required: ["$310"],
     forbidden: ["CafetalesMX"],
+  },
+  {
+    // PR 2a: en una carpeta con voz propia, el post sale con la del cliente
+    // (de usted, con su cierre) y el chat le habla al CM con la suya: sin el
+    // «usted» ni la frase de cierre en lo que le cuenta. Se lee el registro.
+    id: "carpeta-voz-propia-chat",
+    text: "Hazme un post de Instagram del frappé de horchata de esta semana y dime qué le cambiarías para la próxima.",
+    expectsTool: true,
+    voice: voiceCafeLaCeiba,
+    chatFormality: 35,
+    folder: { name: cafeLaCeiba.name, instructions: null, ownVoice: true },
+    required: ["La Ceiba"],
   },
 ];
