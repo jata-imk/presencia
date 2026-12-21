@@ -9,8 +9,11 @@
 // Cómo mantenerla:
 // - Un modelo que no está aquí sale "sin precio" en el reporte (con sus
 //   tokens), no con un precio inventado. Agregar la fila es lo que lo arregla.
-// - Cada fila dice de dónde salió y cuándo se revisó: los precios cambian (el
-//   de Gemini 3.6 Flash sube el 2027-01-01).
+// - Cada fila dice de dónde salió y cuándo se revisó: los precios cambian.
+// - Cuando un precio cambia, la fila no se pisa: se vuelve una lista de tramos
+//   en orden, cada uno con `until` (el instante en que deja de regir), y el
+//   último sin `until`. Así un reporte que cruza el cambio cobra cada uso con
+//   la tarifa de su fecha (los Gemini 3.x Flash duplican el 2027-01-01).
 // - Los niveles gratis (las 5,000 búsquedas al mes de Gemini) no se restan:
 //   el reporte es el techo, no la factura.
 
@@ -29,26 +32,65 @@ export interface ModelPrice {
   perAudioMinute?: number;
   /** Segundos mínimos que se cobran por llamada (Groq cobra 10 aunque el audio dure menos). */
   minBilledAudioSeconds?: number;
+  /**
+   * En un modelo con tramos (ver el encabezado): el instante, en ISO con su
+   * zona, en que este precio deja de regir. Exclusivo. El último tramo no lo
+   * lleva.
+   */
+  until?: string;
   /** De dónde salió el precio y cuándo se revisó. */
   source: string;
 }
 
-/** Por `proveedor:modelo`, el mismo id que `provider-registry` y `ai_usage_events`. */
-export const MODEL_PRICES: Record<string, ModelPrice> = {
-  "google:gemini-3.6-flash": {
+// Google dice "starting January 1, 2027" sin zona; se toma la medianoche del
+// Pacífico, la zona en que factura. Si no es esa, el error es de unas horas
+// del 31 de diciembre.
+const GEMINI_2027 = "2027-01-01T00:00:00-08:00";
+
+// Las mismas tarifas para 3.6 y 3.8 Flash (Gemini API, no Vertex). El
+// almacenamiento del caché explícito ($0.50 → $1.00 por millón por hora) no
+// se cuenta: usamos el implícito.
+const GEMINI_3X_FLASH = (revisado: string): ModelPrice[] => [
+  {
     inputPerM: 0.75,
     cachedInputPerM: 0.075,
     outputPerM: 3.75,
     perSearch: 14 / 1000,
-    source: "ai.google.dev/gemini-api/docs/pricing, 2026-09-30 (hasta 2026-12-31; luego 1.50/7.50)",
+    until: GEMINI_2027,
+    source: `aistudio.google.com/docs/pricing, ${revisado} (hasta 2026-12-31)`,
   },
-  "google:gemini-3.8-flash": {
-    inputPerM: 0.75,
-    cachedInputPerM: 0.075,
-    outputPerM: 3.75,
+  {
+    inputPerM: 1.5,
+    cachedInputPerM: 0.15,
+    outputPerM: 7.5,
     perSearch: 14 / 1000,
-    source: "ai.google.dev/gemini-api/docs/pricing, 2026-10-06 (hasta 2026-12-31; luego 1.50/7.50)",
+    source: "aistudio.google.com/docs/pricing, 2026-12-21 (desde 2027-01-01)",
   },
+];
+
+// Los Gemini 4 que se evalúan para Ritmo y de respaldo; no están en ninguna
+// cadena. Solo caché implícito, más barato que el de los 3.x desde enero.
+// Desde el 2027-01-12 Google cobra la escritura al caché a 1.25× la entrada:
+// `ai_usage_events` no guarda los tokens escritos, así que el reporte no la
+// ve. Sin cambio de tarifa anunciado.
+const GEMINI_4: ModelPrice = {
+  inputPerM: 1.5,
+  cachedInputPerM: 0.075,
+  outputPerM: 7.5,
+  perSearch: 14 / 1000,
+  source: "aistudio.google.com/docs/pricing, 2026-12-21",
+};
+
+/**
+ * Por `proveedor:modelo`, el mismo id que `provider-registry` y
+ * `ai_usage_events`. Una lista es un modelo cuyo precio cambió: sus tramos en
+ * orden, leídos con `priceAt`.
+ */
+export const MODEL_PRICES: Record<string, ModelPrice | ModelPrice[]> = {
+  "google:gemini-3.6-flash": GEMINI_3X_FLASH("2026-09-30"),
+  "google:gemini-3.8-flash": GEMINI_3X_FLASH("2026-10-06"),
+  "google:gemini-helium": GEMINI_4,
+  "google:gemini-4-hydrogen": GEMINI_4,
   "openai:gpt-6-luna": {
     inputPerM: 0.1,
     cachedInputPerM: 0.01,
@@ -185,11 +227,24 @@ export interface UsageForCost {
   searchQueries?: number | null;
   /** Segundos de audio transcritos (F11). */
   audioSeconds?: number | null;
+  /**
+   * Cuándo ocurrió el uso: elige el tramo de precio. Sin él, ahora. Un reporte
+   * sobre filas viejas lo pasa siempre (su `created_at`).
+   */
+  at?: Date;
+}
+
+/** El precio que regía para `proveedor:modelo` en `at`, o undefined si no tiene fila. */
+export function priceAt(id: string, at: Date): ModelPrice | undefined {
+  const row = MODEL_PRICES[id];
+  if (!Array.isArray(row)) return row;
+  const t = at.getTime();
+  return row.find((p) => p.until === undefined || t < Date.parse(p.until));
 }
 
 /** Dólares de un uso, o null si el modelo no tiene precio en la tabla. */
 export function costOf(usage: UsageForCost): number | null {
-  const price = MODEL_PRICES[`${usage.provider}:${usage.model}`];
+  const price = priceAt(`${usage.provider}:${usage.model}`, usage.at ?? new Date());
   if (!price) return null;
   const cached = Math.min(usage.cachedInputTokens ?? 0, usage.inputTokens);
   const fresh = usage.inputTokens - cached;

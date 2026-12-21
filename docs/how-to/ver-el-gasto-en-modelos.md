@@ -26,6 +26,7 @@ Imprime cada paso del modelo (cuánto esperó, tokens y **qué porcentaje salió
 ## Qué hacer si…
 
 - **Un modelo sale "sin precio":** falta su fila en `model-prices.ts`. Se agrega con la fuente; no se adivina.
+- **Un proveedor cambia un precio:** no se pisa la fila. Se vuelve una lista de tramos: el viejo con `until` (el instante en que deja de regir, con su zona) y el nuevo sin él. El reporte y la traza cobran cada uso con la tarifa de su fecha (`created_at`), así que un `--dias 30` que cruza el cambio sale bien de los dos lados, aunque el código nuevo se despliegue después. Ejemplo: Gemini 3.6 y 3.8 Flash, que duplican el 2027-01-01 (corte a la medianoche del Pacífico, porque Google no da zona).
 - **Cambiaste de proveedor:** el consumo se sigue registrando (cada fila lleva proveedor y modelo), pero el dinero solo aparece cuando el modelo nuevo tiene su fila de precio.
 - **El total no cuadra con la factura del proveedor:** el reporte es el techo. No resta niveles gratis (las 5,000 búsquedas al mes de Gemini) ni descuentos de batch, y no ve el gasto de otra máquina ni de otro ambiente que compartan la misma key. Si dev y prod usan la misma key de Google, el prepago se gasta en los dos.
 
