@@ -57,7 +57,7 @@ async function main() {
 
   const filas = new Map<string, Fila>();
   function sumar(
-    dia: string,
+    at: Date,
     origen: string,
     provider: string,
     model: string,
@@ -71,6 +71,7 @@ async function main() {
       audioSegundos?: number | null;
     },
   ) {
+    const dia = diaDe(at);
     const modelo = `${provider}:${model}`;
     const key = [dia, origen, modelo, tarea].join("|");
     const fila = filas.get(key) ?? {
@@ -94,6 +95,9 @@ async function main() {
       imagesCount: u.imagenes,
       searchQueries: u.busquedas,
       audioSeconds: u.audioSegundos,
+      // La tarifa de ese momento: un reporte que cruza un cambio de precio
+      // (Gemini, 2027-01-01) no cobra lo viejo con lo nuevo.
+      at,
     });
     fila.llamadas += 1;
     fila.entrada += u.entrada;
@@ -127,7 +131,7 @@ async function main() {
       [desde],
     );
     for (const r of rows) {
-      sumar(diaDe(r.created_at), "app", r.provider, r.model, r.task_kind, {
+      sumar(r.created_at, "app", r.provider, r.model, r.task_kind, {
         entrada: r.input_tokens,
         salida: r.output_tokens,
         cacheada: r.cached_input_tokens,
@@ -144,7 +148,7 @@ async function main() {
   for (const g of await leerGastoLocal()) {
     const at = new Date(g.at);
     if (at < desde) continue;
-    sumar(diaDe(at), g.script, g.provider, g.model, g.task, {
+    sumar(at, g.script, g.provider, g.model, g.task, {
       entrada: g.inputTokens,
       salida: g.outputTokens,
       imagenes: g.imagesCount,

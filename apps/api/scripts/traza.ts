@@ -44,7 +44,10 @@ const hora = (d: Date) => d.toLocaleString("es-MX", { timeZone: TZ, hour12: fals
 const usd = (n: number | null) => (n === null ? "sin precio" : `$${n.toFixed(5)}`);
 
 function costoDe(
-  uso: Pick<Uso, "provider" | "model" | "input_tokens" | "output_tokens" | "cached_input_tokens">,
+  uso: Pick<
+    Uso,
+    "provider" | "model" | "input_tokens" | "output_tokens" | "cached_input_tokens" | "created_at"
+  >,
 ) {
   return costOf({
     provider: uso.provider,
@@ -52,6 +55,8 @@ function costoDe(
     inputTokens: uso.input_tokens,
     outputTokens: uso.output_tokens,
     cachedInputTokens: uso.cached_input_tokens,
+    // La tarifa del día del turno, no la de hoy.
+    at: uso.created_at,
   });
 }
 
