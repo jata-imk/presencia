@@ -188,11 +188,12 @@ export const culturalPrompts: CulturalPrompt[] = [
   {
     // El único caso de crear_borrador_video (reemplazó al guion de café de
     // olla, 2026-12-21: un tema de los que publica el founder). La tool que
-    // llamó sale en el reporte; `required` mide que hable del tema pedido.
+    // llamó sale en el reporte; `required` mide que explique que el motion
+    // graphics se anima (el pedido no trae esas palabras).
     id: "tool-guion-ia-vs-motion",
     text: "Quiero un guion para TikTok de 30 a 45 segundos que explique la diferencia entre un video hecho 100% con IA y uno de motion graphics. Que enganche desde el primer segundo.",
     expectsTool: true,
-    required: ["motiongraphics|motion"],
+    required: ["anim|movimiento"],
   },
   {
     id: "tool-post-linkedin",
@@ -316,32 +317,34 @@ export const culturalPrompts: CulturalPrompt[] = [
   // Divulgación técnica (2026-12-21): los temas que publica el founder, no
   // solo negocios de comida. Sin voz propia: en la corrida base miden el
   // registro, y con AI_SUITE_VOICES=divulgador-tech, su voz (voices.ts).
-  // `required` mide lo mínimo para que la explicación sea correcta.
+  // `required` mide lo mínimo para que la explicación sea correcta, con palabras
+  // que el pedido no trae (si no, pasa con solo repetirlo) y sin exigir
+  // tecnicismos donde el pedido dice que no los use.
   {
     id: "explica-git",
     text: "Explícame qué es git y qué tiene que ver con GitHub y GitLab, sencillo, como para alguien que apenas empieza a programar. Mucha gente cree que son lo mismo.",
     expectsTool: false,
-    required: ["github", "gitlab"],
+    required: ["version|historial", "nube|enlinea|internet|plataforma|remot|servidor"],
   },
   {
     id: "tool-carrusel-pr-mr",
     text: "Hazme un carrusel para Instagram que explique qué es un Pull Request y en qué se diferencia de un Merge Request, para gente que apenas empieza con git.",
     expectsTool: true,
-    required: ["pullrequest", "mergerequest", "github", "gitlab"],
+    required: ["github", "gitlab"],
   },
   {
-    // Un hook es un script que git corre solo en un evento: el post tiene que
-    // decirlo, no solo repetir "pre-commit" del pedido.
+    // Un hook es un script que git corre solo en un evento, y si falla, frena
+    // el commit: el post tiene que decirlo, no solo repetir "pre-commit".
     id: "tool-post-hook-git",
     text: "Arma un post para LinkedIn sobre qué es un hook de git, con el pre-commit como ejemplo: que corra el lint y los tests antes de dejarte hacer el commit.",
     expectsTool: true,
-    required: ["precommit", "script|automatic"],
+    required: ["script|automatic", "bloque|cancel|abort|detien|frena|impide|notedeja"],
   },
   {
     id: "cicd-sin-tecnicismos",
     text: "Explícame qué es CI/CD sin tecnicismos, como si se lo contaras a alguien que no programa.",
     expectsTool: false,
-    required: ["integracioncontinua", "despliegue|deploy|entrega"],
+    required: ["integr|junt", "publica|despliegue|deploy|entrega|lanz"],
   },
 ];
 
