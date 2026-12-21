@@ -153,8 +153,9 @@ export const textFirstContentSchema = z.object({
     .optional()
     .describe(
       "Opcional. Solo si una imagen acompañante suma de verdad al post: " +
-        "describe el sujeto y la escena, sin texto dentro y sin estilo, técnica, " +
-        "paleta ni iluminación (eso lo pone el estilo visual del creator). " +
+        "describe el sujeto y la escena, sin estilo, técnica, paleta ni " +
+        "iluminación (eso lo pone el estilo visual del creator). Sin texto " +
+        "dentro, salvo que el creator lo pida: entonces el texto exacto entre comillas. " +
         "En español. Omítelo en la mayoría de los posts de texto.",
     ),
   assetIds: z.array(z.uuid()).default([]),
@@ -181,8 +182,8 @@ const carouselImagePromptsSchema = z
     "Solo si el tema se cuenta mejor en varias imágenes (pasos, una lista de " +
       "tips, antes y después, varios productos): un prompt por slide, en orden; " +
       "el primero es la portada. Cada prompt describe UNA imagen (sujeto, escena " +
-      "y composición), sin texto dentro y sin estilo, técnica, paleta ni " +
-      "iluminación. En español. Normalmente de 3 a 5, portada incluida, salvo que el " +
+      "y composición), sin estilo, técnica, paleta ni iluminación, y sin texto " +
+      "dentro salvo que el creator lo pida (entonces, el texto exacto entre comillas). En español. Normalmente de 3 a 5, portada incluida, salvo que el " +
       "usuario pida otro número (máximo 10; en X, 4). Omítelo si basta una imagen.",
   );
 

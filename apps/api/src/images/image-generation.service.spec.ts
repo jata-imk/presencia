@@ -38,8 +38,11 @@ import {
   composeImagePrompt,
   composeInspiredPrompt,
   composeStyleConvertPrompt,
-  NO_TEXT_NO_LOGOS,
+  EDIT_NO_NEW_FRAME,
+  FULL_BLEED,
+  ONLY_REQUESTED_TEXT,
   STYLE_LEAD,
+  SUBJECT_SAFE,
 } from "./image-prompt.js";
 import type { ImageProviders, ImageRequest, ImageResult } from "./image-provider.js";
 import type {
@@ -225,7 +228,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     // Sin estilo elegido ni en la voz: el Fotográfico natural, y el trabajo lo
     // recuerda para "Regenerar".
     expect(rows[0]!.prompt).toContain(imageStyleDef("foto").prompt);
-    expect(rows[0]!.prompt).toContain(NO_TEXT_NO_LOGOS);
+    expect(rows[0]!.prompt).toContain(ONLY_REQUESTED_TEXT);
     // F12: aparte del compuesto, lo que pidió tal cual. Es lo que Biblioteca
     // muestra y busca.
     expect(rows[0]!.description).toBe("Taza de café de olla, más cerca");
@@ -2389,7 +2392,7 @@ describe("composeInspiredPrompt", () => {
     expect(prompt).toContain("mismo estilo visual que la imagen adjunta");
     expect(prompt).toContain("Qué se ve: Un patio con buganvilias");
     expect(prompt).toContain("café");
-    expect(prompt).toContain(NO_TEXT_NO_LOGOS);
+    expect(prompt).toContain(ONLY_REQUESTED_TEXT);
     expect(prompt).not.toContain(STYLE_LEAD);
   });
 });
@@ -2412,10 +2415,19 @@ describe("composeImagePrompt", () => {
     expect(conOverride).not.toContain(imageStyleDef("neo").prompt);
   });
 
-  it("F10.6: 'sin texto ni logotipos' va con todos los estilos", () => {
+  it("todos los estilos llevan el encuadre y el texto solo si se pide", () => {
     for (const style of IMAGE_STYLE_IDS) {
-      expect(composeImagePrompt("Taza", null, style)).toContain(NO_TEXT_NO_LOGOS);
+      const prompt = composeImagePrompt("Taza", null, style);
+      expect(prompt).toContain(FULL_BLEED);
+      expect(prompt).toContain(SUBJECT_SAFE);
+      expect(prompt).toContain(ONLY_REQUESTED_TEXT);
     }
+  });
+
+  it("pulido post-F12.7: no pide margen (Gemini lo dibujaba como paspartú) ni prohíbe el texto", () => {
+    const prompt = composeImagePrompt("Un letrero que diga «Abierto»", null);
+    expect(prompt).not.toMatch(/margen alrededor/i);
+    expect(prompt).not.toMatch(/^Sin texto/m);
   });
 
   it("F10.6: un estilo guardado que ya no existe cae al de siempre", () => {
@@ -2437,7 +2449,8 @@ describe("composeStyleConvertPrompt", () => {
     const prompt = composeStyleConvertPrompt("neo");
     expect(prompt).toContain(imageStyleDef("neo").prompt);
     expect(prompt).toContain("Conserva la escena");
-    expect(prompt).toContain(NO_TEXT_NO_LOGOS);
+    // Convertir cambia la técnica, no el mensaje: el texto del slide se queda.
+    expect(prompt).toContain("Conserva tal cual el texto que ya tenga");
   });
 });
 
@@ -2446,6 +2459,17 @@ describe("composeEditPrompt", () => {
     const prompt = composeEditPrompt("  Hazla más cálida ");
     expect(prompt.startsWith("Hazla más cálida")).toBe(true);
     expect(prompt).toContain("Conserva todo lo que no se pidió cambiar");
+  });
+
+  it("pulido post-F12.7: un texto pedido no choca con la cola, y no reencuadra la foto", () => {
+    const prompt = composeEditPrompt("Ponle un letrero que diga «Abierto»");
+    expect(prompt).toContain("que la instrucción no pida");
+    expect(prompt).not.toMatch(/Sin texto/);
+    // No agrega marcos, pero tampoco quita el que la foto ya traiga (una polaroid).
+    expect(prompt).toContain(EDIT_NO_NEW_FRAME);
+    expect(prompt).not.toContain(FULL_BLEED);
+    // «Hacia el centro» invitaría a mover el sujeto de la foto que se edita.
+    expect(prompt).not.toContain(SUBJECT_SAFE);
   });
 });
 

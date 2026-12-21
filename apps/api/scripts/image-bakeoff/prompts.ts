@@ -99,6 +99,18 @@ export const PROMPTS: BakeoffPrompt[] = [
     mirar: "Acentos, la ×, el punto medio; sin palabras inventadas.",
   },
   {
+    id: "letrero-compuesto",
+    aspectRatio: "4:5",
+    // Pulido post-F12.7: los dos de arriba van crudos porque la cola de
+    // producción prohibía el texto. Este pide texto PASANDO por esa cola, que
+    // ahora solo prohíbe el que nadie pidió: es lo que de verdad le llega al
+    // generador cuando el creator quiere un letrero.
+    description:
+      "Una taza de café de olla y un pan dulce sobre una mesa de una cafetería del centro de Mérida; atrás, un pizarrón de gis que diga exactamente: «Café de olla y concha · $45».",
+    mirar:
+      "¿Escribió el texto exacto (acentos, el $)? ¿Sin marco alrededor ni otro texto inventado?",
+  },
+  {
     id: "marquesitas-calida",
     aspectRatio: "4:5",
     editOf: "marquesitas",

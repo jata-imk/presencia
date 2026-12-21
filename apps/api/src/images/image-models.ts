@@ -35,8 +35,8 @@ const EXACT_OPENAI_SIZES: Record<ImageAspectRatio, `${number}x${number}`> = {
 /**
  * Generadores que no tienen 4:5 (Grok Imagine; MAI-Image por OpenRouter): se
  * les pide 3:4, la más cercana que es MÁS alta, y el recorte quita ~6% de
- * arriba y de abajo. Pedir 1:1 sería recortar 20% de los lados. El encuadre
- * seguro de los prompts (SAFE_FRAMING) deja fondo en los bordes para eso.
+ * arriba y de abajo. Pedir 1:1 sería recortar 20% de los lados. Los prompts
+ * piden lo importante hacia el centro (SUBJECT_SAFE), así lo que se va es fondo.
  */
 const WITHOUT_4_5 = [/^xai:grok-imagine-image/, /^openrouter:microsoft\/mai-image/];
 

@@ -87,29 +87,29 @@
     "estilo": "ilus",
     "escena": "base",
     "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:41:17.212Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve (la escena, no el estilo): Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
+    "generadaEl": "2026-12-21T03:53:35.604Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
   },
   "ilus-comida": {
     "estilo": "ilus",
     "escena": "comida",
     "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:41:26.651Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve (la escena, no el estilo): Tres tacos de cochinita pibil con cebolla morada y habanero en un plato, sobre una mesa.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
+    "generadaEl": "2026-12-21T03:53:42.757Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve: Tres tacos de cochinita pibil con cebolla morada y habanero en un plato, sobre una mesa.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
   },
   "ilus-persona": {
     "estilo": "ilus",
     "escena": "persona",
     "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:41:36.059Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve (la escena, no el estilo): Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
+    "generadaEl": "2026-12-21T03:53:50.133Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
   },
   "ilus-producto": {
     "estilo": "ilus",
     "escena": "producto",
     "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:41:46.431Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve (la escena, no el estilo): Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
+    "generadaEl": "2026-12-21T03:53:58.342Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración digital de trazo dibujado a mano, colores planos y cálidos, formas simples con mucha personalidad. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
   },
   "material-base": {
     "estilo": "material",

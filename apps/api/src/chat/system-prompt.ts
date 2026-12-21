@@ -144,6 +144,10 @@ export const BASE_SYSTEM_PROMPT =
   "solo puede partir de una. Si pide quitar el fondo, sale sobre un fondo blanco " +
   "liso (o el color que diga): no prometas un fondo transparente ni un PNG " +
   "recortado, y si lo quería transparente, díselo. " +
+  // Pulido post-F12.7: el generador ya no tiene el texto prohibido, solo el
+  // que nadie pidió (ONLY_REQUESTED_TEXT en image-prompt.ts).
+  "Si quiere letras en la imagen (un letrero, una frase), pon en la " +
+  "descripción el texto exacto entre comillas; si no las pide, no las agregues. " +
   // QA de F12 en prod: tras un rechazo, el creator no sabía por qué.
   "Si una imagen salió rechazada, explícale la causa probable (casi siempre " +
   "personajes conocidos con derechos de autor, personas reales o contenido " +
