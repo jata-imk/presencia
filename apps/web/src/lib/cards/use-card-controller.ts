@@ -500,9 +500,15 @@ export function useCardController(
   // El estilo con que quedaron las imágenes: el del último trabajo, o el de la voz.
   const appliedStyle = imageJob?.style ?? imagesConfig?.defaultStyle;
   const restyleJob = imageJob?.kind === "restyle" ? imageJob : null;
+  // Sin `failedSlideIds` y fallido, el trabajo murió a la mitad (el worker se
+  // reinició y pasó el corte): ningún slide se reemplazó, así que todos los
+  // que pedía quedan para reintentar.
   const failedIds =
     restyleJob && !running
-      ? (restyleJob.failedSlideIds ?? []).filter((id) => withImage.some((s) => s.id === id))
+      ? (
+          restyleJob.failedSlideIds ??
+          (restyleJob.status === "failed" ? (restyleJob.slideIds ?? []) : [])
+        ).filter((id) => withImage.some((s) => s.id === id))
       : [];
 
   function handleRestyle(style: ImageStyle, slideIds?: string[]) {

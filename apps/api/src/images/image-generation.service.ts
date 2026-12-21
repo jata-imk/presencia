@@ -133,7 +133,7 @@ export const IMAGE_QUEUE = "images.generate";
 
 /**
  * Techo del job: las imágenes de un trabajo van en paralelo (los slides de un
- * carrusel), y gpt-image tarda hasta ~2 min en los prompts pesados. pg-boss no mata al handler al expirar; esto solo acota
+ * carrusel; «Aplicar a todo» va de 3 en 3 y renueva su corte con cada imagen), y gpt-image tarda hasta ~2 min en los prompts pesados. pg-boss no mata al handler al expirar; esto solo acota
  * cuánto tapa la cola un job colgado. Menor que IMAGE_JOB_STALE_MS (5 min):
  * cuando la card da el trabajo por muerto, la cola ya lo soltó.
  */
@@ -1089,12 +1089,21 @@ export class ImageGenerationService {
 
     const provider = this.providerFor(generatorOfSlot(pending[0]!.providerSlot));
     // PR C: «Aplicar a todo» va de 3 en 3 (RESTYLE_CONCURRENCY), no las 10 de
-    // golpe. Los demás trabajos siguen como siempre: todas a la vez.
+    // golpe. Los demás trabajos siguen como siempre: todas a la vez. Cada
+    // imagen de 3 en 3 renueva el trabajo al empezar: con 4 tandas lentas el
+    // total pasaría del corte de "generando" y las últimas ni se cobrarían ni
+    // se verían (renewImageJob).
+    const restyle = current.kind === "restyle";
     const outcomes = await inPool(
-      pending.map(
-        (row) => () => this.generateOne(userId, row, provider, this.cardTarget(card, row)),
-      ),
-      current.kind === "restyle" ? RESTYLE_CONCURRENCY : pending.length,
+      pending.map((row) => async () => {
+        if (restyle) {
+          await this.dbService.runWithTenant(userId, (tx) =>
+            this.cards.renewImageJob(tx, card.id, batchId),
+          );
+        }
+        return this.generateOne(userId, row, provider, this.cardTarget(card, row));
+      }),
+      restyle ? RESTYLE_CONCURRENCY : pending.length,
     );
 
     const assetIds = outcomes.flatMap((o) => (o.status === "succeeded" ? [o.assetId] : []));
@@ -1117,16 +1126,15 @@ export class ImageGenerationService {
           : "failed";
     const previous = card.imageJob as CardImageJob | null;
     // PR C: los slides que no salieron conservan su imagen; la web los ofrece de nuevo.
-    const failedSlideIds =
-      current.kind === "restyle"
-        ? [
-            ...new Set(
-              pending.flatMap((row) =>
-                row.slideId && !placed.has(row.slideId) ? [row.slideId] : [],
-              ),
+    const failedSlideIds = restyle
+      ? [
+          ...new Set(
+            pending.flatMap((row) =>
+              row.slideId && !placed.has(row.slideId) ? [row.slideId] : [],
             ),
-          ]
-        : [];
+          ),
+        ]
+      : [];
     await this.close(
       userId,
       card.id,
