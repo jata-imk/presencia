@@ -197,7 +197,7 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - La línea base de la cadena de hoy (Luna, 3.8 Flash y Sonnet, con y sin la voz, ~$0.50 en 30 turnos) queda en `docs/reference/suite-cultural/2026-12-21-reporte-temas-jose.md` y `2026-12-21-reporte-voces-temas-jose-voz.md`, y contra ella se mide el bake-off de Helium, Hydrogen, Haiku 5.5 y Grok. Los reportes llevan la primera versión de los `required`: exigía «integración continua» en CI/CD y reprobaba a Luna, que lo explicó sin tecnicismos, como pedía el caso. Después del review cambiaron a conceptos. Con los nuevos, verificados sin volver a llamar a los modelos sobre las mismas 30 respuestas, pasan todas.
 - **Hallazgo para producción, no para la suite:** con la voz, los rasgos de «Así escribes» que traen una frase literal se vuelven muletilla. «En palabras cortas» salió en los 15 turnos y «Comencemos 🚀» en 10, a veces a media escena. Los tres modelos copiaron la analogía del ejemplo de referencia en el carrusel de PR/MR, y Gemini inventó una anécdota en primera persona a partir del rasgo «cuenta lo que él mismo probó». Queda como tarea aparte; este PR no toca el prompt.
 
-**Addendum (2026-12-21, PR 2b) — Bake-off: Ritmo cambia a Helium, el chat se queda igual.**
+**Addendum (2026-12-21, PR 2b) — Bake-off: Ritmo cambia a Helium y Haiku 5.5 reemplaza a Sonnet de tercer respaldo.**
 
 - **Precios, con su fuente** (`model-prices.ts`). Haiku 5.5, grok-4.3 y grok-4.7 se verificaron en las páginas oficiales de Anthropic y xAI. Hubo dos correcciones:
   - La caché de Sonnet 5.5 decía $0.20 y es $0.10: 0.05× desde su lanzamiento.
@@ -229,8 +229,17 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
   | ADAPT (memoria y destilado)      | pasa los 4 schemas                                        | pasa los 4 schemas                                                      | —        |
   | Costo por turno (Sonnet: $0.036) | $0.0018                                                   | $0.0088                                                                 | $0.043   |
 
-  Ninguno gana con claridad, así que **`AI_MODEL_CHAT` y `AI_MODEL_ADAPT` quedan igual**. Lo de Haiku no es un bug de la tool. Nuestro prompt dice que el enlace de «su promo» se usa tal cual, sin leerlo, y el caso dice «la promo de mi cafetería que está aquí». Haiku lo leyó al pie de la letra y además dijo que no podía ver la página. Anthropic documenta que Haiku 5.5 se salta búsquedas con prompts de sistema largos y recomienda el esfuerzo `high` para seguir instrucciones estrictas (guía «Prompting Claude Haiku 5.5»). No se probó con `@high`. En este mismo caso, Luna, Sonnet, 3.8 Flash y grok-4.3 leen el enlace.
+  En la primera vuelta ninguno ganó con claridad (ver la segunda vuelta abajo). Lo de Haiku no es un bug de la tool. Nuestro prompt dice que el enlace de «su promo» se usa tal cual, sin leerlo, y el caso dice «la promo de mi cafetería que está aquí». Haiku lo leyó al pie de la letra y además dijo que no podía ver la página. Anthropic documenta que Haiku 5.5 se salta búsquedas con prompts de sistema largos y recomienda el esfuerzo `high` para seguir instrucciones estrictas (guía «Prompting Claude Haiku 5.5»). No se probó con `@high`. En este mismo caso, Luna, Sonnet, 3.8 Flash y grok-4.3 leen el enlace.
+
+- **Segunda vuelta: Haiku 5.5 `@high` con la regla del enlace aclarada (ADR-028), y gana.** Reportes `2026-12-21-reporte-haiku-high.md`, `-voces-haiku-high.md`, `-enlaces-prompt.md` y `-telegram-haiku-high.md`.
+  - Sin voseo, la card en todos los casos de tool, 4/4 enlaces y la fecha de hoy respetada. En el caso del taller que ya pasó pregunta la fecha, igual que Sonnet y Luna.
+  - El historial real de Luna pasa sin 400 y con la card correcta.
+  - Voz prohibida, 0/20, y los 4 schemas de ADAPT.
+  - Con la voz, 1 frase de firma de más y ninguna copia. Sonnet tuvo 2 y 1 copia.
+  - Cuesta $0.002–0.003 por turno, contra $0.036 de Sonnet. Lo que empeora es el primer token, de 6 s de mediana contra 3.9 s; como tercer respaldo solo corre si caen OpenAI y Google a la vez.
+  - **`AI_MODEL_CHAT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-haiku-5-5@high`**, y Haiku@high entra como tercer eslabón de **`AI_MODEL_ADAPT`**, el único fuera de OpenAI y Google.
+  - La segunda vuelta costó $0.32, y el bake-off completo, ~$8.48.
 
 - **Transcripción.** OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 y propone `gpt-transcribe`. En las 9 notas del bake-off de F11, gpt-transcribe falló el 4.9% de las palabras contra 5.2%, por $0.0045 el minuto contra $0.003. **`DEFAULT_TRANSCRIPTION_CHAIN` = `groq:whisper-large-v3-turbo,openai:gpt-transcribe`** (ADR-030; `docs/reference/transcripcion/2026-12-21-bakeoff.md`).
 - **La suite, en su historial de Luna, pierde la tool call si se lee `response.messages`.** En ai@7 eso es solo el último step. Lo que trae todos los steps es `responseMessages`. La primera corrida del filtro pasó a los candidatos un historial sin la tool call. Se corrigió y esos dos casos se volvieron a correr.
-- **Gasto del bake-off: $8.16** (`scripts/.gasto-local.jsonl` más el refresco en dev). $4.33 son consultas de grounding (309 × $0.014), que no se pagan si caen en la capa gratuita.
+- **Gasto de la primera vuelta: $8.16** (`scripts/.gasto-local.jsonl` más el refresco en dev). $4.33 son consultas de grounding (309 × $0.014), que no se pagan si caen en la capa gratuita.

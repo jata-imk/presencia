@@ -107,8 +107,9 @@ export function buildReadLinkTool(deps: {
         "Lee el texto de una página web pública: una nota, un blog, la página de un negocio o un PDF. " +
         "Úsala cuando el creator pegue un enlace y te pida usar, resumir o revisar lo que dice, o " +
         "cuando necesites el contenido de una página. No la uses para un enlace que solo va dentro " +
-        "de la publicación (su tienda, su promo, su link de reservas). Devuelve el texto de la " +
-        "página o el motivo por el que no se pudo leer.",
+        "de la publicación para que la gente entre (su tienda, su link de reservas o de " +
+        "inscripción); si lo que te pide depende de lo que dice esa página, sí léela. Devuelve " +
+        "el texto de la página o el motivo por el que no se pudo leer.",
       inputSchema: readLinkInputSchema,
       execute: ({ url }, { abortSignal }): Promise<ReadLinkOutput> => {
         abortSignal?.throwIfAborted();

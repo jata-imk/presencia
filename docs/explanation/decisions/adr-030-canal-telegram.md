@@ -56,7 +56,7 @@ Es el mínimo común entre plataformas: perderíamos justo los temas, los drafts
 **Transcripción de notas de voz.**
 
 - OpenClaw prueba primero el modelo que responde, si acepta audio. Si no, sigue las keys en orden Groq → OpenAI → … y usa una CLI local solo sin keys ([docs.openclaw.ai/audio](https://docs.openclaw.ai/audio)).
-- Aquí el audio no puede ir directo al modelo del chat: Sonnet, el último eslabón de la cadena, no acepta audio.
+- Aquí el audio no puede ir directo al modelo del chat: Sonnet, el último eslabón de la cadena, no acepta audio (desde el 2026-12-21 es Haiku 5.5, que tampoco lo acepta).
 - Y la transcripción tiene que quedar como texto del mensaje: se ve en la web, entra a la memoria y la compactación la resume.
 - Por eso es un paso propio, antes del turno.
 - **Cadena:** `groq:whisper-large-v3-turbo` (~$0.0007/min, mínimo de 10 s por llamada), con `openai:gpt-4o-mini-transcribe` de respaldo ($0.003/min). Desde el 2026-12-21 el respaldo es `openai:gpt-transcribe` ($0.0045/min): OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 (addendum al final).
