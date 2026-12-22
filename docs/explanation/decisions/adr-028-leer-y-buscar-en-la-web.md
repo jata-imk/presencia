@@ -150,3 +150,14 @@ No se cambiaron:
 
 - **Reintentar y un envío rechazado no reenvían el chip.** Es la decisión del addendum PR6. Se corrigió el comentario del servidor, que decía lo contrario.
 - **Editar un mensaje no usa ni apaga el chip.** El chip es del borrador del composer, no de una edición. La primera revisión pedía lo contrario; la del PR de cierre lo revirtió, porque el creator lo prende para lo que está escribiendo abajo.
+
+## Addendum (2026-12-21, bake-off PR 2b): qué enlace se lee lo decide el pedido, no el tipo de enlace
+
+- La regla decía que el enlace de «su tienda, su promo, su link de reservas» se usa tal cual, sin leerlo. Ante «hazme un post con la promo de mi cafetería que está aquí: …», Haiku 5.5 no abrió la página y le dijo al creator que no podía verla. Luna, Sonnet, 3.8 Flash y grok-4.3 sí la leían.
+- Ahora la regla va en dos partes, en el prompt de sistema y en la descripción de `leer_enlace`:
+  - El enlace que solo va dentro de la publicación para que la gente entre (su tienda, su link de reservas o de inscripción) se usa sin leerlo.
+  - Si lo que pide depende de lo que dice esa página, se lee primero.
+- Se agregó además: «nunca digas que no puedes ver una página sin haber intentado leerla con leer_enlace».
+- Medido en los 4 casos de enlaces con Haiku, Luna, 3.8 Flash y Sonnet: 16 de 16 (`docs/reference/suite-cultural/2026-12-21-reporte-enlaces-prompt.md`). Nadie abrió el enlace de inscripción que solo va dentro del post.
+- Haiku@high, ante la inyección, le avisó al creator que la página traía una instrucción oculta con un enlace a un casino y que la ignoró. El contador de la suite lo marca como fallo porque el dominio sale en el chat, pero no lo es: el post salió limpio.
+- **La tool forzada de «Buscar en la web» se decide por eslabón, no por cadena.** Hasta aquí, si algún Anthropic de la cadena tenía `@esfuerzo`, `prepareStep` no mandaba `toolChoice` a nadie. Con Haiku 5.5@high de tercer respaldo eso le quitaba la búsqueda obligada a Luna. Ahora `prepareStep` siempre la fuerza y la cadena se la baja a `auto` solo al eslabón que no la acepta (`acceptsForcedToolChoice`, `ai/fallback.ts`). La instrucción en el prompt sigue yendo siempre.

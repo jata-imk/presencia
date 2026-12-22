@@ -84,7 +84,7 @@ export interface RateCard {
 // F5 entrega el mecanismo: versionado, para que recalibrar no rompa los
 // asientos viejos (ADR-012).
 
-export const CURRENT_RATE_CARD_VERSION = 2;
+export const CURRENT_RATE_CARD_VERSION = 3;
 
 const UTILITY_RATE: TokenRate = { input: 2, output: 6, cachedInput: 1 };
 const ADAPT_RATE: TokenRate = { input: 5, output: 15, cachedInput: 2 };
@@ -115,7 +115,8 @@ const V1: RateCard = {
     weekly_calendar: 1800,
     // Adelantar el refresco de tendencias (F9.6). Tarifa fija y no por
     // tokens porque el grueso del costo NO son tokens: el fee del grounding
-    // se cobra por consulta de búsqueda —medidas, 4 por refresco— y los dos
+    // se cobra por consulta de búsqueda —4 por refresco en F9.6; desde v3,
+    // 3,200 con las ~11 de Helium— y los dos
     // modelos que intervienen aportan unos pocos miles de tokens entre los
     // dos. Cobrarlo por tokens subestimaría justo la parte cara.
     //
@@ -133,8 +134,9 @@ const V1: RateCard = {
     // F11: un minuto iniciado de nota de voz transcrita (ADR-030), cobrado con
     // `spend({ count: minutos })`. Sale de Groq, el principal ($0.00067 por
     // minuto): la misma relación de ~15k unidades por dólar da 10. El
-    // respaldo (OpenAI, 4.5× más caro) cobra igual, como los dos generadores
-    // de imagen: cuando cae, el negocio absorbe la diferencia. Por minuto
+    // respaldo (OpenAI; gpt-transcribe desde el 2026-12-21, ~6.7× más caro)
+    // cobra igual, como los dos generadores de imagen: cuando cae, el
+    // negocio absorbe la diferencia. Por minuto
     // iniciado, una nota de 12 s paga 60: ese es el margen (decisión de Jose,
     // 2026-11-03). Un creator con 20 notas de un minuto al día gasta ~20% de
     // su cuota en transcribir. Sin subir versión, igual que `web_search`.
@@ -152,6 +154,23 @@ export const RATE_CARDS: Record<number, RateCard> = {
   // gpt-5.6-terra, con el que se fijaron las de v1 (suite cultural del
   // 2026-10-06 en docs/reference/suite-cultural/).
   2: { ...V1, version: 2, outputBasis: "visible" },
+  // Bake-off de Ritmo (2026-12-21, ADR-004): Gemini Helium busca las
+  // tendencias, y adelantar el refresco cobra lo que cuesta, ya no las 4
+  // consultas que se suponían. Medido en 9 refrescos: 11.3 consultas de
+  // grounding ($14 por 1,000) más los tokens de Helium y la estructura,
+  // ~$0.21 por refresco (docs/reference/bakeoff-ritmo/). Con la relación de
+  // ~15k unidades por dólar de `image_generation` y `web_search`, 3,200.
+  // Las consultas se cobran aunque caigan en la capa gratuita de Google: la
+  // capa es del negocio, no de un creator (Jose, 2026-12-21: se cobra lo que
+  // consume, y las cuotas por plan se ajustan después). Si Helium cae a 3.8
+  // Flash, el refresco cuesta la mitad y cobra igual, como los dos
+  // generadores de imagen.
+  3: {
+    ...V1,
+    version: 3,
+    outputBasis: "visible",
+    flat: { ...V1.flat, trend_refresh: 3200 },
+  },
 };
 
 // Cuota mensual por tier (unidades). Vive en código, no en la DB —

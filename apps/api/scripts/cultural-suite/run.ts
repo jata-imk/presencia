@@ -42,7 +42,15 @@
 // firma de más, las copias del ejemplo y las vivencias (voice-checks.ts).
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { stepCountIs, streamText, tool, type ModelMessage, type ToolSet, type UIMessage } from "ai";
+import {
+  generateText,
+  stepCountIs,
+  streamText,
+  tool,
+  type ModelMessage,
+  type ToolSet,
+  type UIMessage,
+} from "ai";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -91,6 +99,7 @@ import { messagesWithHistory, type SuiteReferenceFile } from "./history.js";
 import { sameAttachmentName } from "../../src/attachments/attachment-view.js";
 import { suiteFolderFileTools, suiteFolderIndex } from "./folder-files.js";
 import { folderPrompts } from "./folder-prompts.js";
+import { lunaHistoryPrompts } from "./history-luna-prompts.js";
 import { memoryClashPrompts } from "./memory-clash-prompts.js";
 import { memoryPrompts } from "./memory-prompts.js";
 import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
@@ -236,6 +245,65 @@ interface RunResult {
   error?: string;
 }
 
+/** Las tools de una corrida, nuevas cada vez (las de la web y crear_imagen llevan su tope). */
+function suiteTools(caseTools: () => ToolSet, imageTool: () => ToolSet): ToolSet {
+  return {
+    ...culturalSuiteTools,
+    // F10.10: las de la web.
+    ...suiteReadLinkTools(),
+    ...suiteWebSearchTools(),
+    // F12 PR11a-2b: la de producción.
+    ...imageTool(),
+    ...caseTools(),
+  };
+}
+
+// Post-F12.7: quien escribe el primer turno de los casos `historial-luna-*`.
+// El principal del chat, con su esfuerzo de producción.
+const LUNA_HISTORY_MODEL = "openai:gpt-6-luna@high";
+
+/**
+ * El historial que deja Luna de verdad: su respuesta al primer mensaje, con
+ * las partes de razonamiento de Responses y la tool call tal cual las
+ * devuelve el SDK (`responseMessages`), y después el mensaje del caso. Es lo
+ * que un respaldo recibe cuando Luna se cae a media conversación.
+ */
+async function lunaHistory(
+  first: string,
+  text: string,
+  system: string,
+  caseTools: () => ToolSet,
+  imageTool: () => ToolSet,
+): Promise<{ messages: ModelMessage[]; note: string }> {
+  const result = await generateText({
+    model: resolveModel(LUNA_HISTORY_MODEL),
+    system,
+    prompt: first,
+    tools: suiteTools(caseTools, imageTool),
+    stopWhen: stepCountIs(SUITE_MAX_STEPS),
+  });
+  await registrarGasto({
+    script: "suite-cultural",
+    ...splitModelId(LUNA_HISTORY_MODEL),
+    task: "chat",
+    inputTokens: result.totalUsage.inputTokens ?? 0,
+    outputTokens: result.totalUsage.outputTokens ?? 0,
+  });
+  // `responseMessages` y no `response.messages`: en ai@7 el segundo es solo el
+  // último step, y el historial perdía la tool call (se encontró en el filtro).
+  const history = result.responseMessages;
+  const parts = history.flatMap((m) =>
+    typeof m.content === "string" ? [] : m.content.map((part) => part.type),
+  );
+  const tools = result.steps.flatMap((s) => s.toolCalls.map((c) => c.toolName));
+  return {
+    messages: [{ role: "user", content: first }, ...history, { role: "user", content: text }],
+    note:
+      `Primer turno de \`${LUNA_HISTORY_MODEL}\` (de verdad): «${first}» → tools: ${tools.join(", ") || "ninguna"}; ` +
+      `partes del historial: ${[...new Set(parts)].join(", ")} (${String(parts.filter((p) => p === "reasoning").length)} de razonamiento).`,
+  };
+}
+
 /** Para comparar una cita con una fuente: sin `#`, sin `?` y sin la barra final. */
 const linkKey = (url: string) => url.replace(/[?#].*$/, "").replace(/\/$/, "");
 
@@ -258,15 +326,7 @@ async function runPrompt(
       model: suite.model,
       system,
       ...input,
-      // F10.10: las de la web, nuevas en cada corrida (llevan su tope).
-      tools: {
-        ...culturalSuiteTools,
-        ...suiteReadLinkTools(),
-        ...suiteWebSearchTools(),
-        // F12 PR11a-2b: la de producción, nueva en cada corrida (lleva su tope).
-        ...imageTool(),
-        ...caseTools(),
-      },
+      tools: suiteTools(caseTools, imageTool),
       // Los mismos pasos que producción (MAX_AGENT_STEPS en chat.service.ts,
       // que no se importa: arrastraría el env). Leer un enlace gasta uno, y
       // con 3 un "leer → card → texto" con un reintento se quedaba sin texto.
@@ -373,6 +433,7 @@ async function runPrompt(
         inputTokens,
         outputTokens,
         cachedInputTokens: totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
+        stepsCount: steps.length,
       }),
     };
   } catch (error) {
@@ -1105,6 +1166,7 @@ async function main(): Promise<void> {
         ...telegramPrompts,
         ...imagePrompts,
         ...folderPrompts,
+        ...lunaHistoryPrompts,
         ...memoryPrompts,
         ...memoryClashPrompts,
       ].filter((p) => matches(p.id))
@@ -1282,6 +1344,10 @@ async function main(): Promise<void> {
       continue;
     }
 
+    // Post-F12.7: el primer turno de Luna, uno por voz y el mismo para todos
+    // los modelos, así compiten sobre el mismo historial.
+    const lunaHistories = new Map<string, Promise<{ messages: ModelMessage[]; note: string }>>();
+
     for (const modelId of models) {
       lines.push(`### ${modelId}`, "");
 
@@ -1307,8 +1373,27 @@ async function main(): Promise<void> {
           todayInstruction(SUITE_TODAY, "America/Merida"),
         );
         if (voiceFixture) lines.push(`#### Voz: ${voiceFixture.label}`, "");
+        let passInput = input;
+        const { lunaFirstTurn } = prompt;
+        if (lunaFirstTurn) {
+          const key = voiceFixture?.id ?? "";
+          let history = lunaHistories.get(key);
+          if (!history) {
+            history = lunaHistory(lunaFirstTurn, prompt.text, system, caseTools, imageTool);
+            lunaHistories.set(key, history);
+          }
+          try {
+            const built = await history;
+            passInput = { messages: built.messages };
+            lines.push(`- ${built.note}`, "");
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            lines.push(`**Error en el primer turno de Luna:** \`${message}\``, "");
+            continue;
+          }
+        }
         for (let run = 1; run <= runs; run++) {
-          const result = await runPrompt(modelId, input, system, caseTools, imageTool);
+          const result = await runPrompt(modelId, passInput, system, caseTools, imageTool);
           await new Promise((resolve) => setTimeout(resolve, delayMs));
 
           const totals = tokensByModel.get(modelId);

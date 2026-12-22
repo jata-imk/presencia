@@ -3,6 +3,7 @@ import { generateText, jsonSchema, stepCountIs, streamText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import {
+  acceptsForcedToolChoice,
   createFallbackChain,
   FallbackExhaustedError,
   isFallbackError,
@@ -160,6 +161,43 @@ describe("createFallbackChain", () => {
       { id: "openai:gpt-6-luna", status: 503, error: "HTTP 503" },
       { id: "openai:gpt-6-luna", status: 503, error: "HTTP 503" },
     ]);
+  });
+
+  it("Ritmo: si Helium se queda sin cuota (429), la búsqueda la hace 3.8 Flash", async () => {
+    // Los dos eslabones de AI_MODEL_TRENDS son de Google, así que
+    // AI_FALLBACK_SIMULATE=google los tumbaría juntos: la caída de un solo
+    // modelo se prueba aquí, con generateText como la llama TrendsService.
+    const helium = link("google:gemini-helium", { steps: [fails(apiError(429))] });
+    const flash = link("google:gemini-3.8-flash", { steps: [ok("tendencias de Flash")] });
+    const chain = createFallbackChain([helium, flash], FAST);
+
+    const result = await generateText({ model: chain.model, prompt: "busca tendencias" });
+    expect(result.text).toBe("tendencias de Flash");
+    expect(chain.ran).toMatchObject({ id: "google:gemini-3.8-flash" });
+    expect(chain.attempts.map((a) => a.status)).toEqual([429, 429]);
+  });
+
+  it("la tool forzada se decide por eslabón: Luna la recibe, Haiku@high de respaldo la recibe en auto", async () => {
+    const tools = [
+      {
+        type: "function" as const,
+        name: "buscar_en_web",
+        inputSchema: { type: "object" as const, properties: {} },
+      },
+    ];
+    const toolChoice = { type: "tool" as const, toolName: "buscar_en_web" };
+    const luna = link("openai:gpt-6-luna@high", { steps: [fails(apiError(503))] });
+    const haiku = link("anthropic:claude-haiku-5-5@high", { steps: [ok("busqué")] });
+    const chain = createFallbackChain([luna, haiku], FAST);
+    await chain.model.doGenerate({ prompt: [], tools, toolChoice });
+    const lunaCalls = (luna.model as MockLanguageModelV4).doGenerateCalls;
+    const haikuCalls = (haiku.model as MockLanguageModelV4).doGenerateCalls;
+    expect(lunaCalls[0]?.toolChoice).toEqual(toolChoice);
+    expect(haikuCalls[0]?.toolChoice).toEqual({ type: "auto" });
+
+    expect(acceptsForcedToolChoice(parseModelEntry("anthropic:claude-sonnet-5-5"))).toBe(true);
+    expect(acceptsForcedToolChoice(parseModelEntry("anthropic:claude-haiku-5-5@high"))).toBe(false);
+    expect(acceptsForcedToolChoice(parseModelEntry("google:gemini-3.8-flash@medium"))).toBe(true);
   });
 
   it("un 400 no cae al siguiente: se lanza tal cual", async () => {

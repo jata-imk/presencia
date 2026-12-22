@@ -62,7 +62,7 @@ describe("sondasDelEntorno", () => {
     );
     expect(sondas.map((s) => s.key).slice(5)).toEqual([
       "probe:groq:whisper-large-v3-turbo",
-      "probe:openai:gpt-4o-mini-transcribe",
+      "probe:openai:gpt-transcribe",
       "probe:brave",
       "probe-imagen:openai:gpt-image-2",
       "probe-imagen:google:gemini-3.1-flash-image",

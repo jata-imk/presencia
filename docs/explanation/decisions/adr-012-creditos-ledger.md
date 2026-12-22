@@ -169,3 +169,10 @@ La imagen generada en Biblioteca, sin card (ADR-025, addendum F12 PR10a), no tie
 Lo único que cambia es **la puerta del cobro**. En una card es su `image_job` vivo; en la suelta es la propia fila, bloqueada, todavía `pending` y de menos de 5 minutos. Si el siguiente pedido ya la dio por muerta (y el modal dijo "no se cobró"), la imagen se guarda en Biblioteca sin cobrar: lo que se anunció como no cobrado se cumple, igual que en la card. El doble click y la segunda pestaña no cobran dos veces porque nunca hay dos filas: una suelta en vuelo por usuario, por índice único parcial.
 
 Desde el PR 11 hay otro origen, la imagen del chat (ADR-025, addenda F12 PR11a-1 y PR11b), y ahí sí puede haber varias en vuelo: una por propuesta (su índice único parcial es por `request_id`), con un tope de 3 por usuario (`MAX_CHAT_IN_FLIGHT`, contado detrás de un advisory lock). El gate no cuenta las que van en vuelo, así que el sobregiro posible está acotado por ese tope, no por "una en vuelo". Una propuesta que ya salió se contesta sin pedir otra (review del PR 14): pedirla otra vez desde una pestaña vieja ya no se cobra dos veces.
+
+## Addendum (2026-12-21) — rate card v3: el refresco de tendencias cobra lo que cuesta
+
+- `CURRENT_RATE_CARD_VERSION = 3`. Es la v2 con `flat.trend_refresh` de 800 a **3,200**.
+- Los 800 salían de «cuatro consultas por refresco», y no eran ciertas: con Helium (ADR-004, addendum del PR 2b) son ~11 consultas a $14 por mil, más los tokens. Un refresco cuesta ~$0.21, y con la misma relación de ~15k unidades por dólar que `image_generation` y `web_search`, son 3,200. Para el plan creator, eso es ~10.7% de su mes.
+- **Se cobran las consultas aunque caigan en la capa gratuita de Google.** La capa es del negocio, no de un creator. Decisión de Jose: se cobra lo que de verdad se consume, y las cuotas por plan se ajustan después, cuando haya datos reales.
+- Los asientos viejos se quedan con su versión. Subir de versión, y no cambiar el número en la v2, es lo que pide el versionado de este ADR.

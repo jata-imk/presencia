@@ -34,7 +34,7 @@ import { DbService } from "../db/db.service.js";
 import { env } from "../env.js";
 import { BossService } from "../jobs/boss.service.js";
 import { summarizeFailures } from "../jobs/summarize-failures.js";
-import { ensamblarTendencias, extraerFuentes } from "./grounding.js";
+import { contarConsultas, ensamblarTendencias, extraerFuentes } from "./grounding.js";
 import {
   baseDeBusqueda,
   estaPersonalizada,
@@ -695,32 +695,6 @@ export class TrendsService {
       console.error(`[trends] ${userId}: no se pudo registrar el intento:`, error);
     }
   }
-}
-
-/**
- * Cuántas consultas de búsqueda disparó la llamada.
- *
- * Es el número que decide la factura: el grounding se cobra por CONSULTA, no
- * por request ni por token, y una sola llamada puede lanzar varias. Antes no se
- * guardaba, así que cualquier proyección de costo era una corazonada.
- *
- * Si el proveedor no lo reporta queda en 0, que es honesto —no lo sabemos— y
- * distinguible de "no hubo búsqueda", porque eso deja la lista de fuentes
- * vacía.
- *
- * Solo `steps`, y esto no es un detalle: la primera versión sumaba además el
- * `providerMetadata` del resultado, que es una copia del último step, así que
- * reportaba el doble. Justo el número que existe para que las proyecciones de
- * costo dejen de ser una corazonada.
- */
-function contarConsultas(steps: readonly { providerMetadata?: unknown }[]): number {
-  const deUno = (raw: unknown): number => {
-    const google = (raw as { google?: { groundingMetadata?: { webSearchQueries?: unknown } } })
-      ?.google;
-    const queries = google?.groundingMetadata?.webSearchQueries;
-    return Array.isArray(queries) ? queries.length : 0;
-  };
-  return steps.reduce((suma, step) => suma + deUno(step.providerMetadata), 0);
 }
 
 /** Los idiomas guardados, validados. Un valor raro no apaga la búsqueda. */

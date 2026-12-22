@@ -100,12 +100,12 @@ BETTER_AUTH_SECRET=<openssl rand -base64 32>
 BETTER_AUTH_URL=https://presencia.josetejero.com
 WEB_URL=https://presencia.josetejero.com
 
-AI_MODEL=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-sonnet-5-5
-AI_MODEL_CHAT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-sonnet-5-5
+AI_MODEL=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-haiku-5-5@high
+AI_MODEL_CHAT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-haiku-5-5@high
 AI_MODEL_UTILITY=openai:gpt-6-luna@low,google:gemini-3.8-flash@low
-AI_MODEL_ADAPT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium
+AI_MODEL_ADAPT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-haiku-5-5@high
 AI_MODEL_SUMMARY=openai:gpt-6-luna@high,google:gemini-3.8-flash@low
-AI_MODEL_TRENDS=google:gemini-3.8-flash,google:gemini-3.6-flash
+AI_MODEL_TRENDS=google:gemini-helium,google:gemini-3.8-flash
 AI_MODEL_IMAGE=openai:gpt-image-2,google:gemini-3.1-flash-image
 OPENAI_API_KEY=...
 GOOGLE_GENERATIVE_AI_API_KEY=...

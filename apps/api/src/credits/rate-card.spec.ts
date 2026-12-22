@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { chargeUsageOf, CURRENT_RATE_CARD_VERSION, quoteChatTurn } from "./rate-card.js";
+import {
+  chargeUsageOf,
+  CURRENT_RATE_CARD_VERSION,
+  getRateCard,
+  quoteChatTurn,
+} from "./rate-card.js";
 
 // El razonamiento se cobra dentro de la tarifa, no aparte (F10.7, ADR-012):
 // desde v2 la salida que se cobra es la que el creator ve.
@@ -39,8 +44,18 @@ describe("quoteChatTurn", () => {
     ).toBe(1);
   });
 
-  it("la versión vigente es la que no cobra el razonamiento", () => {
-    expect(CURRENT_RATE_CARD_VERSION).toBe(2);
+  it("la versión vigente no cobra el razonamiento", () => {
+    expect(CURRENT_RATE_CARD_VERSION).toBe(3);
+    expect(getRateCard().outputBasis).toBe("visible");
+  });
+
+  it("v3 solo sube el refresco de tendencias: las demás tarifas son las de v2", () => {
+    const v2 = getRateCard(2);
+    const v3 = getRateCard(3);
+    expect(v3.perThousandTokens).toEqual(v2.perThousandTokens);
+    expect({ ...v3.flat, trend_refresh: 0 }).toEqual({ ...v2.flat, trend_refresh: 0 });
+    expect(v3.flat.trend_refresh).toBe(3200);
+    expect(v2.flat.trend_refresh).toBe(800);
   });
 });
 

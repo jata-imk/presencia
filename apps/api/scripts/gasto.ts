@@ -69,6 +69,8 @@ async function main() {
       imagenes?: number | null;
       busquedas?: number | null;
       audioSegundos?: number | null;
+      /** Los steps del turno: deciden el tramo por largo (Haiku 5.5, Grok). */
+      pasos?: number | null;
     },
   ) {
     const dia = diaDe(at);
@@ -95,6 +97,7 @@ async function main() {
       imagesCount: u.imagenes,
       searchQueries: u.busquedas,
       audioSeconds: u.audioSegundos,
+      stepsCount: u.pasos,
       // La tarifa de ese momento: un reporte que cruza un cambio de precio
       // (Gemini, 2027-01-01) no cobra lo viejo con lo nuevo.
       at,
@@ -124,9 +127,10 @@ async function main() {
       images_count: number | null;
       search_queries: number | null;
       audio_seconds: number | null;
+      steps_count: number;
     }>(
       `select created_at, provider, model, task_kind, input_tokens, output_tokens,
-              cached_input_tokens, images_count, search_queries, audio_seconds
+              cached_input_tokens, images_count, search_queries, audio_seconds, steps_count
          from ai_usage_events where created_at >= $1`,
       [desde],
     );
@@ -139,6 +143,7 @@ async function main() {
         busquedas: r.search_queries,
         // F11: las notas de voz transcritas (Groq cobra mínimo 10 s por llamada).
         audioSegundos: r.audio_seconds,
+        pasos: r.steps_count,
       });
     }
   } finally {

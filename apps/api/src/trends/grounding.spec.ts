@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ensamblarTendencias, extraerFuentes, type TendenciaCruda } from "./grounding.js";
+import {
+  contarConsultas,
+  ensamblarTendencias,
+  extraerFuentes,
+  type TendenciaCruda,
+} from "./grounding.js";
 
 // Lo que se prueba acá es la invariante del módulo: no puede existir una
 // tendencia sin una página real detrás. Es la regla que el doc de producto
@@ -155,5 +160,19 @@ describe("ensamblarTendencias", () => {
     );
     expect(items.map((item) => item.topic)).toEqual(["Uno", "Dos", "Tres", "Cuatro", "Cinco"]);
     expect(items.every((item) => item.propuesta === undefined)).toBe(true);
+  });
+});
+
+describe("contarConsultas", () => {
+  const step = (queries: unknown) => ({
+    providerMetadata: { google: { groundingMetadata: { webSearchQueries: queries } } },
+  });
+
+  it("suma las consultas de cada step, sin el providerMetadata del resultado", () => {
+    expect(contarConsultas([step(["a", "b"]), step(["c"])])).toBe(3);
+  });
+
+  it("un step sin grounding o con una forma rara cuenta cero, no truena", () => {
+    expect(contarConsultas([{}, { providerMetadata: null }, step("no es lista")])).toBe(0);
   });
 });

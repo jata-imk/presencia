@@ -1030,8 +1030,7 @@ export class ChatService {
       // forzada) y, si la cadena lo aguanta, también con toolChoice
       // (web/force-search.ts).
       prepareStep: forceWebSearch
-        ? ({ stepNumber }) =>
-            stepNumber === 0 ? forcedSearchStep(resolved.chain, system) : undefined
+        ? ({ stepNumber }) => (stepNumber === 0 ? forcedSearchStep(system) : undefined)
         : undefined,
       abortSignal: abortController.signal,
       onStepStart: (event) => trace.stepStarted(event),

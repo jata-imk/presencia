@@ -17,7 +17,15 @@ export interface GastoLocal {
   script: string;
   provider: string;
   model: string;
-  task: "image_generate" | "image_edit" | "chat" | "web_search" | "transcription";
+  task:
+    | "image_generate"
+    | "image_edit"
+    | "chat"
+    | "web_search"
+    | "transcription"
+    | "trends_search"
+    | "trends_structure"
+    | "post_adapt";
   inputTokens: number;
   outputTokens: number;
   imagesCount?: number;
