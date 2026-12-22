@@ -123,7 +123,10 @@ async function main(): Promise<void> {
   const repoRoot = findRepoRoot(process.cwd());
   const outDir = path.join(repoRoot, "docs", "reference", "suite-cultural");
   await mkdir(outDir, { recursive: true });
-  const outFile = path.join(outDir, `${date}-reporte-voz-prohibida.md`);
+  // Con el modelo en el nombre: dos corridas del mismo día con modelos
+  // distintos se pisaban (bake-off PR 2b, la de grok-4.3 se perdió así).
+  const slug = modelId.replace(/[^a-z0-9.]+/gi, "-");
+  const outFile = path.join(outDir, `${date}-reporte-voz-prohibida-${slug}.md`);
   await writeFile(outFile, lines.join("\n"), "utf8");
   console.log(`✔ Reporte: ${path.relative(repoRoot, outFile)}`);
 

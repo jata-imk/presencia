@@ -234,7 +234,7 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - **Segunda vuelta: Haiku 5.5 `@high` con la regla del enlace aclarada (ADR-028), y gana.** Reportes `2026-12-21-reporte-haiku-high.md`, `-voces-haiku-high.md`, `-enlaces-prompt.md` y `-telegram-haiku-high.md`.
   - Sin voseo, la card en todos los casos de tool, 4/4 enlaces y la fecha de hoy respetada. En el caso del taller que ya pasó pregunta la fecha, igual que Sonnet y Luna.
   - El historial real de Luna pasa sin 400 y con la card correcta.
-  - Voz prohibida, 0/20, y los 4 schemas de ADAPT.
+  - Voz prohibida, 0/20 (`2026-12-22-reporte-voz-prohibida-anthropic-claude-haiku-5-5-high.md`; la de grok-4.3 de la primera vuelta es `…-xai-grok-4.3.md`, y la de Haiku sin esfuerzo se perdió: el reporte llevaba solo la fecha y la pisó la siguiente corrida, desde ahora lleva el modelo), y los 4 schemas de ADAPT.
   - Con la voz, 1 frase de firma de más y ninguna copia. Sonnet tuvo 2 y 1 copia.
   - Cuesta $0.002–0.003 por turno, contra $0.036 de Sonnet. Lo que empeora es el primer token, de 6 s de mediana contra 3.9 s; como tercer respaldo solo corre si caen OpenAI y Google a la vez.
   - **`AI_MODEL_CHAT=openai:gpt-6-luna@high,google:gemini-3.8-flash@medium,anthropic:claude-haiku-5-5@high`**, y Haiku@high entra como tercer eslabón de **`AI_MODEL_ADAPT`**, el único fuera de OpenAI y Google.
@@ -242,4 +242,5 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 
 - **Transcripción.** OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 y propone `gpt-transcribe`. En las 9 notas del bake-off de F11, gpt-transcribe falló el 4.9% de las palabras contra 5.2%, por $0.0045 el minuto contra $0.003. **`DEFAULT_TRANSCRIPTION_CHAIN` = `groq:whisper-large-v3-turbo,openai:gpt-transcribe`** (ADR-030; `docs/reference/transcripcion/2026-12-21-bakeoff.md`).
 - **La suite, en su historial de Luna, pierde la tool call si se lee `response.messages`.** En ai@7 eso es solo el último step. Lo que trae todos los steps es `responseMessages`. La primera corrida del filtro pasó a los candidatos un historial sin la tool call. Se corrigió y esos dos casos se volvieron a correr.
+- **«Buscar en la web» y el tercer respaldo.** Con Sonnet sin `@esfuerzo` al final de la cadena, la tool forzada viajaba a todos. Con Haiku@high, la regla vieja (si algún Anthropic de la cadena razona, nadie recibe `toolChoice`) le quitaba la búsqueda obligada también a Luna. Ahora se decide por eslabón en la cadena (`acceptsForcedToolChoice`, `ai/fallback.ts`): Luna y Gemini la reciben forzada, y Haiku la recibe en `auto` con la instrucción del prompt (ADR-028).
 - **Gasto de la primera vuelta: $8.16** (`scripts/.gasto-local.jsonl` más el refresco en dev). $4.33 son consultas de grounding (309 × $0.014), que no se pagan si caen en la capa gratuita.

@@ -365,6 +365,36 @@ async function untilFirstOutput(
   return { ...result, stream };
 }
 
+/**
+ * Si este eslabón acepta una tool forzada (`toolChoice` `tool` o `required`).
+ * Un Anthropic con razonamiento explícito (`@esfuerzo`) no: la API responde 400
+ * a una tool forzada con thinking, el SDK solo lo evita en los modelos que
+ * conoce, y en la cadena un 400 no cae al respaldo, tumbaría el turno.
+ */
+export function acceptsForcedToolChoice(entry: ModelEntry): boolean {
+  return !(
+    entry.provider === "anthropic" &&
+    entry.reasoning !== undefined &&
+    entry.reasoning !== "none"
+  );
+}
+
+// La tool forzada se decide por eslabón, no por cadena: antes, con un solo
+// Anthropic con `@esfuerzo` de respaldo, ni el principal recibía el
+// `toolChoice` (bake-off PR 2b, Haiku 5.5@high). El que no la acepta la
+// recibe en `auto`, y la instrucción del prompt (web/force-search.ts) hace el
+// resto.
+function callOptionsFor(
+  link: FallbackLink,
+  callOptions: LanguageModelV4CallOptions,
+): LanguageModelV4CallOptions {
+  const forced =
+    callOptions.toolChoice?.type === "tool" || callOptions.toolChoice?.type === "required";
+  return forced && !acceptsForcedToolChoice(link.entry)
+    ? { ...callOptions, toolChoice: { type: "auto" } }
+    : callOptions;
+}
+
 export function createFallbackChain(
   links: readonly FallbackLink[],
   options: FallbackOptions = {},
@@ -458,7 +488,9 @@ export function createFallbackChain(
     doGenerate: (callOptions) =>
       run(
         (link, signal) =>
-          Promise.resolve(link.model.doGenerate({ ...callOptions, abortSignal: signal })),
+          Promise.resolve(
+            link.model.doGenerate({ ...callOptionsFor(link, callOptions), abortSignal: signal }),
+          ),
         callOptions,
         generateMs,
         (result) => Promise.resolve(result),
@@ -466,7 +498,9 @@ export function createFallbackChain(
     doStream: (callOptions) =>
       run(
         (link, signal) =>
-          Promise.resolve(link.model.doStream({ ...callOptions, abortSignal: signal })),
+          Promise.resolve(
+            link.model.doStream({ ...callOptionsFor(link, callOptions), abortSignal: signal }),
+          ),
         callOptions,
         firstOutputMs,
         untilFirstOutput,
