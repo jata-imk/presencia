@@ -145,6 +145,13 @@ export interface CulturalPrompt {
    * alternativas con "|".
    */
   required?: string[];
+  /**
+   * Post-F12.7 (history-luna-prompts.ts): el primer mensaje del creator, que
+   * Luna contesta de verdad antes del caso. `text` es el segundo, y lo
+   * contesta el modelo que se mide con el historial de Luna tal cual (su
+   * razonamiento y su tool call).
+   */
+  lunaFirstTurn?: string;
 }
 
 export const culturalPrompts: CulturalPrompt[] = [

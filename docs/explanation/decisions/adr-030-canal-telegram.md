@@ -59,7 +59,7 @@ Es el mínimo común entre plataformas: perderíamos justo los temas, los drafts
 - Aquí el audio no puede ir directo al modelo del chat: Sonnet, el último eslabón de la cadena, no acepta audio.
 - Y la transcripción tiene que quedar como texto del mensaje: se ve en la web, entra a la memoria y la compactación la resume.
 - Por eso es un paso propio, antes del turno.
-- **Cadena:** `groq:whisper-large-v3-turbo` (~$0.0007/min, mínimo de 10 s por llamada), con `openai:gpt-4o-mini-transcribe` de respaldo ($0.003/min).
+- **Cadena:** `groq:whisper-large-v3-turbo` (~$0.0007/min, mínimo de 10 s por llamada), con `openai:gpt-4o-mini-transcribe` de respaldo ($0.003/min). Desde el 2026-12-21 el respaldo es `openai:gpt-transcribe` ($0.0045/min): OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 (addendum al final).
 - **Whisper local en el VPS:** descartado. Son 4 vCores sin GPU compartidos con Postgres y la app; tarda más o menos lo que dura el audio, para ahorrar centavos al mes.
 - **Bake-off con 9 notas reales de Jose** (6 guiones con lugares mayas, marcas, precios, anglicismos y muletillas, y 3 improvisadas, una con música fuerte y otra de más de 2 minutos):
   - **Groq:** WER 7.2% y 4.11 de 5 a ciegas; inventó un "¡Gracias!" al final de una nota (la alucinación de Whisper con el silencio); 0.7 s.
@@ -301,6 +301,14 @@ En el 11a, la imagen propuesta llegaba a Telegram como texto y se generaba en la
 - [Bot API, `sendPhoto`](https://core.telegram.org/bots/api#sendphoto): una subida de hasta 10 MB, ancho más alto de hasta 10,000 y una proporción de hasta 20. El caption admite 0–1,024 caracteres después de parsear entidades, contados en UTF-16 (un emoji son dos), por eso la descripción se recorta a 700 unidades sin partir un carácter. Una imagen de 4:5 del generador cabe de sobra; si no cabe, sale el aviso de arriba.
 - [Bot API, `InlineKeyboardButton`](https://core.telegram.org/bots/api#inlinekeyboardbutton): `callback_data` de 1 a 64 bytes.
 - [grammY, archivos](https://grammy.dev/guide/files): `InputFile` acepta un buffer en memoria. Se usa así, sin escribir a disco ni dar una URL pública del asset, porque R2 es privado.
+
+## Addendum (2026-12-21): el respaldo de transcripción pasa a `gpt-transcribe`
+
+- OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 y sugiere `gpt-transcribe` o `gpt-live-transcribe` ([deprecations](https://developers.openai.com/api/docs/deprecations)). No está en el grupo del 2027-01-14.
+- En las mismas 9 notas del bake-off de F11, `gpt-transcribe` falló el 4.9% de las palabras contra 5.2% (3.9% contra 4.2% sin acentos), con 1.4 s contra 1.2 s de mediana, por $0.0045 el minuto contra $0.003. Solo salió peor en `05-marcas`: se comió la «a» de «a Marquesitas». El reporte está en `docs/reference/transcripcion/2026-12-21-bakeoff.md`.
+- `DEFAULT_TRANSCRIPTION_CHAIN` y `.env.example` quedan en `groq:whisper-large-v3-turbo,openai:gpt-transcribe`. Groq sigue de principal. Es la misma llamada (`transcribe` del AI SDK, `v1/audio/transcriptions`).
+- La tarifa (`audio_transcription`, 10 unidades por minuto) no cambia: el respaldo ya costaba más que Groq y el negocio absorbe la diferencia. Ahora es ~6.7× en vez de 4.5×.
+- No se probó si `gpt-transcribe` acepta `verbose_json`. Importa solo si algún día entra el filtro de `no_speech_prob` (ver arriba).
 
 ## Riesgo anotado: otros canales no tienen estas capacidades
 

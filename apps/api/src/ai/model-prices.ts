@@ -16,6 +16,12 @@
 //   la tarifa de su fecha (los Gemini 3.x Flash duplican el 2027-01-01).
 // - Los niveles gratis (las 5,000 búsquedas al mes de Gemini) no se restan:
 //   el reporte es el techo, no la factura.
+// - Un modelo que cobra distinto según el largo del prompt (Haiku 5.5 arriba
+//   de 100k, Grok desde 200k) lleva `longContext`. El tramo es por request,
+//   pero `ai_usage_events` suma los steps del turno: `costOf` decide con el
+//   promedio por step (`stepsCount`). Es una aproximación: un turno con un
+//   step de 30k y otro de 180k promedia 105k y cobra los dos arriba. Los
+//   turnos reales del chat andan en 10–25k por step, lejos de los dos cortes.
 
 export interface ModelPrice {
   /** Dólares por millón de tokens de entrada (sin caché). */
@@ -32,6 +38,8 @@ export interface ModelPrice {
   perAudioMinute?: number;
   /** Segundos mínimos que se cobran por llamada (Groq cobra 10 aunque el audio dure menos). */
   minBilledAudioSeconds?: number;
+  /** Las tarifas para un prompt largo, que reemplazan a las de arriba en toda la request. */
+  longContext?: LongContextPrice;
   /**
    * En un modelo con tramos (ver el encabezado): el instante, en ISO con su
    * zona, en que este precio deja de regir. Exclusivo. El último tramo no lo
@@ -40,6 +48,18 @@ export interface ModelPrice {
   until?: string;
   /** De dónde salió el precio y cuándo se revisó. */
   source: string;
+}
+
+export interface LongContextPrice {
+  /**
+   * Desde cuántos tokens de entrada por request (caché incluida) rige el
+   * tramo. Inclusivo: Anthropic dice "over 100,000" (100_001) y xAI "reaches
+   * 200k" (200_000).
+   */
+  fromInputTokens: number;
+  inputPerM: number;
+  cachedInputPerM: number;
+  outputPerM: number;
 }
 
 // Google dice "starting January 1, 2027" sin zona; se toma la medianoche del
@@ -70,9 +90,13 @@ const GEMINI_3X_FLASH = (revisado: string): ModelPrice[] => [
 
 // Los Gemini 4 que se evalúan para Ritmo y de respaldo; no están en ninguna
 // cadena. Solo caché implícito, más barato que el de los 3.x desde enero.
-// Desde el 2027-01-12 Google cobra la escritura al caché a 1.25× la entrada:
-// `ai_usage_events` no guarda los tokens escritos, así que el reporte no la
-// ve. Sin cambio de tarifa anunciado.
+// Desde el 2027-01-12 Google cobra la escritura al caché a 1.25× la entrada, y
+// sí aplica al implícito: aistudio.google.com/docs/caching (2026-12-21) dice
+// que, sin cambiar la request, "eligible context is written to the cache with
+// a 5-minute TTL at the 1.25x write rate". Se apaga por request con
+// `cache_control: {mode: "off"}`. `ai_usage_events` no guarda los tokens
+// escritos (Google tampoco los reporta en el usage), así que el reporte no la
+// ve: subestima hasta un 25% de la entrada de un prompt que nunca se relee.
 const GEMINI_4: ModelPrice = {
   inputPerM: 1.5,
   cachedInputPerM: 0.075,
@@ -102,11 +126,42 @@ export const MODEL_PRICES: Record<string, ModelPrice | ModelPrice[]> = {
   },
   "anthropic:claude-sonnet-5-5": {
     inputPerM: 2,
-    cachedInputPerM: 0.2,
+    // 0.05× la entrada desde su lanzamiento; la fila decía $0.20 (corregido
+    // 2026-12-21 contra la misma página).
+    cachedInputPerM: 0.1,
     outputPerM: 10,
     // F10.10: su web_search nativa, solo en el bake-off de búsqueda.
     perSearch: 10 / 1000,
-    source: "platform.claude.com/docs/en/about-claude/pricing, 2026-10-06",
+    source: "platform.claude.com/docs/en/about-claude/pricing, 2026-10-06 (caché, 2026-12-21)",
+  },
+  // Post-F12.7: candidatos a tercer respaldo de chat y adapt (ADR-004). La
+  // escritura al caché de Anthropic (1.25× a 5 minutos) no se cuenta, como en
+  // Sonnet: el AI SDK la suma a la entrada fresca.
+  "anthropic:claude-haiku-5-5": {
+    inputPerM: 0.1,
+    cachedInputPerM: 0.01,
+    outputPerM: 0.5,
+    longContext: {
+      fromInputTokens: 100_001,
+      inputPerM: 0.5,
+      cachedInputPerM: 0.05,
+      outputPerM: 2.5,
+    },
+    source: "platform.claude.com/docs/en/about-claude/pricing, 2026-12-21",
+  },
+  "xai:grok-4.3": {
+    inputPerM: 1.25,
+    cachedInputPerM: 0.2,
+    outputPerM: 2.5,
+    longContext: { fromInputTokens: 200_000, inputPerM: 2.5, cachedInputPerM: 0.4, outputPerM: 5 },
+    source: "docs.grok.com/developers/models/grok-4.3, 2026-12-21",
+  },
+  "xai:grok-4.7": {
+    inputPerM: 2,
+    cachedInputPerM: 0.5,
+    outputPerM: 6,
+    longContext: { fromInputTokens: 200_000, inputPerM: 4, cachedInputPerM: 1, outputPerM: 12 },
+    source: "docs.grok.com/developers/models/grok-4.7, 2026-12-21",
   },
   // F10.8: la memoria entre chats. Solo entrada; el SDK no reporta sus tokens
   // y se estiman por caracteres (chat/memory.ts).
@@ -201,11 +256,20 @@ export const MODEL_PRICES: Record<string, ModelPrice | ModelPrice[]> = {
     minBilledAudioSeconds: 10,
     source: "groq.com/pricing ($0.04 por hora, mínimo 10 s por llamada), 2026-11-01",
   },
+  // OpenAI lo apaga el 2027-02-26 (developers.openai.com/api/docs/deprecations,
+  // 2026-12-21; no entra en el apagado de gpt-4o del 2027-01-14). Sugiere
+  // gpt-transcribe o gpt-live-transcribe.
   "openai:gpt-4o-mini-transcribe": {
     inputPerM: 0,
     outputPerM: 0,
     perAudioMinute: 0.003,
     source: "developers.openai.com/api/docs/pricing (estimado por minuto), 2026-11-01",
+  },
+  "openai:gpt-transcribe": {
+    inputPerM: 0,
+    outputPerM: 0,
+    perAudioMinute: 0.0045,
+    source: "developers.openai.com/api/docs/models/gpt-transcribe y /pricing, 2026-12-21",
   },
   "fake:solid-png": { inputPerM: 0, outputPerM: 0, source: "generador de mentira de dev" },
   // F10.10: el buscador de mentira de dev (WEB_SEARCH_PROVIDER=fake).
@@ -228,6 +292,12 @@ export interface UsageForCost {
   /** Segundos de audio transcritos (F11). */
   audioSeconds?: number | null;
   /**
+   * Cuántas requests al modelo suman los tokens (los steps del turno). Solo
+   * importa en un modelo con `longContext`: el tramo se decide con el promedio
+   * por step. Sin él, se toma como una sola request.
+   */
+  stepsCount?: number | null;
+  /**
    * Cuándo ocurrió el uso: elige el tramo de precio. Sin él, ahora. Un reporte
    * sobre filas viejas lo pasa siempre (su `created_at`).
    */
@@ -244,8 +314,9 @@ export function priceAt(id: string, at: Date): ModelPrice | undefined {
 
 /** Dólares de un uso, o null si el modelo no tiene precio en la tabla. */
 export function costOf(usage: UsageForCost): number | null {
-  const price = priceAt(`${usage.provider}:${usage.model}`, usage.at ?? new Date());
-  if (!price) return null;
+  const row = priceAt(`${usage.provider}:${usage.model}`, usage.at ?? new Date());
+  if (!row) return null;
+  const price = tierFor(row, usage);
   const cached = Math.min(usage.cachedInputTokens ?? 0, usage.inputTokens);
   const fresh = usage.inputTokens - cached;
   return (
@@ -256,6 +327,15 @@ export function costOf(usage: UsageForCost): number | null {
     (usage.searchQueries ?? 0) * (price.perSearch ?? 0) +
     audioCost(usage.audioSeconds, price)
   );
+}
+
+/** El precio de la request: el de prompt largo si su promedio por step llega al corte. */
+function tierFor(price: ModelPrice, usage: UsageForCost): ModelPrice {
+  const long = price.longContext;
+  if (!long) return price;
+  const steps = Math.max(1, usage.stepsCount ?? 1);
+  if (usage.inputTokens / steps < long.fromInputTokens) return price;
+  return { ...price, ...long };
 }
 
 function audioCost(seconds: number | null | undefined, price: ModelPrice): number {

@@ -162,6 +162,20 @@ describe("createFallbackChain", () => {
     ]);
   });
 
+  it("Ritmo: si Helium se queda sin cuota (429), la búsqueda la hace 3.8 Flash", async () => {
+    // Los dos eslabones de AI_MODEL_TRENDS son de Google, así que
+    // AI_FALLBACK_SIMULATE=google los tumbaría juntos: la caída de un solo
+    // modelo se prueba aquí, con generateText como la llama TrendsService.
+    const helium = link("google:gemini-helium", { steps: [fails(apiError(429))] });
+    const flash = link("google:gemini-3.8-flash", { steps: [ok("tendencias de Flash")] });
+    const chain = createFallbackChain([helium, flash], FAST);
+
+    const result = await generateText({ model: chain.model, prompt: "busca tendencias" });
+    expect(result.text).toBe("tendencias de Flash");
+    expect(chain.ran).toMatchObject({ id: "google:gemini-3.8-flash" });
+    expect(chain.attempts.map((a) => a.status)).toEqual([429, 429]);
+  });
+
   it("un 400 no cae al siguiente: se lanza tal cual", async () => {
     const principal = link("openai:gpt-6-luna", { steps: [fails(apiError(400))] });
     const respaldo = link("google:gemini-3.8-flash", { steps: [ok("no debería")] });

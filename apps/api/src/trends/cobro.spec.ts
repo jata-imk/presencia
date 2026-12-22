@@ -62,7 +62,10 @@ describe("el precio que se le anuncia al usuario", () => {
     // porcentaje chico pero distinto de cero.
     const porcentaje = flatActionPercentOfQuota("trend_refresh", "creator");
     expect(porcentaje).toBeGreaterThan(0);
-    expect(porcentaje).toBeLessThan(10);
+    // ~10.7% desde v3: cobra lo que cuesta un refresco con Helium. El tope
+    // es de cordura (un botón no se lleva la quinta parte del mes), no un
+    // precio.
+    expect(porcentaje).toBeLessThan(20);
   });
 
   it("pesa menos en un plan más grande", () => {

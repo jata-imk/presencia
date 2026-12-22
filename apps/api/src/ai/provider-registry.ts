@@ -270,13 +270,15 @@ export const DEFAULT_EMBEDDING_MODEL_ID = "google:gemini-embedding-001";
  * La cadena de transcripción de notas de voz cuando nadie configuró
  * AI_MODEL_TRANSCRIBE (F11, ADR-030): Groq de principal (bake-off del
  * 2026-11-01, decisión de Jose: 4.5× más barato) y OpenAI de respaldo.
+ * El respaldo es gpt-transcribe desde el 2026-12-21: OpenAI apaga
+ * gpt-4o-mini-transcribe el 2027-02-26, y en las mismas 9 notas del bake-off
+ * erró igual (docs/reference/transcripcion/2026-12-21-bakeoff.md).
  *
  * Default propio y no AI_MODEL, como las imágenes: un modelo de texto no
  * transcribe. Solo se valida con el bot prendido (env.ts): sin Telegram nadie
  * transcribe, y CI no tiene por qué tener la key de Groq.
  */
-export const DEFAULT_TRANSCRIPTION_CHAIN =
-  "groq:whisper-large-v3-turbo,openai:gpt-4o-mini-transcribe";
+export const DEFAULT_TRANSCRIPTION_CHAIN = "groq:whisper-large-v3-turbo,openai:gpt-transcribe";
 
 /** Los proveedores con modelos de transcripción en el AI SDK que probamos en el bake-off. */
 export const TRANSCRIPTION_PROVIDERS = ["groq", "openai"] as const;

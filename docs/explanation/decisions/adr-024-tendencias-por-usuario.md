@@ -78,6 +78,12 @@ Van **sin tope de largo** en ese schema por otra razón: un título largo tirar�
 - **El gasto pasa a crecer con los usuarios.** Es un costo variable atado a gente que usa el producto, y con el filtro de sesión viva no se paga por cuentas dormidas. Los números están arriba; si dejaran de cerrar, la palanca a mover primero es el TTL, no volver a compartir.
 - **El catálogo de verticales sobrevive** (`packages/shared/src/verticals.ts`), pero **deja de ser llave**: ahora es un default sugerido y una etiqueta de contexto en el prompt y en el estado vacío.
 
+## Addendum (2026-12-21) — Helium busca, y las consultas eran más de cuatro
+
+- El bake-off de Ritmo (ADR-004, addendum del PR 2b) cambió `AI_MODEL_TRENDS` a `google:gemini-helium,google:gemini-3.8-flash`: ningún refresco vacío y el doble de tendencias.
+- **Las «cuatro consultas por refresco» de este ADR no eran ciertas.** En 9 refrescos, 3.8 Flash hizo 5.9 y Helium hace 11.3. El refresco periódico que absorbe el negocio cuesta ~$0.21 con Helium ($0.16 de consultas, si pasa la capa gratuita, más los tokens), ~$0.91 al mes por creator. Sigue siendo del orden de una suscripción, pero no de «unos centavos».
+- Adelantarlo cobra lo que cuesta: 3,200 unidades desde la rate card v3, antes 800 (ADR-012).
+
 ## Descartado
 
 - **Afinar el catálogo con más verticales** — mueve el problema sin resolverlo, y cuantas más verticales, menos se comparte cada fila: se paga el costo de la complejidad sin conservar el beneficio.

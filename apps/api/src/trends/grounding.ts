@@ -143,6 +143,32 @@ export function ensamblarTendencias(
   return items;
 }
 
+/**
+ * Cuántas consultas de búsqueda disparó la llamada.
+ *
+ * Es el número que decide la factura: el grounding se cobra por CONSULTA, no
+ * por request ni por token, y una sola llamada puede lanzar varias. Antes no se
+ * guardaba, así que cualquier proyección de costo era una corazonada.
+ *
+ * Si el proveedor no lo reporta queda en 0, que es honesto —no lo sabemos— y
+ * distinguible de "no hubo búsqueda", porque eso deja la lista de fuentes
+ * vacía.
+ *
+ * Solo `steps`, y esto no es un detalle: la primera versión sumaba además el
+ * `providerMetadata` del resultado, que es una copia del último step, así que
+ * reportaba el doble. Justo el número que existe para que las proyecciones de
+ * costo dejen de ser una corazonada.
+ */
+export function contarConsultas(steps: readonly { providerMetadata?: unknown }[]): number {
+  const deUno = (raw: unknown): number => {
+    const google = (raw as { google?: { groundingMetadata?: { webSearchQueries?: unknown } } })
+      ?.google;
+    const queries = google?.groundingMetadata?.webSearchQueries;
+    return Array.isArray(queries) ? queries.length : 0;
+  };
+  return steps.reduce((suma, step) => suma + deUno(step.providerMetadata), 0);
+}
+
 function leerObjeto(valor: unknown): Record<string, unknown> | null {
   return typeof valor === "object" && valor !== null ? (valor as Record<string, unknown>) : null;
 }

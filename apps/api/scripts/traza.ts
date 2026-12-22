@@ -37,6 +37,7 @@ interface Uso {
   duration_ms: number;
   fallback_from: string | null;
   created_at: Date;
+  steps_count: number;
 }
 
 const miles = (n: number | null | undefined) => (n ?? 0).toLocaleString("es-MX");
@@ -46,7 +47,13 @@ const usd = (n: number | null) => (n === null ? "sin precio" : `$${n.toFixed(5)}
 function costoDe(
   uso: Pick<
     Uso,
-    "provider" | "model" | "input_tokens" | "output_tokens" | "cached_input_tokens" | "created_at"
+    | "provider"
+    | "model"
+    | "input_tokens"
+    | "output_tokens"
+    | "cached_input_tokens"
+    | "created_at"
+    | "steps_count"
   >,
 ) {
   return costOf({
@@ -55,6 +62,8 @@ function costoDe(
     inputTokens: uso.input_tokens,
     outputTokens: uso.output_tokens,
     cachedInputTokens: uso.cached_input_tokens,
+    // Haiku 5.5 y Grok cobran por largo de cada request: el promedio por step.
+    stepsCount: uso.steps_count,
     // La tarifa del día del turno, no la de hoy.
     at: uso.created_at,
   });
@@ -78,7 +87,7 @@ async function imprimirTurno(client: pg.Client, runId: string): Promise<void> {
   const usos = (
     await client.query<Uso>(
       `select task_kind, provider, model, input_tokens, output_tokens, cached_input_tokens,
-              duration_ms, fallback_from, created_at
+              duration_ms, fallback_from, created_at, steps_count
          from ai_usage_events where run_id = $1 order by created_at`,
       [runId],
     )
