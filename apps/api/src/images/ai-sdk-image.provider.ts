@@ -69,8 +69,10 @@ export class AiSdkImageProvider implements ImageProvider {
   }
 
   async generate(request: ImageRequest): Promise<ImageResult> {
-    const prompt = request.reference
-      ? { text: request.prompt, images: [request.reference.data] }
+    // Sin ninguna va el texto solo, no `images: []`: con la lista, el SDK manda
+    // a OpenAI al endpoint de edición, que exige al menos una.
+    const prompt = request.references?.length
+      ? { text: request.prompt, images: request.references.map((r) => r.data) }
       : request.prompt;
 
     // Cuando no hay imagen, `generateImage` lanza y se lleva el usage y la

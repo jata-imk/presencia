@@ -24,6 +24,7 @@ function card(overrides: Partial<PublicationCardDto> = {}): PublicationCardDto {
     errorMessage: null,
     updatedAt: "2026-09-01T00:00:00.000Z",
     imageJob: null,
+    assetStyles: {},
     ...overrides,
   };
 }

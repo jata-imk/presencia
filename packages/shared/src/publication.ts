@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ImageStyle } from "./image-styles.js";
 import { imageAspectRatioSchema, type CardImageJob } from "./images.js";
 
 // Contratos núcleo de publication_cards (docs/reference/modelo-de-datos.md).
@@ -415,6 +416,13 @@ export interface PublicationCardDto {
    * (F8.6) lo actualice solo: el worker termina y la card cambia.
    */
   imageJob: CardImageJob | null;
+  /**
+   * En qué estilo se hizo cada imagen del carrusel (id del asset → estilo). Con
+   * esto la web enseña las referencias de estilo que mandará la API
+   * (`styleReferencesFor`). Solo trae las que tienen estilo: una foto subida no
+   * aparece. Vacío si la card no es carrusel o ya no se puede editar.
+   */
+  assetStyles: Record<string, ImageStyle>;
 }
 
 export const cardIdParamSchema = z.object({ id: z.uuid() });

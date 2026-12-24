@@ -83,6 +83,32 @@ export function composeImagePrompt(
 }
 
 /**
+ * Las otras imágenes del carrusel que ya están en este estilo, para que el
+ * slide nuevo parezca de la misma serie (2026-12-23). Va ANTES del estilo del
+ * catálogo y no en su lugar: el estilo dice qué técnica es, y las imágenes, con
+ * qué paleta, trazo y luz se hizo aquí. Se dice cuántas son y para qué, y qué
+ * no tomar de ellas: la guía de OpenAI pide darle un papel a cada imagen, y
+ * sin la segunda parte los generadores repiten la escena de la referencia.
+ *
+ * Lo llama el worker, con las que de verdad cargaron: si se borraron entre
+ * pedir y dibujar, el prompt no habla de imágenes que no van.
+ */
+export function withStyleReferences(prompt: string, count: number): string {
+  if (count === 0) return prompt;
+  const [adjuntas, usalas] =
+    count === 1
+      ? ["La imagen adjunta es otro slide", "Úsala"]
+      : [`Las ${String(count)} imágenes adjuntas son otros slides`, "Úsalas"];
+  return [
+    `${adjuntas} de este mismo carrusel. ${usalas} solo como referencia de estilo, para que la ` +
+      "imagen nueva parezca de la misma serie: la misma técnica, la misma paleta de colores, la " +
+      "misma luz y la misma textura, salvo que la descripción pida otro estilo. No copies su " +
+      "sujeto, sus objetos, su texto ni su composición, salvo que la descripción lo pida.",
+    prompt,
+  ].join("\n\n");
+}
+
+/**
  * Pulido post-F12.7: «algo de este estilo». Va con la imagen del creator, y es
  * ella la que manda en cómo se ve: ni el estilo de la Voz de marca ni ninguno
  * del catálogo entran aquí, porque el creator acaba de enseñar cuál quiere. Se

@@ -189,8 +189,11 @@ export const MODEL_PRICES: Record<string, ModelPrice | ModelPrice[]> = {
     source: "openrouter.ai/openai/gpt-5.6-terra, 2026-09-30",
   },
   "openai:gpt-image-2": {
-    // La entrada mezcla texto ($5/M) e imagen de referencia ($8/M); se cobra
-    // como texto, que es casi toda la entrada al generar.
+    // La entrada mezcla texto ($5/M) e imagen de referencia ($8/M), y aquí se
+    // cuenta toda como texto: el reporte queda corto en las ediciones y en los
+    // slides que llevan referencias de estilo (~$0.0025 por referencia). No toca
+    // el cobro, que es por imagen. Los tokens de imagen de cada llamada están en
+    // provider_raw.providerMetadata.openai.images[].imageTokens.
     inputPerM: 5,
     outputPerM: 30,
     source: "developers.openai.com/api/docs/pricing, 2026-09-30",

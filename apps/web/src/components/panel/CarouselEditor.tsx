@@ -25,9 +25,11 @@ import {
   type CarouselSlide,
   type ImageAspectRatio,
 } from "@presencia/shared";
+import { slideLabel } from "../../lib/cards/slide-label.js";
 import type { CarouselActions, CarouselRestyle } from "../../lib/cards/use-card-controller.js";
 import { EmptyImageState, SelectedImage } from "../cards/CardMedia.js";
 import { StyleChip } from "../cards/StyleChip.js";
+import { StyleReferences } from "../cards/StyleReferences.js";
 import { ImageViewer, type ViewerItem } from "../ui/ImageViewer.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import { Tooltip } from "../ui/Tooltip.js";
@@ -69,10 +71,6 @@ const TILE_WIDTH =
 
 function priceLabel(percent: number): string {
   return `${percent.toLocaleString("es-MX", { maximumFractionDigits: 1 })}% de tu mes`;
-}
-
-function slideLabel(index: number): string {
-  return index === 0 ? "Portada" : `Slide ${String(index + 1)}`;
 }
 
 function move<T>(list: readonly T[], from: number, to: number): T[] {
@@ -256,23 +254,26 @@ export function CarouselEditor({ carousel }: { carousel: CarouselActions }) {
           <RestyleRow restyle={carousel.restyle} disabled={busy || carousel.requesting} />
         )}
         {carousel.missingPercent !== null && (
-          <button
-            type="button"
-            onClick={carousel.generateMissing}
-            disabled={busy || generating}
-            className="inline-flex min-h-9 flex-wrap items-center justify-center gap-x-2 self-start rounded-[18px] bg-primary px-4 py-1.5 font-display text-[13px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <Sparkles size={15} aria-hidden />
-              Generar{" "}
-              {carousel.missingCount === 1
-                ? "la que falta"
-                : `las ${String(carousel.missingCount)} que faltan`}
-            </span>
-            <span className="font-medium whitespace-nowrap opacity-80">
-              · {priceLabel(carousel.missingPercent)}
-            </span>
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={carousel.generateMissing}
+              disabled={busy || generating}
+              className="inline-flex min-h-9 flex-wrap items-center justify-center gap-x-2 self-start rounded-[18px] bg-primary px-4 py-1.5 font-display text-[13px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                <Sparkles size={15} aria-hidden />
+                Generar{" "}
+                {carousel.missingCount === 1
+                  ? "la que falta"
+                  : `las ${String(carousel.missingCount)} que faltan`}
+              </span>
+              <span className="font-medium whitespace-nowrap opacity-80">
+                · {priceLabel(carousel.missingPercent)}
+              </span>
+            </button>
+            <StyleReferences references={carousel.missingReferences} />
+          </div>
         )}
       </div>
 

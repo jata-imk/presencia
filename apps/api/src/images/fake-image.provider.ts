@@ -57,7 +57,7 @@ export class FakeImageProvider implements ImageProvider {
       data: solidPng(width, height, [seed[0]!, seed[1]!, seed[2]!]),
       mediaType: "image/png",
       usage: { inputTokens: undefined, outputTokens: undefined, totalTokens: undefined },
-      providerRaw: { fake: true, edit: request.reference !== undefined },
+      providerRaw: { fake: true, references: request.references?.length ?? 0 },
     });
   }
 }

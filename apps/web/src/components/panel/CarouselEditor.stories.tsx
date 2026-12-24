@@ -62,6 +62,7 @@ const carousel = (over: Partial<CarouselActions> = {}): CarouselActions => ({
   generateMissing: fn(),
   missingPercent: null,
   missingCount: 0,
+  missingReferences: [],
   restyle: restyle(),
   ...over,
 });
@@ -124,6 +125,62 @@ export const FalloTotal: Story = {
       restyle: restyle({
         failed: { count: 4, total: 4, style: "bento", percent: 9.3, retry: fn() },
       }),
+    }),
+  },
+};
+
+/** Un slide sin imagen al final, para los estados de «Generar la que falta». */
+const FALTA: CarouselSlide = {
+  id: "c0a1e2b3-0005-4c00-8000-000000000005",
+  imagePrompt: "El cierre: la fila de gente",
+};
+
+const referencia = (index: number) => ({
+  assetId: SLIDES[index]!.assetId!,
+  label: index === 0 ? "Portada" : `Slide ${String(index + 1)}`,
+});
+
+/** Lo que falta sale con el estilo de la portada: es la única hecha en el del chip. */
+export const ConUnaReferencia: Story = {
+  name: "Falta una · con el estilo de la portada",
+  args: {
+    carousel: carousel({
+      slides: [SLIDES[0]!, FALTA],
+      missingPercent: 2.3,
+      missingCount: 1,
+      missingReferences: [referencia(0)],
+      restyle: restyle({ count: 1, percent: 2.3 }),
+    }),
+  },
+};
+
+/** El tope: tres referencias aunque haya más slides de ese estilo. */
+export const ConTresReferencias: Story = {
+  name: "Faltan 2 · con el estilo de 3",
+  args: {
+    carousel: carousel({
+      slides: [
+        ...SLIDES,
+        FALTA,
+        { id: "c0a1e2b3-0006-4c00-8000-000000000006", imagePrompt: "La despedida" },
+      ],
+      missingPercent: 4.7,
+      missingCount: 2,
+      missingReferences: [referencia(0), referencia(1), referencia(2)],
+    }),
+  },
+};
+
+/** Ninguna imagen es del estilo del chip: no se enseña nada y sale solo con su texto. */
+export const SinReferencias: Story = {
+  name: "Falta una · ninguna de ese estilo",
+  args: {
+    carousel: carousel({
+      style: "neo",
+      slides: [...SLIDES.slice(0, 2), FALTA],
+      missingPercent: 2.3,
+      missingCount: 1,
+      restyle: restyle({ count: 2, percent: 4.7, pending: "neo" }),
     }),
   },
 };

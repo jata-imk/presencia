@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 import { isMissingObject } from "../assets/asset-storage.js";
 import { AssetsService } from "../assets/assets.service.js";
 import { ChannelsRepository } from "../channels/channels.repository.js";
-import { DbService } from "../db/db.service.js";
+import { DbService, type Tx } from "../db/db.service.js";
 import { summarizeFailures } from "../jobs/summarize-failures.js";
 import {
   PublishingRateLimitError,
@@ -39,7 +39,12 @@ import {
 } from "../publishing/publishing.provider.js";
 import { parseHttpUrl } from "../publishing/http-url.js";
 import { toHttpException as toProviderHttpException } from "../publishing/to-http-exception.js";
-import { CardsRepository, type CalendarFilters, type CardRow } from "./cards.repository.js";
+import {
+  CardsRepository,
+  EDITABLE_CARD_STATUSES,
+  type CalendarFilters,
+  type CardRow,
+} from "./cards.repository.js";
 
 // Ciclo de vida de la card (F6, ADR-009 addendum): programar, reprogramar,
 // cancelar, reconciliar. Reglas duras:
@@ -135,14 +140,14 @@ export class CardsService {
     await this.maybeReconcile(userId);
     return this.dbService.runWithTenant(userId, async (tx) => {
       const rows = await this.repo.listByChat(tx, chatId);
-      return rows.map(toDto);
+      return toDtos(tx, this.repo, rows);
     });
   }
 
   async findConflicts(userId: string, from: Date, to: Date): Promise<PublicationCardDto[]> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const rows = await this.repo.findConflicts(tx, from, to);
-      return rows.map(toDto);
+      return toDtos(tx, this.repo, rows);
     });
   }
 
@@ -162,7 +167,7 @@ export class CardsService {
     await this.maybeReconcile(userId);
     return this.dbService.runWithTenant(userId, async (tx) => {
       const rows = await this.repo.listByRange(tx, from, to, filters);
-      return rows.map(toDto);
+      return toDtos(tx, this.repo, rows);
     });
   }
 
@@ -170,7 +175,7 @@ export class CardsService {
   async listDrafts(userId: string): Promise<PublicationCardDto[]> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const rows = await this.repo.listDrafts(tx);
-      return rows.map(toDto);
+      return toDtos(tx, this.repo, rows);
     });
   }
 
@@ -446,10 +451,11 @@ export class CardsService {
     cardId: string,
     providerRef: string,
   ): Promise<PublicationCardDto> {
-    const attached = await this.dbService.runWithTenant(userId, (tx) =>
-      this.repo.attachProviderRefIfScheduled(tx, cardId, providerRef),
-    );
-    if (attached) return toDto(attached);
+    const attached = await this.dbService.runWithTenant(userId, async (tx) => {
+      const row = await this.repo.attachProviderRefIfScheduled(tx, cardId, providerRef);
+      return row ? toDto(tx, this.repo, row) : null;
+    });
+    if (attached) return attached;
 
     // La card dejó de estar "scheduled" mientras la llamada al proveedor
     // seguía en vuelo (típicamente: el usuario le dio Cancelar justo en
@@ -465,11 +471,9 @@ export class CardsService {
         cancelError,
       );
     }
-    const current = await this.dbService.runWithTenant(userId, (tx) =>
-      this.repo.findById(tx, cardId),
-    );
+    const current = await this.findDto(userId, cardId);
     if (!current) throw new NotFoundException("Esa publicación ya no existe.");
-    return toDto(current);
+    return current;
   }
 
   /**
@@ -479,8 +483,10 @@ export class CardsService {
    * nunca puede filtrar la card de otro tenant.
    */
   async findDto(userId: string, cardId: string): Promise<PublicationCardDto | null> {
-    const row = await this.dbService.runWithTenant(userId, (tx) => this.repo.findById(tx, cardId));
-    return row ? toDto(row) : null;
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const row = await this.repo.findById(tx, cardId);
+      return row ? toDto(tx, this.repo, row) : null;
+    });
   }
 
   /**
@@ -547,13 +553,11 @@ export class CardsService {
     item: ScheduleGroupBody["items"][number],
   ): Promise<ScheduleGroupResultItem> {
     if (item.keepDraft) {
-      const current = await this.dbService.runWithTenant(userId, (tx) =>
-        this.repo.findById(tx, item.cardId),
-      );
+      const current = await this.findDto(userId, item.cardId);
       return {
         cardId: item.cardId,
-        ok: current !== undefined,
-        card: current ? toDto(current) : null,
+        ok: current !== null,
+        card: current,
         error: current ? null : "Esa publicación no existe.",
       };
     }
@@ -592,7 +596,7 @@ export class CardsService {
       }
     }
     return this.dbService.runWithTenant(userId, async (tx) =>
-      toDto(await this.repo.cancelSchedule(tx, cardId)),
+      toDto(tx, this.repo, await this.repo.cancelSchedule(tx, cardId)),
     );
   }
 
@@ -790,7 +794,43 @@ function pushInto<T>(map: Map<string, T[]>, key: string, value: T): void {
   else map.set(key, [value]);
 }
 
-export function toDto(row: CardRow): PublicationCardDto {
+/** Las imágenes de un carrusel que todavía se puede editar: las que pueden ser referencia. */
+function styledAssetIds(row: CardRow): string[] {
+  const content = row.content as CardContent;
+  if (content.archetype === "video_script" || !content.slides) return [];
+  return EDITABLE_CARD_STATUSES.includes(row.status) ? content.assetIds : [];
+}
+
+/**
+ * Las cards como las ve el navegador. Pide la transacción porque `assetStyles`
+ * no está en la fila: una consulta para toda la lista, y ninguna si no hay un
+ * carrusel editable. Todo DTO sale de aquí, el del stream también: una card sin
+ * sus estilos le escondería al creator las referencias que la API sí va a mandar.
+ */
+export async function toDtos(
+  tx: Tx,
+  repo: CardsRepository,
+  rows: readonly CardRow[],
+): Promise<PublicationCardDto[]> {
+  const styles = await repo.assetStyles(tx, rows.flatMap(styledAssetIds));
+  return rows.map((row) => ({
+    ...rowToDto(row),
+    assetStyles: Object.fromEntries(
+      styledAssetIds(row).flatMap((id) => (styles[id] ? [[id, styles[id]]] : [])),
+    ),
+  }));
+}
+
+export async function toDto(
+  tx: Tx,
+  repo: CardsRepository,
+  row: CardRow,
+): Promise<PublicationCardDto> {
+  const [dto] = await toDtos(tx, repo, [row]);
+  return dto!;
+}
+
+function rowToDto(row: CardRow): Omit<PublicationCardDto, "assetStyles"> {
   return {
     id: row.id,
     chatId: row.chatId,

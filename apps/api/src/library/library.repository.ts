@@ -7,6 +7,7 @@ import type {
   SocialNetwork,
 } from "@presencia/shared";
 import type { Tx } from "../db/db.service.js";
+import { uuidOrNull } from "../db/uuid-or-null.js";
 
 // El modelo de lectura de Biblioteca (F12): cada imagen con lo que se sabe de
 // ella en otras tablas. No escribe nada; las escrituras (también eliminar)
@@ -118,17 +119,6 @@ export function shortcutFilters(now: Date, weekDays: number) {
     published: { state: "chosen", cardStatus: "published" },
   } satisfies Record<string, LibraryFilters>;
 }
-
-/**
- * Un texto a uuid, o null si no lo es. Los ids que viven en jsonb no tienen
- * tipo: uno mal escrito tiraría la consulta entera con un cast directo, y el
- * CASE garantiza que el cast solo corre sobre lo que ya pasó la forma.
- * Comparar uuid contra uuid (y no `id::text`) deja usar la llave primaria.
- */
-const uuidOrNull = (text: SQL) => sql`case
-  when ${text} ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-  then (${text})::uuid
-end`;
 
 const LIB = sql`
   with usos as (

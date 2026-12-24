@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ImageStyle } from "./image-styles.js";
 import { IMAGE_ASPECT_OPTIONS, imageAspectRatioSchema, type ImageAspectRatio } from "./images.js";
 import {
   CAROUSEL_MAX_BY_NETWORK,
@@ -156,6 +157,42 @@ export function carouselAspect(content: CardContent, network: SocialNetwork): Im
   const options = IMAGE_ASPECT_OPTIONS[network];
   const chosen = content.archetype !== "video_script" ? content.slidesAspect : undefined;
   return chosen && options.includes(chosen) ? chosen : options[0]!;
+}
+
+/**
+ * Cuántas imágenes del carrusel van como referencia de estilo al generar un
+ * slide. Los generadores aceptan más (14 y 16), pero cada una se paga y con
+ * tres ya se ve la serie (decisión de Jose, 2026-12-23).
+ */
+export const STYLE_REFERENCES_MAX = 3;
+
+/**
+ * Las imágenes que van como referencia de estilo al generar `targetSlideIds`:
+ * las de los OTROS slides hechas en ese mismo estilo, en orden (la portada
+ * primero) y hasta STYLE_REFERENCES_MAX. Vacío si ninguna coincide: el slide se
+ * genera solo con su texto.
+ *
+ * `assetStyles` es el de la card (`PublicationCardDto.assetStyles`): una foto
+ * subida no está en él, así que nunca es referencia. La imagen que se va a
+ * reemplazar tampoco, ni siquiera si otro slide usa la misma: regenerar es
+ * pedir otra.
+ *
+ * La usan la API, que las manda al generador, y la web, que las enseña antes
+ * del clic: lo que se ve es lo que se manda.
+ */
+export function styleReferencesFor(
+  slides: readonly CarouselSlide[],
+  assetStyles: Readonly<Record<string, ImageStyle>>,
+  style: ImageStyle,
+  targetSlideIds: readonly string[],
+): string[] {
+  const replaced = new Set(
+    slides.filter((slide) => targetSlideIds.includes(slide.id)).map((slide) => slide.assetId),
+  );
+  const matching = slides.flatMap(({ assetId }) =>
+    assetId && !replaced.has(assetId) && assetStyles[assetId] === style ? [assetId] : [],
+  );
+  return [...new Set(matching)].slice(0, STYLE_REFERENCES_MAX);
 }
 
 /** Agregar un slide: con el prompt que se quiera, o vacío para llenarlo después. */

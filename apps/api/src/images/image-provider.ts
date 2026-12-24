@@ -23,8 +23,14 @@ export interface ReferenceImage {
 export interface ImageRequest {
   prompt: string;
   aspectRatio: ImageAspectRatio;
-  /** Editar en vez de generar: la imagen de partida, y el prompt es la instrucción. */
-  reference?: ReferenceImage;
+  /**
+   * Las imágenes que acompañan al prompt, en orden. En una edición, la primera
+   * es la de partida y el prompt es la instrucción. En un slide de carrusel son
+   * otros slides del mismo estilo, y el prompt dice que son solo eso
+   * (`withStyleReferences`). Qué papel tiene cada una lo dice siempre el
+   * prompt: ninguno de los proveedores tiene un campo para eso (ADR-025).
+   */
+  references?: ReferenceImage[];
   /** El plazo por intento de la cadena de respaldo (F10.7). */
   abortSignal?: AbortSignal;
 }

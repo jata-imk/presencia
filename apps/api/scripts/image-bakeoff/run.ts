@@ -127,7 +127,7 @@ async function correrModelo(
           piezas.push({ promptId: p.id, model: modelId, variant, status: "sin base" });
           continue;
         }
-        request.reference = { data: base.data, mediaType: base.mediaType };
+        request.references = [{ data: base.data, mediaType: base.mediaType }];
       }
       const key = cacheKey({
         model: modelId,
@@ -167,7 +167,7 @@ async function correrModelo(
             await registrarGasto({
               script: "bakeoff",
               ...splitModelId(modelId),
-              task: request.reference ? "image_edit" : "image_generate",
+              task: request.references ? "image_edit" : "image_generate",
               inputTokens: input,
               outputTokens: output,
               imagesCount: images,

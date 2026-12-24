@@ -1,9 +1,10 @@
 import { eq, inArray, sql } from "drizzle-orm";
-import type { CardContent, CarouselSlide } from "@presencia/shared";
+import type { CardContent, CarouselSlide, ImageStyle } from "@presencia/shared";
 import type { AssetStorage } from "../src/assets/asset-storage.js";
 import type { DbService } from "../src/db/db.service.js";
 import { assets, chats, imageGenerations, messages, publicationCards } from "../src/db/schema.js";
 import { solidPng } from "../src/images/fake-image.provider.js";
+import { composeImagePrompt } from "../src/images/image-prompt.js";
 
 // Imágenes en las cards (2026-12-23): borradores que ya dicen qué imagen
 // llevan y todavía no la tienen. Sale de lo que Jose vio en prod: un carrusel
@@ -11,7 +12,10 @@ import { solidPng } from "../src/images/fake-image.provider.js";
 // aunque traía tres prompts y la API no deja programar un carrusel a medias.
 //
 // - un carrusel de Facebook de 3 slides, sin ninguna imagen;
-// - un carrusel de Instagram con la portada generada y 2 slides sin imagen;
+// - un carrusel de Instagram de 4: la portada en Fotográfico, el 2 en
+//   Ilustración y dos sin imagen. Es el de «Con el estilo de:»: con el chip en
+//   Fotográfico, la referencia es la portada; en Ilustración, el 2; en otro,
+//   ninguna;
 // - una imagen suelta de Facebook con su prompt, sin generar;
 // - un post de LinkedIn con prompt de imagen, sin generar;
 // - una de Facebook sin prompt ni imagen (solo texto, el aviso de siempre).
@@ -29,8 +33,13 @@ const PROMPTS = [
   "Una mano tachando una lista de errores en un post-it amarillo pegado al monitor.",
 ];
 
-const slides = (assetIds: (string | undefined)[] = []): CarouselSlide[] =>
-  PROMPTS.map((imagePrompt, i) => ({
+const CIERRE = "La misma laptop cerrada junto a la taza vacía, con luz de atardecer.";
+
+const slides = (
+  assetIds: (string | undefined)[] = [],
+  prompts: readonly string[] = PROMPTS,
+): CarouselSlide[] =>
+  prompts.map((imagePrompt, i) => ({
     id: crypto.randomUUID(),
     imagePrompt,
     ...(assetIds[i] ? { assetId: assetIds[i] } : {}),
@@ -70,11 +79,23 @@ export async function seedImagenesCards(
     .returning({ id: chats.id });
   if (!chat) throw new Error("No se pudo crear el chat de imágenes en las cards");
 
-  // La portada del carrusel de Instagram, ya generada.
-  const portadaId = crypto.randomUUID();
-  const data = solidPng(1080, 1350, [56, 92, 140]);
-  const storageKey = `${userId}/${portadaId}.png`;
-  await storage.put(storageKey, data, "image/png");
+  // Los dos slides del carrusel de Instagram ya generados, cada uno en su estilo.
+  const generadas = (
+    [
+      { style: "foto", color: [56, 92, 140] },
+      { style: "ilus", color: [226, 148, 88] },
+    ] satisfies { style: ImageStyle; color: [number, number, number] }[]
+  ).map(({ style, color }) => {
+    const id = crypto.randomUUID();
+    return {
+      id,
+      style,
+      data: solidPng(1080, 1350, color),
+      storageKey: `${userId}/${id}.png`,
+    };
+  });
+  await Promise.all(generadas.map((g) => storage.put(g.storageKey, g.data, "image/png")));
+  const generadasIds = generadas.map((g) => g.id);
 
   const caption =
     "Los Git Hooks te ahorran el «ups, se me olvidó correr los tests». Te cuento cómo los uso.";
@@ -87,7 +108,7 @@ export async function seedImagenesCards(
   });
 
   const fbSlides = slides();
-  const igSlides = slides([portadaId]);
+  const igSlides = slides(generadasIds, [...PROMPTS, CIERRE]);
   const cards = await tx
     .insert(publicationCards)
     .values([
@@ -105,7 +126,7 @@ export async function seedImagenesCards(
         archetype: "visual_first",
         network: "instagram",
         status: "draft",
-        content: visual({ imagePrompt: PROMPTS[0], slides: igSlides, assetIds: [portadaId] }),
+        content: visual({ imagePrompt: PROMPTS[0], slides: igSlides, assetIds: generadasIds }),
       },
       {
         userId,
@@ -148,34 +169,40 @@ export async function seedImagenesCards(
   const instagram = cards[1];
   if (!instagram) throw new Error("No se pudieron crear las cards de imágenes");
 
-  await tx.insert(assets).values({
-    id: portadaId,
-    userId,
-    cardId: instagram.id,
-    chatId: chat.id,
-    storageKey,
-    mimeType: "image/png",
-    sizeBytes: data.byteLength,
-    source: "generated",
-    metadata: { width: 1080, height: 1350, seed: SEED },
-  });
-  await tx.insert(imageGenerations).values({
-    userId,
-    cardId: instagram.id,
-    batchId: crypto.randomUUID(),
-    kind: "generate",
-    providerSlot: "1",
-    provider: "fake",
-    model: "seed",
-    prompt: `Qué se ve: ${PROMPTS[0]!}`,
-    description: PROMPTS[0]!,
-    origin: "card",
-    aspectRatio: "4:5",
-    slideId: igSlides[0]!.id,
-    status: "succeeded",
-    assetId: portadaId,
-    settledAt: new Date(),
-  });
+  await tx.insert(assets).values(
+    generadas.map((g, i) => ({
+      id: g.id,
+      userId,
+      cardId: instagram.id,
+      chatId: chat.id,
+      slideId: igSlides[i]!.id,
+      storageKey: g.storageKey,
+      mimeType: "image/png",
+      sizeBytes: g.data.byteLength,
+      source: "generated" as const,
+      metadata: { width: 1080, height: 1350, seed: SEED },
+    })),
+  );
+  await tx.insert(imageGenerations).values(
+    generadas.map((g, i) => ({
+      userId,
+      cardId: instagram.id,
+      batchId: crypto.randomUUID(),
+      kind: "generate" as const,
+      providerSlot: "1",
+      provider: "fake",
+      model: "seed",
+      prompt: composeImagePrompt(PROMPTS[i]!, null, g.style),
+      description: PROMPTS[i]!,
+      origin: "card",
+      aspectRatio: "4:5",
+      slideId: igSlides[i]!.id,
+      status: "succeeded" as const,
+      assetId: g.id,
+      style: g.style,
+      settledAt: new Date(),
+    })),
+  );
 
   // La conversación, con el part real de cada tool de borrador: así el chat
   // muestra las cards y el panel las abre como en una respuesta de verdad.
@@ -212,7 +239,7 @@ export async function seedImagenesCards(
         })),
         {
           type: "text",
-          text: "Te dejé cinco borradores. Los carruseles tienen tres láminas; genera las imágenes desde cada borrador.",
+          text: "Te dejé cinco borradores, dos de ellos en carrusel. Genera las imágenes que faltan desde cada borrador.",
         },
       ],
       createdAt: new Date(pedidoEn.getTime() + 30_000),

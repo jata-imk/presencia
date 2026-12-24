@@ -60,6 +60,7 @@ export function card(id: string, over: Partial<PublicationCardDto> = {}): Public
     errorMessage: null,
     updatedAt: AHORA,
     imageJob: null,
+    assetStyles: {},
     ...over,
   };
 }

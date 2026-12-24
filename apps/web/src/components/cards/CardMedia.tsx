@@ -52,6 +52,7 @@ import { VersionStrip } from "../images/VersionStrip.js";
 import { ChatImagePicker, type ChatImageSource } from "./ChatImagePicker.js";
 import { LibraryPicker, type LibraryImageSource } from "./LibraryPicker.js";
 import { StyleChip } from "./StyleChip.js";
+import { StyleReferences, type StyleReference } from "./StyleReferences.js";
 
 // La imagen de una card y lo que se puede hacer con ella (F10). Presentación
 // pura: quién sube, quién genera y qué pasa después lo decide quien pasa
@@ -105,6 +106,8 @@ export interface CardImageGeneration {
    * todos sus slides). Sin esto, cada imagen lleva su propio chip.
    */
   styleControl?: { value: ImageStyle; onChange: (style: ImageStyle) => void };
+  /** Los otros slides que van como referencia de estilo al generar este. */
+  styleReferences?: readonly StyleReference[];
   /** `false` si no se guardó (el toast ya avisó): el editor queda abierto para reintentar. */
   updateAlt: (assetId: string, alt: string) => Promise<boolean>;
 }
@@ -770,6 +773,11 @@ export function ImageActionStrip({
           </>
         )}
       </div>
+      {canRegenerate && generation.styleReferences && (
+        <div className="mt-2">
+          <StyleReferences references={generation.styleReferences} />
+        </div>
+      )}
       {picking && media.fromChat && (
         <ChatImagePicker
           source={media.fromChat}
@@ -927,6 +935,7 @@ function ImageComposer({
           </>
         )}
       </div>
+      {generation.styleReferences && <StyleReferences references={generation.styleReferences} />}
       <p className="text-[11px] text-fg-muted">
         {generation.busyElsewhere
           ? "Se está generando otro slide. Cuando termine, puedes generar este."

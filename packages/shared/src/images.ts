@@ -544,8 +544,26 @@ export const IMAGE_EDIT_SUGGESTIONS = [
   { label: "Otro fondo", instruction: "Cambia el fondo por otro que combine con el tema." },
   { label: "Más minimalista", instruction: "Hazla más minimalista, con menos elementos." },
   { label: "Más colorida", instruction: "Hazla más colorida y vibrante." },
-  { label: "Ilustración", instruction: "Conviértela en una ilustración, conservando la escena." },
+  {
+    label: "Ilustración",
+    instruction: "Conviértela en una ilustración, conservando la escena.",
+    // Lo que sale es una ilustración cualquiera, no el estilo «Ilustración» del
+    // catálogo ni el que tenía la imagen: no sirve de referencia de ninguno.
+    changesStyle: true,
+  },
 ] as const;
+
+/**
+ * Si este ajuste es un atajo que cambia la técnica de la imagen. Los demás la
+ * dejan en su estilo. Un texto libre («hazla acuarela») no se adivina: cuenta
+ * como que la conserva, y las miniaturas de «Con el estilo de» dejan verlo
+ * antes de generar.
+ */
+export function editChangesStyle(instruction: string): boolean {
+  return IMAGE_EDIT_SUGGESTIONS.some(
+    (s) => "changesStyle" in s && s.instruction === instruction.trim(),
+  );
+}
 
 /**
  * Una imagen de la card en su historial (todas las que tuvo: generadas,

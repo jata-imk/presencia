@@ -336,6 +336,13 @@ El creator puede pedir que la imagen parta de una que adjuntó en el chat, o de 
 - **Quitar el fondo** lo deja blanco liso, o del color que se pida. No hay fondo transparente: los generadores de hoy no lo dan, y el asistente no lo promete.
 - **No en esta versión:** partir de varias imágenes a la vez, o de una de Biblioteca o de los archivos de la carpeta sin adjuntarla.
 
+### Los slides de un carrusel, con el estilo de los otros (2026-12-23)
+
+Al generar un slide desde una card, el generador recibe hasta 3 imágenes de los otros slides hechas en el mismo estilo, la portada primero. Son referencia de estilo, no de contenido, y se enseñan antes del clic («Con el estilo de:»). Cómo se ve está en [presencia-chat.md](presencia-chat.md), en el arquetipo visual.
+
+- **En Biblioteca no cambia nada.** El slide nuevo es otra imagen, no una versión de sus referencias: no entra en su historial. Y ser referencia no impide eliminar una imagen; si se elimina antes de dibujar, el slide sale con las que queden.
+- **No en esta versión:** elegir a mano qué imágenes son la referencia, usar una foto subida o una de Biblioteca que no esté en el carrusel, y referencias de estilo en una imagen suelta de card. Generar un carrusel que no tiene ninguna imagen las dibuja todas a la vez, así que ninguna sirve de referencia a las demás.
+
 ### Versiones en el bloque del chat (post-F12 PR3)
 
 Con la imagen lista, el bloque ofrece sacar otra de la misma propuesta, como el borrador (decisiones de Jose, 2026-12-15):
