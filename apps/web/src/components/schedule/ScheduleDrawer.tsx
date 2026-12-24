@@ -401,6 +401,18 @@ function ScheduleDrawerInner({
     await send(items);
   }
 
+  /**
+   * «Generar y programar» y «Reintentar». La hora primero: entre abrir el
+   * diálogo (o que fallara una) y este clic pudo vencerse, y se cobrarían
+   * imágenes para no programar nada.
+   */
+  async function generateMissing() {
+    setFormError(null);
+    if (readyItems(TOO_SOON)) return generation.generate();
+    generation.stopAsking();
+    generation.reset();
+  }
+
   /** «Generar y programar» terminó y todas salieron: ahora sí, sin otro clic. */
   async function scheduleGenerated() {
     // Algo más está en camino con este mismo lote: no se programa encima. De
@@ -560,7 +572,7 @@ function ScheduleDrawerInner({
             plan={plan}
             price={generation.price}
             busy={submitting}
-            onRetry={() => void once(generation.generate)}
+            onRetry={() => void once(generateMissing)}
             onPublishAsIs={() => plan && void once(() => publishAsIs(plan))}
             onOpenCard={openCard}
             onBack={generation.reset}
@@ -770,7 +782,7 @@ function ScheduleDrawerInner({
           plan={plan}
           price={generation.price}
           busy={submitting}
-          onGenerate={() => void once(generation.generate)}
+          onGenerate={() => void once(generateMissing)}
           onPublishAsIs={() => void once(() => publishAsIs(plan))}
           onOpenCard={openCard}
           onCancel={() => {

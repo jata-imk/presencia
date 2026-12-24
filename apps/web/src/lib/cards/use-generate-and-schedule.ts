@@ -232,6 +232,9 @@ export function useGenerateAndSchedule({
   }
 
   async function dropEmpty(shown: MissingPlan): Promise<string | null> {
+    // Quien publica así programa por su cuenta: desde aquí, que una card pase a
+    // `scheduled` es obra suya y no un cambio de otra pestaña.
+    stage.current = "done";
     // Una imagen suelta no tiene slides que quitar: se publica como está.
     const carousels = shown.items
       .filter((item) => item.emptySlideIds.length > 0)

@@ -611,6 +611,8 @@ alcanza para todas: sale el aviso de cuota sin haber pedido nada.
 - Una falla o el generador la rechaza: las demás terminan, no se
   programa nada, y el drawer dice cuál y ofrece "Reintentar · X%"
   (solo las que faltan) o publicar con las que hay.
+- La hora elegida ya no alcanza al dar «Generar y programar» o
+  «Reintentar»: no pide ni cobra ninguna, y regresa a elegir otra.
 - La hora elegida ya pasó cuando terminan: no programa, conserva las
   imágenes y pide otra hora. Lo dice en el pie del drawer, junto al
   botón, como cualquier otro motivo por el que no se programó.
