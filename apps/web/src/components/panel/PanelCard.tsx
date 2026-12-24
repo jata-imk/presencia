@@ -42,7 +42,11 @@ import {
   type SocialNetwork,
 } from "@presencia/shared";
 import { textoAdaptar } from "../../lib/adaptar.js";
-import { missingImageNote } from "../../lib/cards/card-image.js";
+import {
+  missingImageNote,
+  missingImages,
+  missingImagesNotice,
+} from "../../lib/cards/card-image.js";
 import { useCardController, type CardController } from "../../lib/cards/use-card-controller.js";
 import { ApiError } from "../../lib/api.js";
 import {
@@ -677,11 +681,18 @@ function PreviewBody({
   const limit = NETWORK_TEXT_LIMITS[network];
   const over = text.length - limit;
   const job = controller.imageJob;
-  const hasImage = content.assetIds.length > 0 || job?.status === "generating";
+  const generating = job?.status === "generating";
+  // Lo que la card ya describe y no tiene (los prompts del carrusel o el de la
+  // imagen suelta). Va antes que el "sin imagen" de siempre: en prod, un
+  // carrusel de Facebook con sus tres prompts decía "se publicará solo el
+  // texto", y ni lo traía ni se iba a programar a medias.
+  const missing = editable && !generating ? missingImages(content) : null;
   const needsImageNote =
     editable &&
+    !missing &&
     content.archetype === "visual_first" &&
-    !hasImage &&
+    content.assetIds.length === 0 &&
+    !generating &&
     (network === "instagram" || network === "facebook");
 
   // LinkedIn en escritorio es más ancho que el resto; los avisos se alinean
@@ -706,6 +717,18 @@ function PreviewBody({
               ]}
             />
           </div>
+        )}
+        {missing && (
+          <Notice
+            kind="info"
+            Icon={ImageIcon}
+            action={{
+              label: missing.kind === "carousel" ? "Ir al carrusel" : "Ir a la imagen",
+              onClick: onEditImage,
+            }}
+          >
+            {missingImagesNotice(network, missing)}
+          </Notice>
         )}
         {needsImageNote && (
           <Notice
@@ -786,7 +809,7 @@ function EditBody({
           Icon={GalleryHorizontal}
           meta={`${String(controller.carousel.slides.length)} slides`}
         >
-          <CarouselEditor carousel={controller.carousel} missingNote={missingImageNote(network)} />
+          <CarouselEditor carousel={controller.carousel} />
         </Section>
       )}
       {content.archetype !== "video_script" && !controller.carousel && (

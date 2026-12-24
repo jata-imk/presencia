@@ -38,6 +38,7 @@ import {
 import type { CardContent, SocialNetwork } from "@presencia/shared";
 import { seedAnaliticas } from "./seed-analiticas.js";
 import { seedBiblioteca, type BibliotecaSembrada } from "./seed-biblioteca.js";
+import { seedImagenesCards, type ImagenesCardsSembradas } from "./seed-imagenes-cards.js";
 import { seedCarpetas, type CarpetasSembradas } from "./seed-carpetas.js";
 import { seedImagenChat, type ImagenChatSembrada } from "./seed-imagen-chat.js";
 import { seedTurnStates } from "./seed-estados.js";
@@ -114,6 +115,12 @@ async function seed(): Promise<void> {
     logCarpetas(
       await dbService.runWithTenant(yaExiste.id, (tx) =>
         seedCarpetas(tx, yaExiste.id, buildAssetStorage()),
+      ),
+    );
+    // Imágenes en las cards (2026-12-23): borradores con prompts y sin imagen.
+    logImagenesCards(
+      await dbService.runWithTenant(yaExiste.id, (tx) =>
+        seedImagenesCards(tx, yaExiste.id, buildAssetStorage()),
       ),
     );
     printCredentials();
@@ -212,8 +219,19 @@ async function seed(): Promise<void> {
     const imagenChat = await seedImagenChat(tx, user.id, buildAssetStorage());
     const analiticas = await seedAnaliticas(tx, user.id);
     const carpetas = await seedCarpetas(tx, user.id, buildAssetStorage());
+    const imagenesCards = await seedImagenesCards(tx, user.id, buildAssetStorage());
 
-    return { rows, ritmo, estados, vozViva, biblioteca, imagenChat, analiticas, carpetas };
+    return {
+      rows,
+      ritmo,
+      estados,
+      vozViva,
+      biblioteca,
+      imagenChat,
+      analiticas,
+      carpetas,
+      imagenesCards,
+    };
   });
   logTurnStates(creados.estados);
   logVozViva(creados.vozViva);
@@ -221,6 +239,7 @@ async function seed(): Promise<void> {
   logImagenChat(creados.imagenChat);
   logAnaliticas(creados.analiticas);
   logCarpetas(creados.carpetas);
+  logImagenesCards(creados.imagenesCards);
 
   console.log(
     `· Usuario creado con ${String(creados.rows.length)} chats, 1 carpeta y 1 voz de marca.`,
@@ -526,6 +545,14 @@ function logCarpetas(sembradas: CarpetasSembradas): void {
       `${String(sembradas.files)} archivos y ${String(sembradas.chats)} chat: un post nuevo ahí debe usar ` +
       "los datos del café, y el precio de la marquesita de cajeta solo está en su menú. " +
       `${String(sembradas.memory)} entradas en el Resumen de memoria: que la dueña se llama Rosa solo se sabe ahí.`,
+  );
+}
+
+function logImagenesCards(sembradas: ImagenesCardsSembradas): void {
+  console.log(
+    `· "Imágenes en las cards: ejemplos": ${String(sembradas.cards)} borradores con prompts de imagen ` +
+      "y sin generar (un carrusel de Facebook vacío, uno de Instagram con la portada, sueltas de " +
+      "Facebook y LinkedIn, y una de Facebook solo texto).",
   );
 }
 

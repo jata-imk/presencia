@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ImageOff, TriangleAlert } from "lucide-react";
+import { ImageIcon, ImageOff, TriangleAlert } from "lucide-react";
 import { fn } from "storybook/test";
 import { Notice } from "./PanelParts.js";
 
@@ -28,6 +28,28 @@ export const Info: Story = {};
 export const InfoConAccion: Story = {
   name: "Info con acción",
   args: { action: { label: "Generar imagen", onClick: fn() } },
+};
+
+// Imágenes en las cards (2026-12-23): la card describe sus imágenes y no las
+// tiene. El copy sale de missingImagesNotice (lib/cards/card-image.ts).
+export const CarruselSinGenerar: Story = {
+  name: "Carrusel sin generar",
+  args: {
+    Icon: ImageIcon,
+    children:
+      "Faltan las 3 imágenes del carrusel. Genéralas o quita esos slides antes de programar.",
+    action: { label: "Ir al carrusel", onClick: fn() },
+  },
+};
+
+export const ImagenDescritaSinGenerar: Story = {
+  name: "Imagen descrita sin generar",
+  args: {
+    Icon: ImageIcon,
+    children:
+      "Esta publicación va con imagen y falta generarla. Sin ella, se publicará solo el texto.",
+    action: { label: "Ir a la imagen", onClick: fn() },
+  },
 };
 
 export const ConError: Story = {

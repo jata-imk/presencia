@@ -12,6 +12,7 @@ import {
   coverAssetId,
   effectiveImageJob,
   enumerateSlides,
+  missingImages,
   missingSlides,
 } from "../../lib/cards/card-image.js";
 
@@ -216,12 +217,23 @@ function PreviewBatchRow({ card, now }: { card: PublicationCardDto; now: number 
 /** Lo que conviene saber antes de programar, dicho aquí y no descubierto después. */
 function Warnings({ card }: { card: PublicationCardDto }) {
   const missing = missingSlides(card.content);
+  // Una imagen suelta que la card describe y no tiene: falta generarla, no
+  // "no lleva imagen".
+  const undrawn = missingImages(card.content)?.kind === "single";
   return (
     <>
+      {undrawn && (
+        <p className="mt-1.5 text-[11px] text-warning">
+          {card.network === "instagram"
+            ? "Falta generar la imagen: Instagram la necesita para programar."
+            : "Falta generar la imagen: sin ella, se publicará solo el texto."}
+        </p>
+      )}
       {/* Facebook sin imagen no falla: publica solo el texto (ticket de F10). */}
       {card.network === "facebook" &&
         card.content.assetIds.length === 0 &&
-        missing.length === 0 && (
+        missing.length === 0 &&
+        !undrawn && (
           <p className="mt-1.5 text-[11px] text-warning">Sin imagen: se publicará solo el texto.</p>
         )}
       {/* F10.6: un carrusel a medias no se programa; se dice qué falta antes del clic. */}

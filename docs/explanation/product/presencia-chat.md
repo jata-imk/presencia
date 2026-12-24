@@ -436,6 +436,15 @@ El tratamiento depende del arquetipo de la card:
 > LinkedIn/X/Threads es opcional y la sección aparece discreta, después
 > del texto. Solo una card en borrador (o fallida) ofrece acciones de
 > imagen: una programada ya viajó al proveedor con la suya.
+>
+> Si la card ya describe sus imágenes y no las tiene, el aviso dice eso, y
+> no "sin imagen" (fix del 2026-12-23: un carrusel de Facebook con sus tres
+> prompts decía "se publicará solo el texto"). Un carrusel incompleto dice
+> qué slides faltan y que no se programa así ("Faltan las 3 imágenes del
+> carrusel. Genéralas o quita esos slides antes de programar", con "Ir al
+> carrusel"), y la portada vacía ya no promete solo texto. Una imagen suelta
+> con prompt y sin generar dice "Esta publicación va con imagen y falta
+> generarla", en cualquier red con imagen, con "Ir a la imagen".
 
 - **Guion-video (TikTok/Reels/Shorts):** esta sección **no
   aplica** (no se genera imagen ni video). En su lugar, el
@@ -1039,8 +1048,8 @@ click en "⛶ Pantalla completa" en una card.
 >   TikTok/YouTube tal cual): nombre de la cuenta conectada,
 >   iniciales en vez de foto, **sin métricas inventadas**. Los
 >   avisos van arriba, en contexto: Instagram sin imagen,
->   Facebook "se publicará solo el texto", texto excedido,
->   cuenta sin conectar.
+>   Facebook "se publicará solo el texto", imágenes descritas
+>   que faltan por generar, texto excedido, cuenta sin conectar.
 > - **Editar** lleva la imagen (todo lo de F10: generar,
 >   ajustar, versiones de imagen, subir), el texto con el
 >   contador de la red y los hashtags. Todo se guarda solo

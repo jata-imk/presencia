@@ -75,6 +75,24 @@ export const VisualSinImagenFacebook: Story = {
   args: { cards: [fb()] },
 };
 
+// La card trae su imagen descrita y todavía no se genera: falta generarla,
+// no "no lleva imagen" (prod, 2026-12-23).
+export const VisualDescritaSinGenerarFacebook: Story = {
+  name: "Visual descrita sin generar (Facebook)",
+  args: {
+    cards: [
+      fb({ content: { ...CONTENIDO.instagram, imagePrompt: "Una taza de café en la ventana." } }),
+    ],
+  },
+};
+
+export const TextoDescritoSinGenerar: Story = {
+  name: "Texto descrito sin generar (LinkedIn)",
+  args: {
+    cards: [li({ content: { ...CONTENIDO.linkedin, imagePrompt: "Un diagrama en una libreta." } })],
+  },
+};
+
 export const Carrusel: Story = {
   args: { cards: [ig({ content: CARRUSEL })] },
 };
