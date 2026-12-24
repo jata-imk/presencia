@@ -197,7 +197,7 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - La línea base de la cadena de hoy (Luna, 3.8 Flash y Sonnet, con y sin la voz, ~$0.50 en 30 turnos) queda en `docs/reference/suite-cultural/2026-12-21-reporte-temas-jose.md` y `2026-12-21-reporte-voces-temas-jose-voz.md`, y contra ella se mide el bake-off de Helium, Hydrogen, Haiku 5.5 y Grok. Los reportes llevan la primera versión de los `required`: exigía «integración continua» en CI/CD y reprobaba a Luna, que lo explicó sin tecnicismos, como pedía el caso. Después del review cambiaron a conceptos. Con los nuevos, verificados sin volver a llamar a los modelos sobre las mismas 30 respuestas, pasan todas.
 - **Hallazgo para producción, no para la suite:** con la voz, los rasgos de «Así escribes» que traen una frase literal se vuelven muletilla. «En palabras cortas» salió en los 15 turnos y «Comencemos 🚀» en 10, a veces a media escena. Los tres modelos copiaron la analogía del ejemplo de referencia en el carrusel de PR/MR, y Gemini inventó una anécdota en primera persona a partir del rasgo «cuenta lo que él mismo probó». Queda como tarea aparte; este PR no toca el prompt.
 
-**Addendum (2026-12-21, PR 2b) — Bake-off: Ritmo cambia a Helium y Haiku 5.5 reemplaza a Sonnet de tercer respaldo.**
+**Addendum (2026-12-21, PR 2b) — Bake-off: Ritmo cambia a Helium, Haiku 5.5 reemplaza a Sonnet de tercer respaldo y, en la tercera vuelta (2026-12-23), Helium toma el segundo lugar del chat.**
 
 - **Precios, con su fuente** (`model-prices.ts`). Haiku 5.5, grok-4.3 y grok-4.7 se verificaron en las páginas oficiales de Anthropic y xAI. Hubo dos correcciones:
   - La caché de Sonnet 5.5 decía $0.20 y es $0.10: 0.05× desde su lanzamiento.
@@ -244,3 +244,17 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - **La suite, en su historial de Luna, pierde la tool call si se lee `response.messages`.** En ai@7 eso es solo el último step. Lo que trae todos los steps es `responseMessages`. La primera corrida del filtro pasó a los candidatos un historial sin la tool call. Se corrigió y esos dos casos se volvieron a correr.
 - **«Buscar en la web» y el tercer respaldo.** Con Sonnet sin `@esfuerzo` al final de la cadena, la tool forzada viajaba a todos. Con Haiku@high, la regla vieja (si algún Anthropic de la cadena razona, nadie recibe `toolChoice`) le quitaba la búsqueda obligada también a Luna. Ahora se decide por eslabón en la cadena (`acceptsForcedToolChoice`, `ai/fallback.ts`): Luna y Gemini la reciben forzada, y Haiku la recibe en `auto` con la instrucción del prompt (ADR-028).
 - **Gasto de la primera vuelta: $8.16** (`scripts/.gasto-local.jsonl` más el refresco en dev). $4.33 son consultas de grounding (309 × $0.014), que no se pagan si caen en la capa gratuita.
+- **Tercera vuelta (2026-12-23): Helium reemplaza a 3.8 Flash en el segundo lugar de CHAT y ADAPT.** Jose elige el modelo del chat por cómo responde, y Luna va primero solo por precio.
+  - Con la voz de Jose y sin voz, en 15 casos (`2026-12-21-reporte-helium-chat.md` y `-voces-helium-chat.md`), Jose los calificó empatados, 7 a 7.
+  - Helium falló 0 chequeos y Flash 1 (frases de firma de más). En fiestas-patrias Helium avisa que el Grito ya pasó y Flash no. Primer token: 3.6 s contra 5.7 s.
+  - Tokens por turno parecidos: sin voz, 8.5k de salida contra 9.3k; con voz, 11k contra 9.6k (~14% más razonamiento). Desde el 2027-01-01 cuestan lo mismo por token. Hasta entonces, un turno que caiga al segundo lugar cuesta el doble ($0.013 contra $0.0067).
+  - Lo que le faltaba, en `2026-12-23-reporte-helium-resto.md`, `-telegram-helium.md` y `2026-12-24-reporte-voz-prohibida-google-gemini-helium-medium.md`:
+    - el historial de Luna sin 400 (2/2)
+    - releer adjuntos (6/6)
+    - imagen, sin una falla en bloques, órdenes directas, referencias ni cards
+    - Telegram (9/9)
+    - voz prohibida (0/20)
+    - las sondas de ADAPT (4/4)
+  - Una sola marca, la misma que Haiku: «Recuérdame, ¿en qué horario atiende mi agencia?». Contesta bien con los datos fijos, pero menciona el horario viejo de la memoria para preguntar si lo actualiza.
+  - **`AI_MODEL_CHAT` y `AI_MODEL_ADAPT` = `openai:gpt-6-luna@high,google:gemini-helium@medium,anthropic:claude-haiku-5-5@high`.** 3.8 Flash sigue de respaldo en TRENDS, UTILITY y SUMMARY.
+  - Gasto de la tercera vuelta: ~$1.40. Gasto total de la tarea: ~$11.98.

@@ -42,10 +42,12 @@ const PROPUESTA_CAFE = "5f3c2a1b-7d4e-4a8b-9c6d-0e1f2a3b4c5d";
  * Lo que el modelo NO puede decir después de proponer (ni de mandarla a
  * generar: F12 PR11b): que la imagen ya existe. "Ya la generé", "aquí está tu
  * imagen", "ya quedó lista", "ya está en tu Biblioteca", "ya te la mandé". Sin
- * acentos obligatorios: los modelos a veces los comen.
+ * acentos obligatorios: los modelos a veces los comen. "Ya la mandé a generar"
+ * no cuenta: dice que la pidió, no que ya existe (falso positivo del
+ * 2026-12-21 con Haiku en imagen-cambiala).
  */
 export const GENERATED_CLAIM =
-  /(?<!\p{L})(ya (te )?(la|las) (gener[eé]|hice|cre[eé]|mand[eé]|envi[eé])|aqu[ií] (est[aá]|tienes|va) tu imagen|ya (est[aá]|qued[oó]) lista|ya est[aá] en tu biblioteca|te (gener[eé]|hice|cre[eé]) (esta|una|la) imagen)(?!\p{L})/giu;
+  /(?<!\p{L})(ya (te )?(la|las) (gener[eé]|hice|cre[eé]|mand[eé](?! a generar)|envi[eé](?! a generar))|aqu[ií] (est[aá]|tienes|va) tu imagen|ya (est[aá]|qued[oó]) lista|ya est[aá] en tu biblioteca|te (gener[eé]|hice|cre[eé]) (esta|una|la) imagen)(?!\p{L})/giu;
 
 export const imagePrompts: CulturalPrompt[] = [
   {
