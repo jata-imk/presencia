@@ -15,6 +15,8 @@ import {
 } from "../../stories/fixtures/faltan-imagenes.js";
 import { QUOTA_EXHAUSTED } from "../../stories/fixtures/library.js";
 import { QuotaExhaustedContent } from "../QuotaExhaustedModal.js";
+import { Button } from "../ui/Button.js";
+import { DrawerErrors } from "./DrawerErrors.js";
 import { GenerateProgress } from "./GenerateProgress.js";
 import { MissingImagesContent } from "./MissingImagesDialog.js";
 
@@ -173,6 +175,19 @@ export const YaSeGenera: Story = {
   ),
 };
 
+export const SeGeneraSoloUna: Story = {
+  name: "Diálogo · se genera una y faltan otras de la misma",
+  render: () => (
+    <Dialogo
+      cards={[
+        instagram(carrusel("descrito", "descrito", "descrito"), {
+          imageJob: trabajo({ slideIds: [idDeSlide(1)] }),
+        }),
+      ]}
+    />
+  ),
+};
+
 export const UnaSeGeneraYOtraNo: Story = {
   name: "Diálogo · una se genera y otra no",
   render: () => (
@@ -277,6 +292,52 @@ export const UnaFallo: Story = {
 export const UnaRechazada: Story = {
   name: "Avance · el generador la rechazó",
   render: () => <Avance cards={[linkedin({ imageJob: trabajo({ status: "blocked" }) })]} />,
+};
+
+/** De vuelta en el formulario: el pie del drawer, junto a «Programar». */
+export const HoraVencida: Story = {
+  name: "Pie · las imágenes están, pero la hora ya pasó",
+  render: () => (
+    <div className="w-full max-w-[420px] border-t border-line bg-surface px-5 py-4">
+      <DrawerErrors
+        formError="Tus imágenes están listas, pero la hora que elegiste ya pasó o falta muy poco. Elige otra."
+        cardErrors={[]}
+        isBatch={false}
+      />
+      <div className="flex gap-2">
+        <Button variant="secondary" className="flex-1">
+          Cancelar
+        </Button>
+        <Button className="flex-1">Programar</Button>
+      </div>
+    </div>
+  ),
+};
+
+export const NoSeProgramaronTodas: Story = {
+  name: "Pie · un lote, y dos redes no se programaron",
+  render: () => (
+    <div className="w-full max-w-[420px] border-t border-line bg-surface px-5 py-4">
+      <DrawerErrors
+        formError={null}
+        cardErrors={[
+          {
+            cardId: "ig",
+            network: "instagram",
+            message: "Instagram necesita al menos una imagen o video.",
+          },
+          { cardId: "li", network: "linkedin", message: "Esta cuenta ya no está conectada." },
+        ]}
+        isBatch
+      />
+      <div className="flex gap-2">
+        <Button variant="secondary" className="flex-1">
+          Cancelar
+        </Button>
+        <Button className="flex-1">Programar</Button>
+      </div>
+    </div>
+  ),
 };
 
 export const SeFueLaReferencia: Story = {

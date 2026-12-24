@@ -612,7 +612,8 @@ alcanza para todas: sale el aviso de cuota sin haber pedido nada.
   programa nada, y el drawer dice cuál y ofrece "Reintentar · X%"
   (solo las que faltan) o publicar con las que hay.
 - La hora elegida ya pasó cuando terminan: no programa, conserva las
-  imágenes y pide otra hora.
+  imágenes y pide otra hora. Lo dice en el pie del drawer, junto al
+  botón, como cualquier otro motivo por el que no se programó.
 - Se cierra el drawer: las imágenes siguen y llegan a la card, no se
   programa nada, y un aviso lo dice ("Tus imágenes se siguen
   generando. Programa cuando estén.").

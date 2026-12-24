@@ -9,6 +9,7 @@ import { QuotaExhaustedModal } from "../QuotaExhaustedModal.js";
 import { NETWORK_META } from "../cards/NetworkLogos.js";
 import { useHorariosDeRed } from "../../lib/use-ritmo.js";
 import { DrawerPreview, previewSubtitle } from "./DrawerPreview.js";
+import { DrawerErrors, type CardError } from "./DrawerErrors.js";
 import { GenerateProgress } from "./GenerateProgress.js";
 import { MiniCalendar } from "./MiniCalendar.js";
 import { MissingImagesDialog } from "./MissingImagesDialog.js";
@@ -136,9 +137,7 @@ function ScheduleDrawerInner({
   // completo, así que un 503 "PostFast no devolvió el id..." (o cualquier
   // otro fallo específico) nunca llegaba a la pantalla, solo el genérico de
   // abajo si la llamada entera tronaba.
-  const [submitErrors, setSubmitErrors] = useState<
-    { cardId: string; network: PublicationCardDto["network"] | null; message: string }[]
-  >([]);
+  const [submitErrors, setSubmitErrors] = useState<CardError[]>([]);
   const initialDate = presetDate ?? defaultDate();
   const [viewMonth, setViewMonth] = useState(
     () => new Date(initialDate.getFullYear(), initialDate.getMonth(), 1),
@@ -686,44 +685,40 @@ function ScheduleDrawerInner({
               ))}
             </div>
           )}
-
-          {formError && <p className="mt-4 text-sm text-error">{formError}</p>}
-          {submitErrors.length > 0 && (
-            <ul className="mt-4 flex flex-col gap-1">
-              {submitErrors.map((e) => (
-                <li key={e.cardId} className="text-sm text-error">
-                  {isBatch && e.network && (
-                    <span className="font-semibold">{NETWORK_META[e.network].label}: </span>
-                  )}
-                  {e.message}
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       )}
 
-      <div className="flex shrink-0 gap-2 border-t border-line px-5 py-4">
-        {progress ? (
-          // Las salidas de un lote detenido van arriba, con lo que cuesta cada
-          // una; aquí solo se cierra.
-          <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">
-            Cerrar sin programar
-          </Button>
-        ) : (
-          <>
-            <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">
-              Cancelar
-            </Button>
-            <Button
-              onClick={() => void once(() => handleSubmit())}
-              disabled={submitting}
-              className="flex-1"
-            >
-              {submitting ? "Programando…" : anyReschedule ? "Reprogramar" : "Programar"}
-            </Button>
-          </>
+      <div className="shrink-0 border-t border-line px-5 py-4">
+        {!progress && (
+          <DrawerErrors formError={formError} cardErrors={submitErrors} isBatch={isBatch} />
         )}
+        <div className="flex gap-2">
+          {progress ? (
+            // Las salidas de un lote detenido van arriba, con lo que cuesta cada
+            // una; aquí solo se cierra.
+            <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">
+              Cerrar sin programar
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                onClick={onClose}
+                disabled={submitting}
+                className="flex-1"
+              >
+                Cancelar
+              </Button>
+              <Button
+                onClick={() => void once(() => handleSubmit())}
+                disabled={submitting}
+                className="flex-1"
+              >
+                {submitting ? "Programando…" : anyReschedule ? "Reprogramar" : "Programar"}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

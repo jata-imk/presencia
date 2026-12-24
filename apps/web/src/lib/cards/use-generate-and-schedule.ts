@@ -98,6 +98,18 @@ export function useGenerateAndSchedule({
       })
     : null;
   const phase = batch?.phase ?? null;
+  // Al programarse, la card llega por el stream ya `scheduled` antes de que
+  // conteste la petición: se sigue viendo el avance de hace un instante, y no el
+  // formulario por medio segundo.
+  const lastSeen = useRef<BatchProgress | null>(null);
+  if (!run) {
+    lastSeen.current = null;
+  } else if (batch && batch.phase !== "changed") {
+    lastSeen.current = {
+      phase: batch.phase,
+      rows: batch.rows.filter((row) => run.shownIds.includes(row.cardId)),
+    };
+  }
 
   // Se cotiza cuando hay un botón que lo diga: el diálogo, o el lote detenido.
   const quoting = asking || phase === "stopped";
@@ -242,13 +254,7 @@ export function useGenerateAndSchedule({
       setAsking(true);
     },
     stopAsking: () => setAsking(false),
-    progress:
-      run && batch && batch.phase !== "changed"
-        ? {
-            phase: batch.phase,
-            rows: batch.rows.filter((row) => run.shownIds.includes(row.cardId)),
-          }
-        : null,
+    progress: lastSeen.current,
     reset: () => setRun(null),
     generate,
     dropEmpty,
