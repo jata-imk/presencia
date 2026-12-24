@@ -1,6 +1,12 @@
 import { z } from "zod";
 import type { ImageStyle } from "./image-styles.js";
-import { imageAspectRatioSchema, type CardImageJob } from "./images.js";
+import {
+  imageAspectRatioSchema,
+  styleReferenceSchema,
+  type CardImageJob,
+  type ImageReferenceProblem,
+  type StyleReferenceState,
+} from "./images.js";
 
 // Contratos núcleo de publication_cards (docs/reference/modelo-de-datos.md).
 // El backend valida el JSONB `content` con el schema del arquetipo; el
@@ -122,6 +128,7 @@ export const visualFirstContentSchema = z.object({
   assetIds: z.array(z.uuid()).default([]),
   slides: slidesSchema,
   slidesAspect: slidesAspectSchema,
+  styleReference: styleReferenceSchema.optional(),
 });
 
 export const videoScriptContentSchema = z.object({
@@ -162,6 +169,7 @@ export const textFirstContentSchema = z.object({
   assetIds: z.array(z.uuid()).default([]),
   slides: slidesSchema,
   slidesAspect: slidesAspectSchema,
+  styleReference: styleReferenceSchema.optional(),
 });
 
 export const cardContentSchema = z.discriminatedUnion("archetype", [
@@ -186,6 +194,24 @@ const carouselImagePromptsSchema = z
       "y composición), sin estilo, técnica, paleta ni iluminación, y sin texto " +
       "dentro salvo que el creator lo pida (entonces, el texto exacto entre comillas). En español. Normalmente de 3 a 5, portada incluida, salvo que el " +
       "usuario pida otro número (máximo 10; en X, 4). Omítelo si basta una imagen.",
+  );
+
+/**
+ * 2026-12-24: la imagen del chat de la que las del borrador toman el estilo.
+ * El modelo la nombra por su id y el servidor la busca en ese chat
+ * (publication-card.tools.ts): aquí nunca llega como `styleReference`. No pone
+ * la foto en la publicación: eso lo sigue haciendo el creator (ADR-005).
+ */
+const styleReferenceInputSchema = z
+  .string()
+  .optional()
+  .describe(
+    "Solo si el creator pide que las imágenes de este borrador copien el ESTILO de una " +
+      "imagen de este chat («con el estilo de esta imagen», «que se vean como esta»): el id " +
+      "de esa imagen, el de una que adjuntó o el de una que ya se generó aquí. Pásalo en " +
+      "cada borrador al que aplique, y escribe también imagePrompt. No la pone en la " +
+      "publicación: solo se copia cómo se ve. Omítelo si no habla de copiar el estilo de una " +
+      "imagen, aunque haya fotos en el chat.",
   );
 
 /**
@@ -234,10 +260,17 @@ export const CAROUSEL_MAX_BY_NETWORK: Record<SocialNetwork, number> = {
 };
 
 const visualFirstToolInputSchema = visualFirstContentSchema
-  .omit({ archetype: true, assetIds: true, slides: true, slidesAspect: true })
+  .omit({
+    archetype: true,
+    assetIds: true,
+    slides: true,
+    slidesAspect: true,
+    styleReference: true,
+  })
   .extend({
     network: z.enum(NETWORKS_BY_ARCHETYPE.visual_first),
     carouselImagePrompts: carouselImagePromptsSchema,
+    referenciaEstilo: styleReferenceInputSchema,
   });
 type VisualFirstToolInput = z.infer<typeof visualFirstToolInputSchema>;
 
@@ -247,15 +280,29 @@ const videoScriptToolInputSchema = videoScriptContentSchema
 type VideoScriptToolInput = z.infer<typeof videoScriptToolInputSchema>;
 
 const textFirstToolInputSchema = textFirstContentSchema
-  .omit({ archetype: true, assetIds: true, slides: true, slidesAspect: true })
+  .omit({
+    archetype: true,
+    assetIds: true,
+    slides: true,
+    slidesAspect: true,
+    styleReference: true,
+  })
   .extend({
     network: z.enum(NETWORKS_BY_ARCHETYPE.text_first),
     carouselImagePrompts: carouselImagePromptsSchema,
+    referenciaEstilo: styleReferenceInputSchema,
   });
 type TextFirstToolInput = z.infer<typeof textFirstToolInputSchema>;
 
+/** Lo que toda tool de borrador recibe, sin importar su arquetipo. */
+export interface CardToolInput {
+  network: SocialNetwork;
+  /** Solo las que llevan imagen (visual y texto). */
+  referenciaEstilo?: string;
+}
+
 export interface CardArchetypeToolDefinition<
-  TInput extends { network: SocialNetwork } = { network: SocialNetwork },
+  TInput extends CardToolInput = CardToolInput,
   TName extends string = string,
 > {
   archetype: PublicationArchetype;
@@ -269,14 +316,14 @@ export interface CardArchetypeToolDefinition<
 // Construye la definición con TInput inferido del schema/builder de cada
 // entrada (full type-safety al declarar cada fila), luego la erasiona al
 // shape base para que el array sea heterogéneo — cada arquetipo tiene su
-// propio input, pero todas comparten `network`, que es lo único que el
+// propio input, pero todas comparten CardToolInput, que es lo único que el
 // consumidor genérico (la factory de tools) necesita leer directamente.
 // TName se preserva literal (no se erasiona) para que CardArchetypeToolName
 // abajo se derive del array en vez de duplicarse a mano en cada consumidor.
-function defineCardArchetypeTool<TInput extends { network: SocialNetwork }, TName extends string>(
+function defineCardArchetypeTool<TInput extends CardToolInput, TName extends string>(
   def: CardArchetypeToolDefinition<TInput, TName>,
-): CardArchetypeToolDefinition<{ network: SocialNetwork }, TName> {
-  return def as unknown as CardArchetypeToolDefinition<{ network: SocialNetwork }, TName>;
+): CardArchetypeToolDefinition<CardToolInput, TName> {
+  return def as unknown as CardArchetypeToolDefinition<CardToolInput, TName>;
 }
 
 // Fuente única de las 3 tools de crear borrador (ADR-005). NO usamos
@@ -357,6 +404,12 @@ export interface CardToolOutput {
   network: SocialNetwork;
   status: CardStatus;
   content: CardContent;
+  /**
+   * El modelo pidió copiar el estilo de una imagen y no se encontró: la card se
+   * creó sin ella. Es para el modelo, que se lo dice al creator; la web no lo
+   * pinta.
+   */
+  sinReferencia?: ImageReferenceProblem;
 }
 
 // F6: ciclo de vida de la card (ADR-009 addendum) — programar, reprogramar,
@@ -423,6 +476,12 @@ export interface PublicationCardDto {
    * aparece. Vacío si la card no es carrusel o ya no se puede editar.
    */
   assetStyles: Record<string, ImageStyle>;
+  /**
+   * De `content.styleReference`: si la imagen sigue ahí y cuáles del carrusel
+   * se hicieron con ella. Null si la card no tiene referencia o ya no se puede
+   * editar.
+   */
+  styleReferenceState: StyleReferenceState | null;
 }
 
 export const cardIdParamSchema = z.object({ id: z.uuid() });

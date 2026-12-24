@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   CARD_ARCHETYPE_TOOLS,
   FIRST_SLIDE_ID,
+  cardContentSchema,
+  mediaOf,
   placeImage,
   removeImages,
   slidesOf,
+  styleReferenceOf,
   styleReferencesFor,
   withSlides,
+  withStyleReference,
   type CardContent,
 } from "@presencia/shared";
 
@@ -198,31 +202,108 @@ describe("styleReferencesFor", () => {
 
   it("las del mismo estilo, en el orden del carrusel y hasta 3", () => {
     const styles = { a: "foto", b: "foto", c: "foto", d: "foto" } as const;
-    expect(styleReferencesFor(SLIDES, styles, "foto", ["s5"])).toEqual(["a", "b", "c"]);
+    expect(styleReferencesFor(SLIDES, { style: "foto", assetStyles: styles }, ["s5"])).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   it("salta las de otro estilo y las que no tienen (una foto subida)", () => {
     const styles = { a: "ilus", c: "foto", d: "foto" } as const;
-    expect(styleReferencesFor(SLIDES, styles, "foto", ["s5"])).toEqual(["c", "d"]);
-    expect(styleReferencesFor(SLIDES, styles, "neo", ["s5"])).toEqual([]);
+    expect(styleReferencesFor(SLIDES, { style: "foto", assetStyles: styles }, ["s5"])).toEqual([
+      "c",
+      "d",
+    ]);
+    expect(styleReferencesFor(SLIDES, { style: "neo", assetStyles: styles }, ["s5"])).toEqual([]);
   });
 
   it("los slides que se piden no cuentan, aunque tengan imagen", () => {
     const styles = { a: "foto", b: "foto" } as const;
-    expect(styleReferencesFor(SLIDES, styles, "foto", ["s1"])).toEqual(["b"]);
-    expect(styleReferencesFor(SLIDES, styles, "foto", ["s1", "s2"])).toEqual([]);
+    expect(styleReferencesFor(SLIDES, { style: "foto", assetStyles: styles }, ["s1"])).toEqual([
+      "b",
+    ]);
+    expect(
+      styleReferencesFor(SLIDES, { style: "foto", assetStyles: styles }, ["s1", "s2"]),
+    ).toEqual([]);
   });
 
   it("la que se va a reemplazar no va, aunque otro slide use la misma", () => {
     const styles = { a: "foto", b: "foto" } as const;
     const repeated = [slide(1, "a"), slide(2, "a"), slide(3, "b")];
-    expect(styleReferencesFor(repeated, styles, "foto", ["s2"])).toEqual(["b"]);
+    expect(styleReferencesFor(repeated, { style: "foto", assetStyles: styles }, ["s2"])).toEqual([
+      "b",
+    ]);
   });
 
   it("la misma imagen en dos slides va una vez", () => {
     const styles = { a: "foto", b: "foto" } as const;
-    expect(
-      styleReferencesFor([slide(1, "a"), slide(2, "a"), slide(3, "b")], styles, "foto", []),
-    ).toEqual(["a", "b"]);
+    const repeated = [slide(1, "a"), slide(2, "a"), slide(3, "b")];
+    expect(styleReferencesFor(repeated, { style: "foto", assetStyles: styles }, [])).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+
+  describe("con una imagen de referencia en la card", () => {
+    const FOTO = { attachmentId: "foto" };
+
+    it("son del mismo estilo las hechas con ella, y dejan un lugar para la del creator", () => {
+      const same = { reference: FOTO, madeWith: ["d", "a", "b", "c"] };
+      expect(styleReferencesFor(SLIDES, same, ["s5"])).toEqual(["a", "b"]);
+      expect(styleReferencesFor(SLIDES, { ...same, madeWith: ["c"] }, ["s5"])).toEqual(["c"]);
+      expect(styleReferencesFor(SLIDES, { ...same, madeWith: [] }, ["s5"])).toEqual([]);
+    });
+
+    it("la que se regenera no va", () => {
+      const same = { reference: FOTO, madeWith: ["a", "b"] };
+      expect(styleReferencesFor(SLIDES, same, ["s1"])).toEqual(["b"]);
+    });
+
+    it("si la referencia es la imagen de un slide, no va dos veces", () => {
+      const same = { reference: { assetId: "a" }, madeWith: ["a", "b"] };
+      expect(styleReferencesFor(SLIDES, same, ["s5"])).toEqual(["b"]);
+    });
+  });
+});
+
+describe("la referencia de estilo es media, no texto", () => {
+  // Que no viaje en las versiones del texto se prueba en card-content.service.spec.
+  const reference = { attachmentId: randomUUID() };
+  const con = withStyleReference(SINGLE, reference);
+
+  it("va en mediaOf, que es lo que editar el texto copia tal cual", () => {
+    expect(mediaOf(con)).toEqual({ assetIds: [], styleReference: reference });
+    expect(mediaOf(SINGLE)).toEqual({ assetIds: [] });
+  });
+
+  it("sobrevive a volverse carrusel y a dejar de serlo", () => {
+    const slides = [{ id: randomUUID() }, { id: randomUUID() }];
+    const carousel = withSlides(con, slides);
+    expect(styleReferenceOf(carousel)).toEqual(reference);
+    expect(styleReferenceOf(withSlides(carousel, slides.slice(0, 1)))).toEqual(reference);
+  });
+
+  it("quitarla no deja la llave, y un guion de video no la lleva", () => {
+    expect(withStyleReference(con, null)).toEqual(SINGLE);
+    const video: CardContent = {
+      archetype: "video_script",
+      hook: "h",
+      script: "s",
+      caption: "c",
+      hashtags: [],
+      assetIds: [],
+    };
+    expect(withStyleReference(video, reference)).toBe(video);
+    expect(styleReferenceOf(video)).toBeNull();
+  });
+
+  it("el content la valida: uno de los dos ids, no los dos", () => {
+    const parse = (styleReference: unknown) =>
+      cardContentSchema.safeParse({ ...SINGLE, styleReference }).success;
+    expect(parse(reference)).toBe(true);
+    expect(parse({ assetId: randomUUID() })).toBe(true);
+    expect(parse({ ...reference, assetId: randomUUID() })).toBe(false);
+    expect(parse({})).toBe(false);
   });
 });

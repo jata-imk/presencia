@@ -73,6 +73,22 @@ export const CardOcupada: Story = {
   args: { busy: true },
 };
 
+/** Para tomar solo su estilo: el botón lo dice y el pie aclara qué se copia. */
+export const TomarSuEstilo: Story = {
+  args: {
+    source: {
+      ...fuente(() => Promise.resolve(CINCO), "Solo se copia cómo se ve"),
+      action: "Usar su estilo",
+    },
+    onUploadOwn: undefined,
+  },
+};
+
+/** Lo mismo sin imágenes en el chat: no ofrece subir, manda a Biblioteca. */
+export const TomarSuEstiloVacio: Story = {
+  args: { source: fuente(() => Promise.resolve([])), onUploadOwn: undefined },
+};
+
 export const Vacio: Story = {
   args: { source: fuente(() => Promise.resolve([])) },
 };

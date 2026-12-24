@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { ImageStyle } from "./image-styles.js";
-import { IMAGE_ASPECT_OPTIONS, imageAspectRatioSchema, type ImageAspectRatio } from "./images.js";
+import {
+  IMAGE_ASPECT_OPTIONS,
+  imageAspectRatioSchema,
+  type ImageAspectRatio,
+  type StyleReference,
+} from "./images.js";
 import {
   CAROUSEL_MAX_BY_NETWORK,
   type CardContent,
@@ -133,23 +138,40 @@ export function removeImages<C extends CardContent>(content: C, assetIds: readon
   );
 }
 
+/** La imagen de la que las de la card toman el estilo, si tiene. */
+export function styleReferenceOf(content: CardContent): StyleReference | null {
+  return content.archetype === "video_script" ? null : (content.styleReference ?? null);
+}
+
+/** La card con esta referencia de estilo, o sin ninguna. */
+export function withStyleReference<C extends CardContent>(
+  content: C,
+  reference: StyleReference | null,
+): C {
+  if (content.archetype === "video_script") return content;
+  const rest: Record<string, unknown> = { ...content };
+  delete rest.styleReference;
+  return { ...rest, ...(reference ? { styleReference: reference } : {}) } as C;
+}
+
 /**
- * Lo que es imagen en la card: `assetIds` y, si es carrusel, `slides`. Lo que
- * el texto no toca: editar, restaurar una versión o reescribir con IA lo
- * copian tal cual de la card viva.
+ * Lo que es imagen en la card: `assetIds`, la referencia de estilo y, si es
+ * carrusel, `slides`. Lo que el texto no toca: editar, restaurar una versión o
+ * reescribir con IA lo copian tal cual de la card viva.
  */
 export function mediaOf(content: CardContent): Pick<CardContent, "assetIds"> & {
   slides?: CarouselSlide[];
   slidesAspect?: ImageAspectRatio;
+  styleReference?: StyleReference;
 } {
-  if (content.archetype !== "video_script" && content.slides) {
-    return {
-      assetIds: content.assetIds,
-      slides: content.slides,
-      ...(content.slidesAspect ? { slidesAspect: content.slidesAspect } : {}),
-    };
-  }
-  return { assetIds: content.assetIds };
+  const { assetIds } = content;
+  if (content.archetype === "video_script") return { assetIds };
+  const { slides, slidesAspect, styleReference } = content;
+  return {
+    assetIds,
+    ...(slides ? { slides, ...(slidesAspect ? { slidesAspect } : {}) } : {}),
+    ...(styleReference ? { styleReference } : {}),
+  };
 }
 
 /** La proporción del carrusel: la elegida, o la primera que usa la red. */
@@ -160,39 +182,59 @@ export function carouselAspect(content: CardContent, network: SocialNetwork): Im
 }
 
 /**
- * Cuántas imágenes del carrusel van como referencia de estilo al generar un
- * slide. Los generadores aceptan más (14 y 16), pero cada una se paga y con
- * tres ya se ve la serie (decisión de Jose, 2026-12-23).
+ * Cuántas imágenes van como referencia de estilo al generar un slide, contando
+ * la que eligió el creator. Los generadores aceptan más (14 y 16), pero cada
+ * una se paga y con tres ya se ve la serie (decisión de Jose, 2026-12-23).
  */
 export const STYLE_REFERENCES_MAX = 3;
 
 /**
- * Las imágenes que van como referencia de estilo al generar `targetSlideIds`:
- * las de los OTROS slides hechas en ese mismo estilo, en orden (la portada
- * primero) y hasta STYLE_REFERENCES_MAX. Vacío si ninguna coincide: el slide se
- * genera solo con su texto.
+ * Qué cuenta como «del mismo estilo» al generar un slide:
+ * - `style`: hechas en ese estilo del catálogo (`PublicationCardDto.assetStyles`);
+ * - `reference`: hechas con la misma imagen de referencia
+ *   (`PublicationCardDto.styleReferenceState.assetIds`). La referencia manda
+ *   sobre el estilo, así que sus imágenes no tienen ninguno que comparar.
+ */
+export type SameStyle =
+  | { style: ImageStyle; assetStyles: Readonly<Record<string, ImageStyle>> }
+  | { reference: StyleReference; madeWith: readonly string[] };
+
+/**
+ * Las imágenes del carrusel que van como referencia de estilo al generar
+ * `targetSlideIds`: las de los OTROS slides que son del mismo estilo, en orden
+ * (la portada primero) y hasta STYLE_REFERENCES_MAX. Vacío si ninguna coincide.
  *
- * `assetStyles` es el de la card (`PublicationCardDto.assetStyles`): una foto
- * subida no está en él, así que nunca es referencia. La imagen que se va a
- * reemplazar tampoco, ni siquiera si otro slide usa la misma: regenerar es
- * pedir otra.
+ * Con una referencia del creator, esa va aparte y primero, y ocupa uno de los
+ * lugares; aquí no viene, ni repetida si también es la imagen de un slide.
+ *
+ * Una foto subida nunca es referencia: no está en `assetStyles` ni se hizo con
+ * nada. La imagen que se va a reemplazar tampoco, ni siquiera si otro slide usa
+ * la misma: regenerar es pedir otra.
  *
  * La usan la API, que las manda al generador, y la web, que las enseña antes
  * del clic: lo que se ve es lo que se manda.
  */
 export function styleReferencesFor(
   slides: readonly CarouselSlide[],
-  assetStyles: Readonly<Record<string, ImageStyle>>,
-  style: ImageStyle,
+  same: SameStyle,
   targetSlideIds: readonly string[],
 ): string[] {
-  const replaced = new Set(
+  const skipped = new Set(
     slides.filter((slide) => targetSlideIds.includes(slide.id)).map((slide) => slide.assetId),
   );
+  let matches: (assetId: string) => boolean;
+  let max = STYLE_REFERENCES_MAX;
+  if ("reference" in same) {
+    if ("assetId" in same.reference) skipped.add(same.reference.assetId);
+    matches = (assetId) => same.madeWith.includes(assetId);
+    max -= 1;
+  } else {
+    matches = (assetId) => same.assetStyles[assetId] === same.style;
+  }
   const matching = slides.flatMap(({ assetId }) =>
-    assetId && !replaced.has(assetId) && assetStyles[assetId] === style ? [assetId] : [],
+    assetId && !skipped.has(assetId) && matches(assetId) ? [assetId] : [],
   );
-  return [...new Set(matching)].slice(0, STYLE_REFERENCES_MAX);
+  return [...new Set(matching)].slice(0, max);
 }
 
 /** Agregar un slide: con el prompt que se quiera, o vacío para llenarlo después. */

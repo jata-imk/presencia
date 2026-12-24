@@ -11,10 +11,12 @@ import {
   IMAGE_STYLE_IDS,
   imageStyleDef,
   CREATE_IMAGE_TOOL_NAME,
+  STYLE_REFERENCE_GONE,
   type CardContent,
   type CardImageJob,
   type ImageReference,
   type ImageStyle,
+  type StyleReference,
 } from "@presencia/shared";
 import { LocalAssetStorage } from "../assets/asset-storage.js";
 import {
@@ -1328,6 +1330,239 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       );
       expect(draft!.assetStyles).toEqual(dto.assetStyles);
       expect(published!.assetStyles).toEqual({});
+    });
+
+    // ── La imagen que eligió el creator (2026-12-24) ──
+
+    describe("con una imagen de referencia en la card", () => {
+      /** Una foto enviada en el chat de la card. */
+      async function photo(): Promise<string> {
+        const data = solidPng(1200, 900, [30, 120, 200]);
+        const storageKey = `adjuntos/${randomUUID()}.png`;
+        await storage.put(storageKey, data);
+        return dbService.runWithTenant(userId, async (tx) => {
+          const [message] = await tx
+            .insert(messages)
+            .values({ chatId, userId, role: "user", parts: [] })
+            .returning({ id: messages.id });
+          const [row] = await tx
+            .insert(messageAttachments)
+            .values({
+              userId,
+              chatId,
+              messageId: message!.id,
+              kind: "image",
+              filename: "estilo.png",
+              mimeType: "image/png",
+              sizeBytes: data.length,
+              storageKey,
+              width: 1200,
+              height: 900,
+              tokenEstimate: 100,
+            })
+            .returning({ id: messageAttachments.id });
+          return row!.id;
+        });
+      }
+
+      /** La card con esa referencia, y las imágenes que se hicieron con ella. */
+      async function refer(cardId: string, styleReference: StyleReference, madeWith: string[]) {
+        const { content } = await card(cardId);
+        await dbService.runWithTenant(userId, async (tx) => {
+          await tx
+            .update(publicationCards)
+            .set({ content: { ...(content as CardContent), styleReference } })
+            .where(eq(publicationCards.id, cardId));
+          if (madeWith.length === 0) return;
+          await tx
+            .update(imageGenerations)
+            .set({
+              style: null,
+              referenceUse: "inspire",
+              ...("attachmentId" in styleReference
+                ? { referenceAttachmentId: styleReference.attachmentId }
+                : { parentAssetId: styleReference.assetId }),
+            })
+            .where(inArray(imageGenerations.assetId, madeWith));
+        });
+      }
+
+      const removePhoto = (id: string) =>
+        dbService.runWithTenant(userId, (tx) =>
+          tx.delete(messageAttachments).where(eq(messageAttachments.id, id)),
+        );
+
+      it("va primero y con hasta 2 slides hechos con ella; el estilo pedido no cuenta", async () => {
+        const { service, primary, cardId, parents } = await fixture();
+        const attachmentId = await photo();
+        await refer(cardId, { attachmentId }, parents.slice(0, 3));
+
+        const dto = await ask(service, cardId, [S5], "neo");
+        expect(dto.styleReferenceState).toEqual({
+          available: true,
+          assetIds: parents.slice(0, 3),
+        });
+        expect(dto.imageJob).toMatchObject({ status: "generating", fromReference: true });
+        expect(dto.imageJob).not.toHaveProperty("style");
+        const [row] = await batchRows(dto.imageJob!.id);
+        expect(row).toMatchObject({
+          kind: "generate",
+          style: null,
+          referenceUse: "inspire",
+          referenceAttachmentId: attachmentId,
+          parentAssetId: null,
+          styleReferenceAssetIds: parents.slice(0, 2),
+          prompt: composeInspiredPrompt("El cierre: la fila de gente", null),
+        });
+
+        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+        const [request] = primary.requests;
+        expect(request!.references).toHaveLength(3);
+        // La suya, primero y reducida: es apaisada, y los slides son 4:5.
+        const first = await sharp(request!.references![0]!.data).metadata();
+        expect([first.width, first.height]).toEqual([768, 576]);
+        expect(request!.prompt).toBe(withStyleReferences(row!.prompt, 2, { chosen: true }));
+        expect(await ledgerFor([row!.id])).toHaveLength(1);
+        // El trabajo terminado lo sigue diciendo, y el slide nuevo ya cuenta.
+        expect((await card(cardId)).imageJob).toMatchObject({
+          status: "done",
+          fromReference: true,
+        });
+      });
+
+      it("las hechas en un estilo no cuentan: va sola, con el prompt sin tocar", async () => {
+        const { service, primary, cardId, parents } = await fixture();
+        // Una de Biblioteca, que aquí es también la portada: no va dos veces.
+        await refer(cardId, { assetId: parents[0]! }, []);
+        const dto = await ask(service, cardId, [S5]);
+        const [row] = await batchRows(dto.imageJob!.id);
+        expect(row).toMatchObject({
+          referenceUse: "inspire",
+          referenceAttachmentId: null,
+          parentAssetId: parents[0],
+          styleReferenceAssetIds: [],
+        });
+        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+        expect(primary.requests[0]!.references).toHaveLength(1);
+        expect(primary.requests[0]!.prompt).toBe(row!.prompt);
+      });
+
+      it("vale para la imagen suelta, no solo para un carrusel", async () => {
+        const primary = new FakeImageProvider();
+        const service = make({ generators: [primary] });
+        const cardId = await createCard();
+        const attachmentId = await photo();
+        await refer(cardId, { attachmentId }, []);
+        const dto = await service.request(userId, cardId, {
+          generator: 1,
+          aspectRatio: "4:5",
+          prompt: VISUAL.imagePrompt!,
+          style: "neo",
+        });
+        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+        expect(primary.requests[0]!.references).toHaveLength(1);
+        expect(primary.requests[0]!.prompt).toBe(composeInspiredPrompt(VISUAL.imagePrompt!, null));
+        expect((await card(cardId)).imageJob).toMatchObject({ status: "done" });
+      });
+
+      it("un ajuste de una hecha con ella sigue contando, salvo que le cambie el estilo", async () => {
+        const { service, cardId, R, parents } = await fixture();
+        await refer(cardId, { attachmentId: await photo() }, parents.slice(0, 3));
+        const adjust = async (slideId: string, instruction: string) => {
+          const dto = await service.requestEdit(userId, cardId, {
+            instruction,
+            generator: 1,
+            slideId,
+          });
+          // El trabajo del ajuste también dice que viene de una referencia.
+          expect(dto.imageJob).toMatchObject({ kind: "edit" });
+          await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+          const content = (await card(cardId)).content as CardContent & { slides: Slides };
+          return content.slides.find((slide) => slide.id === slideId)!.assetId!;
+        };
+        const warmer = await adjust(R[0]!, "Hazla más cálida, con luz dorada.");
+        await adjust(R[1]!, "Conviértela en una ilustración, conservando la escena.");
+
+        const dto = await ask(service, cardId, [S5]);
+        expect(dto.styleReferenceState!.assetIds).toEqual([warmer, parents[2]]);
+        const [row] = await batchRows(dto.imageJob!.id);
+        expect(row!.styleReferenceAssetIds).toEqual([warmer, parents[2]]);
+      });
+
+      it("borrada antes de pedir: 410, sin fila, sin job y sin cobro", async () => {
+        const { service, cardId, parents } = await fixture();
+        const attachmentId = await photo();
+        await refer(cardId, { attachmentId }, parents.slice(0, 3));
+        await removePhoto(attachmentId);
+        enqueue.mockClear();
+        await expect(ask(service, cardId, [S5])).rejects.toMatchObject({
+          status: 410,
+          message: STYLE_REFERENCE_GONE,
+        });
+        expect(enqueue).not.toHaveBeenCalled();
+        const after = await card(cardId);
+        expect(after.imageJob).toBeNull();
+        // No se quita sola: la card dice que ya no está.
+        expect(after.content).toMatchObject({ styleReference: { attachmentId } });
+        const rows = await dbService.runWithTenant(userId, (tx) =>
+          tx.select().from(imageGenerations).where(eq(imageGenerations.cardId, cardId)),
+        );
+        expect(rows).toHaveLength(3);
+      });
+
+      it("cambiada mientras se pedía: 409, sin fila, sin job y sin cobro", async () => {
+        const { service, cardId, parents } = await fixture();
+        await refer(cardId, { attachmentId: await photo() }, []);
+        // El cupo se revisa entre leer la card y arrancar el trabajo: ahí entra
+        // el «Cambiar» de otra pestaña.
+        const { credits } = service as unknown as {
+          credits: { assertQuotaOr402: () => Promise<void> };
+        };
+        const gate = vi.spyOn(credits, "assertQuotaOr402").mockImplementationOnce(async () => {
+          await refer(cardId, { assetId: parents[0]! }, []);
+        });
+        enqueue.mockClear();
+        await expect(ask(service, cardId, [S5])).rejects.toMatchObject({ status: 409 });
+        gate.mockRestore();
+        expect(enqueue).not.toHaveBeenCalled();
+        const after = await card(cardId);
+        expect(after.imageJob).toBeNull();
+        expect(after.content).toMatchObject({ styleReference: { assetId: parents[0] } });
+        const rows = await dbService.runWithTenant(userId, (tx) =>
+          tx.select().from(imageGenerations).where(eq(imageGenerations.cardId, cardId)),
+        );
+        expect(rows).toHaveLength(3);
+      });
+
+      it("borrada entre pedir y dibujar: falla sin llamar al generador ni cobrar", async () => {
+        const { service, primary, cardId, parents } = await fixture();
+        const attachmentId = await photo();
+        await refer(cardId, { attachmentId }, parents.slice(0, 3));
+        const dto = await ask(service, cardId, [S5]);
+        await removePhoto(attachmentId);
+        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+        // Quedaban dos slides hechos con ella, y aun así no se dibuja sin ella.
+        expect(primary.requests).toHaveLength(0);
+        const [row] = await batchRows(dto.imageJob!.id);
+        expect(row!.status).toBe("failed");
+        expect(await ledgerFor([row!.id])).toHaveLength(0);
+        expect((await card(cardId)).imageJob).toMatchObject({ status: "failed" });
+      });
+
+      it("un slide borrado sí se salta, y el prompt no lo cuenta", async () => {
+        const { service, primary, cardId, parents } = await fixture();
+        await refer(cardId, { attachmentId: await photo() }, parents.slice(0, 2));
+        const dto = await ask(service, cardId, [S5]);
+        const [row] = await batchRows(dto.imageJob!.id);
+        await dbService.runWithTenant(userId, (tx) =>
+          tx.delete(assets).where(eq(assets.id, parents[1]!)),
+        );
+        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+        expect(primary.requests[0]!.references).toHaveLength(2);
+        expect(primary.requests[0]!.prompt).toBe(
+          withStyleReferences(row!.prompt, 1, { chosen: true }),
+        );
+      });
     });
   });
 
@@ -2679,6 +2914,18 @@ describe("withStyleReferences", () => {
 
   it("sin referencias, el prompt no cambia", () => {
     expect(withStyleReferences("Una libreta", 0)).toBe("Una libreta");
+  });
+
+  it("con la que eligió el creator, cada una lleva su papel", () => {
+    const prompt = composeInspiredPrompt("Una libreta abierta", null);
+    // Sola no hace falta aclarar nada: el prompt ya habla de «la imagen adjunta».
+    expect(withStyleReferences(prompt, 0, { chosen: true })).toBe(prompt);
+    const two = withStyleReferences(prompt, 2, { chosen: true });
+    expect(two).toMatch(/^La primera imagen adjunta es la que eligió el creador/);
+    expect(two).toContain("Las otras 2 son slides de este mismo carrusel");
+    expect(two).toContain("No copies de ninguna su sujeto");
+    expect(two.endsWith(prompt)).toBe(true);
+    expect(withStyleReferences(prompt, 1, { chosen: true })).toContain("La segunda es otro slide");
   });
 });
 

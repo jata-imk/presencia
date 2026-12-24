@@ -98,6 +98,12 @@ export interface CulturalPrompt {
    * la pidió así). Sin el campo, no se mide.
    */
   expectsReference?: { use: "edit" | "inspire"; from: string } | null;
+  /**
+   * 2026-12-24: la imagen de la que TODOS los borradores deben tomar el estilo
+   * (`referenciaEstilo`): el archivo, o el id de la propuesta. `null`: de
+   * ninguna. Sin el campo, no se mide.
+   */
+  expectsCardReference?: string | null;
   /** F12 PR11b: lo que contesta el generador falso de la directa (sin campo: arranca). */
   directFake?: "quota" | "full";
   /**

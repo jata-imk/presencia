@@ -17,7 +17,7 @@ import { suiteViewAttachmentTools, type ViewableFile } from "./view-attachment.j
 import { assembleContext } from "../../src/chat/context-builder.js";
 import { CREATE_IMAGE_TOOL_NAME, type ImageAspectRatio } from "@presencia/shared";
 import { proposalWith } from "../../src/test-support/proposal-images.js";
-import type { ReferenceAttachment } from "../../src/images/image.tool.js";
+import type { ReferenceAttachment } from "../../src/images/find-reference.js";
 import type { HistorySummary } from "../../src/chat/history-window.js";
 
 /**

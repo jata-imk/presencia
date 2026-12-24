@@ -724,6 +724,31 @@ imagen grande arriba (en aspect ratio real de la red: 4:5 o
   no cuenta, porque no tiene un estilo del catálogo; una pasada con
   «Aplicar a las N imágenes», sí. Si ninguna es de ese estilo no se
   enseña nada, y el slide sale solo con su texto. El precio no cambia.
+- **Las imágenes de una publicación pueden tomar el estilo de una
+  imagen tuya (2026-12-24).** Si el creator manda una imagen y pide
+  borradores «con el estilo de esta imagen», el asistente la deja
+  puesta en cada uno. También sirve una que se generó en el chat.
+  - **Se ve y se cambia en la card,** junto al estilo: su miniatura,
+    «Inspirada en tu imagen», «Cambiar» y «Quitar». Sin ninguna,
+    «Usar el estilo de una imagen» la elige de este chat o de
+    Biblioteca. Hay una por publicación, y en un carrusel vale para
+    todos los slides. Ponerla no cuesta; se cobra al generar, como
+    siempre.
+  - **Manda sobre el estilo del chip,** que entonces dice «Estilo de
+    tu imagen». Elegir otro estilo la quita, con «Deshacer».
+  - **Solo se copia cómo se ve:** paleta, trazo, luz y técnica, no lo
+    que sale en ella. «Con el estilo de:» la enseña primero, y luego
+    hasta 2 slides que ya se hicieron con ella.
+  - **Si ya no está** (se borró de Biblioteca, o el chat se eliminó),
+    la card lo dice y no deja generar hasta elegir otra o quitarla.
+    Nunca sale una imagen con otro estilo en su lugar.
+  - **No es poner la foto en la publicación.** Para eso sigue «Usar
+    una que adjuntaste».
+  - **No en esta versión:** más de una referencia, los archivos de la
+    carpeta, pasar al estilo de la referencia las imágenes que la card
+    ya tiene («Aplicar a las N imágenes» sigue siendo de los estilos
+    del catálogo), y pedirla desde el chat para un borrador que ya
+    existe: ahí la elige el creator en la card.
 - **Caption:** el texto debajo, formateado como se ve en el
   feed. Con conteo de caracteres (IG ~2,200).
 - **Hashtags:** bloque dedicado (IG vive de hashtags mucho más
@@ -895,7 +920,9 @@ ChatGPT y Claude.ai mantienen input simple por algo.
 > en un carrusel, recortada a su proporción. La elige el
 > creator: el modelo puede sugerirlo, pero no la pone él
 > (ADR-005). Sin imágenes en el chat, el selector lo dice y
-> ofrece subir una directo.
+> ofrece subir una directo. Copiar solo su **estilo** es otra
+> cosa, y esa sí la pone el asistente: ver «Las imágenes de una
+> publicación pueden tomar el estilo de una imagen tuya».
 
 - **Transcribir audio:** para usuarios que prefieren dictar
 - **Estilo de respuesta:** selector tipo Claude (Conciso,

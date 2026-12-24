@@ -169,6 +169,24 @@ describe("CardContentService", { timeout: 30_000 }, () => {
     expect((await service.list(userA, cardId)).map((v) => v.n)).toEqual([1, 2, 3]);
   });
 
+  it("editar y restaurar el texto no tocan la imagen de la que toma el estilo", async () => {
+    const cardId = await createCard();
+    const styleReference = { attachmentId: randomUUID() };
+    await dbService.runWithTenant(userA, (tx) =>
+      tx
+        .update(publicationCards)
+        .set({
+          content: sql`jsonb_set(${publicationCards.content}, '{styleReference}', ${JSON.stringify(styleReference)}::jsonb)`,
+        })
+        .where(eq(publicationCards.id, cardId)),
+    );
+    const edited = await service.edit(userA, cardId, { caption: "Editada" }, randomUUID());
+    expect(edited.card.content).toMatchObject({ caption: "Editada", styleReference });
+    expect(edited.version.content).not.toHaveProperty("styleReference");
+    const restored = await service.restore(userA, cardId, 1);
+    expect(restored.card.content).toMatchObject({ caption: "Original del chat", styleReference });
+  });
+
   it("F10.6: editar y restaurar el texto no toca los slides del carrusel", async () => {
     const a1 = randomUUID();
     const slides = [

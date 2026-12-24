@@ -43,10 +43,14 @@ export function referenceOfRow(
 
 /**
  * La imagen de partida ya no está. Un 410 y no un 409: el bloque del chat
- * trata el 409 como "vuelve a intentar", y esto no se arregla reintentando.
+ * trata el 409 como "vuelve a intentar", y esto no se arregla reintentando. La
+ * card manda su propio mensaje (STYLE_REFERENCE_GONE): ahí se elige otra o se
+ * quita, sin pedirla de nuevo.
  */
 export class ImageReferenceGoneException extends GoneException {
-  constructor() {
-    super("La imagen de la que partía ya no está. Adjúntala de nuevo y pídela otra vez.");
+  constructor(
+    message = "La imagen de la que partía ya no está. Adjúntala de nuevo y pídela otra vez.",
+  ) {
+    super(message);
   }
 }

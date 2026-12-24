@@ -367,6 +367,23 @@ export class LibraryRepository {
   }
 
   /**
+   * Las cards que toman el estilo de alguna de estas imágenes
+   * (`content.styleReference`), la tengan puesta o no. No es usarla: no impide
+   * eliminarla. Sirve para avisarles que ya no está.
+   */
+  async cardsInspiredBy(tx: Tx, assetIds: readonly string[]): Promise<string[]> {
+    if (assetIds.length === 0) return [];
+    const result = await tx.execute<{ id: string }>(sql`
+      select c.id from publication_cards c
+      where c.content #>> '{styleReference,assetId}' in (${sql.join(
+        assetIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+      order by c.id`);
+    return result.rows.map((row) => row.id);
+  }
+
+  /**
    * El bento en una sola pasada sobre `lib`: el total y, por atajo, cuántas
    * hay y los ids de las `thumbs` más nuevas. Una consulta y no una por atajo:
    * cada una recalcularía los usos de todas las cards.

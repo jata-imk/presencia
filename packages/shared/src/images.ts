@@ -177,10 +177,57 @@ export interface CardImageJob {
    * trabajos anteriores a F10.6.
    */
   style?: ImageStyle;
+  /**
+   * 2026-12-24: se generó con la imagen de referencia de la card, así que no
+   * hay `style`. Si el creator la quita y elige un estilo, la web sabe que las
+   * imágenes no están en él, aunque sea el de su voz.
+   */
+  fromReference?: true;
   /** F10.6: los slides que este trabajo está llenando (ausente = la imagen suelta). */
   slideIds?: string[];
   assetIds: string[];
   startedAt: string;
+}
+
+/**
+ * La imagen de la que las de una card toman el estilo (2026-12-24): una que el
+ * creator adjuntó en el chat de la card, o una suya de Biblioteca (o generada
+ * en el chat). La pone el asistente al crear el borrador, o el creator en la
+ * card. Vive en `content.styleReference`, sin llave foránea: si la imagen se
+ * borra, el id se queda y la card dice que ya no está
+ * (`PublicationCardDto.styleReferenceState`).
+ */
+export const styleReferenceSchema = z.union([
+  z.strictObject({ attachmentId: z.uuid() }),
+  z.strictObject({ assetId: z.uuid() }),
+]);
+export type StyleReference = z.infer<typeof styleReferenceSchema>;
+
+/** Si dos referencias son la misma imagen. */
+export function sameStyleReference(a: StyleReference | null, b: StyleReference | null): boolean {
+  if (!a || !b) return a === b;
+  return "attachmentId" in a
+    ? "attachmentId" in b && a.attachmentId === b.attachmentId
+    : "assetId" in b && a.assetId === b.assetId;
+}
+
+/** Lo que dice la card (y el 410 de la API) cuando su referencia se borró. */
+export const STYLE_REFERENCE_GONE =
+  "La imagen de la que tomaba el estilo ya no está. Elige otra o quítala.";
+
+/** `PATCH /cards/:id/style-reference`: ponerla o cambiarla; `null` la quita. */
+export const setStyleReferenceBodySchema = z.object({ reference: styleReferenceSchema.nullable() });
+export type SetStyleReferenceBody = z.infer<typeof setStyleReferenceBodySchema>;
+
+/** Lo que el servidor sabe de la referencia de una card. */
+export interface StyleReferenceState {
+  /** Si la imagen sigue ahí. Sin ella no se genera: se elige otra o se quita. */
+  available: boolean;
+  /**
+   * Las imágenes del carrusel hechas con ESTA referencia (o que salieron de
+   * ajustar una de esas): «del mismo estilo» cuando manda una referencia.
+   */
+  assetIds: string[];
 }
 
 /**

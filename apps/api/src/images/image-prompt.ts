@@ -92,9 +92,32 @@ export function composeImagePrompt(
  *
  * Lo llama el worker, con las que de verdad cargaron: si se borraron entre
  * pedir y dibujar, el prompt no habla de imágenes que no van.
+ *
+ * `chosen` (2026-12-24): la primera adjunta es la que eligió el creator, no un
+ * slide, y `count` cuenta solo las demás. Cada una con su papel: de la suya sale
+ * el estilo, y los slides ya hechos con ella enseñan cómo se tradujo. Sin otros
+ * slides no se agrega nada: `composeInspiredPrompt` ya dice qué hacer con «la
+ * imagen adjunta», y con varias aquí se aclara cuál es.
  */
-export function withStyleReferences(prompt: string, count: number): string {
+export function withStyleReferences(
+  prompt: string,
+  count: number,
+  { chosen = false }: { chosen?: boolean } = {},
+): string {
   if (count === 0) return prompt;
+  if (chosen) {
+    const others =
+      count === 1
+        ? "La segunda es otro slide de este mismo carrusel, ya hecho con ese estilo: úsala"
+        : `Las otras ${String(count)} son slides de este mismo carrusel, ya hechos con ese estilo: úsalas`;
+    return [
+      "La primera imagen adjunta es la que eligió el creador: de ella sale el estilo, y es a la " +
+        `que se refiere «la imagen adjunta» más abajo. ${others} solo para que la imagen nueva ` +
+        "parezca de la misma serie. No copies de ninguna su sujeto, sus objetos, su texto ni su " +
+        "composición, salvo que la descripción lo pida.",
+      prompt,
+    ].join("\n\n");
+  }
   const [adjuntas, usalas] =
     count === 1
       ? ["La imagen adjunta es otro slide", "Úsala"]

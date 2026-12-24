@@ -25,9 +25,9 @@ export interface ImageRequest {
   aspectRatio: ImageAspectRatio;
   /**
    * Las imágenes que acompañan al prompt, en orden. En una edición, la primera
-   * es la de partida y el prompt es la instrucción. En un slide de carrusel son
-   * otros slides del mismo estilo, y el prompt dice que son solo eso
-   * (`withStyleReferences`). Qué papel tiene cada una lo dice siempre el
+   * es la de partida y el prompt es la instrucción. En una imagen de card son de
+   * estilo: la que eligió el creator, si hay, y luego otros slides hechos igual;
+   * el prompt dice cuál es cuál (`withStyleReferences`). Qué papel tiene cada una lo dice siempre el
    * prompt: ninguno de los proveedores tiene un campo para eso (ADR-025).
    */
   references?: ReferenceImage[];

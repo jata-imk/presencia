@@ -267,13 +267,16 @@ export class LibraryService {
       return { kind: "blocked", block: { id, reason: "editing" } };
     }
 
-    // Después las cards, bloqueadas en orden de id y leídas ya bloqueadas.
+    // Después las cards, bloqueadas en orden de id y leídas ya bloqueadas: las
+    // que la tienen puesta y las que solo toman su estilo.
+    const using = new Set(await this.repo.cardsUsing(tx, assetIds));
+    const inspired = await this.repo.cardsInspiredBy(tx, assetIds);
     const cards: CardRow[] = [];
-    for (const cardId of await this.repo.cardsUsing(tx, assetIds)) {
+    for (const cardId of [...new Set([...using, ...inspired])].sort()) {
       const card = await this.cards.lockById(tx, cardId);
       if (card) cards.push(card);
     }
-    const scheduled = cards.find((card) => card.status === "scheduled");
+    const scheduled = cards.find((card) => card.status === "scheduled" && using.has(card.id));
     if (scheduled) {
       return { kind: "blocked", block: { id, reason: "scheduled", network: scheduled.network } };
     }
@@ -281,8 +284,11 @@ export class LibraryService {
     for (const card of cards) {
       if (!EDITABLE_CARD_STATUSES.includes(card.status)) continue;
       const content = card.content as CardContent;
+      // Una que solo toma su estilo no cambia (conserva la referencia, para
+      // decir que ya no está), pero se escribe igual: es lo que le avisa a las
+      // pestañas abiertas.
       const next = removeImages(content, assetIds);
-      if (next === content) continue;
+      if (next === content && !inspired.includes(card.id)) continue;
       const updated = await this.cards.updateContentIfEditable(
         tx,
         card.id,

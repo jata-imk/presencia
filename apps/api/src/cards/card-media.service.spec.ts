@@ -822,6 +822,94 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
     );
   });
 
+  // ── La imagen de la que toma el estilo (2026-12-24) ──
+
+  const referenceOf = async (cardId: string) => {
+    const row = await dbService.runWithTenant(userA, async (tx) => {
+      const [found] = await tx
+        .select({ content: publicationCards.content })
+        .from(publicationCards)
+        .where(eq(publicationCards.id, cardId));
+      return found!;
+    });
+    return (row.content as { styleReference?: unknown }).styleReference;
+  };
+
+  it("se pone, se cambia y se quita, sin tocar la imagen de la card", async () => {
+    const cardId = await createCard(TEXT);
+    const attachmentId = await attachToChat(chatA);
+    const puesta = await media.attachUpload(userA, cardId, PNG);
+    const assetId = puesta.content.assetIds[0]!;
+
+    const con = await media.setStyleReference(userA, cardId, { attachmentId });
+    expect(con.content).toMatchObject({ assetIds: [assetId], styleReference: { attachmentId } });
+    expect(con.styleReferenceState).toEqual({ available: true, assetIds: [] });
+
+    const otra = await media.setStyleReference(userA, cardId, { assetId });
+    expect(otra.content).toMatchObject({ assetIds: [assetId], styleReference: { assetId } });
+    expect(otra.styleReferenceState).toEqual({ available: true, assetIds: [] });
+
+    const sin = await media.setStyleReference(userA, cardId, null);
+    expect(sin.content).not.toHaveProperty("styleReference");
+    expect(sin.content.assetIds).toEqual([assetId]);
+    expect(sin.styleReferenceState).toBeNull();
+  });
+
+  it("si se borra, la card la conserva y dice que ya no está", async () => {
+    const cardId = await createCard(VISUAL);
+    const attachmentId = await attachToChat(chatA);
+    await media.setStyleReference(userA, cardId, { attachmentId });
+    await dbService.runWithTenant(userA, (tx) =>
+      tx.delete(messageAttachments).where(eq(messageAttachments.id, attachmentId)),
+    );
+    // Cualquier lectura de la card lo dice; esta la hace un cambio de imagen.
+    const dto = await media.attachUpload(userA, cardId, PNG);
+    expect(dto.content).toMatchObject({ styleReference: { attachmentId } });
+    expect(dto.styleReferenceState).toEqual({ available: false, assetIds: [] });
+    // Y quitarla sí se puede.
+    expect((await media.setStyleReference(userA, cardId, null)).styleReferenceState).toBeNull();
+  });
+
+  it("no acepta un adjunto sin enviar, de otro chat o ajeno, ni una imagen que no existe", async () => {
+    const cardId = await createCard(VISUAL);
+    const buena = await attachToChat(chatA);
+    await media.setStyleReference(userA, cardId, { attachmentId: buena });
+    const otroChat = await dbService.runWithTenant(userA, async (tx) => {
+      const [chat] = await tx.insert(chats).values({ userId: userA }).returning({ id: chats.id });
+      return chat!.id;
+    });
+    for (const attachmentId of [
+      await attachToChat(chatA, false),
+      await attachToChat(otroChat),
+      randomUUID(),
+    ]) {
+      await expect(media.setStyleReference(userA, cardId, { attachmentId })).rejects.toThrow(
+        /ya no está en este chat/,
+      );
+    }
+    await expect(
+      media.setStyleReference(userA, cardId, { assetId: randomUUID() }),
+    ).rejects.toMatchObject({ status: 404 });
+    // El rechazo deshizo la escritura: sigue la que tenía.
+    expect(await referenceOf(cardId)).toEqual({ attachmentId: buena });
+    await expect(
+      media.setStyleReference(userB, cardId, { attachmentId: buena }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("una card programada no cambia de referencia, y un guion de video no la lleva", async () => {
+    const attachmentId = await attachToChat(chatA);
+    const scheduled = await createCard(VISUAL, "scheduled");
+    await expect(media.setStyleReference(userA, scheduled, { attachmentId })).rejects.toThrow(
+      /programada/,
+    );
+    const video = await createCard(VIDEO);
+    await expect(media.setStyleReference(userA, video, { attachmentId })).rejects.toThrow(
+      /guion de video/,
+    );
+    expect(await referenceOf(scheduled)).toBeUndefined();
+  });
+
   it("una card programada no cambia de imagen desde el chat", async () => {
     const scheduled = await createCard(VISUAL, "scheduled");
     const attachmentId = await attachToChat(chatA);

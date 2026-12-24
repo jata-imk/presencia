@@ -16,14 +16,26 @@ import {
 } from "drizzle-orm";
 import {
   IMAGE_JOB_STALE_MS,
+  editChangesStyle,
   imageStyleSchema,
+  sameStyleReference,
+  styleReferenceOf,
   type CardContent,
   type CardImageJob,
   type CardStatus,
   type ImageStyle,
   type SocialNetwork,
+  type StyleReference,
+  type StyleReferenceState,
 } from "@presencia/shared";
-import { assets, chats, folders, imageGenerations, publicationCards } from "../db/schema.js";
+import {
+  assets,
+  chats,
+  folders,
+  imageGenerations,
+  messageAttachments,
+  publicationCards,
+} from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 import { uuidOrNull } from "../db/uuid-or-null.js";
 import { CARD_CHANGED_CHANNEL, encodeCardChanged } from "../realtime/card-events.js";
@@ -288,6 +300,138 @@ export class CardsRepository {
         return style.success ? [[row.id, style.data]] : [];
       }),
     );
+  }
+
+  /**
+   * De las cards que toman el estilo de una imagen: si sigue ahí y cuáles de su
+   * carrusel se hicieron con ella. La referencia vive en el JSONB, sin llave
+   * foránea: borrarla (con su chat o desde Biblioteca) no la quita de la card, y
+   * aquí es donde se nota. Un adjunto solo cuenta si se envió en el chat de la
+   * card; una card sin chat ya no tiene de dónde.
+   *
+   * Sin ninguna referencia en la lista no consulta nada.
+   */
+  async styleReferenceStates(
+    tx: Tx,
+    rows: readonly CardRow[],
+  ): Promise<Map<string, StyleReferenceState>> {
+    const cards = rows.flatMap((row) => {
+      const content = row.content as CardContent;
+      const reference = styleReferenceOf(content);
+      return reference ? [{ row, content, reference }] : [];
+    });
+    if (cards.length === 0) return new Map();
+
+    const attachmentIds = cards.flatMap(({ reference }) =>
+      "attachmentId" in reference ? [reference.attachmentId] : [],
+    );
+    const assetIds = cards.flatMap(({ reference }) =>
+      "assetId" in reference ? [reference.assetId] : [],
+    );
+    const sent =
+      attachmentIds.length > 0
+        ? await tx
+            .select({ id: messageAttachments.id, chatId: messageAttachments.chatId })
+            .from(messageAttachments)
+            .where(
+              and(
+                inArray(messageAttachments.id, attachmentIds),
+                eq(messageAttachments.kind, "image"),
+                isNotNull(messageAttachments.messageId),
+              ),
+            )
+        : [];
+    const alive =
+      assetIds.length > 0
+        ? await tx.select({ id: assets.id }).from(assets).where(inArray(assets.id, assetIds))
+        : [];
+    // Solo en un carrusel hay otras imágenes con que comparar.
+    const drawnWith = await this.drawnWith(
+      tx,
+      cards.flatMap(({ content }) =>
+        content.archetype !== "video_script" && content.slides ? content.assetIds : [],
+      ),
+    );
+    return new Map(
+      cards.map(({ row, content, reference }) => [
+        row.id,
+        {
+          available:
+            "attachmentId" in reference
+              ? row.chatId !== null &&
+                sent.some((s) => s.id === reference.attachmentId && s.chatId === row.chatId)
+              : alive.some((asset) => asset.id === reference.assetId),
+          assetIds: [...new Set(content.assetIds)].filter((id) =>
+            sameStyleReference(drawnWith.get(id) ?? null, reference),
+          ),
+        },
+      ]),
+    );
+  }
+
+  /**
+   * Con qué imagen de referencia se hizo cada una de estas. Un recorte cuenta
+   * por la imagen de la que salió, y un ajuste, por la que ajustó: una portada
+   * «más cálida» sigue siendo de su serie, salvo que el ajuste le haya cambiado
+   * la técnica (`editChangesStyle`) o la pasara a un estilo del catálogo. Es la
+   * misma regla que guarda `style` en las demás (`assetStyles`), leída del
+   * linaje porque la fila de un ajuste solo apunta a la imagen que ajustó.
+   */
+  private async drawnWith(
+    tx: Tx,
+    assetIds: readonly string[],
+  ): Promise<Map<string, StyleReference>> {
+    const found = new Map<string, StyleReference>();
+    if (assetIds.length === 0) return found;
+    const ids = sql.join(
+      [...new Set(assetIds)].map((id) => sql`${id}::uuid`),
+      sql`, `,
+    );
+    const result = await tx.execute<{
+      root: string;
+      kind: string;
+      style: string | null;
+      instruction: string | null;
+      reference_use: string | null;
+      reference_attachment_id: string | null;
+      parent_asset_id: string | null;
+    }>(sql`
+      with recursive subida as (
+        select a.id as root,
+               coalesce(${uuidOrNull(sql`a.metadata ->> 'croppedFrom'`)}, a.id) as id,
+               0 as depth
+        from assets a where a.id in (${ids})
+        union all
+        select s.root,
+               coalesce(${uuidOrNull(sql`p.metadata ->> 'croppedFrom'`)}, p.id),
+               s.depth + 1
+        from subida s
+        join image_generations g on g.asset_id = s.id and g.kind = 'edit'
+        join assets p on p.id = g.parent_asset_id
+        -- Un ciclo no puede pasar (un ajuste siempre es un asset nuevo); el
+        -- tope es por si llegara, como en LibraryRepository.lineage.
+        where s.depth < 50
+      )
+      select s.root, g.kind, g.style, g.instruction, g.reference_use,
+             g.reference_attachment_id, g.parent_asset_id
+      from subida s
+      join image_generations g on g.asset_id = s.id
+      order by s.root, s.depth`);
+    // De la imagen hacia atrás: la primera que no sea un ajuste decide.
+    const decided = new Set<string>();
+    for (const row of result.rows) {
+      if (decided.has(row.root)) continue;
+      const keepsStyle = row.style === null && !editChangesStyle(row.instruction ?? "");
+      if (row.kind === "edit" && keepsStyle) continue;
+      decided.add(row.root);
+      if (row.kind === "edit" || row.reference_use !== "inspire") continue;
+      if (row.reference_attachment_id) {
+        found.set(row.root, { attachmentId: row.reference_attachment_id });
+      } else if (row.parent_asset_id) {
+        found.set(row.root, { assetId: row.parent_asset_id });
+      }
+    }
+    return found;
   }
 
   /**

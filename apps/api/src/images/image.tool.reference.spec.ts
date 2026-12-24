@@ -4,12 +4,11 @@ import {
   type CreateImageOutput,
   type ImageReference,
 } from "@presencia/shared";
+import type { EarlierProposal, ReferenceAttachment } from "./find-reference.js";
 import {
   buildCreateImageTool,
   type DirectImageRequester,
   type DirectImageResult,
-  type EarlierProposal,
-  type ReferenceAttachment,
 } from "./image.tool.js";
 
 // Pulido post-F12.7: `referencia` en crear_imagen. Lo que se cuida: que la

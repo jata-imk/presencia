@@ -29,6 +29,7 @@ import { slideLabel } from "../../lib/cards/slide-label.js";
 import type { CarouselActions, CarouselRestyle } from "../../lib/cards/use-card-controller.js";
 import { EmptyImageState, SelectedImage } from "../cards/CardMedia.js";
 import { StyleChip } from "../cards/StyleChip.js";
+import { StyleReferenceRow } from "../cards/StyleReferenceRow.js";
 import { StyleReferences } from "../cards/StyleReferences.js";
 import { ImageViewer, type ViewerItem } from "../ui/ImageViewer.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
@@ -105,6 +106,9 @@ export function CarouselEditor({ carousel }: { carousel: CarouselActions }) {
   const selected = slides[selectedIndex]!;
   const media = carousel.mediaFor(selected, selectedIndex);
   const busy = carousel.changing;
+  // Mientras se pone o se quita la imagen de referencia no se genera ni se
+  // aplica un estilo: se cobraría con el de antes.
+  const savingReference = carousel.reference?.saving ?? false;
   const generating = carousel.generatingIds.length > 0;
   const full = slides.length >= carousel.max;
 
@@ -219,8 +223,9 @@ export function CarouselEditor({ carousel }: { carousel: CarouselActions }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <StyleChip
             value={carousel.style}
+            image={carousel.reference?.current}
             onChange={carousel.setStyle}
-            disabled={busy || generating}
+            disabled={busy || generating || savingReference}
           />
           {carousel.aspectOptions.length > 1 && (
             <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
@@ -245,20 +250,29 @@ export function CarouselEditor({ carousel }: { carousel: CarouselActions }) {
             {slides.length} de {carousel.max}
           </span>
         </div>
+        {carousel.reference && (
+          <StyleReferenceRow
+            control={carousel.reference}
+            disabled={busy || generating || carousel.requesting}
+          />
+        )}
         <p className="text-[11px] leading-snug text-fg-muted">
           Arrastra las miniaturas para ordenar; ★ la vuelve portada y ⋯ tiene más opciones.
           {carousel.aspectOptions.length > 1 &&
             " Recortar no usa IA ni gasta tu mes; guardamos las originales."}
         </p>
         {carousel.restyle && (
-          <RestyleRow restyle={carousel.restyle} disabled={busy || carousel.requesting} />
+          <RestyleRow
+            restyle={carousel.restyle}
+            disabled={busy || carousel.requesting || savingReference}
+          />
         )}
         {carousel.missingPercent !== null && (
           <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={carousel.generateMissing}
-              disabled={busy || generating}
+              disabled={busy || generating || savingReference || carousel.reference?.current?.gone}
               className="inline-flex min-h-9 flex-wrap items-center justify-center gap-x-2 self-start rounded-[18px] bg-primary px-4 py-1.5 font-display text-[13px] font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span className="inline-flex items-center gap-2 whitespace-nowrap">

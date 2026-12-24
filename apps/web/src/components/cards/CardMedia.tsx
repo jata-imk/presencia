@@ -52,7 +52,8 @@ import { VersionStrip } from "../images/VersionStrip.js";
 import { ChatImagePicker, type ChatImageSource } from "./ChatImagePicker.js";
 import { LibraryPicker, type LibraryImageSource } from "./LibraryPicker.js";
 import { StyleChip } from "./StyleChip.js";
-import { StyleReferences, type StyleReference } from "./StyleReferences.js";
+import { StyleReferenceRow, type StyleReferenceControl } from "./StyleReferenceRow.js";
+import { StyleReferences, type SentStyleReference } from "./StyleReferences.js";
 
 // La imagen de una card y lo que se puede hacer con ella (F10). Presentación
 // pura: quién sube, quién genera y qué pasa después lo decide quien pasa
@@ -106,8 +107,13 @@ export interface CardImageGeneration {
    * todos sus slides). Sin esto, cada imagen lleva su propio chip.
    */
   styleControl?: { value: ImageStyle; onChange: (style: ImageStyle) => void };
-  /** Los otros slides que van como referencia de estilo al generar este. */
-  styleReferences?: readonly StyleReference[];
+  /** Las imágenes que van como referencia de estilo al generar este slide. */
+  styleReferences?: readonly SentStyleReference[];
+  /**
+   * La imagen de la que la card toma el estilo (2026-12-24). En un carrusel la
+   * fila para elegirla está en su barra; aquí solo cuenta lo que tiene puesto.
+   */
+  reference?: StyleReferenceControl;
   /** `false` si no se guardó (el toast ya avisó): el editor queda abierto para reintentar. */
   updateAlt: (assetId: string, alt: string) => Promise<boolean>;
 }
@@ -132,8 +138,42 @@ const ASPECT_CLASS: Record<ImageAspectRatio, string> = {
 function isBusy(generation: CardImageGeneration | undefined): boolean {
   return Boolean(
     generation &&
-    (generation.requesting || generation.busyElsewhere || generation.job?.status === "generating"),
+    (generation.requesting ||
+      generation.busyElsewhere ||
+      // Mientras se pone o se quita su imagen de referencia: generar en ese
+      // momento cobraría una imagen con el estilo de antes.
+      generation.reference?.saving ||
+      generation.job?.status === "generating"),
   );
+}
+
+/** Su imagen de referencia ya no está: no se genera hasta elegir otra o quitarla. */
+function referenceGone(generation: CardImageGeneration | undefined): boolean {
+  return generation?.reference?.current?.gone ?? false;
+}
+
+/**
+ * El estilo del chip y cómo se cambia. En un carrusel lo lleva su barra; en una
+ * imagen suelta, aquí. Con una imagen de referencia puesta, elegir un estilo la
+ * quita primero: si el servidor no pudo, el chip se queda como estaba.
+ */
+function useStyleChoice(
+  generation: CardImageGeneration | undefined,
+): [ImageStyle | null, (style: ImageStyle) => void] {
+  const [own, setOwn] = useState<ImageStyle | null>(null);
+  if (generation?.styleControl) {
+    return [generation.styleControl.value, generation.styleControl.onChange];
+  }
+  const reference = generation?.reference;
+  return [
+    own,
+    (style) => {
+      if (!reference?.current) return setOwn(style);
+      void reference.remove().then((ok) => {
+        if (ok) setOwn(style);
+      });
+    },
+  ];
 }
 
 /**
@@ -654,6 +694,7 @@ export function ImageActionStrip({
   const { generation } = media;
   const busy = isBusy(generation);
   const canRegenerate = generation && prompt && aspectRatio;
+  const gone = referenceGone(generation);
   const fileInput = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
   const [pickingLibrary, setPickingLibrary] = useState(false);
@@ -673,12 +714,17 @@ export function ImageActionStrip({
     <section aria-label={canRegenerate ? "Generar de nuevo" : "Imagen"} className="mt-3">
       <div className="flex flex-wrap items-center gap-2">
         {canRegenerate && style && !generation.styleControl && (
-          <StyleChip value={style} onChange={onStyleChange} disabled={busy} />
+          <StyleChip
+            value={style}
+            image={generation.reference?.current}
+            onChange={onStyleChange}
+            disabled={busy}
+          />
         )}
         {canRegenerate && (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || gone}
             onClick={() => regenerate(1)}
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line-focus bg-card px-3 font-display text-xs font-semibold text-fg transition-colors hover:bg-tint-plum disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -723,7 +769,7 @@ export function ImageActionStrip({
                 <Menu.Item
                   key={generator}
                   className={MENU_ITEM_CLASS}
-                  disabled={busy}
+                  disabled={busy || gone}
                   onClick={() => regenerate(generator)}
                 >
                   <Shuffle size={14} aria-hidden />
@@ -773,6 +819,11 @@ export function ImageActionStrip({
           </>
         )}
       </div>
+      {canRegenerate && generation.reference && !generation.styleControl && (
+        <div className="mt-2 flex flex-col">
+          <StyleReferenceRow control={generation.reference} disabled={busy || media.uploading} />
+        </div>
+      )}
       {canRegenerate && generation.styleReferences && (
         <div className="mt-2">
           <StyleReferences references={generation.styleReferences} />
@@ -828,7 +879,7 @@ function ImageComposer({
       : generation.aspectOptions[0]!,
   );
   const busy = isBusy(generation);
-  const ready = prompt.trim().length >= 3;
+  const ready = prompt.trim().length >= 3 && !referenceGone(generation);
   const promptId = useId();
   // Con un solo alterno, el botón no abre lista: su fuerte va en el tooltip
   // y en la nota de abajo. Con varios, cada opción de la lista lleva el suyo.
@@ -865,7 +916,12 @@ function ImageComposer({
         />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StyleChip value={style} onChange={onStyleChange} disabled={busy} />
+        <StyleChip
+          value={style}
+          image={generation.reference?.current}
+          onChange={onStyleChange}
+          disabled={busy}
+        />
         {generation.aspectOptions.length > 1 && (
           <div role="radiogroup" aria-label="Proporción" className="flex items-center gap-1.5">
             <span className="mr-1 text-[11px] font-semibold tracking-wide text-fg-muted uppercase">
@@ -890,6 +946,9 @@ function ImageComposer({
           </div>
         )}
       </div>
+      {generation.reference && !generation.styleControl && (
+        <StyleReferenceRow control={generation.reference} disabled={busy || media.uploading} />
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <ActionButton
           Icon={generation.requesting ? Loader2 : Sparkles}
@@ -963,9 +1022,7 @@ export function EmptyImageState({
   media?: CardMediaActions;
 }) {
   const generation = media?.generation;
-  const [ownStyle, setOwnStyle] = useState<ImageStyle | null>(null);
-  const style = generation?.styleControl?.value ?? ownStyle;
-  const setStyle = generation?.styleControl?.onChange ?? setOwnStyle;
+  const [style, setStyle] = useStyleChoice(generation);
   if (generation?.job?.status === "generating") {
     return <GeneratingImage aspectRatio={generation.job.aspectRatio} />;
   }
@@ -1040,9 +1097,7 @@ export function SelectedImage({
   const [viewing, setViewing] = useState(false);
   // El estilo que eligió en el chip; null = el de arranque (initialStyle), que
   // se sigue leyendo en vivo para que llegue el del trabajo cuando termina.
-  const [ownStyle, setOwnStyle] = useState<ImageStyle | null>(null);
-  const style = generation?.styleControl?.value ?? ownStyle;
-  const setStyle = generation?.styleControl?.onChange ?? setOwnStyle;
+  const [style, setStyle] = useStyleChoice(generation);
   const shownStyle = style ?? (generation ? initialStyle(generation) : undefined);
   const shown = picked ?? assetId;
   // La versión elegida dentro del historial, que llega aparte y después

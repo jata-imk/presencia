@@ -61,6 +61,7 @@ export function card(id: string, over: Partial<PublicationCardDto> = {}): Public
     updatedAt: AHORA,
     imageJob: null,
     assetStyles: {},
+    styleReferenceState: null,
     ...over,
   };
 }

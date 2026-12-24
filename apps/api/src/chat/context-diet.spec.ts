@@ -218,6 +218,16 @@ describe("withLiveCards (F10.5)", () => {
     expect(original.content).toMatchObject({ caption: "al nacer" });
   });
 
+  it("no repite el aviso de que nació sin su referencia de estilo", () => {
+    const part = cardToolPart("c1", "instagram", visualContent("al nacer"));
+    (part as { output: { sinReferencia?: string } }).output.sinReferencia = "no-encontrada";
+    const result = withLiveCards(
+      [assistantMessage("a1", [part])],
+      new Map([["c1", { content: visualContent("viva"), status: "draft" as const }]]),
+    );
+    expect((result[0]!.parts[0] as { output: object }).output).not.toHaveProperty("sinReferencia");
+  });
+
   it("una card que ya no existe se queda como estaba", () => {
     expect(withLiveCards(history, new Map())).toBe(history);
     const result = withLiveCards(
