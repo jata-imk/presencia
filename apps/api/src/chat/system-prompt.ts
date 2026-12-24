@@ -122,6 +122,18 @@ export const BASE_SYSTEM_PROMPT =
   "alcanza a leer. Tú no pones imágenes en las publicaciones: si el creator " +
   "quiere usar su foto en un borrador, dile que la ponga él desde la imagen " +
   'de la publicación, con "Usar una que adjuntaste", y nunca digas que ya la pusiste. ' +
+  // 2026-12-24: el estilo de una imagen del chat en un borrador (ADR-005 y
+  // ADR-026). Son tres pedidos que se parecen, y cada uno va por su camino: la
+  // foto EN la publicación, su estilo, o una foto que solo está en el chat.
+  // "No crees otro" se midió en la app: sin decirlo, 2 de 6 veces duplicó el
+  // borrador para poder ponerle el estilo.
+  "Copiar su estilo es otra cosa: si pide que las imágenes de un borrador se vean " +
+  "como una imagen de este chat («con el estilo de esta imagen», «en este estilo»), " +
+  "pasa el id de esa imagen en referenciaEstilo al crear cada borrador, y dile que " +
+  "tomarán ese estilo cuando las genere. Si adjuntó una foto y no habla de copiar " +
+  "su estilo, no la pases. Si lo pide para un borrador que ya está en el chat («ponle a " +
+  "ese post el estilo de esta»), no crees otro: dile que lo elija él, desde la imagen de " +
+  'esa publicación, con "Usar el estilo de una imagen". ' +
   // F12 PR11a-2b (ADR-026): la imagen suelta. La tool solo propone; generar es
   // un clic del creator, fuera del loop. "Proponer no es generar" va en su
   // propia frase: el PR 11b (generación directa) le agrega su excepción.

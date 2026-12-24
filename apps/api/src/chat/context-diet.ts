@@ -147,10 +147,15 @@ export function withLiveCards(
       const current = toolOutputPart ? live.get(toolOutputPart.output.cardId) : undefined;
       if (!toolOutputPart || !current) return part;
       changed = true;
-      return {
-        ...toolOutputPart,
-        output: { ...toolOutputPart.output, content: current.content, status: current.status },
+      // `sinReferencia` es para el turno que creó la card: ahí se lo dijo al
+      // creator. Después sería un aviso repetido, y quizá ya la eligió él.
+      const output = {
+        ...toolOutputPart.output,
+        content: current.content,
+        status: current.status,
       };
+      delete output.sinReferencia;
+      return { ...toolOutputPart, output };
     });
     return changed ? { ...message, parts } : message;
   });

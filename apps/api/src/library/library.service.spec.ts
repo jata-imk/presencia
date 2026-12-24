@@ -852,6 +852,44 @@ describe("LibraryService", { timeout: 30_000 }, () => {
     }
   });
 
+  it("una card que solo toma su estilo no impide eliminarla, y se entera", async () => {
+    const owner = await freshUser();
+    try {
+      const imagen = await createAsset(owner);
+      const inspirada = async (status: "draft" | "scheduled") => {
+        const id = await createCard(owner, [], status);
+        await dbService.runWithTenant(owner, (tx) =>
+          tx
+            .update(publicationCards)
+            .set({
+              content: { ...visual([]), styleReference: { assetId: imagen } },
+              updatedAt: at(0),
+            })
+            .where(eq(publicationCards.id, id)),
+        );
+        return id;
+      };
+      const borrador = await inspirada("draft");
+      const programada = await inspirada("scheduled");
+
+      expect(await library.remove(owner, [imagen])).toEqual({ deleted: [imagen], blocked: [] });
+      const rows = await dbService.runWithTenant(owner, (tx) =>
+        tx
+          .select()
+          .from(publicationCards)
+          .where(inArray(publicationCards.id, [borrador, programada])),
+      );
+      const row = (id: string) => rows.find((r) => r.id === id)!;
+      // Conserva la referencia (así dice que ya no está), pero se reescribió:
+      // es lo que hace que las pestañas abiertas la vuelvan a leer.
+      expect(row(borrador).content).toMatchObject({ styleReference: { assetId: imagen } });
+      expect(row(borrador).updatedAt.getTime()).toBeGreaterThan(at(0).getTime());
+      expect(row(programada).updatedAt).toEqual(at(0));
+    } finally {
+      await dropUser(owner);
+    }
+  });
+
   it("en una publicada se elimina sin tocar la card", async () => {
     const owner = await freshUser();
     try {

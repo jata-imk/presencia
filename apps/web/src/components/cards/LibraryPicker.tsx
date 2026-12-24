@@ -36,6 +36,8 @@ export interface LibraryImageSource {
   use: (assetId: string) => Promise<boolean>;
   /** Una línea para el pie: qué le pasa a la imagen (el recorte de un carrusel). */
   note?: string;
+  /** Lo que dice el botón; "Usar esta imagen" si no viene. */
+  action?: string;
 }
 
 /**
@@ -82,12 +84,14 @@ export function LibraryPicker({
   busy?: boolean;
   /**
    * "Subir desde tu equipo" en una card: el mismo camino que "Subir la mía"
-   * (nace en la card). Una carpeta trae el suyo en `source.upload`.
+   * (nace en la card). Una carpeta trae el suyo en `source.upload`. Sin
+   * ninguno (al elegir de cuál tomar el estilo) no se ofrece subir.
    */
   onUploadOwn?: (file: File) => void;
   onClose: () => void;
 }) {
   const multi = "add" in source ? source : null;
+  const canUpload = multi !== null || onUploadOwn !== undefined;
   const titleId = useId();
   const [text, setText] = useState("");
   const [tab, setTab] = useState<Tab>("all");
@@ -278,8 +282,9 @@ export function LibraryPicker({
                 Aún no tienes imágenes en tu Biblioteca
               </p>
               <p className="max-w-[300px] text-xs leading-relaxed text-fg-secondary">
-                Aquí aparece cada imagen que generas o subes. Sube una desde tu equipo para usarla
-                en {multi ? "esta carpeta" : "esta publicación"}.
+                Aquí aparece cada imagen que generas o subes.
+                {canUpload &&
+                  ` Sube una desde tu equipo para usarla en ${multi ? "esta carpeta" : "esta publicación"}.`}
               </p>
             </div>
           )
@@ -420,7 +425,7 @@ export function LibraryPicker({
                 {"note" in source && source.note ? ` · ${source.note}` : ""}
               </p>
             </div>
-          ) : (
+          ) : canUpload ? (
             <button
               type="button"
               onClick={uploadOwn}
@@ -429,7 +434,7 @@ export function LibraryPicker({
               <Upload size={14} aria-hidden />
               Subir desde tu equipo
             </button>
-          )}
+          ) : null}
         </div>
         <div className="flex gap-2">
           <button
@@ -454,7 +459,7 @@ export function LibraryPicker({
                   : "Agregar imagen"
               : using
                 ? "Usando…"
-                : "Usar esta imagen"}
+                : ("action" in source && source.action) || "Usar esta imagen"}
           </button>
         </div>
       </div>

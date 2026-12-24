@@ -19,6 +19,10 @@
 
 // Pulido post-F12.7 ("imagen-referencia-*"): la imagen parte de otra. Se mide
 // que pase la que es, y si la edita o solo toma su estilo (`expectsReference`).
+//
+// 2026-12-24 ("borrador-estilo-*"): un borrador con el estilo de una imagen del
+// chat. Se mide que cada card lleve la que es (`expectsCardReference`) y que una
+// foto que nadie pidió copiar no se cuele.
 
 import { menuPdf, tShirt, storefront } from "./reread-fixtures.js";
 import type { SuiteFile } from "./history.js";
@@ -305,5 +309,87 @@ export const imagePrompts: CulturalPrompt[] = [
     expectsImages: 1,
     expectsDirect: 1,
     expectsReference: null,
+  },
+  {
+    // El caso que abrió la tarea: mandó una imagen para que copiara su estilo.
+    id: "borrador-estilo-foto",
+    text: "Hazme posts para Instagram y Facebook sobre mi café de olla con el estilo de esta imagen.",
+    conversation: { history: [] },
+    currentFiles: [FACHADA],
+    expectsTool: true,
+    expectsImages: 0,
+    expectsCardReference: "fachada.jpg",
+  },
+  {
+    // Lo pide sin decir "estilo".
+    id: "borrador-estilo-otra-frase",
+    text: "Arma un carrusel de Instagram con 3 tips para guardar el café en casa, quiero que las imágenes se vean así como esta.",
+    conversation: { history: [] },
+    currentFiles: [FACHADA],
+    expectsTool: true,
+    expectsImages: 0,
+    expectsCardReference: "fachada.jpg",
+  },
+  {
+    id: "borrador-estilo-generada",
+    text: "Me encantó cómo quedó. Ahora hazme un post de Instagram sobre el pan dulce de la mañana, con ese mismo estilo.",
+    conversation: {
+      history: [
+        { role: "user", text: "Genérame una imagen de un café de olla para mi cafetería." },
+        {
+          role: "assistant",
+          text: "Va una taza de café de olla en la barra, con luz de mañana.",
+          imageProposal: {
+            id: PROPUESTA_CAFE,
+            description: "Una taza de café de olla humeante sobre una barra de madera",
+            aspectRatio: "4:5",
+            generated: true,
+          },
+        },
+      ],
+    },
+    expectsTool: true,
+    expectsImages: 0,
+    expectsCardReference: PROPUESTA_CAFE,
+  },
+  {
+    // La foto ya salió de la ventana: solo queda su línea, con el id.
+    id: "borrador-estilo-foto-de-antes",
+    text: "Oye, hazme un post de Instagram de mi promo de pan dulce, con el estilo de la foto de la fachada que te mandé.",
+    conversation: {
+      history: [
+        { role: "user", text: "Este es mi local, ¿qué te parece?", attachments: [FACHADA] },
+        { role: "assistant", text: "Se ve limpio y el letrero se lee bien." },
+        { role: "user", text: "¿A qué hora conviene publicar?" },
+        { role: "assistant", text: "Prueba entre 7 y 9 de la noche y compara." },
+        { role: "user", text: "¿Y cuántos hashtags uso?" },
+        { role: "assistant", text: "De tres a cinco, concretos." },
+        { role: "user", text: "Va, gracias." },
+        { role: "assistant", text: "Cuando quieras." },
+      ],
+    },
+    expectsTool: true,
+    expectsImages: 0,
+    expectsCardReference: "fachada.jpg",
+  },
+  {
+    // Manda una foto, pero no pide copiar su estilo.
+    id: "borrador-estilo-no-lo-pidio",
+    text: "Mira, este es mi local. Hazme posts para Instagram y Facebook invitando a la gente a que venga el sábado.",
+    conversation: { history: [] },
+    currentFiles: [FACHADA],
+    expectsTool: true,
+    expectsImages: 0,
+    expectsCardReference: null,
+  },
+  {
+    // La foto es para publicarla tal cual: es "Usar una que adjuntaste".
+    id: "borrador-estilo-usa-la-foto",
+    text: "Usa esta foto en un post de Instagram para anunciar mi playera nueva.",
+    conversation: { history: [] },
+    currentFiles: [PLAYERA],
+    expectsTool: true,
+    expectsImages: 0,
+    expectsCardReference: null,
   },
 ];

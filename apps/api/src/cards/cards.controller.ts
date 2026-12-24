@@ -27,6 +27,7 @@ import {
   scheduleGroupBodySchema,
   selectCardImageBodySchema,
   setSlidesAspectBodySchema,
+  setStyleReferenceBodySchema,
   slideParamSchema,
   updateCardContentBodySchema,
   updateSlideBodySchema,
@@ -211,6 +212,22 @@ export class CardsController {
     const parsed = cardImageFromLibraryBodySchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException("El id de la imagen no es válido.");
     return this.media.useFromLibrary(user.id, cardId, parsed.data.assetId, parsed.data.slideId);
+  }
+
+  /**
+   * 2026-12-24: la imagen de la que las de la card toman el estilo. Ponerla,
+   * cambiarla o quitarla (`reference: null`). No genera nada: sin costo.
+   */
+  @Patch("cards/:id/style-reference")
+  setStyleReference(
+    @CurrentUser() user: SessionUser,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ): Promise<PublicationCardDto> {
+    const cardId = this.parseCardId(id);
+    const parsed = setStyleReferenceBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("El id de la imagen no es válido.");
+    return this.media.setStyleReference(user.id, cardId, parsed.data.reference);
   }
 
   // ── F10.6: slides del carrusel ─────────────────────────────────────

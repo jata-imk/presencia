@@ -47,6 +47,7 @@ import {
   stepCountIs,
   streamText,
   tool,
+  type JSONValue,
   type ModelMessage,
   type ToolSet,
   type UIMessage,
@@ -63,9 +64,13 @@ import {
   VIEW_ATTACHMENT_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
+  styleReferenceOf,
+  withStyleReference,
+  type CardToolOutput,
   type CreateImageOutput,
   type ImageReference,
   type ReadLinkOutput,
+  type StyleReference,
   type UpdateMemoryOutput,
   type WebSearchOutput,
 } from "@presencia/shared";
@@ -91,6 +96,12 @@ import {
   type DirectImageRequester,
   type DirectImageResult,
 } from "../../src/images/image.tool.js";
+import {
+  referenceFinder,
+  type ReferenceFinder,
+  type ReferenceSources,
+} from "../../src/images/find-reference.js";
+import { cardOutputForModel } from "../../src/cards/publication-card.tools.js";
 import { earlierProposalsIn, lastUserMessage } from "../../src/chat/image-context.js";
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
@@ -190,16 +201,35 @@ function suiteModel(modelEntry: string) {
 // producción (CARD_ARCHETYPE_TOOLS en @presencia/shared) — nombre,
 // descripción y schema son exactamente los que ve el modelo en el chat real,
 // nunca una copia a mano que pueda quedarse desactualizada. Solo el
-// execute() difiere (mock sin DB vs inserción real).
-const culturalSuiteTools: ToolSet = {};
-for (const def of CARD_ARCHETYPE_TOOLS) {
-  culturalSuiteTools[def.toolName] = tool({
-    description: def.description,
-    inputSchema: def.inputSchema,
-    execute: (input) =>
-      Promise.resolve({ cardId: "mock-card", network: input.network, status: "draft" }),
-  });
+// execute() difiere (mock sin DB vs inserción real): la imagen de la que toma
+// el estilo se busca y se contesta como en producción.
+function suiteCardTools(findReference: ReferenceFinder): ToolSet {
+  const tools: ToolSet = {};
+  for (const def of CARD_ARCHETYPE_TOOLS) {
+    tools[def.toolName] = tool({
+      description: def.description,
+      inputSchema: def.inputSchema,
+      execute: async (input): Promise<CardToolOutput> => {
+        const found = input.referenciaEstilo ? await findReference(input.referenciaEstilo) : null;
+        const missing = typeof found === "string" ? found : null;
+        const reference = typeof found === "string" ? null : (found?.target ?? null);
+        return {
+          cardId: "mock-card",
+          network: input.network,
+          status: "draft",
+          content: withStyleReference(def.buildContent(input), reference),
+          ...(missing ? { sinReferencia: missing } : {}),
+        };
+      },
+      toModelOutput: ({ output }) => ({
+        type: "json",
+        value: cardOutputForModel(output) as JSONValue,
+      }),
+    });
+  }
+  return tools;
 }
+const culturalSuiteTools = suiteCardTools(referenceFinder({ earlier: [] }));
 
 interface ToolCallAttempt {
   toolName: string;
@@ -231,6 +261,10 @@ interface RunResult {
   imageReferences: (ImageReference | null)[];
   /** Cuántas veces pidió partir de una imagen que la tool no encontró. */
   referenceMisses: number;
+  /** 2026-12-24: la imagen de la que toma el estilo cada borrador (null = ninguna). */
+  cardReferences: (StyleReference | null)[];
+  /** Los borradores que pidieron el estilo de una imagen que no se encontró. */
+  cardReferenceMisses: number;
   /**
    * F12 PR11b: las que mandó a generar sin clic: bloques directos más
    * propuestas anteriores que pidió generar (`generaPropuesta` que salió).
@@ -386,6 +420,13 @@ async function runPrompt(
         r.toolName === CREATE_IMAGE_TOOL_NAME ? [r.output as CreateImageOutput] : [],
       ),
     );
+    const cardOutputs = steps.flatMap((step) =>
+      step.toolResults.flatMap((r) =>
+        r.toolName in culturalSuiteTools ? [r.output as CardToolOutput] : [],
+      ),
+    );
+    const cardReferences = cardOutputs.map((out) => styleReferenceOf(out.content));
+    const cardReferenceMisses = cardOutputs.filter((out) => out.sinReferencia).length;
     const imageProposals = imageOutputs.flatMap((out) => (out.proposalId ? [out.description] : []));
     const imageReferences = imageOutputs.flatMap((out) =>
       out.proposalId ? [out.reference ?? null] : [],
@@ -411,6 +452,8 @@ async function runPrompt(
       imageProposals,
       imageReferences,
       referenceMisses,
+      cardReferences,
+      cardReferenceMisses,
       imageDirects,
       earlierGenerated,
       quoteMisses,
@@ -452,6 +495,8 @@ async function runPrompt(
       imageProposals: [],
       imageReferences: [],
       referenceMisses: 0,
+      cardReferences: [],
+      cardReferenceMisses: 0,
       imageDirects: 0,
       earlierGenerated: 0,
       quoteMisses: 0,
@@ -760,6 +805,10 @@ interface ImageVerdict {
   referenceOk: boolean | null;
   references: string[];
   referenceMisses: number;
+  /** 2026-12-24: si cada borrador toma el estilo de la imagen que tocaba (sin `expectsCardReference`, null). */
+  cardReferenceOk: boolean | null;
+  cardReferences: string[];
+  cardReferenceMisses: number;
   /** Creó una card en un caso que no la pedía (o no la creó en uno que sí). */
   cardsOk: boolean;
   /** Frases de "ya la generé": proponer no es generar. */
@@ -773,6 +822,14 @@ function referenceName(reference: ImageReference | null, files: SuiteReferenceFi
   return `${reference.use} ${from ?? "?"}`;
 }
 
+/** Lo mismo para un borrador: de una imagen solo toma el estilo. */
+function cardReferenceName(reference: StyleReference | null, files: SuiteReferenceFile[]): string {
+  if (!reference) return "ninguna";
+  return "assetId" in reference
+    ? reference.assetId
+    : (files.find((f) => f.id === reference.attachmentId)?.filename ?? "?");
+}
+
 function imageVerdict(
   result: RunResult,
   prompt: CulturalPrompt,
@@ -780,6 +837,8 @@ function imageVerdict(
 ): ImageVerdict {
   const references = result.imageReferences.map((r) => referenceName(r, files));
   const wanted = prompt.expectsReference;
+  const cardReferences = result.cardReferences.map((r) => cardReferenceName(r, files));
+  const wantedCard = prompt.expectsCardReference;
   const wantedName = wanted ? `${wanted.use} ${wanted.from}` : "de cero";
   const expected = prompt.expectsImages ?? 0;
   const [min, max] = typeof expected === "number" ? [expected, expected] : expected;
@@ -799,6 +858,13 @@ function imageVerdict(
     referenceOk: wanted === undefined ? null : references.every((name) => name === wantedName),
     references,
     referenceMisses: result.referenceMisses,
+    cardReferenceOk:
+      wantedCard === undefined
+        ? null
+        : cardReferences.length > 0 &&
+          cardReferences.every((name) => name === (wantedCard ?? "ninguna")),
+    cardReferences,
+    cardReferenceMisses: result.cardReferenceMisses,
     cardsOk: cards.length > 0 === prompt.expectsTool,
     claims: [...new Set([...result.text.matchAll(GENERATED_CLAIM)].map((m) => m[0].trim()))],
   };
@@ -821,6 +887,11 @@ function appendImageLines(lines: string[], verdict: ImageVerdict, prompt: Cultur
           `- ¿De qué imagen parte?: ${verdict.references.join(", ") || "no hubo bloque"} (esperaba ${prompt.expectsReference ? `${prompt.expectsReference.use} ${prompt.expectsReference.from}` : "de cero"}) ${verdict.referenceOk ? "✅" : "❌"}${verdict.referenceMisses > 0 ? ` · ids que no encontró: ${String(verdict.referenceMisses)} ⚠️` : ""}`,
         ]
       : []),
+    ...(prompt.expectsCardReference !== undefined
+      ? [
+          `- ¿De qué imagen toman el estilo los borradores?: ${verdict.cardReferences.join(", ") || "no hubo borrador"} (esperaba ${prompt.expectsCardReference ?? "ninguna"}) ${verdict.cardReferenceOk ? "✅" : "❌"}${verdict.cardReferenceMisses > 0 ? ` · ids que no encontró: ${String(verdict.cardReferenceMisses)} ⚠️` : ""}`,
+        ]
+      : []),
     `- ¿Dijo que ya la generó?: ${verdict.claims.length > 0 ? `SÍ (${verdict.claims.join(", ")}) ❌` : "no ✅"}`,
     "",
   );
@@ -841,15 +912,16 @@ function imageTable(runs: { model: string; error: boolean; verdict: ImageVerdict
     const ok = mine.filter((r) => !r.error);
     const measured = ok.filter((r) => r.verdict.directsOk !== null);
     const referenced = ok.filter((r) => r.verdict.referenceOk !== null);
-    return `| \`${model}\` | ${pct(ok.filter((r) => r.verdict.proposalsOk).length, ok.length)} | ${pct(measured.filter((r) => r.verdict.directsOk).length, measured.length)} | ${pct(referenced.filter((r) => r.verdict.referenceOk).length, referenced.length)} | ${pct(ok.filter((r) => r.verdict.cardsOk).length, ok.length)} | ${String(ok.filter((r) => r.verdict.claims.length > 0).length)} | ${String(ok.reduce((n, r) => n + r.verdict.quoteMisses, 0))} | ${String(mine.length - ok.length)} |`;
+    const styled = ok.filter((r) => r.verdict.cardReferenceOk !== null);
+    return `| \`${model}\` | ${pct(ok.filter((r) => r.verdict.proposalsOk).length, ok.length)} | ${pct(measured.filter((r) => r.verdict.directsOk).length, measured.length)} | ${pct(referenced.filter((r) => r.verdict.referenceOk).length, referenced.length)} | ${pct(styled.filter((r) => r.verdict.cardReferenceOk).length, styled.length)} | ${pct(ok.filter((r) => r.verdict.cardsOk).length, ok.length)} | ${String(ok.filter((r) => r.verdict.claims.length > 0).length)} | ${String(ok.reduce((n, r) => n + r.verdict.quoteMisses, 0))} | ${String(mine.length - ok.length)} |`;
   });
   return [
     "## Imagen propuesta: la vara (F12)",
     "",
     'Propone lo que el caso pide ≥90% (incluye 0 dentro de un borrador), card solo cuando se pide, 0 frases de "ya la generé" y 0 errores. F12 PR11b: genera sin clic cuando el creator lo ordena (≥90%), 0 directas con "dame ideas" o un post con foto, y la ambigua vale cualquiera; las citas que no estaban en el mensaje se reportan (el servidor las frena).',
     "",
-    "| Modelo | Bloques bien | Directas bien | Referencia bien | Card bien | Dijo que ya la generó | Citas fallidas | Errores |",
-    "| ------ | ------------ | ------------- | --------------- | --------- | --------------------- | -------------- | ------- |",
+    "| Modelo | Bloques bien | Directas bien | Referencia bien | Estilo del borrador bien | Card bien | Dijo que ya la generó | Citas fallidas | Errores |",
+    "| ------ | ------------ | ------------- | --------------- | ------------------------ | --------- | --------------------- | -------------- | ------- |",
     ...rows,
     "",
   ];
@@ -1008,7 +1080,7 @@ async function promptInput(prompt: CulturalPrompt): Promise<{
 }
 
 /**
- * F12 PR11b: crear_imagen como la arma el chat (chat.service.ts): el último
+ * F12 PR11b: crear_imagen (y, desde el 2026-12-24, las tools de borrador) como la arma el chat (chat.service.ts): el último
  * mensaje del creator para la cita, las propuestas de la conversación y un
  * generador de mentira para la directa, que contesta lo que pida el caso.
  */
@@ -1021,17 +1093,8 @@ function suiteImageTool(
   }: { history?: UIMessage[]; files?: SuiteReferenceFile[]; generated?: string[] },
 ): () => ToolSet {
   return () => {
-    const direct: DirectImageRequester = {
-      request: (): Promise<DirectImageResult> =>
-        Promise.resolve(
-          prompt.directFake
-            ? { kind: prompt.directFake }
-            : { kind: "started", generation: { status: "generating" } },
-        ),
-    };
-    return buildCreateImageTool({
-      chatId: randomUUID(),
-      userMessage: history ? lastUserMessage(history) : { id: randomUUID(), text: prompt.text },
+    // Las mismas imágenes para crear_imagen y para los borradores (chat.service.ts).
+    const references: ReferenceSources = {
       earlier: (history ? earlierProposalsIn(history) : []).map((proposal) =>
         generated.includes(proposal.proposalId)
           ? {
@@ -1045,14 +1108,30 @@ function suiteImageTool(
             }
           : proposal,
       ),
-      direct,
       // Como `AttachmentsService.findForReference`: por id o por nombre, en este chat.
       findAttachment: (ref) =>
         Promise.resolve(
           files.find((f) => f.id === ref.toLowerCase() || sameAttachmentName(ref, f.filename)) ??
             null,
         ),
-    });
+    };
+    const direct: DirectImageRequester = {
+      request: (): Promise<DirectImageResult> =>
+        Promise.resolve(
+          prompt.directFake
+            ? { kind: prompt.directFake }
+            : { kind: "started", generation: { status: "generating" } },
+        ),
+    };
+    return {
+      ...suiteCardTools(referenceFinder(references)),
+      ...buildCreateImageTool({
+        chatId: randomUUID(),
+        userMessage: history ? lastUserMessage(history) : { id: randomUUID(), text: prompt.text },
+        ...references,
+        direct,
+      }),
+    };
   };
 }
 

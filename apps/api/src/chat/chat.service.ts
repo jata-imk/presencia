@@ -35,6 +35,7 @@ import { FolderFilesService } from "../folder-files/folder-files.service.js";
 import { buildViewFolderFileTool } from "../folder-files/view-folder-file.tool.js";
 import { FoldersService } from "../folders/folders.service.js";
 import { ImageGenerationService } from "../images/image-generation.service.js";
+import { referenceFinder, type ReferenceSources } from "../images/find-reference.js";
 import { buildCreateImageTool } from "../images/image.tool.js";
 import { ChatEvents } from "./chat-events.js";
 import { ChatTitleService } from "./chat-title.service.js";
@@ -826,6 +827,44 @@ export class ChatService {
       previousReply: previousReplyText(history),
       apply: (entrada, texto) => this.memorySummary.editFromChat(userId, chatId, entrada, texto),
     });
+    // Las imágenes de este chat de las que puede partir otra, o de las que un
+    // borrador puede tomar el estilo: las que propuso y ya se generaron, y los
+    // adjuntos. Las mismas para crear_imagen y para las tools de borrador.
+    const references: ReferenceSources = {
+      // Con lo que se generó, si el creator la editó: el modelo lo ve así
+      // (image-context.ts) y copiarlo también es ESA (image.tool.ts).
+      earlier: earlierProposalsIn(history).map((proposal) => {
+        const images = imageGenerations?.get(proposal.proposalId);
+        const generation = images ? representativeOf(images) : undefined;
+        if (!images || !generation) {
+          return imageGenerations
+            ? proposal
+            : { ...proposal, imageUnavailable: "desconocida" as const };
+        }
+        return {
+          ...proposal,
+          generated: {
+            description: generation.description,
+            aspectRatio: generation.aspectRatio,
+          },
+          // Pulido post-F12.7: la imagen de la que otra puede partir es la
+          // elegida (la que el creator ve en el bloque).
+          ...(images.chosen?.assetId
+            ? {
+                image: {
+                  assetId: images.chosen.assetId,
+                  aspectRatio: images.chosen.aspectRatio,
+                  versions: images.versions.flatMap((v) => (v.assetId ? [v.assetId] : [])),
+                },
+              }
+            : images.latest.status === "generating"
+              ? { imageUnavailable: "generando" as const }
+              : {}),
+        };
+      }),
+      // Solo los enviados en este chat: un id de otro chat no se encuentra.
+      findAttachment: (ref) => this.attachments.findForReference(userId, chatId, ref),
+    };
     const tools = {
       ...buildPublicationCardTools({
         userId,
@@ -834,6 +873,7 @@ export class ChatService {
         cardsRepository: this.cardsRepo,
         turnCards,
         groupId,
+        findReference: referenceFinder(references),
       }),
       // F10.8: la memoria entre chats. El modelo la llama cuando el creator
       // alude a otra conversación (system-prompt.ts dice cuándo); busca en
@@ -876,39 +916,7 @@ export class ChatService {
       ...buildCreateImageTool({
         chatId,
         userMessage: lastUserMessage(history),
-        // Con lo que se generó, si el creator la editó: el modelo lo ve así
-        // (image-context.ts) y copiarlo también es ESA (image.tool.ts).
-        earlier: earlierProposalsIn(history).map((proposal) => {
-          const images = imageGenerations?.get(proposal.proposalId);
-          const generation = images ? representativeOf(images) : undefined;
-          if (!images || !generation) {
-            return imageGenerations
-              ? proposal
-              : { ...proposal, imageUnavailable: "desconocida" as const };
-          }
-          return {
-            ...proposal,
-            generated: {
-              description: generation.description,
-              aspectRatio: generation.aspectRatio,
-            },
-            // Pulido post-F12.7: la imagen de la que otra puede partir es la
-            // elegida (la que el creator ve en el bloque).
-            ...(images.chosen?.assetId
-              ? {
-                  image: {
-                    assetId: images.chosen.assetId,
-                    aspectRatio: images.chosen.aspectRatio,
-                    versions: images.versions.flatMap((v) => (v.assetId ? [v.assetId] : [])),
-                  },
-                }
-              : images.latest.status === "generating"
-                ? { imageUnavailable: "generando" as const }
-                : {}),
-          };
-        }),
-        // Solo los enviados en este chat: un id de otro chat no se encuentra.
-        findAttachment: (ref) => this.attachments.findForReference(userId, chatId, ref),
+        ...references,
         direct: {
           request: ({ requestId, description, aspectRatio, reuse, keepRequested, reference }) =>
             this.images.requestDirect(

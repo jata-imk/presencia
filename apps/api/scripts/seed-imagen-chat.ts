@@ -340,11 +340,17 @@ export async function seedImagenChat(
   return { propuestas, sinGenerar };
 }
 
-/** La foto de la taza, procesada y guardada como en la subida; su fila va después del mensaje. */
-async function prepararFoto(storage: AssetStorage, userId: string) {
-  const filename = "taza.png";
+/**
+ * Una foto (por default, la de la taza) procesada y guardada como en la subida;
+ * su fila va después del mensaje. La usa también seed-imagenes-cards.
+ */
+export async function prepararFoto(
+  storage: AssetStorage,
+  userId: string,
+  { svg = FOTO_TAZA, filename = "taza.png" }: { svg?: string; filename?: string } = {},
+) {
   const processed = await processAttachment(
-    new Uint8Array(await sharp(Buffer.from(FOTO_TAZA)).png().toBuffer()),
+    new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer()),
     filename,
   );
   const id = crypto.randomUUID();

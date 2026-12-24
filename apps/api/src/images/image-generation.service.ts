@@ -22,6 +22,9 @@ import {
   imageStyleDef,
   placeImage,
   proposalImages,
+  sameStyleReference,
+  STYLE_REFERENCE_GONE,
+  styleReferenceOf,
   styleReferencesFor,
   type ChatProposalImages,
   type CardContent,
@@ -39,6 +42,8 @@ import {
   type PublicationCardDto,
   type ImageReference,
   type RestyleCarouselBody,
+  type SameStyle,
+  type StyleReference,
   jobGenerator,
   requestedGenerator,
 } from "@presencia/shared";
@@ -212,6 +217,23 @@ interface RequestedImage {
   parentAssetId?: string | null;
 }
 
+/** La imagen de partida de una fila, leída, con el alt que hereda una edición. */
+interface LoadedReference {
+  image: ReferenceImage;
+  alt: string | undefined;
+}
+
+/** Lo que comparten las imágenes de un lote de card, además de su propia imagen de partida. */
+interface BatchReferences {
+  /**
+   * La imagen que eligió el creator para la card. Perezosa y una sola vez: un
+   * carrusel de 10 la leía diez veces. Lanza si ya no está.
+   */
+  chosen?: () => Promise<LoadedReference>;
+  /** Los otros slides del mismo estilo. */
+  style: ReferenceImage[];
+}
+
 /** Los slides si la card es carrusel; null si es imagen suelta. */
 function slidesIn(content: CardContent): CarouselSlide[] | null {
   return content.archetype !== "video_script" && content.slides ? content.slides : null;
@@ -283,15 +305,36 @@ export class ImageGenerationService {
       : body.aspectRatio;
 
     const slides = slidesIn(content);
-    const { voice, assetStyles } = await this.dbService.runWithTenant(userId, async (tx) => ({
-      voice: await this.brandVoice.findForChat(tx, card.chatId),
-      assetStyles: slides ? await this.cards.assetStyles(tx, assetIdsOfSlides(slides)) : {},
-    }));
+    const reference = styleReferenceOf(content);
+    const { voice, assetStyles, referenceState } = await this.dbService.runWithTenant(
+      userId,
+      async (tx) => ({
+        voice: await this.brandVoice.findForChat(tx, card.chatId),
+        assetStyles:
+          slides && !reference ? await this.cards.assetStyles(tx, assetIdsOfSlides(slides)) : {},
+        referenceState: (await this.cards.styleReferenceStates(tx, [card])).get(card.id),
+      }),
+    );
+    // La imagen que eligió ya no está: se dice, y no se dibuja con otro estilo
+    // en su lugar. `startJob` lo vuelve a revisar, con la imagen bloqueada.
+    if (reference && !referenceState?.available) {
+      throw new ImageReferenceGoneException(STYLE_REFERENCE_GONE);
+    }
     // F10.6: el de esta imagen (chip del composer) o, si no, el de la voz del
     // chat donde nació la card (la de su carpeta o la default, F12.7). Se guarda
     // en el trabajo: el chip arranca en él, así "Regenerar" repite el estilo de
     // la imagen aunque el default haya cambiado.
-    const style = body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id;
+    //
+    // 2026-12-24: con una imagen de referencia en la card manda ella, también
+    // sobre el `style` del body: el chip dice «Estilo de tu imagen», y elegir
+    // otro la quita antes de llegar aquí.
+    const style = reference
+      ? null
+      : (body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id);
+    const compose = (described: string) =>
+      style
+        ? composeImagePrompt(described, voice ?? null, style)
+        : composeInspiredPrompt(described, voice ?? null);
 
     let images: RequestedImage[];
     let editedPrompt: string | undefined;
@@ -304,7 +347,10 @@ export class ImageGenerationService {
       // también la portada (antes llevaba dos variantes).
       if (!body.slideIds) throw new BadRequestException("Elige qué slides generar.");
       const ids = [...new Set(body.slideIds)];
-      styleReferenceAssetIds = styleReferencesFor(slides, assetStyles, style, ids);
+      const same: SameStyle = reference
+        ? { reference, madeWith: referenceState?.assetIds ?? [] }
+        : { style: style!, assetStyles };
+      styleReferenceAssetIds = styleReferencesFor(slides, same, ids);
       images = ids.flatMap((id) => {
         const index = slides.findIndex((s) => s.id === id);
         if (index === -1) throw new NotFoundException("Ese slide ya no está en el carrusel.");
@@ -314,7 +360,7 @@ export class ImageGenerationService {
             `El slide ${String(index + 1)} todavía no dice qué imagen lleva.`,
           );
         }
-        const prompt = composeImagePrompt(described, voice ?? null, style);
+        const prompt = compose(described);
         return Array.from({ length: IMAGES_PER_GENERATION }, () => ({
           prompt,
           description: described,
@@ -324,7 +370,7 @@ export class ImageGenerationService {
     } else {
       if (body.slideIds) throw new BadRequestException("Esta publicación no es un carrusel.");
       if (!body.prompt) throw new BadRequestException("Escribe qué imagen quieres.");
-      const prompt = composeImagePrompt(body.prompt, voice ?? null, style);
+      const prompt = compose(body.prompt);
       // FIRST_SLIDE_ID y no null: si la card se vuelve carrusel mientras
       // genera, la imagen sigue yendo a ESTE slide aunque ya no sea la portada.
       const description = body.prompt.trim();
@@ -344,8 +390,10 @@ export class ImageGenerationService {
       generator,
       provider,
       aspectRatio,
-      style,
+      style: style ?? undefined,
       drawnStyle: style,
+      cardReference: reference,
+      ...(reference ? { reference: { image: reference, chatId: card.chatId } } : {}),
       styleReferenceAssetIds,
       images,
       slideIds: [...new Set(images.map((i) => i.slideId!))],
@@ -408,6 +456,7 @@ export class ImageGenerationService {
       // del trabajo anterior: sin esto el chip de la card caía al default de
       // la voz y "Regenerar" después de ajustar cambiaba de estilo.
       style: (card.imageJob as CardImageJob | null)?.style,
+      fromReference: (card.imageJob as CardImageJob | null)?.fromReference,
       // En su fila va el de la imagen que se ajusta, no el del trabajo: una
       // portada «más cálida» sigue siendo referencia de su estilo.
       drawnStyle: editChangesStyle(body.instruction) ? null : parentStyle,
@@ -977,6 +1026,20 @@ export class ImageGenerationService {
       style: ImageStyle | undefined;
       /** El estilo en que quedan dibujadas las imágenes; null si no se sabe. */
       drawnStyle: ImageStyle | null;
+      /**
+       * La imagen de la que toman el estilo todas las del lote (2026-12-24), con
+       * el chat de la card: un adjunto solo vale si se envió en él.
+       */
+      reference?: { image: StyleReference; chatId: string | null };
+      /**
+       * La referencia que tenía la card al armar los prompts, null si ninguna. Si
+       * ya es otra cuando el trabajo arranca, no se dibuja: se cobraría una
+       * imagen con un estilo que la card ya no enseña. Sin el campo (un ajuste,
+       * «Aplicar a todo») no se revisa: ahí no cuenta.
+       */
+      cardReference?: StyleReference | null;
+      /** Lo hereda un ajuste, igual que `style` (ver CardImageJob). */
+      fromReference?: true | undefined;
       /** Otras imágenes del carrusel que van como referencia de estilo. */
       styleReferenceAssetIds?: string[];
       /** Una fila por imagen pedida; se cobra por cada una. */
@@ -998,28 +1061,59 @@ export class ImageGenerationService {
       kind: spec.kind,
       aspectRatio: spec.aspectRatio,
       ...(spec.style ? { style: spec.style } : {}),
+      ...(spec.reference || spec.fromReference ? { fromReference: true as const } : {}),
       ...(spec.slideIds ? { slideIds: spec.slideIds } : {}),
       assetIds: [],
       startedAt: new Date().toISOString(),
     };
 
+    const chosen = spec.reference?.image;
+    const chosenAssetId = chosen && "assetId" in chosen ? chosen.assetId : null;
+    const chosenAttachmentId = chosen && "attachmentId" in chosen ? chosen.attachmentId : null;
+
     const started = await this.dbService.runWithTenant(userId, async (tx) => {
+      // La foto del chat de la que se toma el estilo, bloqueada hasta que las
+      // filas la apunten. Antes su chat: borrarlo suelta sus cards y se lleva
+      // sus adjuntos, y sin este orden (chat, adjunto, card) se trababa con él.
+      if (chosenAttachmentId) {
+        const chatId = spec.reference?.chatId;
+        const there =
+          chatId &&
+          (await this.generations.lockChat(tx, chatId)) &&
+          (await this.attachments.lockSentImage(tx, chosenAttachmentId, chatId));
+        if (!there) throw new ImageReferenceGoneException(STYLE_REFERENCE_GONE);
+      }
       // F12: la imagen que se ajusta, bloqueada contra un borrado de
       // Biblioteca (`findForUse`, ver CardMediaService.selectImage). Antes que
       // la card, en el mismo orden que el borrado. Si ya se eliminó, se dice
       // eso y no un error de llave foránea. PR C: con varias (una por slide),
       // en orden fijo por id, para que dos pedidos no se crucen esperando
       // cada uno el candado del otro.
+      // La de Biblioteca de la que se toma el estilo es otra de estas, con su
+      // propio error.
       const parents = [
-        ...new Set(spec.images.flatMap((i) => (i.parentAssetId ? [i.parentAssetId] : []))),
+        ...new Set([
+          ...spec.images.flatMap((i) => (i.parentAssetId ? [i.parentAssetId] : [])),
+          ...(chosenAssetId ? [chosenAssetId] : []),
+        ]),
       ].sort();
       for (const parentId of parents) {
         if (!(await this.assets.findForUse(tx, parentId))) {
-          throw new NotFoundException("No encontramos la imagen que quieres ajustar.");
+          throw parentId === chosenAssetId
+            ? new ImageReferenceGoneException(STYLE_REFERENCE_GONE)
+            : new NotFoundException("No encontramos la imagen que quieres ajustar.");
         }
       }
       const row = await this.cards.startImageJob(tx, cardId, job, spec.editedPrompt);
       if (!row) return null;
+      if (
+        spec.cardReference !== undefined &&
+        !sameStyleReference(styleReferenceOf(row.content as CardContent), spec.cardReference)
+      ) {
+        throw new ConflictException(
+          "La imagen de la que toma el estilo cambió. Vuelve a generarla.",
+        );
+      }
       await this.generations.insertMany(
         tx,
         spec.images.map((image) => ({
@@ -1034,7 +1128,10 @@ export class ImageGenerationService {
           description: image.description,
           slideId: image.slideId,
           instruction: spec.instruction,
-          parentAssetId: image.parentAssetId ?? null,
+          parentAssetId: image.parentAssetId ?? chosenAssetId,
+          ...(chosen
+            ? { referenceUse: "inspire" as const, referenceAttachmentId: chosenAttachmentId }
+            : {}),
           aspectRatio: spec.aspectRatio,
           style: spec.drawnStyle,
           styleReferenceAssetIds: spec.styleReferenceAssetIds ?? [],
@@ -1120,11 +1217,16 @@ export class ImageGenerationService {
     // total pasaría del corte de "generando" y las últimas ni se cobrarían ni
     // se verían (renewImageJob).
     const restyle = current.kind === "restyle";
-    // Una vez para todo el lote: todas sus filas llevan las mismas.
-    const styleReferences = await this.loadStyleReferences(
-      userId,
-      pending[0]!.styleReferenceAssetIds,
-    );
+    // Una vez para todo el lote: todas sus filas llevan las mismas. Los otros
+    // slides que falten se saltan; la imagen que eligió el creator, no.
+    const first = pending[0]!;
+    let chosen: Promise<LoadedReference> | undefined;
+    const references: BatchReferences = {
+      style: await this.loadStyleReferences(userId, first.styleReferenceAssetIds),
+      ...(first.referenceUse
+        ? { chosen: () => (chosen ??= this.loadChosenReference(userId, first, card.chatId)) }
+        : {}),
+    };
     const outcomes = await inPool(
       pending.map((row) => async () => {
         if (restyle) {
@@ -1141,7 +1243,7 @@ export class ImageGenerationService {
             console.warn(`[images] no se pudo renovar el trabajo ${batchId}:`, error);
           }
         }
-        return this.generateOne(userId, row, provider, this.cardTarget(card, row), styleReferences);
+        return this.generateOne(userId, row, provider, this.cardTarget(card, row), references);
       }),
       restyle ? RESTYLE_CONCURRENCY : pending.length,
     );
@@ -1187,6 +1289,7 @@ export class ImageGenerationService {
         // F10.6: sin esto el estilo se perdía al terminar cualquier trabajo, y
         // el chip de la card caía al default de la voz.
         ...(previous?.style ? { style: previous.style } : {}),
+        ...(previous?.fromReference ? { fromReference: true as const } : {}),
         ...(previous?.slideIds ? { slideIds: previous.slideIds } : {}),
         ...(failedSlideIds.length > 0 ? { failedSlideIds } : {}),
         assetIds,
@@ -1289,7 +1392,7 @@ export class ImageGenerationService {
     row: ImageGenerationRow,
     provider: ImageProvider | null,
     target: ImageTarget,
-    styleReferences: ReferenceImage[] = [],
+    batch: BatchReferences = { style: [] },
   ): Promise<ImageOutcome> {
     const loose = isLooseOrigin(row.origin);
     const settleRow = (result: Parameters<ImageGenerationService["settle"]>[2]) =>
@@ -1301,15 +1404,17 @@ export class ImageGenerationService {
     const { aspectRatio } = target;
     const task = row.kind === "edit" ? "image_edit" : "image_generate";
 
-    // Una edición manda la imagen de partida, y también la del chat que se
-    // inspira en otra. Sin ella no hay nada que editar, y se falla antes de
-    // pagarle al generador: dibujar de cero sería entregar (y cobrar) otra
-    // imagen de la que se pidió.
+    // Una edición manda la imagen de partida, y también la que se inspira en
+    // otra (en el chat o en una card). Sin ella no hay nada que editar ni estilo
+    // que copiar, y se falla antes de pagarle al generador: dibujar de cero
+    // sería entregar (y cobrar) otra imagen de la que se pidió.
     let reference: ReferenceImage | undefined;
     let parentAlt: string | undefined;
     if (row.parentAssetId || row.referenceUse) {
       try {
-        const loaded = await this.loadReference(userId, row);
+        const loaded = await (batch.chosen
+          ? batch.chosen()
+          : this.loadReference(userId, row, row.chatId));
         reference = loaded.image;
         parentAlt = loaded.alt;
       } catch (error) {
@@ -1319,14 +1424,17 @@ export class ImageGenerationService {
       }
     }
 
-    // La de partida primero: es la que edita el proveedor.
-    const references = [...(reference ? [reference] : []), ...styleReferences];
+    // La de partida primero: es la que edita el proveedor, o la que eligió el
+    // creator, y el prompt habla de ella como la primera.
+    const references = [...(reference ? [reference] : []), ...batch.style];
 
     const arranque = Date.now();
     let result;
     try {
       result = await provider.generate({
-        prompt: withStyleReferences(row.prompt, styleReferences.length),
+        prompt: withStyleReferences(row.prompt, batch.style.length, {
+          chosen: batch.chosen !== undefined,
+        }),
         aspectRatio,
         ...(references.length > 0 ? { references } : {}),
       });
@@ -1441,15 +1549,32 @@ export class ImageGenerationService {
   }
 
   /**
+   * La imagen que eligió el creator para la card, reducida como los otros
+   * slides: aquí solo importa cómo se ve, y va con cada imagen del lote. La del
+   * chat (`startLoose`) va entera. Lanza si ya no está.
+   */
+  private async loadChosenReference(
+    userId: string,
+    row: ImageGenerationRow,
+    chatId: string | null,
+  ): Promise<LoadedReference> {
+    const { image, alt } = await this.loadReference(userId, row, chatId);
+    return { image: await shrinkReference(image.data), alt };
+  }
+
+  /**
    * La imagen de partida de una fila, con el alt que hereda una edición. Lanza
-   * si ya no está: quien llama liquida la fila sin cobro.
+   * si ya no está: quien llama liquida la fila sin cobro. `chatId` es el chat
+   * del adjunto: el de la fila en una suelta, y el de la card en una de card (su
+   * fila no lo guarda).
    */
   private async loadReference(
     userId: string,
     row: ImageGenerationRow,
-  ): Promise<{ image: ReferenceImage; alt: string | undefined }> {
-    if (row.referenceAttachmentId && row.chatId) {
-      const sent = await this.attachments.sentImage(userId, row.referenceAttachmentId, row.chatId);
+    chatId: string | null,
+  ): Promise<LoadedReference> {
+    if (row.referenceAttachmentId && chatId) {
+      const sent = await this.attachments.sentImage(userId, row.referenceAttachmentId, chatId);
       if (!sent) throw new Error(`no existe el adjunto ${row.referenceAttachmentId}`);
       return {
         image: { data: sent.data, mediaType: sent.mediaType },

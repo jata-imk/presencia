@@ -1,8 +1,9 @@
-import type { CarouselSlide } from "@presencia/shared";
+import { assetContentUrl, type CarouselSlide } from "@presencia/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router";
 import { fn } from "storybook/test";
 import type { CarouselActions, CarouselRestyle } from "../../lib/cards/use-card-controller.js";
+import type { StyleReferenceControl } from "../cards/StyleReferenceRow.js";
 import { CarouselEditor } from "./CarouselEditor.js";
 
 // El carrusel en el modo Editar del panel (F10.6), con «Aplicar a las N
@@ -136,7 +137,7 @@ const FALTA: CarouselSlide = {
 };
 
 const referencia = (index: number) => ({
-  assetId: SLIDES[index]!.assetId!,
+  src: assetContentUrl(SLIDES[index]!.assetId!),
   label: index === 0 ? "Portada" : `Slide ${String(index + 1)}`,
 });
 
@@ -182,6 +183,68 @@ export const SinReferencias: Story = {
       missingCount: 1,
       restyle: restyle({ count: 2, percent: 4.7, pending: "neo" }),
     }),
+  },
+};
+
+// ── La imagen de la que toman el estilo todos los slides (2026-12-24) ──
+
+const TU_IMAGEN = assetContentUrl(SLIDES[3]!.assetId!);
+
+const tuImagen = (current: StyleReferenceControl["current"]): StyleReferenceControl => ({
+  current,
+  saving: false,
+  fromChat: { list: () => Promise.resolve([]), use: fn(() => Promise.resolve(true)) },
+  fromLibrary: { subtitle: "", use: fn(() => Promise.resolve(true)) },
+  remove: fn(() => Promise.resolve(true)),
+});
+
+/** Dos slides hechos en un estilo y uno que falta. */
+const conFaltante = (over: Partial<CarouselActions>) =>
+  carousel({
+    slides: [...SLIDES.slice(0, 2), FALTA],
+    missingPercent: 2.3,
+    missingCount: 1,
+    restyle: restyle({ count: 2, percent: 4.7 }),
+    ...over,
+  });
+
+export const PuedeTomarEstilo: Story = {
+  name: "Tu imagen · sin elegir",
+  args: {
+    carousel: conFaltante({
+      reference: tuImagen(null),
+      missingReferences: [referencia(0), referencia(1)],
+    }),
+  },
+};
+
+/** Los slides que ya hay no se hicieron con ella: el que falta sale solo con la suya. */
+export const ConTuImagen: Story = {
+  name: "Tu imagen · elegida",
+  args: {
+    carousel: conFaltante({
+      reference: tuImagen({ src: TU_IMAGEN, gone: false }),
+      missingReferences: [{ src: TU_IMAGEN, label: "Tu imagen" }],
+    }),
+  },
+};
+
+/** El tope: la suya y hasta dos slides hechos con ella. */
+export const ConTuImagenYSlides: Story = {
+  name: "Tu imagen · y los slides hechos con ella",
+  args: {
+    carousel: conFaltante({
+      reference: tuImagen({ src: TU_IMAGEN, gone: false }),
+      missingReferences: [{ src: TU_IMAGEN, label: "Tu imagen" }, referencia(0), referencia(1)],
+    }),
+  },
+};
+
+/** Se borró: se dice antes del clic y no se genera nada hasta elegir otra o quitarla. */
+export const TuImagenBorrada: Story = {
+  name: "Tu imagen · ya no está",
+  args: {
+    carousel: conFaltante({ reference: tuImagen({ src: TU_IMAGEN, gone: true }) }),
   },
 };
 

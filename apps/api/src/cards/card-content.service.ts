@@ -27,12 +27,13 @@ import { toDto } from "./cards.service.js";
 export const TEXT_NOT_EDITABLE_MESSAGE =
   "Esta publicación ya está programada o publicada. Cancela la programación para editarla.";
 
-/** La card sin `assetIds` ni `slides`: lo que guarda y restaura una versión. */
+/** La card sin sus imágenes (`mediaOf`): lo que guarda y restaura una versión. */
 export function textOf(content: CardContent): CardVersionContent {
   const text: Record<string, unknown> = { ...content };
   delete text.assetIds;
   delete text.slides;
   delete text.slidesAspect;
+  delete text.styleReference;
   return text as CardVersionContent;
 }
 

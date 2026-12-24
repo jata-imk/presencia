@@ -6,11 +6,11 @@ import {
   type LibraryGenerationStatus,
 } from "@presencia/shared";
 import { directRequestId } from "./direct-quote.js";
+import type { EarlierProposal } from "./find-reference.js";
 import {
   buildCreateImageTool,
   type DirectImageRequester,
   type DirectImageResult,
-  type EarlierProposal,
 } from "./image.tool.js";
 
 // F12 PR11a-2b: la tool solo propone. No recibe dependencias, así que no

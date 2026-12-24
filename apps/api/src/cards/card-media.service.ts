@@ -19,6 +19,7 @@ import {
   placeImage,
   slidesOf,
   withSlides,
+  withStyleReference,
   type AddSlideBody,
   type CardContent,
   type CardImageJob,
@@ -26,6 +27,7 @@ import {
   type ImageAspectRatio,
   type CarouselSlide,
   type PublicationCardDto,
+  type StyleReference,
 } from "@presencia/shared";
 import type { Tx } from "../db/db.service.js";
 import type { AssetMetadata, AssetRow } from "../assets/assets.repository.js";
@@ -700,6 +702,43 @@ export class CardMediaService {
       const updated = await this.repo.updateContentIfEditable(tx, cardId, content);
       if (!updated) throw new ConflictException(NOT_EDITABLE_MESSAGE);
       return toDto(tx, this.repo, updated);
+    });
+  }
+
+  /**
+   * 2026-12-24: elegir, cambiar o quitar (`null`) la imagen de la que las de la
+   * card toman el estilo. No genera nada ni toca las que ya tiene: vale para la
+   * siguiente. Un trabajo en curso tampoco cambia: sus filas ya dicen con cuál.
+   *
+   * Si la imagen sirve (un adjunto enviado en el chat de ESTA card, o una suya
+   * de Biblioteca) lo contesta la misma lectura que arma el DTO, después de
+   * escribir y con la card bloqueada: así no hay dos reglas. Si no sirve, el
+   * error deshace la escritura.
+   *
+   * La imagen no se bloquea: el id vive en el JSONB, sin llave foránea, y una
+   * que se borra después solo deja a la card diciendo que ya no está.
+   */
+  async setStyleReference(
+    userId: string,
+    cardId: string,
+    reference: StyleReference | null,
+  ): Promise<PublicationCardDto> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const card = await this.repo.lockById(tx, cardId);
+      if (!card) throw new NotFoundException("No encontramos esa publicación.");
+      this.assertCanChangeImage(card);
+      const content = cardContentSchema.parse(
+        withStyleReference(card.content as CardContent, reference),
+      );
+      const updated = await this.repo.updateContentIfEditable(tx, cardId, content);
+      if (!updated) throw new ConflictException(NOT_EDITABLE_MESSAGE);
+      const dto = await toDto(tx, this.repo, updated);
+      if (reference && !dto.styleReferenceState?.available) {
+        throw new NotFoundException(
+          "attachmentId" in reference ? "Esa imagen ya no está en este chat." : GONE_FROM_LIBRARY,
+        );
+      }
+      return dto;
     });
   }
 

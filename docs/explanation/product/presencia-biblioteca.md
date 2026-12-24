@@ -341,7 +341,8 @@ El creator puede pedir que la imagen parta de una que adjuntó en el chat, o de 
 Al generar un slide desde una card, el generador recibe hasta 3 imágenes de los otros slides hechas en el mismo estilo, la portada primero. Son referencia de estilo, no de contenido, y se enseñan antes del clic («Con el estilo de:»). Cómo se ve está en [presencia-chat.md](presencia-chat.md), en el arquetipo visual.
 
 - **En Biblioteca no cambia nada.** El slide nuevo es otra imagen, no una versión de sus referencias: no entra en su historial. Y ser referencia no impide eliminar una imagen; si se elimina antes de dibujar, el slide sale con las que queden.
-- **No en esta versión:** elegir a mano qué imágenes son la referencia, usar una foto subida o una de Biblioteca que no esté en el carrusel, y referencias de estilo en una imagen suelta de card. Generar un carrusel que no tiene ninguna imagen las dibuja todas a la vez, así que ninguna sirve de referencia a las demás.
+- **La referencia la puede elegir el creator (2026-12-24).** «Usar el estilo de una imagen», en la card, acepta una de este chat o cualquiera de Biblioteca, también una foto subida, y también en una publicación de una sola imagen. En Biblioteca esa imagen no cambia ni cuenta como usada en la publicación: no se publica, solo se copia cómo se ve. Eliminarla sí se puede; la card avisa que ya no está y no genera hasta elegir otra o quitarla.
+- **No en esta versión:** más de una referencia elegida, y elegir a mano cuáles de los otros slides acompañan. Generar un carrusel que no tiene ninguna imagen las dibuja todas a la vez, así que ninguna sirve de referencia a las demás.
 
 ### Versiones en el bloque del chat (post-F12 PR3)
 

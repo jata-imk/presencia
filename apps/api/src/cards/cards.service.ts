@@ -803,9 +803,10 @@ function styledAssetIds(row: CardRow): string[] {
 
 /**
  * Las cards como las ve el navegador. Pide la transacción porque `assetStyles`
- * no está en la fila: una consulta para toda la lista, y ninguna si no hay un
- * carrusel editable. Todo DTO sale de aquí, el del stream también: una card sin
- * sus estilos le escondería al creator las referencias que la API sí va a mandar.
+ * y `styleReferenceState` no están en la fila: unas consultas para toda la
+ * lista, y ninguna si no hay una card editable que las necesite. Todo DTO sale
+ * de aquí, el del stream también: una card sin ellos le escondería al creator
+ * las referencias que la API sí va a mandar.
  */
 export async function toDtos(
   tx: Tx,
@@ -813,11 +814,16 @@ export async function toDtos(
   rows: readonly CardRow[],
 ): Promise<PublicationCardDto[]> {
   const styles = await repo.assetStyles(tx, rows.flatMap(styledAssetIds));
+  const references = await repo.styleReferenceStates(
+    tx,
+    rows.filter((row) => EDITABLE_CARD_STATUSES.includes(row.status)),
+  );
   return rows.map((row) => ({
     ...rowToDto(row),
     assetStyles: Object.fromEntries(
       styledAssetIds(row).flatMap((id) => (styles[id] ? [[id, styles[id]]] : [])),
     ),
+    styleReferenceState: references.get(row.id) ?? null,
   }));
 }
 
@@ -830,7 +836,7 @@ export async function toDto(
   return dto!;
 }
 
-function rowToDto(row: CardRow): Omit<PublicationCardDto, "assetStyles"> {
+function rowToDto(row: CardRow): Omit<PublicationCardDto, "assetStyles" | "styleReferenceState"> {
   return {
     id: row.id,
     chatId: row.chatId,

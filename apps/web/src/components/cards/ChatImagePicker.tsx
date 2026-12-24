@@ -13,6 +13,9 @@ import { Modal } from "../ui/Modal.js";
 // una card (ADR-005). Es un modal centrado y no el popover/hoja del diseño:
 // en el panel la zona de imagen cambia de alto con cada estado, y un modal se
 // ve igual desde el botón y desde el menú ⋯, en desktop y en el celular.
+//
+// También elige de cuál tomar solo el estilo (StyleReferenceRow): esa no queda
+// como la imagen, así que el botón dice otra cosa y no se ofrece subir.
 
 /** Lo que la card ofrece para traer una imagen del chat. */
 export interface ChatImageSource {
@@ -22,6 +25,8 @@ export interface ChatImageSource {
   use: (attachmentId: string) => Promise<boolean>;
   /** Una línea para el pie: qué le pasa a la imagen (el recorte de un carrusel). */
   note?: string;
+  /** Lo que dice el botón; "Usar imagen" si no viene. */
+  action?: string;
 }
 
 /**
@@ -53,8 +58,11 @@ export function ChatImagePicker({
    * ahora. Un trabajo que termina después pisaría la que se eligió aquí.
    */
   busy?: boolean;
-  /** El estado vacío ofrece subir la propia, con el mismo camino que "Subir la mía". */
-  onUploadOwn: (file: File) => void;
+  /**
+   * El estado vacío ofrece subir la propia, con el mismo camino que "Subir la
+   * mía". Sin él (al elegir de cuál tomar el estilo) no se ofrece.
+   */
+  onUploadOwn?: (file: File) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -143,7 +151,9 @@ export function ChatImagePicker({
             Aún no adjuntas imágenes en este chat
           </p>
           <p className="max-w-[260px] text-xs leading-relaxed text-fg-secondary">
-            Arrastra una al chat o súbela directamente a esta publicación.
+            {onUploadOwn
+              ? "Arrastra una al chat o súbela directamente a esta publicación."
+              : "Arrastra una al chat y vuelve aquí, o elige una de Biblioteca."}
           </p>
           <input
             ref={fileInput}
@@ -156,19 +166,21 @@ export function ChatImagePicker({
               const file = event.target.files?.[0];
               event.target.value = "";
               if (file) {
-                onUploadOwn(file);
+                onUploadOwn?.(file);
                 onClose();
               }
             }}
           />
-          <button
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            className="mt-1.5 flex items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-fg-secondary"
-          >
-            <Upload size={13} strokeWidth={1.75} aria-hidden />
-            Subir la mía
-          </button>
+          {onUploadOwn && (
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              className="mt-1.5 flex items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-fg-secondary"
+            >
+              <Upload size={13} strokeWidth={1.75} aria-hidden />
+              Subir la mía
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -235,7 +247,7 @@ export function ChatImagePicker({
               className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-fg disabled:cursor-not-allowed disabled:opacity-50"
             >
               {using && <Loader2 size={13} className="animate-spin" aria-hidden />}
-              {using ? "Usando…" : "Usar imagen"}
+              {using ? "Usando…" : (source.action ?? "Usar imagen")}
             </button>
           </div>
         </>

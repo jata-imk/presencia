@@ -14,6 +14,7 @@ import type {
   SocialNetwork,
   ImageAspectRatio,
   SentImageDto,
+  SetStyleReferenceBody,
 } from "@presencia/shared";
 import { ApiError, apiFetch } from "./api.js";
 
@@ -161,6 +162,17 @@ export function cardImageFromLibrary(
   return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/image/from-library`, {
     method: "POST",
     body: slideId ? { assetId, slideId } : { assetId },
+  });
+}
+
+/** La imagen de la que las de la card toman el estilo; `null` la quita. No genera nada. */
+export function setCardStyleReference(
+  cardId: string,
+  reference: SetStyleReferenceBody["reference"],
+): Promise<PublicationCardDto> {
+  return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/style-reference`, {
+    method: "PATCH",
+    body: { reference } satisfies SetStyleReferenceBody,
   });
 }
 

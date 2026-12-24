@@ -791,8 +791,8 @@ export const imageGenerations = pgTable(
     // cada imagen, y con eso un slide encuentra a los de su mismo estilo
     // (`style_reference_asset_ids`). Un ajuste hereda el de su imagen de
     // partida. Null en una foto subida que se ajusta, en un ajuste que cambia la
-    // técnica, en las que parten de una imagen del chat y en filas de antes que
-    // la 0084 no pudo reconocer.
+    // técnica, en las que toman el estilo de una imagen (del chat, o la de
+    // referencia de la card) y en filas de antes que la 0084 no pudo reconocer.
     style: text("style"),
     // Las otras imágenes del carrusel que van como referencia de estilo, la
     // portada primero (shared `styleReferencesFor`). Se guardan al pedir: son
@@ -807,11 +807,13 @@ export const imageGenerations = pgTable(
     // (shared `proposalImages`). Null si nunca se eligió a mano; solo `chat`.
     chosenAt: timestamp("chosen_at", { withTimezone: true }),
     // Pulido post-F12.7: la imagen del chat de la que parte (ADR-025). `edit` la
-    // cambia; `inspire` hace otra escena con su estilo. Si es un adjunto, va en
+    // cambia; `inspire` hace otra escena con su estilo. Desde el 2026-12-24
+    // también la imagen de la que toma el estilo una card (`styleReference`),
+    // siempre `inspire`; ahí puede ser una de Biblioteca. Si es un adjunto, va en
     // `reference_attachment_id`; si es una imagen generada, en
     // `parent_asset_id`. Los dos son SET NULL: con `reference_use` puesto y los
     // dos en null, la imagen de partida se borró, y hay que fallar, no dibujar
-    // de cero. Null en las que no parten de otra y en las de una card.
+    // de cero. Null en las que no parten de otra.
     referenceUse: text("reference_use"),
     referenceAttachmentId: uuid("reference_attachment_id").references(
       (): AnyPgColumn => messageAttachments.id,

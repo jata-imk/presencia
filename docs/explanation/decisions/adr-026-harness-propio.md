@@ -167,3 +167,30 @@ Los tres frameworks resuelven "el agente espera a un humano" pausando el run. Aq
 **La suite también encontró un error de antes:** con dos `crear_imagen` en el mismo paso, las dos pasaban el tope de una directa por mensaje, porque el contador subía después de un `await`. Compartían la llave del mensaje, así que el asistente decía que iban dos y salía una. Ahora el lugar se aparta antes de esperar nada.
 
 **Descartado:** inferir la referencia en el servidor ("hay una foto en el mensaje, úsala"). Una foto en el chat no quiere decir que la imagen parta de ella.
+
+## Addendum (2026-12-24): el estilo de una imagen del chat, también en un borrador
+
+Las tools de borrador visual y de texto suman `referenciaEstilo` (ADR-005): el id de una imagen de este chat de la que las imágenes de la card copian el estilo. Es la misma regla del addendum del 2026-12-20, «el modelo nombra, el servidor resuelve», y ahora la misma pieza.
+
+- **Un solo buscador.** `findReference` salió de `crear_imagen` a `images/find-reference.ts`, y `chat.service.ts` arma sus fuentes una vez por turno para las dos. «Esta imagen» quiere decir lo mismo en ambas: las propuestas con imagen (la versión elegida) y los adjuntos enviados, por id o por nombre, solo de este chat.
+- **Si no la encuentra, la tool termina bien** y lo dice en el output, con qué hacer: no crear otra y explicarle al creator cómo elegirla. `crear_imagen` hace lo contrario, no propone nada, porque ahí reintentar no deja basura.
+- **Son tres pedidos que se parecen,** y el prompt de sistema los separa: copiar el estilo de una imagen (`referenciaEstilo`), poner su foto en la publicación («Usar una que adjuntaste») y una foto que solo está en el chat, que no pone nada. La cuarta regla salió de medir: si el borrador ya existe, no se crea otro.
+- **No se infiere en el servidor.** Se mantiene lo descartado el 2026-12-20: que haya una foto en el mensaje no quiere decir que se copie.
+
+**Arte previo leído (2026-12-24):**
+
+- **OpenAI, guía de prompts de imagen** ([Image prompting](https://developers.openai.com/api/docs/guides/image-prompting)): «Assign roles to references. Identify each input by number and purpose: subject, style, clothing, or background». Se toma para el prompt del generador, que ahora distingue la imagen del creator de los otros slides (ADR-025). También pide describir aparte el sujeto nuevo, y por eso `imagePrompt` sigue siendo obligatorio al pasar una referencia.
+- **Google ADK** (ya citado el 2026-12-20): la tool recibe el identificador y no los bytes.
+
+**Medido (2026-12-24)**, sin generar imágenes: el modelo escribe el borrador y se compara la referencia guardada en la card.
+
+| Pedido, en la app real con la cuenta de dev                   | Bien                                            |
+| ------------------------------------------------------------- | ----------------------------------------------- |
+| Borradores con el estilo de la imagen que adjunta             | 12 de 12                                        |
+| Hay una foto y no habla de su estilo: no la pasa              | 12 de 12                                        |
+| «Usa esta foto en el post»: no la pasa y explica cómo ponerla | 6 de 6                                          |
+| El estilo de una imagen generada en el chat                   | 6 de 6                                          |
+| El estilo de una foto que ya salió de la ventana              | 6 de 6                                          |
+| Copiar el estilo en un borrador que ya existe: no crea otro   | 13 de 13 (4 de 6 antes de decirlo en el prompt) |
+
+La suite cultural (`borrador-estilo-*`, 6 casos por 3 corridas, con la memoria de la cuenta de dev) queda en `docs/reference/suite-cultural/2026-12-24-reporte-estilo-del-borrador.md`: 18 de 18. Los `imagen-*` corrieron en el mismo reporte como regresión y partieron de la imagen correcta 18 de 18 veces; los dos fallos que marca son preguntas razonables del modelo (de cuál de sus cafeterías hablar, y cuál de dos imágenes generar primero). Los respaldos de la cadena se midieron aparte, con 2 corridas por caso: Gemini 3.8 Flash, 12 de 12; Sonnet 5.5, 12 de 12.

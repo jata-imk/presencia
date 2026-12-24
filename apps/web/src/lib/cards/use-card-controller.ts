@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  assetContentUrl,
+  attachmentContentUrl,
   carouselAspect,
   FIRST_SLIDE_ID,
   IMAGE_ASPECT_OPTIONS,
   IMAGE_JOB_STALE_MS,
   NETWORK_LABELS,
   NETWORK_MAX_IMAGES,
+  styleReferenceOf,
   styleReferencesFor,
   type CardImageJob,
   type CardImageVersionDto,
@@ -15,9 +18,12 @@ import {
   type ImageStyle,
   type PublicationCardDto,
   type QuotaStatusDto,
+  type SameStyle,
+  type StyleReference,
 } from "@presencia/shared";
 import type { CardMediaActions, GenerateInput } from "../../components/cards/CardMedia.js";
-import type { StyleReference } from "../../components/cards/StyleReferences.js";
+import type { StyleReferenceControl } from "../../components/cards/StyleReferenceRow.js";
+import type { SentStyleReference } from "../../components/cards/StyleReferences.js";
 import { ApiError } from "../api.js";
 import {
   addCardSlide,
@@ -32,6 +38,7 @@ import {
   restyleCarousel,
   selectCardImage,
   setCardSlidesAspect,
+  setCardStyleReference,
   updateAssetAlt,
   updateCardSlide,
   uploadCardImage,
@@ -77,6 +84,8 @@ export interface CarouselActions {
    */
   style: ImageStyle;
   setStyle: (style: ImageStyle) => void;
+  /** La imagen de la que toman el estilo todos los slides. Manda sobre `style`. */
+  reference?: StyleReferenceControl;
   mediaFor: (slide: CarouselSlide, index: number) => CardMediaActions | undefined;
   add: () => Promise<boolean>;
   remove: (slideId: string) => void;
@@ -88,7 +97,7 @@ export interface CarouselActions {
   missingPercent: number | null;
   missingCount: number;
   /** Las imágenes de las que `generateMissing` toma el estilo; vacío si ninguna es de ese estilo. */
-  missingReferences: StyleReference[];
+  missingReferences: SentStyleReference[];
   /**
    * Pulido post-F12.7, PR C: pasar las imágenes que ya tiene el carrusel al
    * estilo del chip, conservando cada una. Undefined si no hay imágenes.
@@ -165,6 +174,7 @@ export function useCardController(
   const [uploading, setUploading] = useState(false);
   const [requestingImage, setRequestingImage] = useState(false);
   const [changingSlides, setChangingSlides] = useState(false);
+  const [savingReference, setSavingReference] = useState(false);
   // El estilo que eligió para el carrusel; null = el de arranque (el del
   // último trabajo, o el de su voz). Antes cada slide tenía el suyo y
   // "Generar las que faltan" no veía ninguno (bug del recorrido de F10.6).
@@ -234,6 +244,12 @@ export function useCardController(
       const agotada = cuotaAgotadaDe(err);
       if (agotada) setCuota(agotada);
       else failToast("No se pudo generar la imagen", err);
+      // Su imagen de referencia se borró sin que esta pestaña se enterara: la
+      // card lo dice desde ya, en vez de dejar el botón para el mismo error.
+      const current = useCardsStore.getState().byId[id];
+      if (err instanceof ApiError && err.status === 410 && current) {
+        applyCards({ ...current, styleReferenceState: { available: false, assetIds: [] } });
+      }
       return false;
     } finally {
       setRequestingImage(false);
@@ -328,6 +344,74 @@ export function useCardController(
     }
   }
 
+  // ── La imagen de la que la card toma el estilo (2026-12-24) ──
+
+  async function saveReference(id: string, next: StyleReference | null): Promise<boolean> {
+    setSavingReference(true);
+    try {
+      applyCards(await setCardStyleReference(id, next));
+      return true;
+    } catch (err) {
+      failToast(
+        next ? "No se pudo usar el estilo de esa imagen" : "No se pudo quitar tu imagen",
+        err,
+      );
+      return false;
+    } finally {
+      setSavingReference(false);
+    }
+  }
+
+  function referenceControlOf(target: PublicationCardDto): StyleReferenceControl {
+    const reference = styleReferenceOf(target.content);
+    // Null solo si la card ya no se edita, y ahí esto no se pinta.
+    const gone = target.styleReferenceState?.available === false;
+    const picking = {
+      note: "Solo se copia cómo se ve",
+      action: "Usar su estilo",
+    };
+    const { chatId } = target;
+    return {
+      current: reference
+        ? {
+            src:
+              "attachmentId" in reference
+                ? attachmentContentUrl(reference.attachmentId)
+                : assetContentUrl(reference.assetId),
+            gone,
+          }
+        : null,
+      saving: savingReference,
+      ...(chatId
+        ? {
+            fromChat: {
+              ...picking,
+              list: () => fetchChatImages(chatId),
+              use: (attachmentId: string) => saveReference(target.id, { attachmentId }),
+            },
+          }
+        : {}),
+      fromLibrary: {
+        ...picking,
+        subtitle: `Para tomar su estilo en las imágenes de tu card de ${NETWORK_LABELS[target.network]}`,
+        use: (assetId) => saveReference(target.id, { assetId }),
+      },
+      remove: async () => {
+        const removed = await saveReference(target.id, null);
+        if (removed) {
+          toast({
+            title: "Quitamos tu imagen de referencia",
+            // Una que ya no está no se puede volver a poner.
+            ...(reference && !gone
+              ? { onUndo: () => void saveReference(target.id, reference) }
+              : {}),
+          });
+        }
+        return removed;
+      },
+    };
+  }
+
   /** F12 PR5: de dónde trae la card una imagen de Biblioteca, y para qué. */
   function fromLibraryOf(
     target: PublicationCardDto,
@@ -412,6 +496,7 @@ export function useCardController(
                 editPercent: imagesConfig.editPercent,
                 versions,
                 updateAlt: (assetId, alt) => handleUpdateAlt(assetId, alt),
+                reference: referenceControlOf(card),
               }
             : undefined,
         }
@@ -427,17 +512,39 @@ export function useCardController(
   const running = imageJob?.status === "generating" ? imageJob : null;
   const generatingIds = running ? (running.slideIds ?? [FIRST_SLIDE_ID]) : [];
 
+  const reference = card ? styleReferenceOf(card.content) : null;
+  const referenceControl = card && canImage ? referenceControlOf(card) : undefined;
+
   /**
-   * Las imágenes que la API mandará como referencia al generar estos slides con
-   * el estilo del chip. La misma regla que usa ella, sobre los datos de la card.
+   * Las imágenes que la API mandará como referencia al generar estos slides: la
+   * que eligió para la card, si hay, y los otros slides del mismo estilo. La
+   * misma regla que usa ella, sobre los datos de la card.
    */
-  function referencesFor(slideIds: string[]): StyleReference[] {
+  function referencesFor(slideIds: string[]): SentStyleReference[] {
+    if (!slides || !card) return [];
+    const others = (same: SameStyle) =>
+      styleReferencesFor(slides, same, slideIds).map((assetId) => ({
+        src: assetContentUrl(assetId),
+        label: slideLabel(slides.findIndex((s) => s.assetId === assetId)),
+      }));
+    if (reference) {
+      const chosen = referenceControl?.current;
+      // Ya no está: no se manda nada, porque no se puede generar.
+      if (!chosen || chosen.gone) return [];
+      const madeWith = card.styleReferenceState?.assetIds ?? [];
+      return [{ src: chosen.src, label: "Tu imagen" }, ...others({ reference, madeWith })];
+    }
     // Una card que llegó de una API de antes del deploy no trae `assetStyles`.
-    if (!slides || !card?.assetStyles || !lastStyle) return [];
-    return styleReferencesFor(slides, card.assetStyles, lastStyle, slideIds).map((assetId) => ({
-      assetId,
-      label: slideLabel(slides.findIndex((s) => s.assetId === assetId)),
-    }));
+    if (!card.assetStyles || !lastStyle) return [];
+    return others({ style: lastStyle, assetStyles: card.assetStyles });
+  }
+
+  /** El chip del carrusel. Su imagen de referencia manda, así que se quita primero. */
+  function chooseCarouselStyle(style: ImageStyle) {
+    if (!referenceControl?.current) return setCarouselStyle(style);
+    void referenceControl.remove().then((ok) => {
+      if (ok) setCarouselStyle(style);
+    });
   }
 
   function slideMedia(slide: CarouselSlide): CardMediaActions | undefined {
@@ -487,7 +594,7 @@ export function useCardController(
               edit: (instruction, generator) =>
                 void handleEdit(card.id, instruction, generator, slide.id),
               ...(lastStyle
-                ? { styleControl: { value: lastStyle, onChange: setCarouselStyle } }
+                ? { styleControl: { value: lastStyle, onChange: chooseCarouselStyle } }
                 : {}),
               commitPrompt: (prompt) =>
                 void changeSlides("No se pudo guardar el prompt", () =>
@@ -516,8 +623,18 @@ export function useCardController(
     imagesConfig && n > 0
       ? (imagesConfig.batchPercents?.[n - 1] ?? Math.round(n * imagesConfig.editPercent * 10) / 10)
       : null;
-  // El estilo con que quedaron las imágenes: el del último trabajo, o el de la voz.
-  const appliedStyle = imageJob?.style ?? imagesConfig?.defaultStyle;
+  // El estilo con que quedaron las imágenes: el del último trabajo, o el de la
+  // voz. Las que salieron de una imagen de referencia no están en ninguno: al
+  // quitarla, cualquiera que elija (también el de su voz) se puede aplicar.
+  // Subir una foto a un slide borra el último trabajo: sin él, el de la voz solo
+  // vale si alguna imagen de verdad lo tiene.
+  const defaultStyle = imagesConfig?.defaultStyle;
+  const styles = card?.assetStyles;
+  const madeInDefault =
+    !styles || withImage.some((slide) => styles[slide.assetId!] === defaultStyle);
+  const appliedStyle = imageJob?.fromReference
+    ? null
+    : (imageJob?.style ?? (madeInDefault ? defaultStyle : null));
   const restyleJob = imageJob?.kind === "restyle" ? imageJob : null;
   // Sin `failedSlideIds` y fallido, el trabajo murió a la mitad (el worker se
   // reinició y pasó el corte): ningún slide se reemplazó, así que todos los
@@ -552,7 +669,9 @@ export function useCardController(
       ? {
           count: withImage.length,
           pending:
-            carouselStyle && carouselStyle !== appliedStyle && !running ? carouselStyle : null,
+            carouselStyle && carouselStyle !== appliedStyle && !running && !reference
+              ? carouselStyle
+              : null,
           percent: percentOf(withImage.length),
           apply: () => {
             if (carouselStyle) handleRestyle(carouselStyle);
@@ -562,7 +681,9 @@ export function useCardController(
               ? { style: restyleJob.style, count: restyleJob.slideIds?.length ?? 0 }
               : null,
           failed:
-            restyleJob?.style && failedIds.length > 0
+            // Con una imagen de referencia manda ella: reintentar cobraría slides
+            // en un estilo del catálogo que la card ya no lleva.
+            restyleJob?.style && failedIds.length > 0 && !reference
               ? {
                   count: failedIds.length,
                   total: restyleJob.slideIds?.length ?? failedIds.length,
@@ -585,7 +706,8 @@ export function useCardController(
           changing: changingSlides,
           requesting: requestingImage,
           style: lastStyle ?? imagesConfig?.defaultStyle ?? "foto",
-          setStyle: setCarouselStyle,
+          setStyle: chooseCarouselStyle,
+          reference: referenceControl,
           mediaFor: slideMedia,
           add: () => changeSlides("No se pudo agregar el slide", () => addCardSlide(card.id)),
           remove: (slideId) =>

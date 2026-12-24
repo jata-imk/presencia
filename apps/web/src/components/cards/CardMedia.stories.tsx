@@ -1,9 +1,10 @@
-import type { CardImageVersionDto } from "@presencia/shared";
+import { assetContentUrl, type CardImageVersionDto } from "@presencia/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router";
 import { fn, userEvent, within } from "storybook/test";
 import { IMAGEN_DEMO, IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
 import { EmptyImageState, SelectedImage, type CardImageGeneration } from "./CardMedia.js";
+import type { StyleReferenceControl } from "./StyleReferenceRow.js";
 
 // La imagen elegida de una card con lo de alrededor (F10): ajustar, regenerar
 // y el texto alternativo, que desde el pulido post-F12.7 se lee en 3 líneas con
@@ -91,8 +92,8 @@ export const AltSinEscribir: Story = {
 };
 
 const REFERENCIAS = [
-  { assetId: "a1b2c3d4-0001-4a00-8000-000000000001", label: "Portada" },
-  { assetId: "a1b2c3d4-0003-4a00-8000-000000000003", label: "Slide 3" },
+  { src: assetContentUrl("a1b2c3d4-0001-4a00-8000-000000000001"), label: "Portada" },
+  { src: assetContentUrl("a1b2c3d4-0003-4a00-8000-000000000003"), label: "Slide 3" },
 ];
 
 const enCarrusel = {
@@ -121,6 +122,99 @@ export const SlideVacioConReferencias: Story = {
       media={enCarrusel}
     />
   ),
+};
+
+// ── La imagen de la que toma el estilo (2026-12-24) ──
+
+const TU_IMAGEN = assetContentUrl("a1b2c3d4-0004-4a00-8000-000000000004");
+
+const referencia = (current: StyleReferenceControl["current"]): StyleReferenceControl => ({
+  current,
+  saving: false,
+  fromChat: { list: () => Promise.resolve([]), use: fn(() => Promise.resolve(true)) },
+  fromLibrary: { subtitle: "", use: fn(() => Promise.resolve(true)) },
+  remove: fn(() => Promise.resolve(true)),
+});
+
+const conReferencia = (current: StyleReferenceControl["current"]) => ({
+  ...media(PROMPT),
+  generation: { ...generation(PROMPT), reference: referencia(current) },
+});
+
+const vacia = (current: StyleReferenceControl["current"]) => (
+  <EmptyImageState
+    note="Si la programas así, se publicará solo el texto."
+    prompt={PROMPT}
+    media={conReferencia(current)}
+  />
+);
+
+/** Sin elegir ninguna: el chip lleva su estilo y se ofrece copiar el de una imagen. */
+export const SinReferencia: Story = {
+  name: "Sin imagen · puede tomar el estilo de una",
+  render: () => vacia(null),
+};
+
+/** De dónde se elige: del chat de la card o de Biblioteca. */
+export const ElegirReferencia: Story = {
+  name: "Sin imagen · de dónde tomar el estilo",
+  render: () => vacia(null),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getAllByRole("button", { name: "Usar el estilo de una imagen" })[0]!,
+    );
+  },
+};
+
+/** La puso el asistente al crear el borrador, o el creator: el chip también lo dice. */
+export const ConReferencia: Story = {
+  name: "Sin imagen · con el estilo de la tuya",
+  render: () => vacia({ src: TU_IMAGEN, gone: false }),
+};
+
+/** Se borró del chat o de Biblioteca: no se genera hasta elegir otra o quitarla. */
+export const ReferenciaBorrada: Story = {
+  name: "Sin imagen · la de referencia ya no está",
+  render: () => vacia({ src: TU_IMAGEN, gone: true }),
+};
+
+/** Mientras se pone o se quita: generar cobraría una imagen con el estilo de antes. */
+export const GuardandoReferencia: Story = {
+  name: "Sin imagen · cambiando la de referencia",
+  render: () => {
+    const actual = conReferencia({ src: TU_IMAGEN, gone: false });
+    const reference = { ...actual.generation.reference, saving: true };
+    return (
+      <EmptyImageState
+        note="Si la programas así, se publicará solo el texto."
+        prompt={PROMPT}
+        media={{ ...actual, generation: { ...actual.generation, reference } }}
+      />
+    );
+  },
+};
+
+export const RegenerarConTuImagen: Story = {
+  name: "Regenerar con el estilo de la tuya",
+  args: { media: conReferencia({ src: TU_IMAGEN, gone: false }) },
+};
+
+export const RegenerarReferenciaBorrada: Story = {
+  name: "Regenerar · la de referencia ya no está",
+  args: { media: conReferencia({ src: TU_IMAGEN, gone: true }) },
+};
+
+/** Elegir un estilo del catálogo quita la imagen, y el menú lo avisa antes. */
+export const ChipConTuImagen: Story = {
+  name: "Chip «Estilo de tu imagen» abierto",
+  render: () => vacia({ src: TU_IMAGEN, gone: false }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getAllByRole("button", {
+        name: "Estilo de la imagen: el de tu imagen",
+      })[0]!,
+    );
+  },
 };
 
 /** Sin prompt no se regenera: la sección de acciones se llama "Imagen". */
