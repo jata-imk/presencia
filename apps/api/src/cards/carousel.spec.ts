@@ -213,6 +213,12 @@ describe("styleReferencesFor", () => {
     expect(styleReferencesFor(SLIDES, styles, "foto", ["s1", "s2"])).toEqual([]);
   });
 
+  it("la que se va a reemplazar no va, aunque otro slide use la misma", () => {
+    const styles = { a: "foto", b: "foto" } as const;
+    const repeated = [slide(1, "a"), slide(2, "a"), slide(3, "b")];
+    expect(styleReferencesFor(repeated, styles, "foto", ["s2"])).toEqual(["b"]);
+  });
+
   it("la misma imagen en dos slides va una vez", () => {
     const styles = { a: "foto", b: "foto" } as const;
     expect(

@@ -173,8 +173,9 @@ export const STYLE_REFERENCES_MAX = 3;
  * genera solo con su texto.
  *
  * `assetStyles` es el de la card (`PublicationCardDto.assetStyles`): una foto
- * subida no está en él, así que nunca es referencia. Los slides que se piden
- * quedan fuera aunque tengan imagen: es la que se va a reemplazar.
+ * subida no está en él, así que nunca es referencia. La imagen que se va a
+ * reemplazar tampoco, ni siquiera si otro slide usa la misma: regenerar es
+ * pedir otra.
  *
  * La usan la API, que las manda al generador, y la web, que las enseña antes
  * del clic: lo que se ve es lo que se manda.
@@ -185,10 +186,11 @@ export function styleReferencesFor(
   style: ImageStyle,
   targetSlideIds: readonly string[],
 ): string[] {
-  const matching = slides.flatMap((slide) =>
-    slide.assetId && !targetSlideIds.includes(slide.id) && assetStyles[slide.assetId] === style
-      ? [slide.assetId]
-      : [],
+  const replaced = new Set(
+    slides.filter((slide) => targetSlideIds.includes(slide.id)).map((slide) => slide.assetId),
+  );
+  const matching = slides.flatMap(({ assetId }) =>
+    assetId && !replaced.has(assetId) && assetStyles[assetId] === style ? [assetId] : [],
   );
   return [...new Set(matching)].slice(0, STYLE_REFERENCES_MAX);
 }

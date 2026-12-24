@@ -2665,6 +2665,8 @@ describe("withStyleReferences", () => {
     const three = withStyleReferences(prompt, 3);
     expect(three).toMatch(/^Las 3 imágenes adjuntas son otros slides/);
     expect(three).toContain("No copies su sujeto");
+    // La descripción manda sobre el estilo, también con referencias.
+    expect(three).toContain("salvo que la descripción pida otro estilo");
     expect(three.endsWith(prompt)).toBe(true);
     expect(withStyleReferences(prompt, 1)).toMatch(/^La imagen adjunta es otro slide.*Úsala/);
   });

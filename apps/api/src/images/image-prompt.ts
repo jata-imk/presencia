@@ -102,8 +102,8 @@ export function withStyleReferences(prompt: string, count: number): string {
   return [
     `${adjuntas} de este mismo carrusel. ${usalas} solo como referencia de estilo, para que la ` +
       "imagen nueva parezca de la misma serie: la misma técnica, la misma paleta de colores, la " +
-      "misma luz y la misma textura. No copies su sujeto, sus objetos, su texto ni su " +
-      "composición, salvo que la descripción lo pida.",
+      "misma luz y la misma textura, salvo que la descripción pida otro estilo. No copies su " +
+      "sujeto, sus objetos, su texto ni su composición, salvo que la descripción lo pida.",
     prompt,
   ].join("\n\n");
 }
