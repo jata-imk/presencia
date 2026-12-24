@@ -603,8 +603,10 @@ borrador" no estorba.
 de la que una card toma el estilo ya no está, o un slide no dice qué
 imagen lleva, el diálogo nombra la card, ofrece "Abrir la
 publicación" y no genera ninguna del lote: medio lote generado y
-cobrado para nada es peor que esperar. Lo mismo si la cuota no
-alcanza para todas: sale el aviso de cuota sin haber pedido nada.
+cobrado para nada es peor que esperar. La referencia perdida también
+se quita ahí mismo ("Quitar la referencia"): un borrador cuyo chat se
+eliminó no tiene dónde abrirse. Lo mismo si la cuota no alcanza para
+todas: sale el aviso de cuota sin haber pedido nada.
 
 **Si algo sale mal a la mitad:**
 
@@ -616,6 +618,8 @@ alcanza para todas: sale el aviso de cuota sin haber pedido nada.
 - La hora elegida ya pasó cuando terminan: no programa, conserva las
   imágenes y pide otra hora. Lo dice en el pie del drawer, junto al
   botón, como cualquier otro motivo por el que no se programó.
+- Otra publicación de la misma red quedó a esa hora mientras se
+  generaban: no programa encima, sale el aviso de choque de siempre.
 - Se cierra el drawer: las imágenes siguen y llegan a la card, no se
   programa nada, y un aviso lo dice ("Tus imágenes se siguen
   generando. Programa cuando estén.").

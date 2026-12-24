@@ -203,6 +203,14 @@ describe("planMissing", () => {
     expect(plan.items[0]!.request).toMatchObject({ prompt: "Una taza de café", style: "ilus" });
   });
 
+  it("una imagen descrita solo en el editor también falta, aunque la card no la mencione", () => {
+    const li = card("linkedin", text());
+    expect(planMissing([li], NOW)).toBeNull();
+    const plan = planMissing([li], NOW, () => ({ prompt: "Una taza sobre madera" }))!;
+    expect(plan).toMatchObject({ count: 1, toRequest: 1, canGenerate: true });
+    expect(plan.items[0]!.request).toMatchObject({ prompt: "Una taza sobre madera" });
+  });
+
   it("un trabajo que pasó el corte ya no se espera", () => {
     const viejo = job({ startedAt: new Date(NOW - 6 * 60_000).toISOString() });
     const plan = planMissing([card("instagram", carousel(true, "dos"), { imageJob: viejo })], NOW)!;
@@ -341,6 +349,16 @@ describe("batchPhase", () => {
     expect(
       problem(card("linkedin", text("Un diagrama")), { "card-linkedin": "La imagen cambió." }),
     ).toBe("La imagen cambió.");
+  });
+
+  it("si la API no aceptó una descrita solo en el editor, se detiene: no se publica sin ella", () => {
+    const li = card("linkedin", text());
+    const state = { now: NOW, requesting: false, rejected: { [li.id]: "No se pudo." } };
+    const draftOf = () => ({ prompt: "Una taza sobre madera" });
+    expect(batchPhase([li.id], { [li.id]: li }, { ...state, draftOf })).toMatchObject({
+      phase: "stopped",
+      rows: [{ state: "stopped", problem: "No se pudo." }],
+    });
   });
 
   it("una card programada, publicada o borrada en otra pestaña abandona el lote", () => {

@@ -83,11 +83,12 @@ export function planMissing(
   draftOf: (card: PublicationCardDto) => ImageDraft = () => ({}),
 ): MissingPlan | null {
   const items = cards.flatMap((card): MissingItem[] => {
-    const missing = isEditableCard(card) ? missingImages(card.content) : null;
+    const draft = draftOf(card);
+    const missing = isEditableCard(card) ? missingImages(card.content, draft.prompt) : null;
     if (!missing) return [];
     const job = effectiveImageJob(card.imageJob, now);
     const generating = job?.status === "generating";
-    const request = missingImageRequest(card, draftOf(card));
+    const request = missingImageRequest(card, draft);
     const obstacle = generating ? leftOut(card, job) : obstacleOf(card, request);
     const slides = slidesOf(card.content);
     return [
@@ -161,7 +162,7 @@ export function describeMissing({ missing, generating, obstacle }: MissingItem):
 /** Por qué no se puede generar, y qué hacer. */
 export function describeObstacle(obstacle: MissingObstacle): string {
   if (obstacle.kind === "reference_gone") {
-    return "La imagen de la que toma el estilo ya no está. Elige otra o quítala.";
+    return "La imagen de la que toma el estilo ya no está.";
   }
   if (obstacle.kind === "busy") {
     return `Se está generando otra imagen de este carrusel. Cuando termine podrás generar ${slidesPhrase(obstacle.slides, "la del slide", "las de los slides")}.`;
@@ -208,6 +209,9 @@ export type BatchPhase =
  * - `requesting`: los pedidos van en camino y la card todavía no dice que
  *   genera. Sin esto, el lote se daría por detenido antes de empezar.
  * - `rejected`: lo que contestó la API al pedir cada card, si no la aceptó.
+ * - `draftOf`: como en `planMissing`. Una imagen descrita solo en el editor
+ *   también falta: si la API no aceptó el pedido, la card no la menciona, y sin
+ *   esto el lote se daría por listo y se publicaría sin ella.
  */
 export function batchPhase(
   cardIds: readonly string[],
@@ -216,14 +220,20 @@ export function batchPhase(
     now,
     requesting,
     rejected,
-  }: { now: number; requesting: boolean; rejected: Readonly<Record<string, string>> },
+    draftOf = () => ({}),
+  }: {
+    now: number;
+    requesting: boolean;
+    rejected: Readonly<Record<string, string>>;
+    draftOf?: (card: PublicationCardDto) => ImageDraft;
+  },
 ): BatchPhase {
   const rows: ProgressRow[] = [];
   for (const cardId of cardIds) {
     const card = byId[cardId];
     if (!card || !isEditableCard(card)) return { phase: "changed" };
     const job = effectiveImageJob(card.imageJob, now);
-    const missing = missingImages(card.content);
+    const missing = missingImages(card.content, draftOf(card).prompt);
     const working = missing !== null && (requesting || job?.status === "generating");
     // Mientras se pide no se sabe cuáles: van todos los vacíos.
     const target = job?.status === "generating" ? (job.slideIds ?? [FIRST_SLIDE_ID]) : undefined;

@@ -54,6 +54,7 @@ function Dialogo({
         onGenerate={noop}
         onPublishAsIs={noop}
         onOpenCard={noop}
+        onDropReference={noop}
         onCancel={noop}
       />
     </div>
@@ -139,6 +140,20 @@ export const ReferenciaBorrada: Story = {
       cards={[
         instagram(carrusel("imagen", "descrito", "descrito")),
         linkedin({ styleReferenceState: REFERENCIA_BORRADA }),
+      ]}
+    />
+  ),
+};
+
+export const ReferenciaBorradaSinChat: Story = {
+  name: "Diálogo · la referencia ya no está, y el chat se eliminó",
+  render: () => (
+    <Dialogo
+      cards={[
+        instagram(carrusel("descrito", "descrito"), {
+          chatId: null,
+          styleReferenceState: REFERENCIA_BORRADA,
+        }),
       ]}
     />
   ),
@@ -232,6 +247,7 @@ function Avance({
         onRetry={noop}
         onPublishAsIs={noop}
         onOpenCard={noop}
+        onDropReference={noop}
         onBack={noop}
       />
     </div>

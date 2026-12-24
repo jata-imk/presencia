@@ -29,6 +29,7 @@ import { useMediaQuery } from "../../lib/use-media-query.js";
 import { useCardsByIds, useCardsStore } from "../../stores/cards-store.js";
 import { usePublicationPanelStore } from "../../stores/publication-panel-store.js";
 import { useScheduleDrawerStore } from "../../stores/schedule-drawer-store.js";
+import { showToast } from "../../stores/toast-store.js";
 
 /** `Date` → "HH:MM" en hora local, que es en la que trabajan las filas. */
 function formatClock(date: Date): string {
@@ -296,6 +297,25 @@ function ScheduleDrawerInner({
     }
   }
 
+  // El creator ya dijo que sí a publicar encima de otra, para esta hora.
+  const conflictForced = useRef(false);
+
+  /**
+   * Si ya hay otra publicación de la misma red a esa hora, lo pregunta y
+   * contesta true. Se mira justo antes de programar, y no solo al confirmar:
+   * mientras se dibujan las imágenes pasan minutos, y en ese rato se pudo
+   * programar otra. Se pregunta por la fila líder — en modo "mismo horario"
+   * todas comparten instante, y si no, la primera es la que manda el diálogo.
+   */
+  async function askAboutConflict(): Promise<boolean> {
+    if (conflictForced.current) return false;
+    const lider = effectiveRows.find((row) => row.mode !== "draft");
+    const at = lider ? combineDateAndTime(lider.date, lider.time) : null;
+    if (!lider || !at || !(await hardConflict(lider, at))) return false;
+    setPendingConflict({ at });
+    return true;
+  }
+
   async function checkConflict(cardId: string, date: Date, time: string) {
     const combined = combineDateAndTime(date, time);
     if (!combined) return;
@@ -381,15 +401,9 @@ function ScheduleDrawerInner({
 
     // El choque se comprueba al confirmar y no antes: hasta acá el usuario
     // estaba eligiendo, y un diálogo mientras mueve la hora sería un
-    // interrogatorio. Se pregunta por la fila líder — en modo "mismo
-    // horario" todas comparten instante, y si no, la primera es la que
-    // manda el diálogo.
-    const lider = effectiveRows.find((row) => row.mode !== "draft");
-    const at = lider ? combineDateAndTime(lider.date, lider.time) : null;
-    if (!force && lider && at && (await hardConflict(lider, at))) {
-      setPendingConflict({ at });
-      return;
-    }
+    // interrogatorio.
+    conflictForced.current = force;
+    if (await askAboutConflict()) return;
 
     // Con imágenes pendientes no se programa ni se apaga el botón: se pregunta
     // (presencia-calendario.md, «Programar con imágenes pendientes»). Va al
@@ -426,7 +440,10 @@ function ScheduleDrawerInner({
       const items = readyItems(
         "Tus imágenes están listas, pero la hora que elegiste ya pasó o falta muy poco. Elige otra.",
       );
-      const closed = items ? await send(items) : false;
+      const conflict = items !== null && (await askAboutConflict());
+      // Se cerró mientras se comprobaba: ya no se programa nada.
+      if (!stillOpen.current) return;
+      const closed = items && !conflict ? await send(items) : false;
       if (!closed) generation.reset();
     } finally {
       locked.current = false;
@@ -437,10 +454,23 @@ function ScheduleDrawerInner({
     setFormError(null);
     // La hora primero: si ya no alcanza, no se le quita ningún slide a nadie.
     const items = readyItems(TOO_SOON);
-    if (items) {
-      setSubmitting(true);
+    setSubmitting(true);
+    const conflict = items !== null && (await askAboutConflict());
+    if (items && !conflict && stillOpen.current) {
       const problem = await generation.dropEmpty(shown);
       setSubmitting(false);
+      // Cerrar a la mitad es arrepentirse: no se programa. Los slides vacíos ya
+      // no están, y eso sí hay que decirlo.
+      if (!problem && !stillOpen.current) {
+        const removed = shown.items.some((item) => item.emptySlideIds.length > 0);
+        showToast({
+          title: "No se programó",
+          description: removed
+            ? "Cerraste antes. Los slides sin imagen ya se quitaron."
+            : "Cerraste antes de que se enviara.",
+        });
+        return;
+      }
       if (problem) {
         setFormError(`No programamos nada. ${problem}`);
         void revalidateCards();
@@ -448,6 +478,7 @@ function ScheduleDrawerInner({
         return;
       }
     }
+    setSubmitting(false);
     generation.stopAsking();
     generation.reset();
   }
@@ -575,6 +606,7 @@ function ScheduleDrawerInner({
             onRetry={() => void once(generateMissing)}
             onPublishAsIs={() => plan && void once(() => publishAsIs(plan))}
             onOpenCard={openCard}
+            onDropReference={(card) => void once(() => generation.dropReference(card))}
             onBack={generation.reset}
           />
         </div>
@@ -785,6 +817,7 @@ function ScheduleDrawerInner({
           onGenerate={() => void once(generateMissing)}
           onPublishAsIs={() => void once(() => publishAsIs(plan))}
           onOpenCard={openCard}
+          onDropReference={(card) => void once(() => generation.dropReference(card))}
           onCancel={() => {
             if (!submitting) generation.stopAsking();
           }}

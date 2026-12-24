@@ -4,6 +4,7 @@ import {
   describeAsIs,
   describeMissing,
   describeObstacle,
+  type MissingItem,
   type MissingPlan,
 } from "../../lib/cards/missing-plan.js";
 import { percentLabel } from "../../lib/cards/price-label.js";
@@ -27,6 +28,8 @@ interface MissingImagesProps {
   onPublishAsIs: () => void;
   /** Abrir una card que no se puede generar, para arreglarla. */
   onOpenCard: (card: PublicationCardDto) => void;
+  /** Soltar la imagen de referencia que ya no existe, sin salir de aquí. */
+  onDropReference: (card: PublicationCardDto) => void;
   onCancel: () => void;
 }
 
@@ -51,6 +54,7 @@ export function MissingImagesContent({
   onGenerate,
   onPublishAsIs,
   onOpenCard,
+  onDropReference,
   onCancel,
 }: MissingImagesProps) {
   return (
@@ -84,14 +88,12 @@ export function MissingImagesContent({
                 {item.obstacle && (
                   <p className="mt-1 text-warning-fg">
                     {describeObstacle(item.obstacle)}{" "}
-                    {item.card.chatId && item.obstacle.kind !== "busy" && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenCard(item.card)}
-                        className="font-semibold whitespace-nowrap underline underline-offset-2"
-                      >
-                        Abrir la publicación
-                      </button>
+                    {item.obstacle.kind !== "busy" && (
+                      <FixLinks
+                        item={item}
+                        onOpenCard={onOpenCard}
+                        onDropReference={onDropReference}
+                      />
                     )}
                   </p>
                 )}
@@ -119,6 +121,38 @@ export function MissingImagesContent({
         Cancelar
       </button>
     </div>
+  );
+}
+
+/**
+ * Cómo arreglar lo que no deja generar. «Abrir la publicación» necesita su
+ * chat: un borrador cuyo chat se eliminó solo puede soltar la referencia.
+ */
+export function FixLinks({
+  item,
+  onOpenCard,
+  onDropReference,
+}: {
+  item: MissingItem;
+  onOpenCard: (card: PublicationCardDto) => void;
+  onDropReference: (card: PublicationCardDto) => void;
+}) {
+  const link = "font-semibold whitespace-nowrap underline underline-offset-2";
+  const gone = item.obstacle?.kind === "reference_gone";
+  return (
+    <>
+      {gone && (
+        <button type="button" onClick={() => onDropReference(item.card)} className={link}>
+          Quitar la referencia
+        </button>
+      )}
+      {gone && item.card.chatId && " o "}
+      {item.card.chatId && (
+        <button type="button" onClick={() => onOpenCard(item.card)} className={link}>
+          {gone ? "abrir la publicación" : "Abrir la publicación"}
+        </button>
+      )}
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PublicationCardDto, QuotaStatusDto } from "@presencia/shared";
 import { ApiError } from "../api.js";
-import { dropEmptyCardSlides, generateCardImage } from "../cards-api.js";
+import { dropEmptyCardSlides, generateCardImage, setCardStyleReference } from "../cards-api.js";
 import { cuotaAgotadaDe } from "../cuota-agotada.js";
 import { useCardsStore } from "../../stores/cards-store.js";
 import { imageDraftOf, useImageDraftStore } from "../../stores/image-draft-store.js";
@@ -59,6 +59,12 @@ export interface GenerateAndSchedule {
   generate: () => Promise<void>;
   /** Quita los slides vacíos que enseñó `plan`. Contesta el error, o null si se quitaron. */
   dropEmpty: (plan: MissingPlan) => Promise<string | null>;
+  /**
+   * Suelta la imagen de la que la card tomaba el estilo, que ya no existe. Se
+   * puede desde aquí y no solo en el editor: un borrador cuyo chat se eliminó
+   * no tiene dónde abrirse, y sin esto no se podría generar nunca.
+   */
+  dropReference: (card: PublicationCardDto) => Promise<void>;
   cuota: QuotaStatusDto | null;
   dismissCuota: () => void;
 }
@@ -89,12 +95,14 @@ export function useGenerateAndSchedule({
   const now = useStaleTick(cards);
 
   const drafts = useImageDraftStore((s) => s.byCard);
-  const plan = planMissing(cards, now, (card) => imageDraftOf(drafts, card));
+  const draftOf = (card: PublicationCardDto) => imageDraftOf(drafts, card);
+  const plan = planMissing(cards, now, draftOf);
   const batch = run
     ? batchPhase(run.cardIds, Object.fromEntries(cards.map((card) => [card.id, card])), {
         now,
         requesting: run.requesting,
         rejected: run.rejected,
+        draftOf,
       })
     : null;
   const phase = batch?.phase ?? null;
@@ -248,6 +256,21 @@ export function useGenerateAndSchedule({
     }
   }
 
+  async function dropReference(card: PublicationCardDto): Promise<void> {
+    try {
+      applyCards(await setCardStyleReference(card.id, null));
+      // El motivo por el que se detuvo ya no aplica: queda «falta por generar».
+      setRun((current) => {
+        if (!current) return current;
+        const rejected = { ...current.rejected };
+        delete rejected[card.id];
+        return { ...current, rejected };
+      });
+    } catch (error) {
+      showToast({ title: "No se pudo quitar la referencia", description: messageOf(error) });
+    }
+  }
+
   return {
     plan,
     price,
@@ -261,6 +284,7 @@ export function useGenerateAndSchedule({
     reset: () => setRun(null),
     generate,
     dropEmpty,
+    dropReference,
     cuota,
     dismissCuota: () => setCuota(null),
   };

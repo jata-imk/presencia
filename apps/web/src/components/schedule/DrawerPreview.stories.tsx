@@ -204,6 +204,18 @@ export const TextoMovil: Story = {
   parameters: { ancho: MOVIL },
 };
 
+export const ReprogramarSinImagen: Story = {
+  name: "Reprogramar una que va sin su imagen",
+  args: {
+    cards: [
+      li({
+        status: "scheduled",
+        content: { ...CONTENIDO.linkedin, imagePrompt: "Una libreta con la semana planeada." },
+      }),
+    ],
+  },
+};
+
 export const LoteMismaRed: Story = {
   name: "Lote de la misma red",
   args: {

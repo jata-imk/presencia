@@ -9,7 +9,7 @@ import {
 } from "../../lib/cards/missing-plan.js";
 import type { ImagePrice } from "../../lib/cards/use-image-quote.js";
 import { NETWORK_META } from "../cards/NetworkLogos.js";
-import { MissingImagesChoices } from "./MissingImagesDialog.js";
+import { FixLinks, MissingImagesChoices } from "./MissingImagesDialog.js";
 
 // El avance de «Generar y programar» (2026-12-24): toma el lugar del formulario
 // del drawer mientras las imágenes se dibujan. Las miniaturas aparecen conforme
@@ -28,6 +28,7 @@ export function GenerateProgress({
   onRetry,
   onPublishAsIs,
   onOpenCard,
+  onDropReference,
   onBack,
 }: {
   phase: "generating" | "ready" | "stopped";
@@ -41,6 +42,7 @@ export function GenerateProgress({
   onRetry: () => void;
   onPublishAsIs: () => void;
   onOpenCard: (card: PublicationCardDto) => void;
+  onDropReference: (card: PublicationCardDto) => void;
   /** Volver al formulario, sin programar. */
   onBack: () => void;
 }) {
@@ -72,6 +74,7 @@ export function GenerateProgress({
               phase === "stopped" ? plan?.items.find((i) => i.card.id === row.cardId) : undefined
             }
             onOpenCard={onOpenCard}
+            onDropReference={onDropReference}
           />
         ))}
       </ul>
@@ -110,10 +113,12 @@ function Row({
   row,
   item,
   onOpenCard,
+  onDropReference,
 }: {
   row: ProgressRow;
   item: MissingPlan["items"][number] | undefined;
   onOpenCard: (card: PublicationCardDto) => void;
+  onDropReference: (card: PublicationCardDto) => void;
 }) {
   const meta = NETWORK_META[row.network];
   return (
@@ -133,14 +138,8 @@ function Row({
       {row.problem && (
         <p className="mt-2 text-[11.5px] leading-snug text-warning-fg">
           {item?.obstacle ? describeObstacle(item.obstacle) : row.problem}{" "}
-          {item?.card.chatId && (
-            <button
-              type="button"
-              onClick={() => onOpenCard(item.card)}
-              className="font-semibold whitespace-nowrap underline underline-offset-2"
-            >
-              Abrir la publicación
-            </button>
+          {item && (
+            <FixLinks item={item} onOpenCard={onOpenCard} onDropReference={onDropReference} />
           )}
         </p>
       )}

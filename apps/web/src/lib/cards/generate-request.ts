@@ -43,7 +43,7 @@ export function missingImageRequest(
   draft: ImageDraft = {},
 ): GenerateCardImageBody | null {
   const { content, network, imageJob } = card;
-  if (content.archetype === "video_script" || !missingImages(content)) return null;
+  if (content.archetype === "video_script" || !missingImages(content, draft.prompt)) return null;
   const style = draft.style ?? imageJob?.style;
   const base = { generator: 1, ...(style ? { style } : {}) };
   if (content.slides) {

@@ -8,7 +8,9 @@ import {
   enumerateSlides,
   missingImages,
 } from "../../lib/cards/card-image.js";
+import { isEditableCard } from "../../lib/cards/missing-plan.js";
 import { useStaleTick } from "../../lib/cards/use-stale-tick.js";
+import { imageDraftOf, useImageDraftStore } from "../../stores/image-draft-store.js";
 
 // F12 PR12: la vista previa de lo que se va a programar, arriba del drawer
 // (Chat Part 3.html → DrawerPreviewSingle y DrawerBatchRow). Cambia por
@@ -193,8 +195,11 @@ function PreviewBatchRow({ card, now }: { card: PublicationCardDto; now: number 
  * entre generarlas o publicar con las que hay (2026-12-24).
  */
 function Warnings({ card, now }: { card: PublicationCardDto; now: number }) {
-  const missing = missingImages(card.content);
-  if (missing) {
+  const drafts = useImageDraftStore((s) => s.byCard);
+  const missing = missingImages(card.content, imageDraftOf(drafts, card).prompt);
+  // Una ya programada no se puede cambiar: al reprogramar no se pregunta nada, y
+  // la que se programó sin su imagen se publica así.
+  if (missing && isEditableCard(card)) {
     // La miniatura ya gira; el aviso no puede decir que falta pedirla.
     if (effectiveImageJob(card.imageJob, now)?.status === "generating") return null;
     return (
@@ -209,7 +214,7 @@ function Warnings({ card, now }: { card: PublicationCardDto; now: number }) {
     );
   }
   // Facebook sin imagen no falla: publica solo el texto (ticket de F10).
-  if (card.network === "facebook" && card.content.assetIds.length === 0) {
+  if (missing || (card.network === "facebook" && card.content.assetIds.length === 0)) {
     return (
       <p className="mt-1.5 text-[11px] text-warning-fg">Sin imagen: se publicará solo el texto.</p>
     );
