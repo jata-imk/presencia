@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { QuotaStatusDto } from "./credits.js";
 import { imageStyleSchema, type ImageStyle } from "./image-styles.js";
 import type { SocialNetwork } from "./publication.js";
 
@@ -272,6 +273,27 @@ export interface ImagesConfigDto {
   generatorStrengths: (string | null)[];
   /** F10.6: el estilo de la Voz de marca (Fotográfico si nunca eligió): con él arranca el chip. */
   defaultStyle: ImageStyle;
+}
+
+/**
+ * `GET /images/quote?count=N`: lo que cuestan N imágenes de un golpe, aunque
+ * sean de varias cards. `batchPercents` llega solo hasta el tope de una; al
+ * programar un lote pueden faltar más. El tope de aquí es una cota de cordura
+ * (100 carruseles vacíos), no una regla de producto: el lote no tiene uno.
+ */
+export const imageQuoteQuerySchema = z.object({ count: z.coerce.number().int().min(1).max(1000) });
+
+export interface ImageQuoteDto {
+  count: number;
+  /** El total en % del mes, redondeado una vez. */
+  percent: number;
+  /**
+   * Null si la cuota alcanza para las `count`. Si no, el mismo estado que trae
+   * el 402: cada card se revisa por su cuenta al pedirla, y dos que caben por
+   * separado pueden no caber juntas. Preguntarlo antes evita dejar el lote a
+   * la mitad.
+   */
+  quota: QuotaStatusDto | null;
 }
 
 /**

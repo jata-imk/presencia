@@ -311,7 +311,7 @@ El puerto suma `getPostMetrics(posts)`, que devuelve un `Map` de `platformPostId
 ## Addendum (2026-09-30, F10.6 PR6) — publicar carruseles
 
 - **Se publican todas las imágenes, en orden.** `CardsService.prepareMedia` lee todas las `assetIds` de la card (en un carrusel, las de sus slides, con la portada primero) y se las pasa al adapter. La guarda de "cambiaron mientras programabas" compara la lista completa, así que un reordenamiento en otra pestaña también cuenta como cambio.
-- **Un carrusel a medias no se programa:** 400 con los slides que faltan ("Faltan imágenes en los slides 2 y 4"), antes de subir nada al proveedor. El drawer lo avisa y desactiva el botón antes del click. Publicar con un slide menos sería otro carrusel, con el orden corrido.
+- **Un carrusel a medias no se programa:** 400 con los slides que faltan ("Faltan imágenes en los slides 2 y 4"), antes de subir nada al proveedor. Publicar con un slide menos sería otro carrusel, con el orden corrido, y eso no lo decide la API por su cuenta. _El drawer desactivaba el botón; desde el 2026-12-24 pregunta (addendum de esa fecha). La regla de la API no cambió._
 - **PostFast:** `mediaItems` con `sortOrder` = posición. Las URLs firmadas se piden **en paralelo**, una por imagen, porque cada una lleva su Content-Type (no se usa `count: N`). El orden no depende de cuál termine primero.
 - **Upload-Post:** `photos[]` en orden, en el mismo multipart. Su openapi dice explícitamente que `/upload_photos` arma carruseles.
 - **Topes por red** (`CAROUSEL_MAX_BY_NETWORK`: IG 10, FB 10, Threads 10, LinkedIn 9, X 4). Ningún proveedor documenta topes propios, y las redes permiten más (IG y Threads 20, FB 30, LinkedIn 20, X 4), así que los nuestros son conservadores y no se bajaron. Subirlos es una decisión de producto aparte.
@@ -322,3 +322,16 @@ El puerto suma `getPostMetrics(posts)`, que devuelve un `Map` de `platformPostId
 
 - Si todas las cuentas nuevas eran de otro usuario (el índice único de `provider_ref` es global), el claim responde 409 "ya está conectada a otro usuario". Antes devolvía `[]` y la pantalla decía "vuelve a intentar". El throw deshace la transacción, así que el intent tampoco queda consumido.
 - La pestaña del proveedor se abre dentro del click y se lleva a su URL cuando llega el intent. Abrirla después del `await` la dejaba fuera del gesto del usuario, y Safari y Firefox la bloqueaban sin error.
+
+## Addendum (2026-12-24) — programar con imágenes pendientes
+
+Con imágenes sin generar, «Programar» se apagaba (carrusel) o publicaba solo el texto sin preguntar (imagen suelta). Ahora el drawer pregunta: generarlas y programar, publicar con las que hay, o cancelar (`presencia-chat.md`, «Programar con imágenes pendientes»).
+
+- **El contrato de programar no cambió.** `schedule` y `scheduleGroup` siguen rechazando con 400 un carrusel a medias, y no saben de imágenes en camino. Lo nuevo pasa antes de llamarlos, así que un canal que programe sin drawer sigue protegido por la misma regla.
+- **La espera vive en el navegador, no en el servidor.** Se descartó un estado «programar cuando estén»: habría que revisar horas vencidas, cuentas desconectadas y cancelaciones desde un job, y publicaría algo que el creator no vio terminado. Si el drawer se cierra, las imágenes siguen en el worker (ADR-008) y nadie programa.
+- **«Publicar con las que hay» es una acción aparte:** `POST /cards/slides/drop-empty` con las cards del lote y los ids de los slides que el diálogo enseñó. Quita los de todas en una transacción, o ninguno: 409 si en alguna ya no son los vacíos (otra pestaña generó uno) o si tiene un trabajo corriendo. La hora se revisa antes, para no quitar slides de algo que no se va a poder programar.
+- **Sin dobles.** `schedule` acepta una card ya programada, porque así se reprograma: el servidor no frenaría un segundo envío. El drawer toma un candado de punta a punta y, antes de programar solo, revisa que cada card siga en borrador o fallida.
+
+**Límites conocidos**
+
+- Quitar los slides y programar son dos pasos. Si el proveedor rechaza la programación, los slides vacíos ya se quitaron, con sus descripciones. El diálogo lo avisó antes, y juntarlos cambiaría el contrato de `schedule`.

@@ -54,8 +54,8 @@ export function effectiveImageJob(job: CardImageJob | null, now: number): CardIm
 
 /**
  * F10.6: los slides (1-based) de un carrusel que todavía no tienen imagen.
- * Un carrusel a medias no se programa (la API lo rechaza); el drawer lo dice
- * antes del click.
+ * Un carrusel a medias no se programa (la API lo rechaza): al programar, el
+ * drawer pregunta si se generan o se quitan (missing-plan.ts).
  */
 export function missingSlides(content: CardContent): number[] {
   if (content.archetype === "video_script" || !content.slides) return [];
@@ -68,19 +68,22 @@ export function missingSlides(content: CardContent): number[] {
  * prompt o no); en una imagen suelta, la que trae `imagePrompt` y no se ha
  * generado. `null` si no le falta ninguna.
  *
+ * `draftPrompt`: la descripción que el creator escribió en el editor y todavía
+ * no está en la card (image-draft-store.ts). También es una imagen que espera.
+ *
  * No dice CÓMO se va a llenar (generada, subida, traída de Biblioteca): eso
  * lo decide quien la muestra.
  */
 export type MissingImages =
   { kind: "carousel"; slides: number[]; total: number } | { kind: "single" };
 
-export function missingImages(content: CardContent): MissingImages | null {
+export function missingImages(content: CardContent, draftPrompt?: string): MissingImages | null {
   if (content.archetype === "video_script") return null;
   if (content.slides) {
     const slides = missingSlides(content);
     return slides.length > 0 ? { kind: "carousel", slides, total: content.slides.length } : null;
   }
-  const described = (content.imagePrompt?.trim() ?? "").length > 0;
+  const described = [content.imagePrompt, draftPrompt].some((prompt) => prompt?.trim());
   return described && content.assetIds.length === 0 ? { kind: "single" } : null;
 }
 
@@ -105,10 +108,11 @@ export function missingImagesNotice(network: SocialNetwork, missing: MissingImag
         : slides.length === 1
           ? `Falta la imagen del slide ${enumerateSlides(slides)}.`
           : `Faltan las imágenes de los slides ${enumerateSlides(slides)}.`;
-    return `${which} Genéralas o quita esos slides antes de programar.`;
+    // «Antes de programar» ya no: el drawer las genera o quita esos slides.
+    return `${which} Genéral${slides.length === 1 ? "a" : "as"} ahora o elige qué hacer al programar.`;
   }
   if (network === "instagram") {
-    return "Esta publicación va con imagen y falta generarla: Instagram la necesita para programar.";
+    return "Esta publicación va con imagen y falta generarla. Instagram la necesita para publicar.";
   }
   return "Esta publicación va con imagen y falta generarla. Sin ella, se publicará solo el texto.";
 }

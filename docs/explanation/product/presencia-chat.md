@@ -440,11 +440,16 @@ El tratamiento depende del arquetipo de la card:
 > Si la card ya describe sus imágenes y no las tiene, el aviso dice eso, y
 > no "sin imagen" (fix del 2026-12-23: un carrusel de Facebook con sus tres
 > prompts decía "se publicará solo el texto"). Un carrusel incompleto dice
-> qué slides faltan y que no se programa así ("Faltan las 3 imágenes del
-> carrusel. Genéralas o quita esos slides antes de programar", con "Ir al
-> carrusel"), y la portada vacía ya no promete solo texto. Una imagen suelta
-> con prompt y sin generar dice "Esta publicación va con imagen y falta
-> generarla", en cualquier red con imagen, con "Ir a la imagen".
+> qué slides faltan ("Faltan las 3 imágenes del carrusel. Genéralas ahora o
+> elige qué hacer al programar"), y la portada vacía ya no promete solo
+> texto. Una imagen suelta con prompt y sin generar dice "Esta publicación
+> va con imagen y falta generarla", en cualquier red con imagen.
+>
+> Desde el 2026-12-24 el aviso las genera ahí mismo, con el precio a la
+> vista ("Generar 2 imágenes · 4.7%"), y deja "Ir al carrusel" o "Ir a la
+> imagen" al lado para verlas antes. Si algo lo impide (la imagen de
+> referencia ya no está, un slide no dice qué lleva), solo queda ir al
+> editor, que es donde se arregla.
 
 - **Guion-video (TikTok/Reels/Shorts):** esta sección **no
   aplica** (no se genera imagen ni video). En su lugar, el
@@ -494,9 +499,11 @@ sutil de qué se está programando.
 > Con varias redes va una fila compacta por red: miniatura, red,
 > la etiqueta Visual, Guion o Texto, y el texto en dos líneas. Si
 > la imagen se está generando, la miniatura lo dice. Los avisos de
-> Facebook sin imagen y de carrusel incompleto viven en el bloque
-> de su red. El "Editar …" del diseño **no va en V1** (decisión de
-> Jose): el drawer se abre desde la card, que ya es el editor.
+> Facebook sin imagen y de imágenes que faltan viven en el bloque
+> de su red ("Faltan las imágenes de los slides 2 y 3. Al programar
+> eliges qué hacer."). El "Editar …" del diseño **no va en V1**
+> (decisión de Jose): el drawer se abre desde la card, que ya es el
+> editor.
 
 **Sección "¿Cuándo publicar?":**
 Calendario inline (no popup) mostrando el mes actual con
@@ -562,6 +569,66 @@ individual de fecha/hora por cada red.
 - Botón "✓ Programar" (primario, prominente)
 
 Jose elige el horario de 18:00 sugerido. Click en Programar.
+
+#### Programar con imágenes pendientes
+
+> **2026-12-24.** Antes, un carrusel con slides sin imagen apagaba
+> "Programar" y obligaba a salir del drawer, y una imagen suelta
+> descrita y sin generar se publicaba solo con texto, sin
+> preguntar. Ahora el botón siempre está vivo y, si faltan
+> imágenes, pregunta. Nada se genera, se cobra ni se programa sin
+> ese clic.
+
+Primero se resuelven la cuenta, la hora y el choque de horario.
+Después sale **"Faltan N imágenes"**: una fila por red con lo que le
+falta, y tres salidas.
+
+- **Generar y programar · X%.** El porcentaje es de todas las del
+  lote juntas y lo calcula el servidor. El drawer enseña el avance
+  por red, con las miniaturas conforme llegan, y programa solo
+  cuando están todas. Las que ya se estaban generando se esperan y
+  no se cobran otra vez.
+- **Publicar con las que hay.** Dice antes qué pasa con cada red:
+  "Instagram: se quitan los slides 2 y 3", "Facebook: se quita el
+  slide 2 y queda una sola imagen", "LinkedIn: se publica solo el
+  texto". Si a ninguna le queda imagen, el botón dice "Publicar solo
+  el texto". No aparece si Instagram se quedaría sin ninguna (no
+  acepta solo texto), ni mientras haya una en camino.
+- **Cancelar**, que regresa al formulario con todo como estaba.
+
+Solo cuentan las redes que se van a programar: una en "Dejar en
+borrador" no estorba.
+
+**Lo que impide generar se dice antes, no a la mitad.** Si la imagen
+de la que una card toma el estilo ya no está, o un slide no dice qué
+imagen lleva, el diálogo nombra la card, ofrece "Abrir la
+publicación" y no genera ninguna del lote: medio lote generado y
+cobrado para nada es peor que esperar. La referencia perdida también
+se quita ahí mismo ("Quitar la referencia"): un borrador cuyo chat se
+eliminó no tiene dónde abrirse. Lo mismo si la cuota no alcanza para
+todas: sale el aviso de cuota sin haber pedido nada.
+
+**Si algo sale mal a la mitad:**
+
+- Una falla o el generador la rechaza: las demás terminan, no se
+  programa nada, y el drawer dice cuál y ofrece "Reintentar · X%"
+  (solo las que faltan) o publicar con las que hay.
+- La hora elegida ya no alcanza al dar «Generar y programar» o
+  «Reintentar»: no pide ni cobra ninguna, y regresa a elegir otra.
+- La hora elegida ya pasó cuando terminan: no programa, conserva las
+  imágenes y pide otra hora. Lo dice en el pie del drawer, junto al
+  botón, como cualquier otro motivo por el que no se programó.
+- Otra publicación de la misma red quedó a esa hora mientras se
+  generaban: no programa encima, sale el aviso de choque de siempre.
+- Se cierra el drawer: las imágenes siguen y llegan a la card, no se
+  programa nada, y un aviso lo dice ("Tus imágenes se siguen
+  generando. Programa cuando estén.").
+- La publicación se programó o se borró en otra pestaña: no se
+  programa el lote.
+
+**No va:** recordar la elección para la próxima vez, ni programar
+desde el servidor cuando el drawer ya se cerró. Lo segundo publicaría
+algo que el creator no vio.
 
 ### Después de programar: el "wow moment"
 
@@ -1086,7 +1153,8 @@ click en "⛶ Pantalla completa" en una card.
 >   iniciales en vez de foto, **sin métricas inventadas**. Los
 >   avisos van arriba, en contexto: Instagram sin imagen,
 >   Facebook "se publicará solo el texto", imágenes descritas
->   que faltan por generar, texto excedido, cuenta sin conectar.
+>   que faltan por generar (con el botón para generarlas y su
+>   precio), texto excedido, cuenta sin conectar.
 > - **Editar** lleva la imagen (todo lo de F10: generar,
 >   ajustar, versiones de imagen, subir), el texto con el
 >   contador de la red y los hashtags. Todo se guarda solo

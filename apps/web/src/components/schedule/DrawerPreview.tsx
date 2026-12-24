@@ -1,20 +1,16 @@
-import {
-  buildPostText,
-  IMAGE_JOB_STALE_MS,
-  NETWORK_TEXT_LIMITS,
-  type PublicationCardDto,
-} from "@presencia/shared";
+import { buildPostText, NETWORK_TEXT_LIMITS, type PublicationCardDto } from "@presencia/shared";
 import { Thumb } from "../cards/CompactCard.js";
 import { NETWORK_META } from "../cards/NetworkLogos.js";
 import { cardPreviewText } from "../cards/card-text.js";
-import { useEffect, useState } from "react";
 import {
   coverAssetId,
   effectiveImageJob,
   enumerateSlides,
   missingImages,
-  missingSlides,
 } from "../../lib/cards/card-image.js";
+import { isEditableCard } from "../../lib/cards/missing-plan.js";
+import { useStaleTick } from "../../lib/cards/use-stale-tick.js";
+import { imageDraftOf, useImageDraftStore } from "../../stores/image-draft-store.js";
 
 // F12 PR12: la vista previa de lo que se va a programar, arriba del drawer
 // (Chat Part 3.html → DrawerPreviewSingle y DrawerBatchRow). Cambia por
@@ -60,27 +56,6 @@ export function DrawerPreview({ cards }: { cards: PublicationCardDto[] }) {
       ))}
     </div>
   );
-}
-
-/**
- * Un trabajo "generando" cuyo worker murió no manda ningún evento: se da por
- * fallido al cumplirse IMAGE_JOB_STALE_MS (`effectiveImageJob`). Este timer
- * vuelve a pintar a esa hora para que la miniatura deje de girar, igual que
- * la card del chat (`useCardController`).
- */
-function useStaleTick(cards: PublicationCardDto[]): number {
-  const [now, setNow] = useState(() => Date.now());
-  const due = cards
-    .map((card) => card.imageJob)
-    .filter((job) => job?.status === "generating")
-    .map((job) => Date.parse(job!.startedAt) + IMAGE_JOB_STALE_MS)
-    .reduce((min, t) => Math.min(min, t), Infinity);
-  useEffect(() => {
-    if (!Number.isFinite(due)) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(due - Date.now(), 0) + 500);
-    return () => clearTimeout(timer);
-  }, [due]);
-  return Math.max(now, Date.now());
 }
 
 /**
@@ -153,7 +128,7 @@ function PreviewSingle({ card, now }: { card: PublicationCardDto; now: number })
             <p className="line-clamp-2 text-xs leading-normal text-fg">{text}</p>
           </div>
         </div>
-        <Warnings card={card} />
+        <Warnings card={card} now={now} />
       </div>
     );
   }
@@ -181,7 +156,7 @@ function PreviewSingle({ card, now }: { card: PublicationCardDto; now: number })
         </div>
         {showThumb && <Thumb {...thumb} size={48} />}
       </div>
-      <Warnings card={card} />
+      <Warnings card={card} now={now} />
     </div>
   );
 }
@@ -209,40 +184,40 @@ function PreviewBatchRow({ card, now }: { card: PublicationCardDto; now: number 
           </p>
         </div>
       </div>
-      <Warnings card={card} />
+      <Warnings card={card} now={now} />
     </div>
   );
 }
 
-/** Lo que conviene saber antes de programar, dicho aquí y no descubierto después. */
-function Warnings({ card }: { card: PublicationCardDto }) {
-  const missing = missingSlides(card.content);
-  // Una imagen suelta que la card describe y no tiene: falta generarla, no
-  // "no lleva imagen".
-  const undrawn = missingImages(card.content)?.kind === "single";
-  return (
-    <>
-      {undrawn && (
-        <p className="mt-1.5 text-[11px] text-warning">
-          {card.network === "instagram"
-            ? "Falta generar la imagen: Instagram la necesita para programar."
-            : "Falta generar la imagen: sin ella, se publicará solo el texto."}
-        </p>
-      )}
-      {/* Facebook sin imagen no falla: publica solo el texto (ticket de F10). */}
-      {card.network === "facebook" &&
-        card.content.assetIds.length === 0 &&
-        missing.length === 0 &&
-        !undrawn && (
-          <p className="mt-1.5 text-[11px] text-warning">Sin imagen: se publicará solo el texto.</p>
-        )}
-      {/* F10.6: un carrusel a medias no se programa; se dice qué falta antes del clic. */}
-      {missing.length > 0 && (
-        <p role="alert" className="mt-1.5 text-[11px] text-error">
-          Faltan imágenes en {missing.length === 1 ? "el slide" : "los slides"}{" "}
-          {enumerateSlides(missing)}. Genéralas o súbelas antes de programar.
-        </p>
-      )}
-    </>
-  );
+/**
+ * Lo que conviene saber antes de programar, dicho aquí y no descubierto después.
+ * Nada de esto apaga el botón: con imágenes pendientes, al programar se elige
+ * entre generarlas o publicar con las que hay (2026-12-24).
+ */
+function Warnings({ card, now }: { card: PublicationCardDto; now: number }) {
+  const drafts = useImageDraftStore((s) => s.byCard);
+  const missing = missingImages(card.content, imageDraftOf(drafts, card).prompt);
+  // Una ya programada no se puede cambiar: al reprogramar no se pregunta nada, y
+  // la que se programó sin su imagen se publica así.
+  if (missing && isEditableCard(card)) {
+    // La miniatura ya gira; el aviso no puede decir que falta pedirla.
+    if (effectiveImageJob(card.imageJob, now)?.status === "generating") return null;
+    return (
+      <p role="status" className="mt-1.5 text-[11px] text-warning-fg">
+        {missing.kind === "single"
+          ? "Falta generar la imagen."
+          : missing.slides.length === 1
+            ? `Falta la imagen del slide ${enumerateSlides(missing.slides)}.`
+            : `Faltan las imágenes de los slides ${enumerateSlides(missing.slides)}.`}{" "}
+        Al programar eliges qué hacer.
+      </p>
+    );
+  }
+  // Facebook sin imagen no falla: publica solo el texto (ticket de F10).
+  if (missing || (card.network === "facebook" && card.content.assetIds.length === 0)) {
+    return (
+      <p className="mt-1.5 text-[11px] text-warning-fg">Sin imagen: se publicará solo el texto.</p>
+    );
+  }
+  return null;
 }

@@ -48,7 +48,14 @@ import {
 import { cuotaAgotadaDe } from "../cuota-agotada.js";
 import { useImagesConfig } from "../use-images-config.js";
 import { effectiveImageJob, imageFileProblem } from "./card-image.js";
+import { describedEmptySlides, missingImageRequest, requestedImages } from "./generate-request.js";
+import { planMissing } from "./missing-plan.js";
 import { useCard, useCardsStore, useChatCards } from "../../stores/cards-store.js";
+import {
+  imageDraftOf,
+  useImageDraftStore,
+  type ImageDraft,
+} from "../../stores/image-draft-store.js";
 import { useScheduleDrawerStore } from "../../stores/schedule-drawer-store.js";
 import { useToastStore } from "../../stores/toast-store.js";
 import { slideLabel } from "./slide-label.js";
@@ -140,6 +147,13 @@ export interface CardController {
   media: CardMediaActions | undefined;
   /** F10.6: solo en una card editable que ya es carrusel. */
   carousel: CarouselActions | undefined;
+  /**
+   * 2026-12-24: generar de un clic lo que le falta a la card, sea carrusel o
+   * imagen suelta, con su precio. Undefined si no le falta nada, si algo lo
+   * impide (la referencia ya no está, un slide no dice qué lleva) o si el
+   * precio no ha llegado: entonces el aviso solo lleva al editor.
+   */
+  fillMissing: { count: number; percent: number; busy: boolean; run: () => void } | undefined;
   /** F10.6: convierte la imagen suelta en carrusel (agrega el segundo slide). */
   startCarousel: (() => Promise<boolean>) | undefined;
   busy: boolean;
@@ -175,10 +189,17 @@ export function useCardController(
   const [requestingImage, setRequestingImage] = useState(false);
   const [changingSlides, setChangingSlides] = useState(false);
   const [savingReference, setSavingReference] = useState(false);
+  // Lo que ya eligió en el editor sin generar todavía. Fuera del componente
+  // porque el drawer de programación también genera, y al abrirse desmonta este
+  // panel (image-draft-store.ts).
+  const drafts = useImageDraftStore((s) => s.byCard);
+  const setDraft = useImageDraftStore((s) => s.set);
+  const clearDraftStyle = useImageDraftStore((s) => s.clearStyle);
+  const draft: ImageDraft = card ? imageDraftOf(drafts, card) : {};
   // El estilo que eligió para el carrusel; null = el de arranque (el del
   // último trabajo, o el de su voz). Antes cada slide tenía el suyo y
   // "Generar las que faltan" no veía ninguno (bug del recorrido de F10.6).
-  const [carouselStyle, setCarouselStyle] = useState<ImageStyle | null>(null);
+  const carouselStyle = draft.style ?? null;
   const [cuota, setCuota] = useState<QuotaStatusDto | null>(null);
 
   // Un trabajo "generando" que no termina (el worker murió a la mitad) no
@@ -497,6 +518,7 @@ export function useCardController(
                 versions,
                 updateAlt: (assetId, alt) => handleUpdateAlt(assetId, alt),
                 reference: referenceControlOf(card),
+                draft: { value: draft, set: (patch) => setDraft(card, patch) },
               }
             : undefined,
         }
@@ -541,9 +563,10 @@ export function useCardController(
 
   /** El chip del carrusel. Su imagen de referencia manda, así que se quita primero. */
   function chooseCarouselStyle(style: ImageStyle) {
-    if (!referenceControl?.current) return setCarouselStyle(style);
+    if (!card) return;
+    if (!referenceControl?.current) return setDraft(card, { style });
     void referenceControl.remove().then((ok) => {
-      if (ok) setCarouselStyle(style);
+      if (ok) setDraft(card, { style });
     });
   }
 
@@ -565,6 +588,9 @@ export function useCardController(
         base && imagesConfig
           ? {
               ...base,
+              // Un slide guarda su descripción en la card, y el estilo es el de
+              // la barra del carrusel.
+              draft: undefined,
               // El trabajo de la card solo es "de este slide" si lo está llenando.
               // PR C: cómo terminó un «Aplicar a todo» lo dice la barra del
               // carrusel, no cada slide (que conserva su imagen si falló).
@@ -605,9 +631,7 @@ export function useCardController(
     };
   }
 
-  const missing = slides
-    ? slides.filter((slide) => !slide.assetId && (slide.imagePrompt?.trim().length ?? 0) >= 3)
-    : [];
+  const missing = slides ? describedEmptySlides(slides) : [];
   // F10.7: una imagen por slide, también la portada. El precio del lote lo
   // calcula el servidor redondeando una vez (n × 2.3 daría 6.9% por 7.0%);
   // una pestaña con el config de antes del deploy cae a multiplicar.
@@ -654,7 +678,7 @@ export function useCardController(
       .then((dto) => {
         applyCards(dto);
         // El chip ya es el del trabajo: el botón de aplicar se va.
-        setCarouselStyle(null);
+        clearDraftStyle(card.id);
       })
       .catch((err: unknown) => {
         const agotada = cuotaAgotadaDe(err);
@@ -695,6 +719,25 @@ export function useCardController(
         }
       : undefined;
 
+  // Lo mismo que pide «Generar y programar» del drawer (generate-request.ts).
+  // El estilo es el del chip, que se ve al lado del botón.
+  const chosen: ImageDraft = { ...draft, ...(lastStyle ? { style: lastStyle } : {}) };
+  const gaps =
+    card && canImage ? planMissing([card], Math.max(now, Date.now()), () => chosen) : null;
+  const request = gaps && !gaps.waiting ? (gaps.items[0]?.request ?? null) : null;
+  const requested = requestedImages(request);
+  const requestedPercent = percentOf(requested);
+  const fillMissing =
+    card && request && requestedPercent !== null
+      ? {
+          count: requested,
+          percent: requestedPercent,
+          // Mientras se guarda otra referencia, no se sabe con cuál saldrían.
+          busy: requestingImage || savingReference || changingSlides || uploading,
+          run: () => void handleGenerate(card.id, request),
+        }
+      : undefined;
+
   const carousel: CarouselActions | undefined =
     card && canImage && slides && content
       ? {
@@ -721,13 +764,8 @@ export function useCardController(
               setCardSlidesAspect(card.id, aspect),
             ),
           generateMissing: () => {
-            if (missing.length === 0) return;
-            void handleGenerate(card.id, {
-              generator: 1,
-              aspectRatio: carouselAspect(content, card.network),
-              ...(lastStyle ? { style: lastStyle } : {}),
-              slideIds: missing.map((slide) => slide.id),
-            });
+            const body = missingImageRequest(card, chosen);
+            if (body) void handleGenerate(card.id, body);
           },
           missingPercent,
           missingCount: missing.length,
@@ -792,6 +830,7 @@ export function useCardController(
     imageJob,
     media,
     carousel,
+    fillMissing,
     startCarousel,
     busy,
     openSchedule,

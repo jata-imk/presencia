@@ -12,13 +12,13 @@ import {
   IMAGE_JOB_STALE_MS,
   NETWORK_LABELS,
   NETWORK_MAX_IMAGES,
+  NETWORKS_REQUIRING_MEDIA,
   type CardContent,
   type CardImageJob,
   type PublicationCardDto,
   type ScheduleCardBody,
   type ScheduleGroupBody,
   type ScheduleGroupResultItem,
-  type SocialNetwork,
 } from "@presencia/shared";
 import { randomUUID } from "node:crypto";
 import { isMissingObject } from "../assets/asset-storage.js";
@@ -111,12 +111,6 @@ const SCHEDULABLE_STATUSES: ReadonlySet<CardRow["status"]> = new Set([
   "draft",
   "scheduled",
   "failed",
-]);
-
-const NETWORKS_REQUIRING_MEDIA: ReadonlySet<SocialNetwork> = new Set([
-  "instagram",
-  "tiktok",
-  "youtube",
 ]);
 
 @Injectable()

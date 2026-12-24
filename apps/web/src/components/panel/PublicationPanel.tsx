@@ -69,6 +69,8 @@ export function PublicationPanel({
   // (el "Abrir en el chat" del Calendario, handoffChatId): ese desmontaje no
   // reinicia. La marca se consume en el tick siguiente al montaje, DESPUÉS del
   // desmontaje-remontaje que StrictMode hace en dev, que si no la borraba.
+  // Tampoco si las pestañas ya son de otro chat: «Abrir la publicación» del
+  // drawer de programar las prepara estando en este y navega a aquel.
   useEffect(() => {
     const consume = setTimeout(() => {
       const panel = usePublicationPanelStore.getState();
@@ -76,7 +78,8 @@ export function PublicationPanel({
     }, 0);
     return () => {
       clearTimeout(consume);
-      if (usePublicationPanelStore.getState().handoffChatId !== chatId) reset();
+      const panel = usePublicationPanelStore.getState();
+      if (panel.chatId === chatId && panel.handoffChatId !== chatId) reset();
     };
   }, [chatId, reset]);
 

@@ -36,9 +36,29 @@ export const CarruselSinGenerar: Story = {
   name: "Carrusel sin generar",
   args: {
     Icon: ImageIcon,
-    children:
-      "Faltan las 3 imágenes del carrusel. Genéralas o quita esos slides antes de programar.",
+    children: "Faltan las 3 imágenes del carrusel. Genéralas ahora o elige qué hacer al programar.",
     action: { label: "Ir al carrusel", onClick: fn() },
+  },
+};
+
+// 2026-12-24: el mismo aviso con el precio de generarlas desde ahí. El primero
+// se queda para cuando algo lo impide (un slide sin descripción).
+export const CarruselConPrecio: Story = {
+  name: "Carrusel sin generar, con precio",
+  args: {
+    Icon: ImageIcon,
+    children:
+      "Faltan las imágenes de los slides 2 y 3. Genéralas ahora o elige qué hacer al programar.",
+    action: { label: "Generar 2 imágenes · 4.7%", onClick: fn() },
+    secondary: { label: "Ir al carrusel", onClick: fn() },
+  },
+};
+
+export const CarruselPidiendo: Story = {
+  name: "Carrusel sin generar, pidiéndolas",
+  args: {
+    ...CarruselConPrecio.args,
+    action: { label: "Generar 2 imágenes · 4.7%", onClick: fn(), disabled: true },
   },
 };
 

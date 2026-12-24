@@ -4,6 +4,7 @@ import {
   CARD_ARCHETYPE_TOOLS,
   FIRST_SLIDE_ID,
   cardContentSchema,
+  keepFilledSlides,
   mediaOf,
   placeImage,
   removeImages,
@@ -28,6 +29,17 @@ const SINGLE: CardContent = {
 };
 
 describe("carrusel", () => {
+  it("«con las que hay»: quedan los slides con imagen, o la portada si no hay ninguna", () => {
+    const [a, b, c] = [
+      { id: randomUUID(), imagePrompt: "uno" },
+      { id: randomUUID(), assetId: randomUUID() },
+      { id: randomUUID(), assetId: randomUUID() },
+    ];
+    expect(keepFilledSlides([a, b, c])).toEqual([b, c]);
+    expect(keepFilledSlides([a, b])).toEqual([b]);
+    expect(keepFilledSlides([a, { id: randomUUID() }])).toEqual([a]);
+  });
+
   it("assetIds es la lista de imágenes de los slides, en orden y sin huecos", () => {
     const [a, b] = [randomUUID(), randomUUID()];
     const content = withSlides(SINGLE, [

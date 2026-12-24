@@ -36,6 +36,17 @@ const ALL_NETWORKS = [
 export const socialNetworkSchema = z.enum(ALL_NETWORKS);
 export type SocialNetwork = z.infer<typeof socialNetworkSchema>;
 
+/**
+ * Las redes que no aceptan una publicación sin imagen ni video: es límite de la
+ * plataforma, no nuestro. La API no deja programar ahí sin media, y el drawer
+ * no ofrece «Publicar con las que hay» si no hay ninguna.
+ */
+export const NETWORKS_REQUIRING_MEDIA: ReadonlySet<SocialNetwork> = new Set([
+  "instagram",
+  "tiktok",
+  "youtube",
+]);
+
 // Contenido por arquetipo. Versión mínima de F0; los campos finos se
 // afinan en F3 cuando las tools de crear borrador cobran vida.
 

@@ -36,6 +36,7 @@ import {
   type GenerateLibraryImageBody,
   type ImageAspectRatio,
   type ImageStyle,
+  type ImageQuoteDto,
   type ImagesConfigDto,
   type LibraryGenerationDto,
   type LibraryGenerationStatus,
@@ -277,6 +278,21 @@ export class ImageGenerationService {
       // El mismo que usa `request` cuando el body no trae estilo. Por chat
       // (F12.7): el de la voz de su carpeta, si tiene una propia.
       defaultStyle: imageStyleDef(voice?.imageStyle as ImageStyle | null).id,
+    };
+  }
+
+  /**
+   * Lo que cuestan `count` imágenes de un golpe y si la cuota alcanza para
+   * todas (2026-12-24, programar un lote con imágenes pendientes). No aparta
+   * nada: el cobro sigue siendo por imagen entregada, y el gate de `startJob`
+   * vuelve a mirar al pedir cada card.
+   */
+  async quote(userId: string, count: number): Promise<ImageQuoteDto> {
+    const { tier } = await this.credits.getQuotaStatusDto(userId);
+    return {
+      count,
+      percent: flatActionsPercentOfQuota(REASON, count, tier),
+      quota: await this.credits.quotaIfShort(userId, quoteFlatAction(REASON) * count),
     };
   }
 

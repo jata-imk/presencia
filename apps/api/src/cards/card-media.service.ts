@@ -14,6 +14,7 @@ import {
   hasSlide,
   IMAGE_ASPECT_OPTIONS,
   IMAGE_JOB_STALE_MS,
+  keepFilledSlides,
   NETWORK_LABELS,
   NETWORK_MAX_IMAGES,
   placeImage,
@@ -24,6 +25,7 @@ import {
   type CardContent,
   type CardImageJob,
   type CardImageVersionDto,
+  type DropEmptySlidesBody,
   type ImageAspectRatio,
   type CarouselSlide,
   type PublicationCardDto,
@@ -507,6 +509,49 @@ export class CardMediaService {
     });
   }
 
+  /**
+   * «Publicar con las que hay» (2026-12-24): quita de una vez los slides sin
+   * imagen de las cards que se van a programar (`keepFilledSlides`). `slideIds`
+   * son los que el creator vio que se quitaban: si en alguna ya no son
+   * exactamente los vacíos (otra pestaña llenó uno, o se agregó otro), no se
+   * quita ninguno de NINGUNA. Van todas en una transacción porque el lote se
+   * programa entero o no se programa: quitar los de una y fallar en otra
+   * borraría descripciones de una publicación que se queda en borrador.
+   */
+  async dropEmptySlides(
+    userId: string,
+    cards: DropEmptySlidesBody["cards"],
+  ): Promise<PublicationCardDto[]> {
+    // Siempre en el mismo orden: dos pestañas con el mismo lote no se bloquean
+    // una a la otra.
+    const ordered = [...cards].sort((a, b) => a.cardId.localeCompare(b.cardId));
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const updated: PublicationCardDto[] = [];
+      for (const { cardId, slideIds } of ordered) {
+        updated.push(
+          await this.changeSlidesIn(tx, cardId, (slides, card) => {
+            const network = NETWORK_LABELS[card.network];
+            if (generating(card)) {
+              throw new ConflictException(
+                `El carrusel de ${network} tiene una imagen generándose. Espera a que termine.`,
+              );
+            }
+            const empty = slides.filter((s) => !s.assetId).map((s) => s.id);
+            const same =
+              empty.length === new Set(slideIds).size && empty.every((id) => slideIds.includes(id));
+            if (slides.length < 2 || !same) {
+              throw new ConflictException(
+                `El carrusel de ${network} cambió. Revísalo antes de programar.`,
+              );
+            }
+            return keepFilledSlides(slides);
+          }),
+        );
+      }
+      return updated;
+    });
+  }
+
   /** El orden nuevo: los mismos slides, todos. El primero es la portada. */
   async reorderSlides(
     userId: string,
@@ -687,22 +732,32 @@ export class CardMediaService {
     /** Solo al volverse carrusel: la proporción con que nace. */
     initialAspect?: ImageAspectRatio,
   ): Promise<PublicationCardDto> {
-    return this.dbService.runWithTenant(userId, async (tx: Tx) => {
-      const card = await this.repo.lockById(tx, cardId);
-      if (!card) throw new NotFoundException("No encontramos esa publicación.");
-      this.assertCanChangeImage(card);
-      const current = card.content as CardContent;
-      const wasCarousel = current.archetype !== "video_script" && Boolean(current.slides);
-      const changed = withSlides(current, change(slidesOf(current), card));
-      const becameCarousel =
-        !wasCarousel && changed.archetype !== "video_script" && Boolean(changed.slides);
-      const content = cardContentSchema.parse(
-        becameCarousel && initialAspect ? { ...changed, slidesAspect: initialAspect } : changed,
-      );
-      const updated = await this.repo.updateContentIfEditable(tx, cardId, content);
-      if (!updated) throw new ConflictException(NOT_EDITABLE_MESSAGE);
-      return toDto(tx, this.repo, updated);
-    });
+    return this.dbService.runWithTenant(userId, (tx) =>
+      this.changeSlidesIn(tx, cardId, change, initialAspect),
+    );
+  }
+
+  /** Lo mismo dentro de una transacción que ya existe, para cambiar varias cards o ninguna. */
+  private async changeSlidesIn(
+    tx: Tx,
+    cardId: string,
+    change: (slides: CarouselSlide[], card: CardRow) => CarouselSlide[],
+    initialAspect?: ImageAspectRatio,
+  ): Promise<PublicationCardDto> {
+    const card = await this.repo.lockById(tx, cardId);
+    if (!card) throw new NotFoundException("No encontramos esa publicación.");
+    this.assertCanChangeImage(card);
+    const current = card.content as CardContent;
+    const wasCarousel = current.archetype !== "video_script" && Boolean(current.slides);
+    const changed = withSlides(current, change(slidesOf(current), card));
+    const becameCarousel =
+      !wasCarousel && changed.archetype !== "video_script" && Boolean(changed.slides);
+    const content = cardContentSchema.parse(
+      becameCarousel && initialAspect ? { ...changed, slidesAspect: initialAspect } : changed,
+    );
+    const updated = await this.repo.updateContentIfEditable(tx, cardId, content);
+    if (!updated) throw new ConflictException(NOT_EDITABLE_MESSAGE);
+    return toDto(tx, this.repo, updated);
   }
 
   /**

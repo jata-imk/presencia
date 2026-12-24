@@ -75,11 +75,14 @@ export function Notice({
   Icon,
   children,
   action,
+  secondary,
 }: {
   kind: "info" | "error";
   Icon: LucideIcon;
   children: ReactNode;
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void; disabled?: boolean };
+  /** Otra salida, con menos peso: junto a «Generar», ir a verlas primero. */
+  secondary?: { label: string; onClick: () => void };
 }) {
   return (
     <div
@@ -96,14 +99,24 @@ export function Notice({
       <div className="flex-1">
         {children}
         {action && (
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <button
               type="button"
               onClick={action.onClick}
-              className="inline-flex h-7 items-center rounded-md bg-card px-2.5 font-display text-xs font-semibold text-fg shadow-xs hover:bg-surface"
+              disabled={action.disabled}
+              className="inline-flex h-7 items-center rounded-md bg-card px-2.5 font-display text-xs font-semibold text-fg shadow-xs hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
             >
               {action.label}
             </button>
+            {secondary && (
+              <button
+                type="button"
+                onClick={secondary.onClick}
+                className="inline-flex h-7 items-center font-display text-xs font-semibold text-fg-secondary underline-offset-2 hover:text-fg hover:underline"
+              >
+                {secondary.label}
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -35,13 +35,19 @@ export function QuotaExhaustedContent({
   quota: QuotaStatusDto;
   onDismiss: () => void;
 }) {
+  // Un lote de imágenes puede no caber aunque quede cuota (2026-12-24): ahí
+  // «se te acabó» y «0 publicaciones» serían mentira.
+  const left = quota.state === "exhausted" ? 0 : quota.publicationsRemaining;
   return (
     <div className="text-center">
       <h2 id="quota-exhausted-title" className="text-lg font-bold text-fg">
-        Se te acabó la cuota de este mes
+        {left > 0
+          ? "No te alcanza la cuota de este mes para esto"
+          : "Se te acabó la cuota de este mes"}
       </h2>
       <p className="mt-2 text-sm text-fg-secondary">
-        Te alcanza para 0 publicaciones más. Renueva el {formatShortDate(quota.renewsAt)}.
+        Te alcanza para {left} {left === 1 ? "publicación" : "publicaciones"} más. Renueva el{" "}
+        {formatShortDate(quota.renewsAt)}.
       </p>
       <div className="mt-5 flex flex-col gap-2">
         <Link

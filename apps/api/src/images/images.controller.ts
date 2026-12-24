@@ -16,8 +16,10 @@ import {
   generateCardImageBodySchema,
   generateChatImageBodySchema,
   generateLibraryImageBodySchema,
+  imageQuoteQuerySchema,
   type ChatImageGenerationsDto,
   type CurrentLibraryGenerationDto,
+  type ImageQuoteDto,
   type ImagesConfigDto,
   type LibraryGenerationDto,
   type PublicationCardDto,
@@ -51,6 +53,17 @@ export class ImagesController {
     const parsed = chatIdParamSchema.safeParse({ id: chatId });
     if (!parsed.success) throw new BadRequestException("El id del chat no es válido.");
     return this.service.config(user.id, parsed.data.id);
+  }
+
+  /**
+   * El precio de N imágenes juntas, aunque sean de varias cards, y si la cuota
+   * alcanza para todas: lo que anuncia «Generar y programar».
+   */
+  @Get("images/quote")
+  quote(@CurrentUser() user: SessionUser, @Query() query: unknown): Promise<ImageQuoteDto> {
+    const parsed = imageQuoteQuerySchema.safeParse(query);
+    if (!parsed.success) throw new BadRequestException("La cantidad de imágenes no es válida.");
+    return this.service.quote(user.id, parsed.data.count);
   }
 
   /** "Generar imagen": encola y devuelve la card en "generando". */
