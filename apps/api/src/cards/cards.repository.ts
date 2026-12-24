@@ -16,13 +16,16 @@ import {
 } from "drizzle-orm";
 import {
   IMAGE_JOB_STALE_MS,
+  imageStyleSchema,
   type CardContent,
   type CardImageJob,
   type CardStatus,
+  type ImageStyle,
   type SocialNetwork,
 } from "@presencia/shared";
-import { chats, folders, publicationCards } from "../db/schema.js";
+import { assets, chats, folders, imageGenerations, publicationCards } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
+import { uuidOrNull } from "../db/uuid-or-null.js";
 import { CARD_CHANGED_CHANNEL, encodeCardChanged } from "../realtime/card-events.js";
 
 // Todo acceso a publication_cards vive aquí (patrón de ChatRepository).
@@ -263,6 +266,28 @@ export class CardsRepository {
   async findById(tx: Tx, id: string): Promise<CardRow | undefined> {
     const [row] = await tx.select().from(publicationCards).where(eq(publicationCards.id, id));
     return row;
+  }
+
+  /**
+   * El estilo con que se hizo cada una de estas imágenes, de la generación que
+   * la dibujó. Un recorte del carrusel no tiene la suya: cuenta la de la imagen
+   * de la que salió. No aparecen las subidas, las que no guardaron estilo ni
+   * las de un estilo que ya no está en el catálogo.
+   */
+  async assetStyles(tx: Tx, assetIds: readonly string[]): Promise<Record<string, ImageStyle>> {
+    if (assetIds.length === 0) return {};
+    const drawn = sql`coalesce(${uuidOrNull(sql`${assets.metadata} ->> 'croppedFrom'`)}, ${assets.id})`;
+    const rows = await tx
+      .select({ id: assets.id, style: imageGenerations.style })
+      .from(assets)
+      .innerJoin(imageGenerations, eq(imageGenerations.assetId, drawn))
+      .where(and(inArray(assets.id, [...new Set(assetIds)]), isNotNull(imageGenerations.style)));
+    return Object.fromEntries(
+      rows.flatMap((row) => {
+        const style = imageStyleSchema.safeParse(row.style);
+        return style.success ? [[row.id, style.data]] : [];
+      }),
+    );
   }
 
   /**

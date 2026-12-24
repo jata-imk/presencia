@@ -36,6 +36,7 @@ function row(overrides: Partial<ImageGenerationRow> = {}): ImageGenerationRow {
     chosenAt: null,
     referenceUse: null,
     referenceAttachmentId: null,
+    styleReferenceAssetIds: [],
     ...overrides,
   };
 }

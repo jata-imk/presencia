@@ -786,10 +786,19 @@ export const imageGenerations = pgTable(
     // devuelve la tool). Es la llave del bloque del chat: el bloque busca sus
     // generaciones por ella, y reintentar es otra fila con la misma.
     requestId: uuid("request_id"),
-    // F12 PR10: el estilo con que se pidió (id de IMAGE_STYLES). En una card
-    // también vive en su `image_job`; la suelta no tiene dónde más guardarlo.
-    // Null en las ediciones y en filas de antes.
+    // F12 PR10: el estilo en que quedó dibujada (id de IMAGE_STYLES). El
+    // `image_job` de una card solo guarda el del último trabajo; esto dice el de
+    // cada imagen, y con eso un slide encuentra a los de su mismo estilo
+    // (`style_reference_asset_ids`). Un ajuste hereda el de su imagen de
+    // partida. Null en una foto subida que se ajusta, en un ajuste que cambia la
+    // técnica, en las que parten de una imagen del chat y en filas de antes que
+    // la 0084 no pudo reconocer.
     style: text("style"),
+    // Las otras imágenes del carrusel que van como referencia de estilo, la
+    // portada primero (shared `styleReferencesFor`). Se guardan al pedir: son
+    // las que el creator vio antes del clic. Sin FK, un arreglo no puede
+    // tenerla: si una se borró, el worker se la salta, y no impiden borrarla.
+    styleReferenceAssetIds: uuid("style_reference_asset_ids").array().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     settledAt: timestamp("settled_at", { withTimezone: true }),
     // Post-F12 PR3: la última vez que el creator eligió esta versión en la

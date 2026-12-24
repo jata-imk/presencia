@@ -130,7 +130,7 @@ export class CardContentService {
     // sin pasar por aquí.
     if (sameText(textOf(next), textOf(current))) {
       return {
-        card: toDto(card),
+        card: await toDto(tx, this.cards, card),
         version: latest ? toVersionDto(latest) : originalVersion(card),
         changed: false,
       };
@@ -166,7 +166,11 @@ export class CardContentService {
           restoredFrom: options.restoredFrom ?? null,
           editSessionId: options.editSessionId ?? null,
         });
-    return { card: toDto(updated), version: toVersionDto(version), changed: true };
+    return {
+      card: await toDto(tx, this.cards, updated),
+      version: toVersionDto(version),
+      changed: true,
+    };
   }
 
   /** La card, bloqueada, si todavía se puede editar. */

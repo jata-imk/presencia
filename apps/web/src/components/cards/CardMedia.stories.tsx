@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router";
 import { fn, userEvent, within } from "storybook/test";
 import { IMAGEN_DEMO, IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
-import { SelectedImage, type CardImageGeneration } from "./CardMedia.js";
+import { EmptyImageState, SelectedImage, type CardImageGeneration } from "./CardMedia.js";
 
 // La imagen elegida de una card con lo de alrededor (F10): ajustar, regenerar
 // y el texto alternativo, que desde el pulido post-F12.7 se lee en 3 líneas con
@@ -88,6 +88,39 @@ export const AltEditando: Story = {
 export const AltSinEscribir: Story = {
   name: "Texto alternativo sin escribir",
   args: { media: media(null) },
+};
+
+const REFERENCIAS = [
+  { assetId: "a1b2c3d4-0001-4a00-8000-000000000001", label: "Portada" },
+  { assetId: "a1b2c3d4-0003-4a00-8000-000000000003", label: "Slide 3" },
+];
+
+const enCarrusel = {
+  ...media(PROMPT),
+  generation: {
+    ...generation(PROMPT),
+    aspectOptions: ["4:5" as const],
+    styleControl: { value: "foto" as const, onChange: fn() },
+    styleReferences: REFERENCIAS,
+  },
+};
+
+/** En un carrusel, regenerar un slide toma el estilo de los otros: se ven antes del clic. */
+export const RegenerarConReferencias: Story = {
+  name: "Slide del carrusel · regenerar con referencias",
+  args: { media: enCarrusel },
+};
+
+/** Un slide sin imagen, con las referencias que llevará al generarlo. */
+export const SlideVacioConReferencias: Story = {
+  name: "Slide vacío · generar con referencias",
+  render: () => (
+    <EmptyImageState
+      note="Este slide todavía no tiene imagen."
+      prompt="El cierre: la fila de gente frente al puesto"
+      media={enCarrusel}
+    />
+  ),
 };
 
 /** Sin prompt no se regenera: la sección de acciones se llama "Imagen". */

@@ -154,7 +154,7 @@ async function main() {
       result = await provider.generate({
         prompt,
         aspectRatio: "4:5",
-        ...(reference ? { reference } : {}),
+        ...(reference ? { references: [reference] } : {}),
       });
     } catch (error) {
       const mensaje = error instanceof Error ? error.message : String(error);

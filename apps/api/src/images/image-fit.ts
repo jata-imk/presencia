@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import type { ImageAspectRatio } from "@presencia/shared";
+import type { ReferenceImage } from "./image-provider.js";
 
 // Dejar la imagen en la proporción que se pidió (F10, ADR-025).
 //
@@ -34,6 +35,30 @@ export async function fitToAspect(data: Uint8Array, aspect: ImageAspectRatio): P
     .extract({ left, top, width: cropWidth, height: cropHeight })
     .toBuffer();
   return new Uint8Array(cropped);
+}
+
+/** El lado mayor de una referencia de estilo: 768 px bastan para ver paleta, trazo y luz. */
+const STYLE_REFERENCE_MAX_PX = 768;
+
+/**
+ * Una imagen del carrusel, lista para ir como referencia de estilo. Reducida
+ * por dos razones: los generadores cobran la entrada por tamaño, y un carrusel
+ * de 10 dibuja todos sus slides a la vez, cada uno con hasta 3 referencias de
+ * ~3 MB (unos 80 MB subiendo juntos). En una edición no se usa: ahí la imagen de
+ * partida se conserva, y su detalle importa.
+ */
+export async function shrinkReference(data: Uint8Array): Promise<ReferenceImage> {
+  const small = await sharp(data)
+    .rotate()
+    .resize({
+      width: STYLE_REFERENCE_MAX_PX,
+      height: STYLE_REFERENCE_MAX_PX,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  return { data: new Uint8Array(small), mediaType: "image/jpeg" };
 }
 
 /** Si unas medidas ya están en la proporción (con la misma tolerancia que el recorte). */

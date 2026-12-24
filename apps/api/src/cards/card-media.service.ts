@@ -177,7 +177,7 @@ export class CardMediaService {
         imageJob: "clearUnlessRunning",
       });
       if (!updated) throw new ConflictException(NOT_EDITABLE_MESSAGE);
-      return toDto(updated);
+      return toDto(tx, this.repo, updated);
     });
   }
 
@@ -335,7 +335,7 @@ export class CardMediaService {
             slideId: targetSlide,
           });
         }
-        return toDto(updated);
+        return toDto(tx, this.repo, updated);
       });
     } catch (error) {
       // El recorte que se subió y no entró: sus bytes se van, como los de un
@@ -381,7 +381,7 @@ export class CardMediaService {
         imageJob: "supersedeStale",
       });
       if (!updated) throw new ConflictException(NOT_EDITABLE_MESSAGE);
-      return toDto(updated);
+      return toDto(tx, this.repo, updated);
     });
   }
 
@@ -668,7 +668,7 @@ export class CardMediaService {
         if (shown.has(id))
           await this.assets.notePick(tx, { userId, cardId, assetId: id, slideId: slide });
       }
-      return toDto(updated);
+      return toDto(tx, this.repo, updated);
     });
     await this.assets.deleteObjects(orphanKeys);
     return dto;
@@ -699,7 +699,7 @@ export class CardMediaService {
       );
       const updated = await this.repo.updateContentIfEditable(tx, cardId, content);
       if (!updated) throw new ConflictException(NOT_EDITABLE_MESSAGE);
-      return toDto(updated);
+      return toDto(tx, this.repo, updated);
     });
   }
 

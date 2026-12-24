@@ -15,11 +15,14 @@ import {
   IMAGES_PER_GENERATION,
   NETWORK_MAX_IMAGES,
   RESTYLE_CONCURRENCY,
+  assetIdsOfSlides,
   carouselAspect,
+  editChangesStyle,
   FIRST_SLIDE_ID,
   imageStyleDef,
   placeImage,
   proposalImages,
+  styleReferencesFor,
   type ChatProposalImages,
   type CardContent,
   type CarouselSlide,
@@ -60,7 +63,7 @@ import {
 } from "../credits/rate-card.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import { BossService } from "../jobs/boss.service.js";
-import { fitToAspect, nearestAspect } from "./image-fit.js";
+import { fitToAspect, nearestAspect, shrinkReference } from "./image-fit.js";
 import {
   ImageGenerationsRepository,
   type ImageGenerationRow,
@@ -73,6 +76,7 @@ import {
   composeImagePrompt,
   composeInspiredPrompt,
   composeStyleConvertPrompt,
+  withStyleReferences,
 } from "./image-prompt.js";
 import {
   ImageReferenceGoneException,
@@ -278,24 +282,29 @@ export class ImageGenerationService {
       ? carouselAspect(content, card.network)
       : body.aspectRatio;
 
-    const voice = await this.dbService.runWithTenant(userId, (tx) =>
-      this.brandVoice.findForChat(tx, card.chatId),
-    );
+    const slides = slidesIn(content);
+    const { voice, assetStyles } = await this.dbService.runWithTenant(userId, async (tx) => ({
+      voice: await this.brandVoice.findForChat(tx, card.chatId),
+      assetStyles: slides ? await this.cards.assetStyles(tx, assetIdsOfSlides(slides)) : {},
+    }));
     // F10.6: el de esta imagen (chip del composer) o, si no, el de la voz del
     // chat donde nació la card (la de su carpeta o la default, F12.7). Se guarda
     // en el trabajo: el chip arranca en él, así "Regenerar" repite el estilo de
     // la imagen aunque el default haya cambiado.
     const style = body.style ?? imageStyleDef(voice?.imageStyle as ImageStyle | null).id;
-    const slides = slidesIn(content);
 
     let images: RequestedImage[];
     let editedPrompt: string | undefined;
+    // Los slides que ya están en este estilo, para que el nuevo parezca de la
+    // misma serie. Los mismos para todo el lote.
+    let styleReferenceAssetIds: string[] = [];
     if (slides) {
       // F10.6: un carrusel genera por slide, cada uno con SU prompt (se edita
       // con PATCH del slide antes de generar). F10.7: una imagen por slide,
       // también la portada (antes llevaba dos variantes).
       if (!body.slideIds) throw new BadRequestException("Elige qué slides generar.");
       const ids = [...new Set(body.slideIds)];
+      styleReferenceAssetIds = styleReferencesFor(slides, assetStyles, style, ids);
       images = ids.flatMap((id) => {
         const index = slides.findIndex((s) => s.id === id);
         if (index === -1) throw new NotFoundException("Ese slide ya no está en el carrusel.");
@@ -336,6 +345,8 @@ export class ImageGenerationService {
       provider,
       aspectRatio,
       style,
+      drawnStyle: style,
+      styleReferenceAssetIds,
       images,
       slideIds: [...new Set(images.map((i) => i.slideId!))],
       instruction: null,
@@ -373,9 +384,10 @@ export class ImageGenerationService {
     // El padre sale del contenido de la card: que esté puesta basta, nazca
     // donde haya nacido (F12 PR5: una traída de Biblioteca también se ajusta,
     // y la edición nace en esta card con su padre en otra).
-    const parent = await this.dbService.runWithTenant(userId, (tx) =>
-      this.assets.find(tx, parentId),
-    );
+    const { parent, parentStyle } = await this.dbService.runWithTenant(userId, async (tx) => ({
+      parent: await this.assets.find(tx, parentId),
+      parentStyle: (await this.cards.assetStyles(tx, [parentId]))[parentId] ?? null,
+    }));
     if (!parent) {
       throw new NotFoundException("No encontramos la imagen que quieres ajustar.");
     }
@@ -396,6 +408,9 @@ export class ImageGenerationService {
       // del trabajo anterior: sin esto el chip de la card caía al default de
       // la voz y "Regenerar" después de ajustar cambiaba de estilo.
       style: (card.imageJob as CardImageJob | null)?.style,
+      // En su fila va el de la imagen que se ajusta, no el del trabajo: una
+      // portada «más cálida» sigue siendo referencia de su estilo.
+      drawnStyle: editChangesStyle(body.instruction) ? null : parentStyle,
       images: [
         {
           prompt: composeEditPrompt(body.instruction),
@@ -449,6 +464,7 @@ export class ImageGenerationService {
       aspectRatio: carouselAspect(content, card.network),
       // El chip del carrusel queda en el estilo nuevo, como tras «Generar».
       style: body.style,
+      drawnStyle: body.style,
       images: withImage.map((slide) => ({
         prompt,
         description: null,
@@ -957,7 +973,12 @@ export class ImageGenerationService {
       generator: number;
       provider: ImageProvider;
       aspectRatio: ImageAspectRatio;
+      /** El estilo del trabajo: en el que arranca el chip de la card. */
       style: ImageStyle | undefined;
+      /** El estilo en que quedan dibujadas las imágenes; null si no se sabe. */
+      drawnStyle: ImageStyle | null;
+      /** Otras imágenes del carrusel que van como referencia de estilo. */
+      styleReferenceAssetIds?: string[];
       /** Una fila por imagen pedida; se cobra por cada una. */
       images: RequestedImage[];
       slideIds: string[] | undefined;
@@ -1015,18 +1036,23 @@ export class ImageGenerationService {
           instruction: spec.instruction,
           parentAssetId: image.parentAssetId ?? null,
           aspectRatio: spec.aspectRatio,
+          style: spec.drawnStyle,
+          styleReferenceAssetIds: spec.styleReferenceAssetIds ?? [],
         })),
       );
-      return row;
+      return toDto(tx, this.cards, row);
     });
 
     if (!started) {
       // Otro request ganó (doble click) o la card dejó de ser editable
       // entre la lectura y la escritura.
-      const current = await this.dbService.runWithTenant(userId, (tx) =>
-        this.cards.findById(tx, cardId),
-      );
-      if (current && EDITABLE_CARD_STATUSES.includes(current.status)) return toDto(current);
+      const current = await this.dbService.runWithTenant(userId, async (tx) => {
+        const row = await this.cards.findById(tx, cardId);
+        return row && EDITABLE_CARD_STATUSES.includes(row.status)
+          ? toDto(tx, this.cards, row)
+          : null;
+      });
+      if (current) return current;
       throw new ConflictException(NOT_EDITABLE_MESSAGE);
     }
 
@@ -1044,7 +1070,7 @@ export class ImageGenerationService {
         "No pudimos poner tu imagen en cola. Inténtalo en un momento.",
       );
     }
-    return toDto(started);
+    return started;
   }
 
   /**
@@ -1094,6 +1120,11 @@ export class ImageGenerationService {
     // total pasaría del corte de "generando" y las últimas ni se cobrarían ni
     // se verían (renewImageJob).
     const restyle = current.kind === "restyle";
+    // Una vez para todo el lote: todas sus filas llevan las mismas.
+    const styleReferences = await this.loadStyleReferences(
+      userId,
+      pending[0]!.styleReferenceAssetIds,
+    );
     const outcomes = await inPool(
       pending.map((row) => async () => {
         if (restyle) {
@@ -1110,7 +1141,7 @@ export class ImageGenerationService {
             console.warn(`[images] no se pudo renovar el trabajo ${batchId}:`, error);
           }
         }
-        return this.generateOne(userId, row, provider, this.cardTarget(card, row));
+        return this.generateOne(userId, row, provider, this.cardTarget(card, row), styleReferences);
       }),
       restyle ? RESTYLE_CONCURRENCY : pending.length,
     );
@@ -1258,6 +1289,7 @@ export class ImageGenerationService {
     row: ImageGenerationRow,
     provider: ImageProvider | null,
     target: ImageTarget,
+    styleReferences: ReferenceImage[] = [],
   ): Promise<ImageOutcome> {
     const loose = isLooseOrigin(row.origin);
     const settleRow = (result: Parameters<ImageGenerationService["settle"]>[2]) =>
@@ -1287,10 +1319,17 @@ export class ImageGenerationService {
       }
     }
 
+    // La de partida primero: es la que edita el proveedor.
+    const references = [...(reference ? [reference] : []), ...styleReferences];
+
     const arranque = Date.now();
     let result;
     try {
-      result = await provider.generate({ prompt: row.prompt, aspectRatio, reference });
+      result = await provider.generate({
+        prompt: withStyleReferences(row.prompt, styleReferences.length),
+        aspectRatio,
+        ...(references.length > 0 ? { references } : {}),
+      });
     } catch (error) {
       console.error(`[images] ${provider.provider} falló en ${row.id}:`, error);
       await settleRow({ status: "failed", errorMessage: messageOf(error) });
@@ -1426,6 +1465,32 @@ export class ImageGenerationService {
       image: { data: await this.assets.readBytes(parent), mediaType: parent.mimeType },
       alt: (parent.metadata as AssetMetadata).alt,
     };
+  }
+
+  /**
+   * Las referencias de estilo de un lote, reducidas. A diferencia de la imagen
+   * de partida (`loadReference`), sin ellas sí se puede dibujar: la que se borró
+   * o no se pudo leer se salta, y el slide sale con las que haya, o solo con su
+   * texto. Nunca lanza.
+   */
+  private async loadStyleReferences(
+    userId: string,
+    assetIds: readonly string[],
+  ): Promise<ReferenceImage[]> {
+    const loaded = await Promise.all(
+      assetIds.map(async (id) => {
+        try {
+          const asset = await this.dbService.runWithTenant(userId, (tx) =>
+            this.assets.find(tx, id),
+          );
+          return asset ? await shrinkReference(await this.assets.readBytes(asset)) : null;
+        } catch (error) {
+          console.warn(`[images] no se pudo leer la referencia de estilo ${id}:`, error);
+          return null;
+        }
+      }),
+    );
+    return loaded.filter((reference) => reference !== null);
   }
 
   /** El generador N de la lista (1 = el principal); null si no existe. Lo viejo lo traduce generatorOfSlot. */

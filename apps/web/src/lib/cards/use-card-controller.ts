@@ -6,6 +6,7 @@ import {
   IMAGE_JOB_STALE_MS,
   NETWORK_LABELS,
   NETWORK_MAX_IMAGES,
+  styleReferencesFor,
   type CardImageJob,
   type CardImageVersionDto,
   type CarouselSlide,
@@ -16,6 +17,7 @@ import {
   type QuotaStatusDto,
 } from "@presencia/shared";
 import type { CardMediaActions, GenerateInput } from "../../components/cards/CardMedia.js";
+import type { StyleReference } from "../../components/cards/StyleReferences.js";
 import { ApiError } from "../api.js";
 import {
   addCardSlide,
@@ -42,6 +44,7 @@ import { effectiveImageJob, imageFileProblem } from "./card-image.js";
 import { useCard, useCardsStore, useChatCards } from "../../stores/cards-store.js";
 import { useScheduleDrawerStore } from "../../stores/schedule-drawer-store.js";
 import { useToastStore } from "../../stores/toast-store.js";
+import { slideLabel } from "./slide-label.js";
 import { versionsOfSlide } from "./slide-versions.js";
 
 /**
@@ -84,6 +87,8 @@ export interface CarouselActions {
   /** Lo que costaría `generateMissing`, en % del mes; null si no hay nada que generar. */
   missingPercent: number | null;
   missingCount: number;
+  /** Las imágenes de las que `generateMissing` toma el estilo; vacío si ninguna es de ese estilo. */
+  missingReferences: StyleReference[];
   /**
    * Pulido post-F12.7, PR C: pasar las imágenes que ya tiene el carrusel al
    * estilo del chip, conservando cada una. Undefined si no hay imágenes.
@@ -422,6 +427,19 @@ export function useCardController(
   const running = imageJob?.status === "generating" ? imageJob : null;
   const generatingIds = running ? (running.slideIds ?? [FIRST_SLIDE_ID]) : [];
 
+  /**
+   * Las imágenes que la API mandará como referencia al generar estos slides con
+   * el estilo del chip. La misma regla que usa ella, sobre los datos de la card.
+   */
+  function referencesFor(slideIds: string[]): StyleReference[] {
+    // Una card que llegó de una API de antes del deploy no trae `assetStyles`.
+    if (!slides || !card?.assetStyles || !lastStyle) return [];
+    return styleReferencesFor(slides, card.assetStyles, lastStyle, slideIds).map((assetId) => ({
+      assetId,
+      label: slideLabel(slides.findIndex((s) => s.assetId === assetId)),
+    }));
+  }
+
   function slideMedia(slide: CarouselSlide): CardMediaActions | undefined {
     if (!card || !media || !content) return undefined;
     const aspect = carouselAspect(content, card.network);
@@ -449,6 +467,7 @@ export function useCardController(
               versionsLabel: "Versiones de este slide",
               busyElsewhere: Boolean(running) && !generatingIds.includes(slide.id),
               aspectOptions: [aspect],
+              styleReferences: referencesFor([slide.id]),
               generate: async (input) => {
                 // El prompt de un slide vive en la card: se guarda antes de generar.
                 if (input.prompt.trim() !== (slide.imagePrompt ?? "").trim()) {
@@ -590,6 +609,7 @@ export function useCardController(
           },
           missingPercent,
           missingCount: missing.length,
+          missingReferences: referencesFor(missing.map((slide) => slide.id)),
           restyle,
         }
       : undefined;

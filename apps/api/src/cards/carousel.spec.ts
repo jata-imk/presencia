@@ -6,6 +6,7 @@ import {
   placeImage,
   removeImages,
   slidesOf,
+  styleReferencesFor,
   withSlides,
   type CardContent,
 } from "@presencia/shared";
@@ -185,5 +186,37 @@ describe("carrusel", () => {
     });
     expect(one).not.toHaveProperty("slides");
     expect(one).toMatchObject({ imagePrompt: "solo una" });
+  });
+});
+
+describe("styleReferencesFor", () => {
+  const slide = (n: number, assetId?: string) => ({
+    id: `s${String(n)}`,
+    ...(assetId ? { assetId } : {}),
+  });
+  const SLIDES = [slide(1, "a"), slide(2, "b"), slide(3, "c"), slide(4, "d"), slide(5)];
+
+  it("las del mismo estilo, en el orden del carrusel y hasta 3", () => {
+    const styles = { a: "foto", b: "foto", c: "foto", d: "foto" } as const;
+    expect(styleReferencesFor(SLIDES, styles, "foto", ["s5"])).toEqual(["a", "b", "c"]);
+  });
+
+  it("salta las de otro estilo y las que no tienen (una foto subida)", () => {
+    const styles = { a: "ilus", c: "foto", d: "foto" } as const;
+    expect(styleReferencesFor(SLIDES, styles, "foto", ["s5"])).toEqual(["c", "d"]);
+    expect(styleReferencesFor(SLIDES, styles, "neo", ["s5"])).toEqual([]);
+  });
+
+  it("los slides que se piden no cuentan, aunque tengan imagen", () => {
+    const styles = { a: "foto", b: "foto" } as const;
+    expect(styleReferencesFor(SLIDES, styles, "foto", ["s1"])).toEqual(["b"]);
+    expect(styleReferencesFor(SLIDES, styles, "foto", ["s1", "s2"])).toEqual([]);
+  });
+
+  it("la misma imagen en dos slides va una vez", () => {
+    const styles = { a: "foto", b: "foto" } as const;
+    expect(
+      styleReferencesFor([slide(1, "a"), slide(2, "a"), slide(3, "b")], styles, "foto", []),
+    ).toEqual(["a", "b"]);
   });
 });

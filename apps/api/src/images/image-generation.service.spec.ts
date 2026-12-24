@@ -14,6 +14,7 @@ import {
   type CardContent,
   type CardImageJob,
   type ImageReference,
+  type ImageStyle,
 } from "@presencia/shared";
 import { LocalAssetStorage } from "../assets/asset-storage.js";
 import {
@@ -32,7 +33,7 @@ import {
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { BossService } from "../jobs/boss.service.js";
 import { FAKE_BLOCK_MARKER, FakeImageProvider, solidPng } from "./fake-image.provider.js";
-import { fitToAspect, nearestAspect } from "./image-fit.js";
+import { fitToAspect, nearestAspect, shrinkReference } from "./image-fit.js";
 import {
   composeEditPrompt,
   composeImagePrompt,
@@ -43,6 +44,7 @@ import {
   ONLY_REQUESTED_TEXT,
   STYLE_LEAD,
   SUBJECT_SAFE,
+  withStyleReferences,
 } from "./image-prompt.js";
 import type { ImageProviders, ImageRequest, ImageResult } from "./image-provider.js";
 import type {
@@ -579,7 +581,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     await service.run({ userId, cardId, batchId: dto.imageJob!.id });
 
     const last = primary.requests.at(-1)!;
-    expect(last.reference?.mediaType).toBe("image/png");
+    expect(last.references?.[0]?.mediaType).toBe("image/png");
     const final = await card(cardId);
     const job = final.imageJob as CardImageJob;
     expect(job).toMatchObject({ status: "done", kind: "edit", style: "neo" });
@@ -810,7 +812,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
   // Cada test cobra hasta 4 imágenes: con un usuario propio, no le gastan la
   // cuota al del archivo (los tests del chat de abajo terminaban en 402). El
   // ledger no se borra, así que la cuota limpia es un usuario nuevo.
-  describe("aplicar a todo", () => {
+  function withOwnUser(name: string) {
     let sharedUserId: string;
     let sharedChatId: string;
     beforeEach(async () => {
@@ -818,7 +820,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       sharedChatId = chatId;
       const [user] = await dbService.db
         .insert(users)
-        .values({ name: "Aplicar a todo", email: `restyle-${randomUUID()}@test.local` })
+        .values({ name, email: `carousel-${randomUUID()}@test.local` })
         .returning({ id: users.id });
       userId = user!.id;
       chatId = await dbService.runWithTenant(userId, async (tx) => {
@@ -832,6 +834,10 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       chatId = sharedChatId;
       await dbService.db.delete(users).where(eq(users.id, own));
     });
+  }
+
+  describe("aplicar a todo", () => {
+    withOwnUser("Aplicar a todo");
 
     /** Un carrusel de 4 slides: tres con imagen generada y una foto subida (sin generación). */
     async function restyleFixture(service: ServiceType) {
@@ -921,7 +927,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       await service.run({ userId, cardId, batchId: dto.imageJob!.id });
       // Cada pedido lleva su referencia: nada se dibuja de cero.
       expect(primary.requests).toHaveLength(4);
-      expect(primary.requests.every((r) => r.reference)).toBe(true);
+      expect(primary.requests.every((r) => r.references?.length === 1)).toBe(true);
 
       const final = await card(cardId);
       const job = final.imageJob as CardImageJob;
@@ -1087,6 +1093,235 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
           slideIds: [randomUUID()],
         }),
       ).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
+  // ── Referencias del mismo estilo al generar slides (2026-12-23) ──
+
+  describe("referencias de estilo", () => {
+    withOwnUser("Referencias de estilo");
+
+    type Slides = { id: string; imagePrompt?: string; assetId?: string }[];
+    const S5 = randomUUID();
+
+    /**
+     * Tres slides en foto, una foto subida y un quinto sin imagen. Escrito
+     * directo en la base: generarlos con el servicio son decenas de idas, y
+     * aquí solo importa qué estilo guardó cada una.
+     */
+    async function fixture() {
+      const primary = new FakeImageProvider();
+      const service = make({ generators: [primary] });
+      const R = Array.from({ length: 4 }, () => randomUUID());
+      const parents = R.map(() => randomUUID());
+      const data = solidPng(64, 80, [200, 120, 40]);
+      const keyOf = (id: string) => `${userId}/${id}.png`;
+      await Promise.all(parents.map((id) => storage.put(keyOf(id), data)));
+      const cardId = await dbService.runWithTenant(userId, async (tx) => {
+        const [row] = await tx
+          .insert(publicationCards)
+          .values({
+            userId,
+            chatId,
+            network: "instagram",
+            archetype: "visual_first",
+            content: {
+              ...VISUAL,
+              slides: [
+                ...R.map((id, i) => ({ id, imagePrompt: "El puesto", assetId: parents[i]! })),
+                { id: S5, imagePrompt: "El cierre: la fila de gente" },
+              ],
+              assetIds: parents,
+            },
+          })
+          .returning({ id: publicationCards.id });
+        await tx.insert(assets).values(
+          parents.map((id, i) => ({
+            id,
+            userId,
+            cardId: row!.id,
+            chatId,
+            slideId: R[i]!,
+            storageKey: keyOf(id),
+            mimeType: "image/png",
+            sizeBytes: data.byteLength,
+            source: i === 3 ? ("uploaded" as const) : ("generated" as const),
+            metadata: { width: 64, height: 80 },
+          })),
+        );
+        await tx.insert(imageGenerations).values(
+          parents.slice(0, 3).map((assetId, i) => ({
+            userId,
+            cardId: row!.id,
+            batchId: randomUUID(),
+            kind: "generate" as const,
+            providerSlot: "1",
+            provider: "fake",
+            model: "solid-png",
+            prompt: "El puesto",
+            aspectRatio: "4:5",
+            slideId: R[i]!,
+            status: "succeeded" as const,
+            assetId,
+            style: "foto",
+          })),
+        );
+        return row!.id;
+      });
+      return { cardId, R, parents, uploadedId: parents[3]!, primary, service };
+    }
+
+    async function editSlides(cardId: string, change: (slides: Slides) => Slides) {
+      const content = (await card(cardId)).content as CardContent & { slides: Slides };
+      const slides = change(content.slides);
+      await dbService.runWithTenant(userId, (tx) =>
+        tx
+          .update(publicationCards)
+          .set({
+            content: {
+              ...content,
+              slides,
+              assetIds: slides.flatMap((sl) => (sl.assetId ? [sl.assetId] : [])),
+            },
+          })
+          .where(eq(publicationCards.id, cardId)),
+      );
+    }
+
+    const ask = (
+      service: ServiceType,
+      cardId: string,
+      slideIds: string[],
+      style: ImageStyle = "foto",
+    ) => service.request(userId, cardId, { generator: 1, aspectRatio: "4:5", slideIds, style });
+
+    it("un slide nuevo lleva los de su estilo, la portada primero y sin la foto subida", async () => {
+      const { service, primary, cardId, parents, uploadedId } = await fixture();
+      const dto = await ask(service, cardId, [S5]);
+      // La card dice lo mismo que se manda: con esto la web pinta las miniaturas.
+      expect(dto.assetStyles).toEqual({
+        [parents[0]!]: "foto",
+        [parents[1]!]: "foto",
+        [parents[2]!]: "foto",
+      });
+      expect(dto.assetStyles).not.toHaveProperty(uploadedId);
+
+      const [row] = await batchRows(dto.imageJob!.id);
+      expect(row).toMatchObject({ style: "foto", styleReferenceAssetIds: parents.slice(0, 3) });
+      // El prompt guardado es el del slide; la línea de las referencias la pone
+      // el worker, con las que carguen.
+      expect(row!.prompt.startsWith(STYLE_LEAD)).toBe(true);
+
+      await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+      const [request] = primary.requests;
+      expect(request!.references).toHaveLength(3);
+      expect(request!.references!.every((r) => r.mediaType === "image/jpeg")).toBe(true);
+      expect(request!.prompt).toBe(withStyleReferences(row!.prompt, 3));
+      expect(await ledgerFor([row!.id])).toHaveLength(1);
+    });
+
+    it("si ninguna es de ese estilo, se genera solo con su texto", async () => {
+      const { service, primary, cardId } = await fixture();
+      const dto = await ask(service, cardId, [S5], "neo");
+      const [row] = await batchRows(dto.imageJob!.id);
+      expect(row).toMatchObject({ style: "neo", styleReferenceAssetIds: [] });
+      await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+      expect(primary.requests[0]!.references).toBeUndefined();
+      expect(primary.requests[0]!.prompt).toBe(row!.prompt);
+    });
+
+    it("regenerar un slide no lo usa como referencia de sí mismo", async () => {
+      const { service, cardId, R, parents } = await fixture();
+      const dto = await ask(service, cardId, [R[0]!]);
+      const [row] = await batchRows(dto.imageJob!.id);
+      expect(row!.styleReferenceAssetIds).toEqual([parents[1], parents[2]]);
+    });
+
+    it("la que se borró antes de dibujar se salta, y el prompt no la cuenta", async () => {
+      const { service, primary, cardId, parents } = await fixture();
+      const borrar = (ids: string[]) =>
+        dbService.runWithTenant(userId, (tx) => tx.delete(assets).where(inArray(assets.id, ids)));
+
+      const una = await ask(service, cardId, [S5]);
+      await borrar([parents[1]!]);
+      await service.run({ userId, cardId, batchId: una.imageJob!.id });
+      expect(primary.requests[0]!.references).toHaveLength(2);
+      expect(primary.requests[0]!.prompt).toContain("Las 2 imágenes adjuntas");
+
+      await editSlides(cardId, (slides) =>
+        slides.map((sl) => (sl.id === S5 ? { id: S5, imagePrompt: sl.imagePrompt } : sl)),
+      );
+      const ninguna = await ask(service, cardId, [S5]);
+      await borrar([parents[0]!, parents[2]!]);
+      await service.run({ userId, cardId, batchId: ninguna.imageJob!.id });
+      expect(primary.requests[1]!.references).toBeUndefined();
+      expect(primary.requests[1]!.prompt).not.toContain("adjunta");
+      // Sin referencias sí se puede dibujar: el slide sale y se cobra.
+      expect((await card(cardId)).imageJob).toMatchObject({ status: "done" });
+    });
+
+    it("una portada ajustada sigue contando; pasada a ilustración con el atajo, no", async () => {
+      const { service, cardId, R, parents } = await fixture();
+      const adjust = async (instruction: string) => {
+        const dto = await service.requestEdit(userId, cardId, {
+          instruction,
+          generator: 1,
+          slideId: R[0],
+        });
+        const [row] = await batchRows(dto.imageJob!.id);
+        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+        const content = (await card(cardId)).content as CardContent & { slides: Slides };
+        return { row: row!, cover: content.slides[0]!.assetId! };
+      };
+
+      const warm = await adjust("Hazla más cálida, con luz dorada.");
+      expect(warm.row).toMatchObject({ style: "foto", styleReferenceAssetIds: [] });
+      const conPortada = await ask(service, cardId, [S5]);
+      const [row] = await batchRows(conPortada.imageJob!.id);
+      expect(row!.styleReferenceAssetIds).toEqual([warm.cover, parents[1], parents[2]]);
+      await service.run({ userId, cardId, batchId: conPortada.imageJob!.id });
+
+      const drawn = await adjust("Conviértela en una ilustración, conservando la escena.");
+      expect(drawn.row.style).toBeNull();
+      const sinPortada = await ask(service, cardId, [S5]);
+      const [otra] = await batchRows(sinPortada.imageJob!.id);
+      expect(otra!.styleReferenceAssetIds).toEqual([parents[1], parents[2]]);
+    });
+
+    it("un recorte cuenta con el estilo de su original, y una card que no se edita no los trae", async () => {
+      const { service, cardId, R, parents } = await fixture();
+      const crop = await dbService.runWithTenant(userId, async (tx) => {
+        const [row] = await tx
+          .insert(assets)
+          .values({
+            userId,
+            cardId,
+            chatId,
+            slideId: R[0],
+            storageKey: `${userId}/${randomUUID()}.png`,
+            mimeType: "image/png",
+            sizeBytes: 1,
+            source: "generated",
+            metadata: { width: 64, height: 64, croppedFrom: parents[0]! },
+          })
+          .returning({ id: assets.id });
+        return row!.id;
+      });
+      await editSlides(cardId, (slides) =>
+        slides.map((sl) => (sl.id === R[0] ? { ...sl, assetId: crop } : sl)),
+      );
+      const dto = await ask(service, cardId, [S5]);
+      const [row] = await batchRows(dto.imageJob!.id);
+      expect(row!.styleReferenceAssetIds).toEqual([crop, parents[1], parents[2]]);
+
+      const { toDtos } = await import("../cards/cards.service.js");
+      const { CardsRepository } = await import("../cards/cards.repository.js");
+      const current = await card(cardId);
+      const [draft, published] = await dbService.runWithTenant(userId, (tx) =>
+        toDtos(tx, new CardsRepository(), [current, { ...current, status: "published" }]),
+      );
+      expect(draft!.assetStyles).toEqual(dto.assetStyles);
+      expect(published!.assetStyles).toEqual({});
     });
   });
 
@@ -2183,8 +2418,8 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
         expect(provider.requests).toHaveLength(1);
         expect(provider.requests[0]!.prompt).toBe(composeEditPrompt(b.description));
-        expect(provider.requests[0]!.reference?.mediaType).toBe("image/png");
-        expect(Buffer.from(provider.requests[0]!.reference!.data).equals(FOTO)).toBe(true);
+        expect(provider.requests[0]!.references?.[0]?.mediaType).toBe("image/png");
+        expect(Buffer.from(provider.requests[0]!.references![0]!.data).equals(FOTO)).toBe(true);
         const [row] = await batchRows(dto.batchId);
         expect(row).toMatchObject({
           kind: "edit",
@@ -2213,7 +2448,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         const dto = await service.requestFromChat(userId, chatId, b);
         await run(service, dto.batchId);
 
-        expect(provider.requests[0]!.reference).toBeDefined();
+        expect(provider.requests[0]!.references).toBeDefined();
         expect(provider.requests[0]!.prompt).toBe(composeInspiredPrompt(b.description, null));
         const [row] = await batchRows(dto.batchId);
         expect(row).toMatchObject({
@@ -2236,7 +2471,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         const dto = await service.requestFromChat(userId, chatId, b);
         await run(service, dto.batchId);
 
-        expect(provider.requests[1]!.reference).toBeDefined();
+        expect(provider.requests[1]!.references).toBeDefined();
         const [row] = await batchRows(dto.batchId);
         expect(row).toMatchObject({
           kind: "edit",
@@ -2273,7 +2508,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
           expect(uno.requests).toHaveLength(2);
           expect(dos.requests).toHaveLength(1);
           for (const request of [...uno.requests, ...dos.requests]) {
-            expect(request.reference).toBeDefined();
+            expect(request.references).toBeDefined();
           }
         },
       );
@@ -2295,7 +2530,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
         const retry = await service.requestFromChat(userId, chatId, { ...b, withReference: true });
         await run(service, retry.batchId);
-        expect(provider.requests[0]!.reference).toBeDefined();
+        expect(provider.requests[0]!.references).toBeDefined();
       });
 
       it("reusar una directa contesta la imagen de la que partió, no la que se pide ahora", async () => {
@@ -2400,7 +2635,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         const b = await propose(undefined);
         const dto = await service.requestFromChat(userId, chatId, b);
         await run(service, dto.batchId);
-        expect(provider.requests[0]!.reference).toBeUndefined();
+        expect(provider.requests[0]!.references).toBeUndefined();
         expect((await batchRows(dto.batchId))[0]).toMatchObject({
           kind: "generate",
           referenceUse: null,
@@ -2421,6 +2656,21 @@ describe("composeInspiredPrompt", () => {
     expect(prompt).toContain("café");
     expect(prompt).toContain(ONLY_REQUESTED_TEXT);
     expect(prompt).not.toContain(STYLE_LEAD);
+  });
+});
+
+describe("withStyleReferences", () => {
+  it("dice cuántas van, que son solo de estilo, y deja el prompt completo después", () => {
+    const prompt = composeImagePrompt("Una libreta abierta", null, "ilus");
+    const three = withStyleReferences(prompt, 3);
+    expect(three).toMatch(/^Las 3 imágenes adjuntas son otros slides/);
+    expect(three).toContain("No copies su sujeto");
+    expect(three.endsWith(prompt)).toBe(true);
+    expect(withStyleReferences(prompt, 1)).toMatch(/^La imagen adjunta es otro slide.*Úsala/);
+  });
+
+  it("sin referencias, el prompt no cambia", () => {
+    expect(withStyleReferences("Una libreta", 0)).toBe("Una libreta");
   });
 });
 
@@ -2529,5 +2779,20 @@ describe("fitToAspect", () => {
     const out = await fitToAspect(new Uint8Array(await png(1536, 1024)), "1:1");
     const { width, height } = await sharp(out).metadata();
     expect([width, height]).toEqual([1024, 1024]);
+  });
+});
+
+describe("shrinkReference", () => {
+  const png = (width: number, height: number) =>
+    sharp({ create: { width, height, channels: 3, background: "#cc88aa" } })
+      .png()
+      .toBuffer();
+
+  it("deja la referencia en 768 px de lado mayor, y no agranda una chica", async () => {
+    const big = await shrinkReference(new Uint8Array(await png(1024, 1280)));
+    expect(big.mediaType).toBe("image/jpeg");
+    expect(await sharp(big.data).metadata()).toMatchObject({ format: "jpeg", height: 768 });
+    const small = await shrinkReference(new Uint8Array(await png(64, 80)));
+    expect(await sharp(small.data).metadata()).toMatchObject({ width: 64, height: 80 });
   });
 });

@@ -63,11 +63,35 @@ describe("AiSdkImageProvider", () => {
     await provider.generate({
       prompt: "más cálida",
       aspectRatio: "1:1",
-      reference: { data: PNG, mediaType: "image/png" },
+      references: [{ data: PNG, mediaType: "image/png" }],
     });
 
     expect(llamadas[0]?.prompt).toBe("más cálida");
     expect(llamadas[0]?.files).toHaveLength(1);
+  });
+
+  it("con varias referencias las manda todas, en orden", async () => {
+    const { model, llamadas } = modelo();
+    const provider = new AiSdkImageProvider(model, "openai:gpt-image-2");
+    const imagenes = [1, 2, 3].map((n) => new Uint8Array([...PNG, n]));
+
+    await provider.generate({
+      prompt: "un gato",
+      aspectRatio: "4:5",
+      references: imagenes.map((data) => ({ data, mediaType: "image/png" })),
+    });
+
+    const files = llamadas[0]?.files ?? [];
+    expect(files.map((f) => f.type === "file" && f.data)).toEqual(imagenes);
+  });
+
+  it("con la lista de referencias vacía genera de cero, no edita", async () => {
+    const { model, llamadas } = modelo();
+    const provider = new AiSdkImageProvider(model, "openai:gpt-image-2");
+
+    await provider.generate({ prompt: "un gato", aspectRatio: "4:5", references: [] });
+
+    expect(llamadas[0]?.files).toBeUndefined();
   });
 
   const sinImagen = (google: Record<string, unknown>) =>

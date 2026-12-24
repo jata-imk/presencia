@@ -714,6 +714,16 @@ imagen grande arriba (en aspect ratio real de la red: 4:5 o
   Biblioteca la nueva sale como versión de la anterior, no como
   otra imagen. Si alguna no sale, conserva la suya, no se cobra,
   y la barra ofrece «Reintentar las que faltan».
+- **Los slides nuevos toman el estilo de los que ya están.** Al
+  generar un slide, el generador ve hasta 3 imágenes de los otros
+  slides hechas en el estilo del chip, la portada primero, para que
+  el carrusel parezca una sola pieza: misma paleta, trazo y luz, sin
+  copiar lo que se ve en ellas. Bajo el botón se enseñan antes del
+  clic: «Con el estilo de:» y sus miniaturas. Vale para «Generar las
+  que faltan», para un slide solo y para «Regenerar». Una foto subida
+  no cuenta, porque no tiene un estilo del catálogo; una pasada con
+  «Aplicar a las N imágenes», sí. Si ninguna es de ese estilo no se
+  enseña nada, y el slide sale solo con su texto. El precio no cambia.
 - **Caption:** el texto debajo, formateado como se ve en el
   feed. Con conteo de caracteres (IG ~2,200).
 - **Hashtags:** bloque dedicado (IG vive de hashtags mucho más
