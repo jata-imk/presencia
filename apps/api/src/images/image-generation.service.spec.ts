@@ -1260,32 +1260,38 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       expect((await card(cardId)).imageJob).toMatchObject({ status: "done" });
     });
 
-    it("una portada ajustada sigue contando; pasada a ilustración con el atajo, no", async () => {
+    /** Ajusta la portada con esa instrucción y pide el quinto slide en foto. */
+    async function adjustCoverAndAsk(instruction: string) {
       const { service, cardId, R, parents } = await fixture();
-      const adjust = async (instruction: string) => {
-        const dto = await service.requestEdit(userId, cardId, {
-          instruction,
-          generator: 1,
-          slideId: R[0],
-        });
-        const [row] = await batchRows(dto.imageJob!.id);
-        await service.run({ userId, cardId, batchId: dto.imageJob!.id });
-        const content = (await card(cardId)).content as CardContent & { slides: Slides };
-        return { row: row!, cover: content.slides[0]!.assetId! };
+      const dto = await service.requestEdit(userId, cardId, {
+        instruction,
+        generator: 1,
+        slideId: R[0],
+      });
+      const [adjusted] = await batchRows(dto.imageJob!.id);
+      await service.run({ userId, cardId, batchId: dto.imageJob!.id });
+      const content = (await card(cardId)).content as CardContent & { slides: Slides };
+      const next = await ask(service, cardId, [S5]);
+      const [row] = await batchRows(next.imageJob!.id);
+      return {
+        adjusted: adjusted!,
+        cover: content.slides[0]!.assetId!,
+        references: row!.styleReferenceAssetIds,
+        parents,
       };
+    }
 
-      const warm = await adjust("Hazla más cálida, con luz dorada.");
-      expect(warm.row).toMatchObject({ style: "foto", styleReferenceAssetIds: [] });
-      const conPortada = await ask(service, cardId, [S5]);
-      const [row] = await batchRows(conPortada.imageJob!.id);
-      expect(row!.styleReferenceAssetIds).toEqual([warm.cover, parents[1], parents[2]]);
-      await service.run({ userId, cardId, batchId: conPortada.imageJob!.id });
+    it("una portada ajustada sigue contando", async () => {
+      const r = await adjustCoverAndAsk("Hazla más cálida, con luz dorada.");
+      expect(r.adjusted).toMatchObject({ style: "foto", styleReferenceAssetIds: [] });
+      expect(r.cover).not.toBe(r.parents[0]);
+      expect(r.references).toEqual([r.cover, r.parents[1], r.parents[2]]);
+    });
 
-      const drawn = await adjust("Conviértela en una ilustración, conservando la escena.");
-      expect(drawn.row.style).toBeNull();
-      const sinPortada = await ask(service, cardId, [S5]);
-      const [otra] = await batchRows(sinPortada.imageJob!.id);
-      expect(otra!.styleReferenceAssetIds).toEqual([parents[1], parents[2]]);
+    it("pasada a ilustración con el atajo, ya no cuenta", async () => {
+      const r = await adjustCoverAndAsk("Conviértela en una ilustración, conservando la escena.");
+      expect(r.adjusted.style).toBeNull();
+      expect(r.references).toEqual([r.parents[1], r.parents[2]]);
     });
 
     it("un recorte cuenta con el estilo de su original, y una card que no se edita no los trae", async () => {
