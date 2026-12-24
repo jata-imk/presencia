@@ -20,7 +20,7 @@ import { parseAbsolute } from "@internationalized/date";
 import { combineDateAndTime, dateKey, formatTime, startOfDay } from "./date-utils.js";
 import { ConflictDialog } from "../calendar/ConflictDialog.js";
 import { ApiError } from "../../lib/api.js";
-import type { MissingPlan } from "../../lib/cards/missing-plan.js";
+import { isEditableCard, type MissingPlan } from "../../lib/cards/missing-plan.js";
 import { useGenerateAndSchedule } from "../../lib/cards/use-generate-and-schedule.js";
 import { fetchScheduleConflicts, scheduleGroup } from "../../lib/cards-api.js";
 import { backdropFade, drawerPush, sheetUp } from "../../lib/motion.js";
@@ -48,6 +48,8 @@ function formatWhen(row: RowState): string {
 
 const MIN_LEAD_MINUTES = 5;
 const TOO_SOON = `Elige un horario al menos ${String(MIN_LEAD_MINUTES)} minutos en el futuro.`;
+const CHANGED_ELSEWHERE =
+  "Una de las publicaciones cambió en otro lado, así que no programamos nada. Revísala.";
 const CONFLICT_WINDOW_MINUTES = 30;
 
 interface RowState {
@@ -188,10 +190,7 @@ function ScheduleDrawerInner({
     cards: cards.filter((card) => scheduledIds.includes(card.id)),
     present,
     onReady: () => void scheduleGenerated(),
-    onChanged: () =>
-      setFormError(
-        "Una de las publicaciones cambió mientras se generaban las imágenes, así que no programamos nada. Revísala.",
-      ),
+    onChanged: () => setFormError(CHANGED_ELSEWHERE),
   });
   const { plan, progress } = generation;
   const navigate = useNavigate();
@@ -442,12 +441,32 @@ function ScheduleDrawerInner({
       );
       const conflict = items !== null && (await askAboutConflict());
       // Se cerró mientras se comprobaba: ya no se programa nada.
-      if (!stillOpen.current) return;
-      const closed = items && !conflict ? await send(items) : false;
+      if (!stillOpen.current) return tellNotScheduled();
+      const changed = changedElsewhere();
+      if (changed) setFormError(CHANGED_ELSEWHERE);
+      const closed = items && !conflict && !changed ? await send(items) : false;
       if (!closed) generation.reset();
     } finally {
       locked.current = false;
     }
+  }
+
+  /**
+   * Una que era borrador al dar el clic ya no lo es (se programó, se publicó o
+   * se borró en otra pestaña mientras se esperaba una respuesta). La API lo
+   * tomaría como reprogramar, y le cambiaría la hora que le pusieron allá.
+   */
+  function changedElsewhere(): boolean {
+    const { byId } = useCardsStore.getState();
+    return cards.some((card) => {
+      if (!scheduledIds.includes(card.id) || !isEditableCard(card)) return false;
+      const latest = byId[card.id];
+      return !latest || !isEditableCard(latest);
+    });
+  }
+
+  function tellNotScheduled(description = "Cerraste antes de que se enviara.") {
+    showToast({ title: "No se programó", description });
   }
 
   async function publishAsIs(shown: MissingPlan) {
@@ -456,24 +475,25 @@ function ScheduleDrawerInner({
     const items = readyItems(TOO_SOON);
     setSubmitting(true);
     const conflict = items !== null && (await askAboutConflict());
-    if (items && !conflict && stillOpen.current) {
+    if (!stillOpen.current) return tellNotScheduled();
+    if (items && !conflict && changedElsewhere()) {
+      setFormError(CHANGED_ELSEWHERE);
+    } else if (items && !conflict) {
       const problem = await generation.dropEmpty(shown);
       setSubmitting(false);
       // Cerrar a la mitad es arrepentirse: no se programa. Los slides vacíos ya
       // no están, y eso sí hay que decirlo.
       if (!problem && !stillOpen.current) {
         const removed = shown.items.some((item) => item.emptySlideIds.length > 0);
-        showToast({
-          title: "No se programó",
-          description: removed
-            ? "Cerraste antes. Los slides sin imagen ya se quitaron."
-            : "Cerraste antes de que se enviara.",
-        });
-        return;
+        return removed
+          ? tellNotScheduled("Cerraste antes. Los slides sin imagen ya se quitaron.")
+          : tellNotScheduled();
       }
       if (problem) {
         setFormError(`No programamos nada. ${problem}`);
         void revalidateCards();
+      } else if (changedElsewhere()) {
+        setFormError(CHANGED_ELSEWHERE);
       } else if (await send(items)) {
         return;
       }
