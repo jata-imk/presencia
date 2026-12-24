@@ -82,13 +82,7 @@ function move<T>(list: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
-export function CarouselEditor({
-  carousel,
-  missingNote,
-}: {
-  carousel: CarouselActions;
-  missingNote: string;
-}) {
+export function CarouselEditor({ carousel }: { carousel: CarouselActions }) {
   const { slides } = carousel;
   const [selectedId, setSelectedId] = useState<string>(slides[0]!.id);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -305,7 +299,10 @@ export function CarouselEditor({
         ) : (
           <EmptyImageState
             key={selected.id}
-            note={selectedIndex === 0 ? missingNote : "Este slide todavía no tiene imagen."}
+            // Igual en la portada: un carrusel a medias no se programa, así
+            // que el "se publicará solo el texto" de la imagen suelta aquí
+            // era falso (prod, 2026-12-23).
+            note="Este slide todavía no tiene imagen."
             prompt={selected.imagePrompt}
             media={media}
           />

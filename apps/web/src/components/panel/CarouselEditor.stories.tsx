@@ -69,7 +69,7 @@ const carousel = (over: Partial<CarouselActions> = {}): CarouselActions => ({
 const meta = {
   title: "Panel/Carrusel",
   component: CarouselEditor,
-  args: { carousel: carousel(), missingNote: "Este slide todavía no tiene imagen." },
+  args: { carousel: carousel() },
   decorators: [
     (Story) => (
       <MemoryRouter>

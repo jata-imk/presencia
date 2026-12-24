@@ -63,6 +63,57 @@ export function missingSlides(content: CardContent): number[] {
 }
 
 /**
+ * Las imágenes que la card ya dice que lleva y todavía no tiene. En un
+ * carrusel, cada slide sin imagen (la API no programa uno a medias, tenga
+ * prompt o no); en una imagen suelta, la que trae `imagePrompt` y no se ha
+ * generado. `null` si no le falta ninguna.
+ *
+ * No dice CÓMO se va a llenar (generada, subida, traída de Biblioteca): eso
+ * lo decide quien la muestra.
+ */
+export type MissingImages =
+  { kind: "carousel"; slides: number[]; total: number } | { kind: "single" };
+
+export function missingImages(content: CardContent): MissingImages | null {
+  if (content.archetype === "video_script") return null;
+  if (content.slides) {
+    const slides = missingSlides(content);
+    return slides.length > 0 ? { kind: "carousel", slides, total: content.slides.length } : null;
+  }
+  const described = (content.imagePrompt?.trim() ?? "").length > 0;
+  return described && content.assetIds.length === 0 ? { kind: "single" } : null;
+}
+
+/** Cuántas imágenes faltan, para sumar las de varias cards. */
+export function missingImageCount(missing: MissingImages | null): number {
+  if (!missing) return 0;
+  return missing.kind === "carousel" ? missing.slides.length : 1;
+}
+
+/**
+ * El aviso de la card cuando le faltan imágenes que ya trae descritas.
+ * Antes decía «Sin imagen: se publicará solo el texto» también en un
+ * carrusel de Facebook con sus tres prompts (prod, 2026-12-23): falso, porque
+ * la card sí las trae y un carrusel a medias no se programa.
+ */
+export function missingImagesNotice(network: SocialNetwork, missing: MissingImages): string {
+  if (missing.kind === "carousel") {
+    const { slides, total } = missing;
+    const which =
+      slides.length === total
+        ? `Faltan las ${String(total)} imágenes del carrusel.`
+        : slides.length === 1
+          ? `Falta la imagen del slide ${enumerateSlides(slides)}.`
+          : `Faltan las imágenes de los slides ${enumerateSlides(slides)}.`;
+    return `${which} Genéralas o quita esos slides antes de programar.`;
+  }
+  if (network === "instagram") {
+    return "Esta publicación va con imagen y falta generarla: Instagram la necesita para programar.";
+  }
+  return "Esta publicación va con imagen y falta generarla. Sin ella, se publicará solo el texto.";
+}
+
+/**
  * La imagen que hace de portada en una miniatura. En un carrusel es la del
  * slide 1, no la primera de `assetIds`: si al slide 1 le falta la suya,
  * `assetIds[0]` es la del slide 2 y la miniatura mostraba como portada una
