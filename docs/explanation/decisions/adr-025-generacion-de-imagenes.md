@@ -456,3 +456,19 @@ En un chat, Jose mandó una imagen para que el borrador copiara su estilo y no s
 - No se midió con el generador real si el prompt de dos papeles unifica la serie: el motor se verificó con `IMAGE_PROVIDER=fake`. Lo que sí se midió antes es cada mitad: una sola imagen de estilo (addendum del 2026-12-20) y slides entre sí (addendum anterior).
 
 **Despliegue:** app y worker juntos. Un worker viejo sí conoce `reference_attachment_id`, pero exige el chat en la fila, y las de una card no lo llevan: daría por fallida esa imagen, sin cobrar. Con una de Biblioteca sí dibujaría, pero diciéndole al generador que todas son slides del carrusel.
+
+## Addendum (2026-12-24): cotizar un lote y generar antes de programar
+
+El drawer de programación genera de un clic lo que le falta a una o varias cards (ADR-009, addendum de la misma fecha). El motor es el de siempre: un `POST /cards/:id/image` por card, con el mismo cuerpo que «Generar N imágenes» de la card (`generate-request.ts`).
+
+- **`GET /images/quote?count=N`** contesta el porcentaje de N imágenes juntas y, si la cuota no alcanza, el mismo `QuotaStatusDto` del 402. `batchPercents` (en `GET /images/config`) llega solo al tope de una card, y un lote lo pasa. Sumar porcentajes en la web acumularía redondeos, y multiplicar por una tarifa la metería en el cliente.
+- **La cuota se pregunta por el total, antes de pedir nada.** Cada `POST` revisa solo lo suyo: dos cards que alcanzan por separado pueden no alcanzar juntas, y el lote se quedaba a la mitad, cobrado y sin programar. La cotización no reserva: si otra pestaña gasta entre medio, el 402 de cada pedido sigue mandando.
+- **Solo se pide lo que se cotizó.** Si cambió cuántas faltan desde que se pintó el precio, el clic no pide nada y el botón enseña el nuevo.
+- **El 410 se ve antes.** Una card cuya referencia ya no está (`styleReferenceState.available`), o con un slide sin descripción, frena a todo el lote en el diálogo. Si la referencia se borra justo en ese instante, el 410 marca la card y el lote se detiene.
+- **La verdad es si quedan slides vacíos, no `job.status`.** Un trabajo de varios slides queda `done` aunque uno no haya salido. El avance lee la card.
+- **Las cards no tienen tope de imágenes en vuelo.** El de 3 (`MAX_CHAT_IN_FLIGHT`) es de las sueltas del chat; en una card el límite es un trabajo a la vez, y una que ya genera se espera.
+
+**Límites conocidos**
+
+- El worker dibuja 4 cards a la vez. En un lote de más de 8, las últimas pueden pasar del corte de 5 minutos: salen como fallidas, sin cobro, y se reintentan.
+- Un trabajo a medias no guarda si cada slide falló o fue rechazado, así que el avance dice «no se pudo generar» para los dos. Rechazo se dice solo si no salió ninguno.

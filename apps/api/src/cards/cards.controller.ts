@@ -22,6 +22,7 @@ import {
   chatIdParamSchema,
   conflictsQuerySchema,
   listCardsQuerySchema,
+  dropEmptySlidesBodySchema,
   reorderSlidesBodySchema,
   scheduleCardBodySchema,
   scheduleGroupBodySchema,
@@ -242,6 +243,17 @@ export class CardsController {
     const parsed = addSlideBodySchema.safeParse(body ?? {});
     if (!parsed.success) throw new BadRequestException("El slide no es válido.");
     return this.media.addSlide(user.id, cardId, parsed.data);
+  }
+
+  /** «Publicar con las que hay»: quita los slides sin imagen de todo el lote, o de ninguna. */
+  @Post("cards/slides/drop-empty")
+  dropEmptySlides(
+    @CurrentUser() user: SessionUser,
+    @Body() body: unknown,
+  ): Promise<PublicationCardDto[]> {
+    const parsed = dropEmptySlidesBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Los slides no son válidos.");
+    return this.media.dropEmptySlides(user.id, parsed.data.cards);
   }
 
   /** El orden nuevo del carrusel. Antes que `:slideId` para que "order" no se lea como id. */

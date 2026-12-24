@@ -54,8 +54,8 @@ export function effectiveImageJob(job: CardImageJob | null, now: number): CardIm
 
 /**
  * F10.6: los slides (1-based) de un carrusel que todavía no tienen imagen.
- * Un carrusel a medias no se programa (la API lo rechaza); el drawer lo dice
- * antes del click.
+ * Un carrusel a medias no se programa (la API lo rechaza): al programar, el
+ * drawer pregunta si se generan o se quitan (missing-plan.ts).
  */
 export function missingSlides(content: CardContent): number[] {
   if (content.archetype === "video_script" || !content.slides) return [];
@@ -105,10 +105,11 @@ export function missingImagesNotice(network: SocialNetwork, missing: MissingImag
         : slides.length === 1
           ? `Falta la imagen del slide ${enumerateSlides(slides)}.`
           : `Faltan las imágenes de los slides ${enumerateSlides(slides)}.`;
-    return `${which} Genéralas o quita esos slides antes de programar.`;
+    // «Antes de programar» ya no: el drawer las genera o quita esos slides.
+    return `${which} Genéral${slides.length === 1 ? "a" : "as"} ahora o elige qué hacer al programar.`;
   }
   if (network === "instagram") {
-    return "Esta publicación va con imagen y falta generarla: Instagram la necesita para programar.";
+    return "Esta publicación va con imagen y falta generarla. Instagram la necesita para publicar.";
   }
   return "Esta publicación va con imagen y falta generarla. Sin ella, se publicará solo el texto.";
 }

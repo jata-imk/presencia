@@ -12,7 +12,9 @@ import type {
   ScheduleGroupBody,
   ScheduleGroupResultItem,
   SocialNetwork,
+  DropEmptySlidesBody,
   ImageAspectRatio,
+  ImageQuoteDto,
   SentImageDto,
   SetStyleReferenceBody,
 } from "@presencia/shared";
@@ -116,6 +118,21 @@ export function generateCardImage(
   body: GenerateCardImageBody,
 ): Promise<PublicationCardDto> {
   return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images`, { method: "POST", body });
+}
+
+/** Lo que cuestan N imágenes juntas, aunque sean de varias cards, y si la cuota alcanza. */
+export function fetchImageQuote(count: number, signal?: AbortSignal): Promise<ImageQuoteDto> {
+  return apiFetch<ImageQuoteDto>(`/api/images/quote?count=${String(count)}`, { signal });
+}
+
+/** «Publicar con las que hay»: quita los slides sin imagen de todo el lote, o de ninguna. */
+export function dropEmptyCardSlides(
+  cards: DropEmptySlidesBody["cards"],
+): Promise<PublicationCardDto[]> {
+  return apiFetch<PublicationCardDto[]>("/api/cards/slides/drop-empty", {
+    method: "POST",
+    body: { cards },
+  });
 }
 
 /** Elegir otra de las imágenes de la card (una variante, una versión anterior). */

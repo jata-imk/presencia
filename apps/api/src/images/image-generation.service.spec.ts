@@ -1583,6 +1583,26 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     });
   });
 
+  it("cotiza un lote más grande que una card, y dice si la cuota no alcanza para todas", async () => {
+    // Cuenta nueva: el saldo de la de los demás tests ya se movió.
+    const [fresh] = await dbService.db
+      .insert(users)
+      .values({ name: "Cotiza", email: `cotiza-${randomUUID()}@test.local` })
+      .returning({ id: users.id });
+    try {
+      const service = make(fake());
+      // 14 × 700 de 30,000: 32.7%, redondeado una vez (14 × 2.3 daría 32.2%).
+      expect(await service.quote(fresh!.id, 14)).toEqual({ count: 14, percent: 32.7, quota: null });
+      const short = await service.quote(fresh!.id, 43);
+      expect(short.percent).toBe(100.3);
+      expect(short.quota).toMatchObject({ tier: "creator", percentRemaining: 100 });
+      // Preguntar no cobra ni aparta nada.
+      expect((await service.quote(fresh!.id, 42)).quota).toBeNull();
+    } finally {
+      await dbService.db.delete(users).where(eq(users.id, fresh!.id));
+    }
+  });
+
   // ── F12.7: la voz de la carpeta decide el estilo y el nicho ─────────
   it("un chat en una carpeta con voz propia dibuja con el estilo y el nicho de esa voz", async () => {
     const service = make(fake());

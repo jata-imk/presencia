@@ -335,7 +335,9 @@ Al soltar, en lugar de programarlo inmediatamente, se abre
 el **drawer de programación de Chat** (el mismo componente
 que existe en Chat) con la fecha precargada en domingo 26.
 Jose elige la hora exacta (las 18:30, eligiendo de los
-chips de mejores horarios), confirma.
+chips de mejores horarios), confirma. Si al borrador le faltan
+imágenes, el drawer pregunta antes de programar: generarlas,
+publicar con las que hay o cancelar.
 
 El borrador desaparece del panel izquierdo (ya no es borrador,
 ahora es post programado) y aparece en la celda del domingo
@@ -1136,8 +1138,12 @@ Integración hacia adelante:
 
 Sin integración directa visible desde el Calendario. La
 Biblioteca recibe las imágenes generadas y subidas en el Chat.
-El Calendario no genera imágenes, solo programa publicaciones
-que ya las tienen. Dos efectos cruzados desde F12: una imagen
+El Calendario no crea imágenes nuevas: al programar un borrador que
+describe las suyas y no las tiene, el drawer ofrece generarlas ahí
+mismo o publicar con las que hay (2026-12-24, `presencia-chat.md`,
+"Programar con imágenes pendientes"). Editarlas, cambiarles el estilo
+o describir una que falta sigue siendo del Chat, y el drawer lleva a
+la card con "Abrir la publicación". Dos efectos cruzados desde F12: una imagen
 que está en una publicación programada no se puede eliminar de
 Biblioteca, y si se elimina la de una ya publicada, su miniatura
 aquí pasa al ícono de su formato.

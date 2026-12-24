@@ -60,6 +60,19 @@ export function withSlides<C extends CardContent>(content: C, slides: CarouselSl
   return { ...content, slides, assetIds: assetIdsOfSlides(slides) };
 }
 
+/**
+ * «Publicar con las que hay» (2026-12-24): los slides que sí tienen imagen. Si
+ * ninguno la tiene queda solo la portada, con su prompt: la card vuelve a ser
+ * una imagen suelta sin generar, que se publica solo con el texto.
+ *
+ * La usan la API, que los quita, y la web, que dice antes del clic cuántos
+ * quedan.
+ */
+export function keepFilledSlides(slides: readonly CarouselSlide[]): CarouselSlide[] {
+  const filled = slides.filter((slide) => slide.assetId);
+  return filled.length > 0 ? filled : slides.slice(0, 1);
+}
+
 /** Si `slideId` es un slide de la card (en una imagen suelta, solo FIRST_SLIDE_ID). */
 export function hasSlide(content: CardContent, slideId: string): boolean {
   return slidesOf(content).some((s) => s.id === slideId);
@@ -254,6 +267,16 @@ export const reorderSlidesBodySchema = z.object({
   slideIds: z.array(z.uuid()).min(2).max(10),
 });
 export type ReorderSlidesBody = z.infer<typeof reorderSlidesBodySchema>;
+
+/**
+ * Quitar de un golpe los slides sin imagen, de una card o de todo un lote. Van
+ * los ids que el creator vio que se quitaban: si en alguna ya no son esos (otra
+ * pestaña llenó uno), no se quita ninguno de ninguna.
+ */
+export const dropEmptySlidesBodySchema = z.object({
+  cards: z.array(z.object({ cardId: z.uuid(), slideIds: z.array(z.uuid()).min(1).max(10) })).min(1),
+});
+export type DropEmptySlidesBody = z.infer<typeof dropEmptySlidesBodySchema>;
 
 /** "Recorte: 4:5 / 1:1": la proporción de todo el carrusel. */
 export const setSlidesAspectBodySchema = z.object({ aspectRatio: imageAspectRatioSchema });

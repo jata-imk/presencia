@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
-import type { PublicationCardDto } from "@presencia/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PublicationCardDto, ScheduleGroupBody } from "@presencia/shared";
 import { FloatingFocusManager, FloatingOverlay, useFloating } from "@floating-ui/react";
 import { X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { Link } from "react-router";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { Link, useNavigate } from "react-router";
 import { Button } from "../ui/Button.js";
+import { QuotaExhaustedModal } from "../QuotaExhaustedModal.js";
 import { NETWORK_META } from "../cards/NetworkLogos.js";
 import { useHorariosDeRed } from "../../lib/use-ritmo.js";
 import { DrawerPreview, previewSubtitle } from "./DrawerPreview.js";
+import { GenerateProgress } from "./GenerateProgress.js";
 import { MiniCalendar } from "./MiniCalendar.js";
+import { MissingImagesDialog } from "./MissingImagesDialog.js";
 import { NetworkScheduleRow } from "./NetworkScheduleRow.js";
 import { TimeChips } from "./TimeChips.js";
 import { WeekStrip } from "./WeekStrip.js";
@@ -16,12 +19,14 @@ import { parseAbsolute } from "@internationalized/date";
 import { combineDateAndTime, dateKey, formatTime, startOfDay } from "./date-utils.js";
 import { ConflictDialog } from "../calendar/ConflictDialog.js";
 import { ApiError } from "../../lib/api.js";
-import { missingSlides } from "../../lib/cards/card-image.js";
+import type { MissingPlan } from "../../lib/cards/missing-plan.js";
+import { useGenerateAndSchedule } from "../../lib/cards/use-generate-and-schedule.js";
 import { fetchScheduleConflicts, scheduleGroup } from "../../lib/cards-api.js";
 import { backdropFade, drawerPush, sheetUp } from "../../lib/motion.js";
 import { useChannels } from "../../lib/use-channels.js";
 import { useMediaQuery } from "../../lib/use-media-query.js";
 import { useCardsByIds, useCardsStore } from "../../stores/cards-store.js";
+import { usePublicationPanelStore } from "../../stores/publication-panel-store.js";
 import { useScheduleDrawerStore } from "../../stores/schedule-drawer-store.js";
 
 /** `Date` → "HH:MM" en hora local, que es en la que trabajan las filas. */
@@ -29,7 +34,18 @@ function formatClock(date: Date): string {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+/** "el martes 15 de diciembre a las 18:00", en hora local como el resto del drawer. */
+function formatWhen(row: RowState): string {
+  const day = row.date.toLocaleDateString("es-MX", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  return `el ${day.replace(",", "")} a las ${row.time}`;
+}
+
 const MIN_LEAD_MINUTES = 5;
+const TOO_SOON = `Elige un horario al menos ${String(MIN_LEAD_MINUTES)} minutos en el futuro.`;
 const CONFLICT_WINDOW_MINUTES = 30;
 
 interface RowState {
@@ -110,8 +126,9 @@ function ScheduleDrawerInner({
   // Mobile: bottom sheet con backdrop, sí es modal (focus-trap + Escape).
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const isBatch = cards.length > 1;
-  // F10.6: con un carrusel a medias en el lote, programar fallaría en la API.
-  const incomplete = cards.some((card) => missingSlides(card.content).length > 0);
+  // False mientras se anima para salir: el drawer ya se cerró, aunque siga
+  // montado unos milisegundos, y desde ahí no debe programar nada.
+  const present = useIsPresent();
   const [sameTime, setSameTime] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -149,6 +166,35 @@ function ScheduleDrawerInner({
       conflictWarning: null,
     })),
   );
+
+  // Un clic a la vez, de punta a punta. Es un ref y no `submitting`: dos clics
+  // en el mismo frame ven el mismo estado de React, y los dos programarían (o
+  // generarían) antes de que el botón se apague.
+  const locked = useRef(false);
+  async function once(action: () => Promise<void>): Promise<void> {
+    if (locked.current) return;
+    locked.current = true;
+    try {
+      await action();
+    } finally {
+      locked.current = false;
+    }
+  }
+
+  // Lo que falta en las que se van a programar; una que se queda en borrador
+  // no estorba.
+  const scheduledIds = rows.filter((row) => row.mode === "schedule").map((row) => row.cardId);
+  const generation = useGenerateAndSchedule({
+    cards: cards.filter((card) => scheduledIds.includes(card.id)),
+    present,
+    onReady: () => void scheduleGenerated(),
+    onChanged: () =>
+      setFormError(
+        "Una de las publicaciones cambió mientras se generaban las imágenes, así que no programamos nada. Revísala.",
+      ),
+  });
+  const { plan, progress } = generation;
+  const navigate = useNavigate();
 
   // Auto-selecciona la cuenta si solo hay una activa para esa red.
   useEffect(() => {
@@ -188,17 +234,20 @@ function ScheduleDrawerInner({
       });
   }, [viewMonth]);
 
+  // Con un diálogo encima, Escape es de él: cerraba también el drawer, y con
+  // eso se perdía el horario que el creator ya había elegido.
+  const dialogOpen = pendingConflict !== null || generation.asking || generation.cuota !== null;
   useEffect(() => {
     // Escape cierra en los dos modos. En desktop es un panel hermano
     // no-modal — el chat de al lado sigue interactivo, la trampa de foco
     // (FloatingFocusManager, ver el JSX de abajo) solo envuelve la rama
     // mobile.
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !dialogOpen) onClose();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [onClose, dialogOpen]);
 
   function accountsFor(network: PublicationCardDto["network"]) {
     return (channels ?? []).filter((c) => c.network === network && c.status === "active");
@@ -290,12 +339,13 @@ function ScheduleDrawerInner({
     if (row) void checkConflict(cardId, row.date, time);
   }
 
-  async function handleSubmit({ force = false }: { force?: boolean } = {}) {
-    setFormError(null);
-    setSubmitErrors([]);
-    const targetRows = sameTime && rows.length > 0 ? effectiveRows : rows;
-
-    const items = targetRows.map((row) => {
+  /**
+   * Lo que se le manda a la API, o null (con el motivo en el formulario) si
+   * falta una cuenta o la hora ya no alcanza. Se arma justo antes de usarse:
+   * entre elegir la hora y tener las imágenes pueden pasar minutos.
+   */
+  function readyItems(tooSoonMessage: string): ScheduleGroupBody["items"] | null {
+    const items = effectiveRows.map((row) => {
       if (row.mode === "draft") return { cardId: row.cardId, keepDraft: true as const };
       const combined = combineDateAndTime(row.date, row.time);
       return {
@@ -310,32 +360,113 @@ function ScheduleDrawerInner({
     );
     if (invalid) {
       setFormError("Completa la cuenta y el horario de cada red antes de programar.");
-      return;
+      return null;
     }
-    const tooSoon = targetRows.some((row) => {
+    const tooSoon = effectiveRows.some((row) => {
       if (row.mode === "draft") return false;
       const combined = combineDateAndTime(row.date, row.time);
       return !combined || combined.getTime() < Date.now() + MIN_LEAD_MINUTES * 60_000;
     });
     if (tooSoon) {
-      setFormError(`Elige un horario al menos ${MIN_LEAD_MINUTES} minutos en el futuro.`);
-      return;
+      setFormError(tooSoonMessage);
+      return null;
     }
+    return items;
+  }
 
-    if (cards.length === 0) return;
+  async function handleSubmit({ force = false }: { force?: boolean } = {}) {
+    setFormError(null);
+    setSubmitErrors([]);
+    const items = readyItems(TOO_SOON);
+    if (!items || cards.length === 0) return;
 
     // El choque se comprueba al confirmar y no antes: hasta acá el usuario
     // estaba eligiendo, y un diálogo mientras mueve la hora sería un
     // interrogatorio. Se pregunta por la fila líder — en modo "mismo
     // horario" todas comparten instante, y si no, la primera es la que
     // manda el diálogo.
-    const lider = targetRows.find((row) => row.mode !== "draft");
+    const lider = effectiveRows.find((row) => row.mode !== "draft");
     const at = lider ? combineDateAndTime(lider.date, lider.time) : null;
     if (!force && lider && at && (await hardConflict(lider, at))) {
       setPendingConflict({ at });
       return;
     }
 
+    // Con imágenes pendientes no se programa ni se apaga el botón: se pregunta
+    // (presencia-calendario.md, «Programar con imágenes pendientes»). Va al
+    // final para que, si luego hay que generar, la hora ya esté resuelta.
+    if (plan) {
+      generation.ask();
+      return;
+    }
+    await send(items);
+  }
+
+  /** «Generar y programar» terminó y todas salieron: ahora sí, sin otro clic. */
+  async function scheduleGenerated() {
+    // Algo más está en camino con este mismo lote: no se programa encima. De
+    // vuelta en el formulario, el creator ve cómo quedó.
+    if (locked.current) {
+      generation.reset();
+      return;
+    }
+    locked.current = true;
+    try {
+      const items = readyItems(
+        "Tus imágenes están listas, pero la hora que elegiste ya pasó o falta muy poco. Elige otra.",
+      );
+      const closed = items ? await send(items) : false;
+      if (!closed) generation.reset();
+    } finally {
+      locked.current = false;
+    }
+  }
+
+  async function publishAsIs(shown: MissingPlan) {
+    setFormError(null);
+    // La hora primero: si ya no alcanza, no se le quita ningún slide a nadie.
+    const items = readyItems(TOO_SOON);
+    if (items) {
+      setSubmitting(true);
+      const problem = await generation.dropEmpty(shown);
+      setSubmitting(false);
+      if (problem) {
+        setFormError(`No programamos nada. ${problem}`);
+        void revalidateCards();
+      } else if (await send(items)) {
+        return;
+      }
+    }
+    generation.stopAsking();
+    generation.reset();
+  }
+
+  /** Cierra el drawer y abre la card en el editor, para arreglar lo que le falta. */
+  function openCard(card: PublicationCardDto) {
+    if (!card.chatId) return;
+    const panel = usePublicationPanelStore.getState();
+    if (useCardsStore.getState().openChatId === card.chatId) {
+      panel.open(card.chatId, [card.id], card.id);
+    } else {
+      panel.openForHandoff(card.chatId, [card.id], card.id);
+      void navigate(`/chats/${card.chatId}`);
+    }
+    panel.setMode("edit");
+    onClose();
+  }
+
+  // El drawer puede cerrarse (o cambiar de card) con la programación en camino:
+  // al contestar, cerrar otra vez cerraría el de la siguiente card.
+  const stillOpen = useRef(true);
+  useEffect(() => {
+    stillOpen.current = present;
+    return () => {
+      stillOpen.current = false;
+    };
+  }, [present]);
+
+  /** Manda la programación. Contesta true si salió todo y el drawer se cerró. */
+  async function send(items: ScheduleGroupBody["items"]): Promise<boolean> {
     setSubmitting(true);
     try {
       const results = await scheduleGroup({ items });
@@ -350,8 +481,8 @@ function ScheduleDrawerInner({
       const failures = results.filter((r) => !r.ok);
       if (failures.length > 0) void revalidateCards();
       if (failures.length === 0) {
-        onClose();
-        return;
+        if (stillOpen.current) onClose();
+        return true;
       }
       // No cerrar: el mensaje real ya viene calculado por el backend
       // (CardsService.scheduleGroup/toHttpException) — antes se
@@ -370,6 +501,7 @@ function ScheduleDrawerInner({
     } finally {
       setSubmitting(false);
     }
+    return false;
   }
 
   const displayRows = sameTime ? effectiveRows : rows;
@@ -416,149 +548,182 @@ function ScheduleDrawerInner({
 
       {/* Cuerpo — única zona de scroll del drawer, independiente de la del
           chat de al lado (son dos regiones side-by-side, no encimadas). */}
-      <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 py-4">
-        <div className="mb-4">
-          <DrawerPreview cards={cards} />
+      {progress ? (
+        <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 py-4">
+          <GenerateProgress
+            phase={progress.phase}
+            rows={progress.rows}
+            when={
+              leader && (!isBatch || sameTime)
+                ? formatWhen(leader)
+                : "a la hora que elegiste para cada red"
+            }
+            plan={plan}
+            price={generation.price}
+            busy={submitting}
+            onRetry={() => void once(generation.generate)}
+            onPublishAsIs={() => plan && void once(() => publishAsIs(plan))}
+            onOpenCard={openCard}
+            onBack={generation.reset}
+          />
         </div>
-
-        {isBatch && (
-          <div className="mb-4 flex items-center gap-1 rounded-lg bg-tint-plum p-1 text-sm">
-            <button
-              type="button"
-              onClick={() => setSameTime(true)}
-              className={`flex-1 rounded-md py-1.5 font-semibold ${sameTime ? "bg-card text-fg shadow-sm" : "text-fg-secondary"}`}
-            >
-              Mismo horario
-            </button>
-            <button
-              type="button"
-              onClick={() => setSameTime(false)}
-              className={`flex-1 rounded-md py-1.5 font-semibold ${!sameTime ? "bg-card text-fg shadow-sm" : "text-fg-secondary"}`}
-            >
-              Personalizar por red
-            </button>
+      ) : (
+        <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 py-4">
+          <div className="mb-4">
+            <DrawerPreview cards={cards} />
           </div>
-        )}
 
-        {(!isBatch || sameTime) && leader && (
-          <div className="mb-4 flex flex-col gap-3">
-            <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
-              ¿Cuándo publicar?
-            </p>
-            <MiniCalendar
-              viewMonth={viewMonth}
-              onChangeMonth={setViewMonth}
-              selectedDate={leader.date}
-              onSelectDate={(d) => handleDateChange(leader.cardId, d)}
-              markers={markers}
-            />
-            <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
-              ¿A qué hora?
-            </p>
-            <TimeChips
-              selectedTime={leader.time}
-              onSelectTime={(t) => handleTimeChange(leader.cardId, t)}
-              horarios={horariosDeLaRed}
-              // El motor cuenta 0 = lunes; `getDay()` cuenta 0 = domingo.
-              diaSemana={(leader.date.getDay() + 6) % 7}
-            />
-            <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
-              Tu semana
-            </p>
-            <WeekStrip
-              selectedDate={leader.date}
-              onSelectDate={(d) => handleDateChange(leader.cardId, d)}
-              markers={markers}
-              hasConflict={leader.conflictWarning !== null}
-            />
-            {leader.conflictWarning && (
-              <p className="text-xs text-warning">⚠ {leader.conflictWarning}</p>
-            )}
-            {!isBatch &&
-              (accountsFor(leader.network).length === 0 ? (
-                <p className="text-xs text-warning">
-                  No tienes una cuenta de {NETWORK_META[leader.network].label} conectada.{" "}
-                  <Link to="/configuracion/canales" className="underline">
-                    Conéctala primero
-                  </Link>
-                  .
-                </p>
-              ) : (
-                accountsFor(leader.network).length > 1 && (
-                  <select
-                    value={leader.socialAccountId ?? ""}
-                    onChange={(e) => updateRow(leader.cardId, { socialAccountId: e.target.value })}
-                    className="rounded-md border border-line bg-card px-2.5 py-2 text-sm text-fg"
-                  >
-                    <option value="" disabled>
-                      Elige la cuenta
-                    </option>
-                    {accountsFor(leader.network).map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.displayName ?? a.id}
-                      </option>
-                    ))}
-                  </select>
-                )
-              ))}
-          </div>
-        )}
+          {isBatch && (
+            <div className="mb-4 flex items-center gap-1 rounded-lg bg-tint-plum p-1 text-sm">
+              <button
+                type="button"
+                onClick={() => setSameTime(true)}
+                className={`flex-1 rounded-md py-1.5 font-semibold ${sameTime ? "bg-card text-fg shadow-sm" : "text-fg-secondary"}`}
+              >
+                Mismo horario
+              </button>
+              <button
+                type="button"
+                onClick={() => setSameTime(false)}
+                className={`flex-1 rounded-md py-1.5 font-semibold ${!sameTime ? "bg-card text-fg shadow-sm" : "text-fg-secondary"}`}
+              >
+                Personalizar por red
+              </button>
+            </div>
+          )}
 
-        {isBatch && (
-          <div className="flex flex-col gap-3">
-            <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
-              Por red
-            </p>
-            {displayRows.map((row) => (
-              <NetworkScheduleRow
-                key={row.cardId}
-                network={row.network}
-                mode={row.mode}
-                onChangeMode={(mode) => updateRow(row.cardId, { mode })}
-                showModeToggle
-                showDateTimePicker={!sameTime}
-                date={row.date}
-                time={row.time}
+          {(!isBatch || sameTime) && leader && (
+            <div className="mb-4 flex flex-col gap-3">
+              <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
+                ¿Cuándo publicar?
+              </p>
+              <MiniCalendar
                 viewMonth={viewMonth}
                 onChangeMonth={setViewMonth}
-                onChangeDate={(d) => handleDateChange(row.cardId, d)}
-                onChangeTime={(t) => handleTimeChange(row.cardId, t)}
+                selectedDate={leader.date}
+                onSelectDate={(d) => handleDateChange(leader.cardId, d)}
                 markers={markers}
-                conflictWarning={sameTime ? null : row.conflictWarning}
-                accounts={accountsFor(row.network)}
-                socialAccountId={row.socialAccountId}
-                onChangeAccount={(id) => updateRow(row.cardId, { socialAccountId: id })}
               />
-            ))}
-          </div>
-        )}
+              <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
+                ¿A qué hora?
+              </p>
+              <TimeChips
+                selectedTime={leader.time}
+                onSelectTime={(t) => handleTimeChange(leader.cardId, t)}
+                horarios={horariosDeLaRed}
+                // El motor cuenta 0 = lunes; `getDay()` cuenta 0 = domingo.
+                diaSemana={(leader.date.getDay() + 6) % 7}
+              />
+              <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
+                Tu semana
+              </p>
+              <WeekStrip
+                selectedDate={leader.date}
+                onSelectDate={(d) => handleDateChange(leader.cardId, d)}
+                markers={markers}
+                hasConflict={leader.conflictWarning !== null}
+              />
+              {leader.conflictWarning && (
+                <p className="text-xs text-warning">⚠ {leader.conflictWarning}</p>
+              )}
+              {!isBatch &&
+                (accountsFor(leader.network).length === 0 ? (
+                  <p className="text-xs text-warning">
+                    No tienes una cuenta de {NETWORK_META[leader.network].label} conectada.{" "}
+                    <Link to="/configuracion/canales" className="underline">
+                      Conéctala primero
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  accountsFor(leader.network).length > 1 && (
+                    <select
+                      value={leader.socialAccountId ?? ""}
+                      onChange={(e) =>
+                        updateRow(leader.cardId, { socialAccountId: e.target.value })
+                      }
+                      className="rounded-md border border-line bg-card px-2.5 py-2 text-sm text-fg"
+                    >
+                      <option value="" disabled>
+                        Elige la cuenta
+                      </option>
+                      {accountsFor(leader.network).map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.displayName ?? a.id}
+                        </option>
+                      ))}
+                    </select>
+                  )
+                ))}
+            </div>
+          )}
 
-        {formError && <p className="mt-4 text-sm text-error">{formError}</p>}
-        {submitErrors.length > 0 && (
-          <ul className="mt-4 flex flex-col gap-1">
-            {submitErrors.map((e) => (
-              <li key={e.cardId} className="text-sm text-error">
-                {isBatch && e.network && (
-                  <span className="font-semibold">{NETWORK_META[e.network].label}: </span>
-                )}
-                {e.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          {isBatch && (
+            <div className="flex flex-col gap-3">
+              <p className="text-[11px] font-bold tracking-wide text-fg-secondary uppercase">
+                Por red
+              </p>
+              {displayRows.map((row) => (
+                <NetworkScheduleRow
+                  key={row.cardId}
+                  network={row.network}
+                  mode={row.mode}
+                  onChangeMode={(mode) => updateRow(row.cardId, { mode })}
+                  showModeToggle
+                  showDateTimePicker={!sameTime}
+                  date={row.date}
+                  time={row.time}
+                  viewMonth={viewMonth}
+                  onChangeMonth={setViewMonth}
+                  onChangeDate={(d) => handleDateChange(row.cardId, d)}
+                  onChangeTime={(t) => handleTimeChange(row.cardId, t)}
+                  markers={markers}
+                  conflictWarning={sameTime ? null : row.conflictWarning}
+                  accounts={accountsFor(row.network)}
+                  socialAccountId={row.socialAccountId}
+                  onChangeAccount={(id) => updateRow(row.cardId, { socialAccountId: id })}
+                />
+              ))}
+            </div>
+          )}
+
+          {formError && <p className="mt-4 text-sm text-error">{formError}</p>}
+          {submitErrors.length > 0 && (
+            <ul className="mt-4 flex flex-col gap-1">
+              {submitErrors.map((e) => (
+                <li key={e.cardId} className="text-sm text-error">
+                  {isBatch && e.network && (
+                    <span className="font-semibold">{NETWORK_META[e.network].label}: </span>
+                  )}
+                  {e.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="flex shrink-0 gap-2 border-t border-line px-5 py-4">
-        <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">
-          Cancelar
-        </Button>
-        <Button
-          onClick={() => void handleSubmit()}
-          disabled={submitting || incomplete}
-          className="flex-1"
-        >
-          {submitting ? "Programando…" : anyReschedule ? "Reprogramar" : "Programar"}
-        </Button>
+        {progress ? (
+          // Las salidas de un lote detenido van arriba, con lo que cuesta cada
+          // una; aquí solo se cierra.
+          <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">
+            Cerrar sin programar
+          </Button>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={submitting} className="flex-1">
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => void once(() => handleSubmit())}
+              disabled={submitting}
+              className="flex-1"
+            >
+              {submitting ? "Programando…" : anyReschedule ? "Reprogramar" : "Programar"}
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -593,12 +758,36 @@ function ScheduleDrawerInner({
         }}
         onForce={() => {
           setPendingConflict(null);
-          void handleSubmit({ force: true });
+          void once(() => handleSubmit({ force: true }));
         }}
         onPickAnother={() => setPendingConflict(null)}
         onCancel={() => setPendingConflict(null)}
       />
     ) : null;
+
+  // Uno a la vez: el choque de horario se resuelve antes de preguntar por las
+  // imágenes, y la cuota agotada cierra el de las imágenes detrás de ella.
+  const dialogs = (
+    <>
+      {conflictDialog}
+      {generation.asking && plan && !generation.cuota && (
+        <MissingImagesDialog
+          plan={plan}
+          price={generation.price}
+          busy={submitting}
+          onGenerate={() => void once(generation.generate)}
+          onPublishAsIs={() => void once(() => publishAsIs(plan))}
+          onOpenCard={openCard}
+          onCancel={() => {
+            if (!submitting) generation.stopAsking();
+          }}
+        />
+      )}
+      {generation.cuota && (
+        <QuotaExhaustedModal quota={generation.cuota} onDismiss={generation.dismissCuota} />
+      )}
+    </>
+  );
 
   if (isDesktop) {
     return (
@@ -617,7 +806,7 @@ function ScheduleDrawerInner({
       >
         <div tabIndex={-1} className="h-full w-[520px] outline-none">
           {drawerContent}
-          {conflictDialog}
+          {dialogs}
         </div>
       </motion.aside>
     );
@@ -666,7 +855,7 @@ function ScheduleDrawerInner({
           trampas de foco son modales. Anidado, la hoja recuperaba el foco en
           cada focusout del diálogo y sus botones quedaban inalcanzables con
           teclado. */}
-      {conflictDialog}
+      {dialogs}
     </>
   );
 }

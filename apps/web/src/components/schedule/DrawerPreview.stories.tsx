@@ -112,6 +112,23 @@ export const CarruselIncompleto: Story = {
   },
 };
 
+// Con el slide 2 en camino, el aviso calla: la miniatura ya lo dice.
+export const CarruselIncompletoGenerando: Story = {
+  name: "Carrusel incompleto generando",
+  args: {
+    cards: [
+      ig({
+        imageJob: GENERANDO,
+        content: {
+          ...CONTENIDO.instagram,
+          assetIds: [IMAGEN_DEMO],
+          slides: [slide(1, IMAGEN_DEMO), slide(2)],
+        },
+      }),
+    ],
+  },
+};
+
 export const VisualGenerando: Story = {
   name: "Visual generando",
   args: { cards: [ig({ imageJob: GENERANDO })] },

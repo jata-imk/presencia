@@ -58,14 +58,14 @@ describe("missingImages", () => {
     expect(missing).toEqual({ kind: "carousel", slides: [1, 2, 3], total: 3 });
     expect(missingImageCount(missing)).toBe(3);
     expect(missingImagesNotice("facebook", missing!)).toBe(
-      "Faltan las 3 imágenes del carrusel. Genéralas o quita esos slides antes de programar.",
+      "Faltan las 3 imágenes del carrusel. Genéralas ahora o elige qué hacer al programar.",
     );
   });
 
   it("dice cuáles slides faltan cuando ya hay alguno", () => {
     const content = visual({ slides: [slide(1, "a"), slide(2), slide(3)], assetIds: ["a"] });
     expect(missingImagesNotice("instagram", missingImages(content)!)).toBe(
-      "Faltan las imágenes de los slides 2 y 3. Genéralas o quita esos slides antes de programar.",
+      "Faltan las imágenes de los slides 2 y 3. Genéralas ahora o elige qué hacer al programar.",
     );
     const one = visual({ slides: [slide(1, "a"), slide(2)], assetIds: ["a"] });
     expect(missingImagesNotice("instagram", missingImages(one)!)).toMatch(

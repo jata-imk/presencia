@@ -35,6 +35,7 @@ import {
 } from "@presencia/shared";
 import { GENERATION_NOT_DONE_COPY } from "../../lib/library/generation.js";
 import { isSubmitKey, useAutoGrow } from "../../lib/use-message-input.js";
+import type { ImageDraft } from "../../stores/image-draft-store.js";
 import { useToastStore } from "../../stores/toast-store.js";
 import { ExpandableText } from "../ui/ExpandableText.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
@@ -114,6 +115,12 @@ export interface CardImageGeneration {
    * fila para elegirla está en su barra; aquí solo cuenta lo que tiene puesto.
    */
   reference?: StyleReferenceControl;
+  /**
+   * 2026-12-24: lo que ya eligió para la imagen suelta de esta card sin
+   * generarla. Vive afuera para que «Generar y programar» del drawer pida lo
+   * mismo que se ve aquí. Un slide no lo lleva: lo suyo se guarda en la card.
+   */
+  draft?: { value: ImageDraft; set: (patch: ImageDraft) => void };
   /** `false` si no se guardó (el toast ya avisó): el editor queda abierto para reintentar. */
   updateAlt: (assetId: string, alt: string) => Promise<boolean>;
 }
@@ -165,12 +172,14 @@ function useStyleChoice(
     return [generation.styleControl.value, generation.styleControl.onChange];
   }
   const reference = generation?.reference;
+  const draft = generation?.draft;
+  const choose = (style: ImageStyle) => (draft ? draft.set({ style }) : setOwn(style));
   return [
-    own,
+    draft ? (draft.value.style ?? null) : own,
     (style) => {
-      if (!reference?.current) return setOwn(style);
+      if (!reference?.current) return choose(style);
       void reference.remove().then((ok) => {
-        if (ok) setOwn(style);
+        if (ok) choose(style);
       });
     },
   ];
@@ -872,10 +881,14 @@ function ImageComposer({
   onCancel?: () => void;
   onGenerate?: () => void;
 }) {
-  const [prompt, setPrompt] = useState(initialPrompt);
+  // Al cambiar el prompt de una imagen que ya existe (`onCancel`), lo escrito es
+  // solo de este campo: «Cancelar» lo descarta.
+  const draft = onCancel ? undefined : generation.draft;
+  const [prompt, setPrompt] = useState(draft?.value.prompt ?? initialPrompt);
+  const lastAspect = draft?.value.aspectRatio ?? generation.job?.aspectRatio;
   const [aspectRatio, setAspectRatio] = useState<ImageAspectRatio>(
-    generation.job?.aspectRatio && generation.aspectOptions.includes(generation.job.aspectRatio)
-      ? generation.job.aspectRatio
+    lastAspect && generation.aspectOptions.includes(lastAspect)
+      ? lastAspect
       : generation.aspectOptions[0]!,
   );
   const busy = isBusy(generation);
@@ -898,7 +911,10 @@ function ImageComposer({
         <textarea
           id={promptId}
           value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
+          onChange={(event) => {
+            setPrompt(event.target.value);
+            draft?.set({ prompt: event.target.value });
+          }}
           onBlur={() => {
             // Solo en un slide vacío, donde el prompt es lo único que hay y
             // "Generar las que faltan" lo lee de la card. Al cambiar el prompt
@@ -933,7 +949,10 @@ function ImageComposer({
                 type="button"
                 role="radio"
                 aria-checked={option === aspectRatio}
-                onClick={() => setAspectRatio(option)}
+                onClick={() => {
+                  setAspectRatio(option);
+                  draft?.set({ aspectRatio: option });
+                }}
                 className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
                   option === aspectRatio
                     ? "border-primary bg-primary text-primary-fg"

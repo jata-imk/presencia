@@ -58,6 +58,7 @@ import {
 import { cuotaAgotadaDe } from "../../lib/cuota-agotada.js";
 import { NETWORK_LABELS } from "../../lib/network-labels.js";
 import { useCardsByIds, useCardsStore } from "../../stores/cards-store.js";
+import { percentLabel } from "../../lib/cards/price-label.js";
 import { useToastStore } from "../../stores/toast-store.js";
 import { usePublicationPanelStore, type PanelMode } from "../../stores/publication-panel-store.js";
 import { PublishedBanner, ScheduledBanner } from "../cards/Banner.js";
@@ -687,6 +688,13 @@ function PreviewBody({
   // carrusel de Facebook con sus tres prompts decía "se publicará solo el
   // texto", y ni lo traía ni se iba a programar a medias.
   const missing = editable && !generating ? missingImages(content) : null;
+  // Generarlas desde aquí, con el precio a la vista. Si algo lo impide, el
+  // aviso lleva al editor, que es donde se arregla.
+  const fill = missing ? controller.fillMissing : undefined;
+  const goToImages = {
+    label: missing?.kind === "carousel" ? "Ir al carrusel" : "Ir a la imagen",
+    onClick: onEditImage,
+  };
   const needsImageNote =
     editable &&
     !missing &&
@@ -722,10 +730,16 @@ function PreviewBody({
           <Notice
             kind="info"
             Icon={ImageIcon}
-            action={{
-              label: missing.kind === "carousel" ? "Ir al carrusel" : "Ir a la imagen",
-              onClick: onEditImage,
-            }}
+            {...(fill
+              ? {
+                  action: {
+                    label: `${fill.count === 1 ? "Generar imagen" : `Generar ${String(fill.count)} imágenes`} · ${percentLabel(fill.percent)}`,
+                    onClick: fill.run,
+                    disabled: fill.busy,
+                  },
+                  secondary: goToImages,
+                }
+              : { action: goToImages })}
           >
             {missingImagesNotice(network, missing)}
           </Notice>

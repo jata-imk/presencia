@@ -92,13 +92,23 @@ export class CreditsService {
    * una de ellas devuelva otro código y el front deje de reaccionar.
    */
   async assertQuotaOr402(userId: string, minimumUnits: number): Promise<void> {
+    const quota = await this.quotaIfShort(userId, minimumUnits);
+    if (quota) {
+      throw new HttpException({ code: "quota_exhausted", quota }, HttpStatus.PAYMENT_REQUIRED);
+    }
+  }
+
+  /**
+   * El estado de la cuota si NO alcanza para estas unidades, o null si alcanza.
+   * Es la pregunta del gate sin el error: la cotización de un lote de imágenes
+   * la hace antes de ofrecer el botón, con la misma regla que cobra.
+   */
+  async quotaIfShort(userId: string, minimumUnits: number): Promise<QuotaStatusDto | null> {
     try {
       await this.assertHasQuota(userId, minimumUnits);
+      return null;
     } catch (error) {
-      if (error instanceof InsufficientQuotaError) {
-        const quota = await this.getQuotaStatusDto(userId);
-        throw new HttpException({ code: "quota_exhausted", quota }, HttpStatus.PAYMENT_REQUIRED);
-      }
+      if (error instanceof InsufficientQuotaError) return this.getQuotaStatusDto(userId);
       throw error;
     }
   }

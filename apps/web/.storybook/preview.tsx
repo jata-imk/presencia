@@ -3,6 +3,7 @@ import type { Decorator, Preview } from "@storybook/react-vite";
 import { useCardSelectionStore } from "../src/stores/card-selection-store.js";
 import { useCardsStore } from "../src/stores/cards-store.js";
 import { resetChatImageStore, useChatImageStore } from "../src/stores/chat-image-store.js";
+import { useImageDraftStore } from "../src/stores/image-draft-store.js";
 import { resetLibraryGenerationStore } from "../src/stores/library-generation-store.js";
 import { usePublicationPanelStore } from "../src/stores/publication-panel-store.js";
 import { resetTelegramLinkStore } from "../src/stores/telegram-link-store.js";
@@ -82,6 +83,7 @@ const preview: Preview = {
     usePublicationPanelStore.setState(usePublicationPanelStore.getInitialState(), true);
     useCardSelectionStore.setState(useCardSelectionStore.getInitialState(), true);
     useToastStore.setState(useToastStore.getInitialState(), true);
+    useImageDraftStore.setState(useImageDraftStore.getInitialState(), true);
     resetTelegramLinkStore();
     resetLibraryGenerationStore();
     // F12 PR11a-2: cómo va cada imagen propuesta en el chat

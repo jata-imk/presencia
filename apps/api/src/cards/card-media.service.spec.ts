@@ -11,6 +11,8 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   FIRST_SLIDE_ID,
+  slidesOf,
+  withSlides,
   type CardContent,
   type CardImageJob,
   type SocialNetwork,
@@ -603,6 +605,106 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
     await expect(media.deleteSlide(userA, cardId, FIRST_SLIDE_ID)).rejects.toThrow(/generándose/);
     // Agregar sí: no cambia el id de ningún slide.
     await expect(media.addSlide(userA, cardId, {})).resolves.toBeDefined();
+  });
+
+  // ── 2026-12-24: «Publicar con las que hay» ─────────────────────────
+
+  /** Un carrusel con imagen solo en los lugares marcados. Las imágenes no hacen falta de verdad. */
+  function carousel(...filled: boolean[]): CardContent {
+    return withSlides(
+      { ...VISUAL, imagePrompt: "Slide 1" },
+      filled.map((has, i) => ({
+        id: randomUUID(),
+        imagePrompt: `Slide ${String(i + 1)}`,
+        ...(has ? { assetId: randomUUID() } : {}),
+      })),
+    );
+  }
+  const emptyIds = (content: CardContent) =>
+    slidesOf(content)
+      .filter((s) => !s.assetId)
+      .map((s) => s.id);
+
+  const drop = async (userId: string, cardId: string, slideIds: string[]) =>
+    (await media.dropEmptySlides(userId, [{ cardId, slideIds }]))[0]!;
+
+  it("quita de una vez los slides sin imagen y deja los demás en su orden", async () => {
+    const content = carousel(true, false, true, false);
+    const cardId = await createCard(content);
+    const dto = await drop(userA, cardId, emptyIds(content));
+    const [a, , c] = slidesOf(content);
+    expect(slidesOf(dto.content)).toEqual([a, c]);
+    expect(dto.content.assetIds).toEqual([a!.assetId, c!.assetId]);
+  });
+
+  it("con una sola imagen deja de ser carrusel, y sin ninguna queda solo el texto", async () => {
+    const one = carousel(false, true, false);
+    const oneId = await createCard(one);
+    const single = (await drop(userA, oneId, emptyIds(one))).content;
+    expect(single).not.toHaveProperty("slides");
+    expect(single).toMatchObject({ imagePrompt: "Slide 2", assetIds: [slidesOf(one)[1]!.assetId] });
+
+    const none = carousel(false, false, false);
+    const noneId = await createCard(none, "draft", "facebook");
+    const text = (await drop(userA, noneId, emptyIds(none))).content;
+    expect(text).not.toHaveProperty("slides");
+    expect(text).toMatchObject({ imagePrompt: "Slide 1", assetIds: [] });
+  });
+
+  it("si los vacíos ya no son los que vio el creator, no quita ninguno (409)", async () => {
+    const content = carousel(true, false, false);
+    const cardId = await createCard(content);
+    const [second, third] = emptyIds(content);
+    // Otra pestaña ya llenó uno, o el diálogo no alcanzó a ver otro.
+    await expect(drop(userA, cardId, [second!])).rejects.toThrow(/cambió/);
+    await expect(drop(userA, cardId, [second!, third!, slidesOf(content)[0]!.id])).rejects.toThrow(
+      /cambió/,
+    );
+    expect((await slidesOfCard(cardId)).slides).toHaveLength(3);
+    // El segundo clic llega con lo ya quitado: tampoco toca nada.
+    await drop(userA, cardId, [second!, third!]);
+    await expect(drop(userA, cardId, [second!, third!])).rejects.toThrow(/cambió/);
+  });
+
+  it("un lote quita los de todas, o los de ninguna si una cambió", async () => {
+    const [ig, fb] = [carousel(true, false, true), carousel(true, true, false)];
+    const igId = await createCard(ig);
+    const fbId = await createCard(fb, "draft", "facebook");
+    const slidesLeft = async () =>
+      Promise.all([igId, fbId].map(async (id) => (await slidesOfCard(id)).slides?.length));
+    await expect(
+      media.dropEmptySlides(userA, [
+        { cardId: igId, slideIds: emptyIds(ig) },
+        { cardId: fbId, slideIds: emptyIds(ig) },
+      ]),
+    ).rejects.toThrow(/carrusel de Facebook cambió/);
+    expect(await slidesLeft()).toEqual([3, 3]);
+    await media.dropEmptySlides(userA, [
+      { cardId: igId, slideIds: emptyIds(ig) },
+      { cardId: fbId, slideIds: emptyIds(fb) },
+    ]);
+    expect(await slidesLeft()).toEqual([2, 2]);
+  });
+
+  it("no quita slides de una card que genera, programada o ajena", async () => {
+    const content = carousel(true, false);
+    const cardId = await createCard(content);
+    await expect(drop(userB, cardId, emptyIds(content))).rejects.toThrow(/No encontramos/);
+    const job: CardImageJob = {
+      id: randomUUID(),
+      status: "generating",
+      kind: "generate",
+      aspectRatio: "4:5",
+      slideIds: emptyIds(content),
+      assetIds: [],
+      startedAt: new Date().toISOString(),
+    };
+    await dbService.runWithTenant(userA, (tx) =>
+      tx.update(publicationCards).set({ imageJob: job }).where(eq(publicationCards.id, cardId)),
+    );
+    await expect(drop(userA, cardId, emptyIds(content))).rejects.toThrow(/generándose/);
+    const scheduled = await createCard(content, "scheduled");
+    await expect(drop(userA, scheduled, emptyIds(content))).rejects.toThrow(/programada/);
   });
 
   it("el recorte del carrusel copia al centro lo que no está en la proporción y deja lo que sí", async () => {
