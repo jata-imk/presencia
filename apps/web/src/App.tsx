@@ -43,7 +43,8 @@ const router = createBrowserRouter([
       { path: "/chats", element: <ChatsPage /> },
       { path: "/chats/archivados", element: <ArchivedChatsPage /> },
       { path: "/chats/:id", element: <ChatPage /> },
-      // F12.7: la pantalla de una carpeta (instrucciones, voz, sus chats).
+      // F12.7: la pantalla de una carpeta, en tabs (`?seccion=`). Su voz y su
+      // memoria se editan en las rutas de abajo.
       { path: "/carpetas/:id", element: <CarpetaPage /> },
       { path: "/carpetas/:id/voz", element: <CarpetaVozPage /> },
       { path: "/carpetas/:id/memoria", element: <CarpetaMemoriaPage /> },

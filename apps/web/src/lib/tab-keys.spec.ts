@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { tabForKey } from "./tab-keys.js";
+
+const IDS = ["a", "b", "c"] as const;
+const tecla = (key: string, over: Partial<KeyboardEvent> = {}) => ({
+  key,
+  altKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  shiftKey: false,
+  ...over,
+});
+
+describe("tabForKey", () => {
+  it.each([
+    ["a", "ArrowRight", "b"],
+    ["c", "ArrowRight", "a"],
+    ["b", "ArrowLeft", "a"],
+    ["a", "ArrowLeft", "c"],
+    ["b", "Home", "a"],
+    ["b", "End", "c"],
+  ] as const)("de %s, %s lleva a %s", (from, key, destino) => {
+    expect(tabForKey(IDS, from, tecla(key))).toBe(destino);
+  });
+
+  it.each(["Tab", "Enter", " ", "ArrowDown", "x"])("deja pasar %j", (key) => {
+    expect(tabForKey(IDS, "a", tecla(key))).toBeNull();
+  });
+
+  it.each(["altKey", "ctrlKey", "metaKey", "shiftKey"])(
+    "con %s no se mueve: Alt+← es el «Atrás» del navegador",
+    (mod) => {
+      expect(tabForKey(IDS, "b", tecla("ArrowLeft", { [mod]: true }))).toBeNull();
+    },
+  );
+});

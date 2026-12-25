@@ -27,7 +27,7 @@ import {
   uploadLine,
   type FolderUpload,
 } from "../../lib/folders/folder-files.js";
-import { useFolderFiles, type FolderFilesController } from "../../lib/folders/use-folder-files.js";
+import type { FolderFilesController } from "../../lib/folders/use-folder-files.js";
 import { LibraryPicker } from "../cards/LibraryPicker.js";
 import { AttachmentDocViewer } from "../chat/AttachmentDocViewer.js";
 import { FileTile } from "../chat/FileTile.js";
@@ -45,12 +45,10 @@ import { NoCargo } from "./EstadosDeCarpeta.js";
 
 const ACCEPTED = `PDF, .md, .txt, .csv o .json de hasta ${formatSize(ATTACHMENT_MAX_BYTES)}`;
 
-export function ArchivosDeCarpeta({ folder }: { folder: FolderDto }) {
-  const archivos = useFolderFiles(folder.id);
-  return <SeccionDeArchivos folder={folder} archivos={archivos} />;
-}
-
-/** La sección sin su red: las historias le pasan las subidas, que viajan por XHR. */
+/**
+ * `archivos` llega de afuera (`useFolderFiles`): la pantalla marca la tab si
+ * algo no se subió, y las historias le pasan las subidas, que viajan por XHR.
+ */
 export function SeccionDeArchivos({
   folder,
   archivos,

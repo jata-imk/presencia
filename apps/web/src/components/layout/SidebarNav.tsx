@@ -22,6 +22,7 @@ import { BrandMark } from "../ui/BrandMark.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { authClient } from "../../lib/auth-client.js";
 import { cerrarSesion } from "../../lib/auth/sesion.js";
+import { folderPath } from "../../lib/folders/folder-tabs.js";
 import { useQuota } from "../../lib/use-quota.js";
 import { useChatsStore } from "../../stores/chats-store.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
@@ -459,7 +460,7 @@ export function SidebarNav({ collapsed, onToggleCollapsed, onNavigate }: Sidebar
           // las instrucciones (como un proyecto nuevo en ChatGPT o Claude).
           onCreated={(folderId) => {
             setShowNewFolder(false);
-            void navigate(`/carpetas/${folderId}`);
+            void navigate(folderPath(folderId, "instrucciones"));
             onNavigate?.();
           }}
         />

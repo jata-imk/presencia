@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Link, useLocation } from "react-router";
 import type { ChatSummary, FolderDto } from "@presencia/shared";
 import { ChatListItem } from "./ChatListItem.js";
+import { folderPath } from "../../lib/folders/folder-tabs.js";
 import { collapseSection } from "../../lib/motion.js";
 
 // Fila de carpeta del sidebar, con su sublista desplegable (F6.5 PR3).
@@ -35,9 +36,9 @@ export function SidebarFolderItem({
 
   // F12.7: en su pantalla no hay chat abierto, así que la carpeta sí se pinta
   // como "estás aquí" (no se encima con el resaltado de un chat).
-  const here =
-    location.pathname === `/carpetas/${folder.id}` ||
-    location.pathname.startsWith(`/carpetas/${folder.id}/`);
+  const path = folderPath(folder.id);
+  const onScreen = location.pathname === path;
+  const here = onScreen || location.pathname.startsWith(`${path}/`);
 
   return (
     <li>
@@ -73,7 +74,10 @@ export function SidebarFolderItem({
           />
         </button>
         <Link
-          to={`/carpetas/${folder.id}`}
+          to={path}
+          // Ya en su pantalla, regresa a la primera tab. Cambiar de tab no se
+          // apila en el historial (carpeta.tsx), y esto tampoco.
+          replace={onScreen}
           onClick={() => {
             onOpen();
             onNavigate?.();

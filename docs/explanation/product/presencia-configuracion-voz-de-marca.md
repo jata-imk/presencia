@@ -734,13 +734,15 @@ porque junto a ← y "Ajustar" se partía en dos y estiraba los tres a ~55 px.
 ## 15. La voz propia de una carpeta (F12.7 PR3)
 
 Para el CM que lleva varios clientes: cada carpeta puede escribir con la voz de
-su cliente, sin sub-cuentas. Se elige en la tarjeta **Voz** de la pantalla de la
+su cliente, sin sub-cuentas. Se elige en la tab **Voz** de la pantalla de la
 carpeta y se edita en su propia página, `/carpetas/:id/voz`, con el mismo editor
-de esta sección (decisión de Jose, 2026-12-18: embebido en la carpeta, enterraba
-la lista de chats).
+de esta sección (decisión de Jose, 2026-12-18: embebido en la carpeta, que
+entonces era una sola columna, enterraba la lista de chats). Con las tabs
+(2026-12-25) la página se quedó igual: volver de ella cae en la tab Voz.
 
 - **Dos opciones:** «Usar mi Voz de marca» (el default) y «Voz propia de esta
-  carpeta». Elegir la propia la crea y abre el editor. La tarjeta la resume:
+  carpeta». Elegir la propia la crea y abre el editor; si mientras se crea
+  cambias de tab, no te jala: te espera en Voz. La tarjeta la resume:
   registro, cuántos rasgos, en qué estilo salen sus imágenes y, si faltan, sus
   datos fijos.
 - **Nace con el estilo del creator y sin sus datos.** Se copian «Así escribes»,

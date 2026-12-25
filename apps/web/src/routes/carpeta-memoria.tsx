@@ -6,6 +6,7 @@ import { CarpetaQueNoExiste, NoCargo } from "../components/folders/EstadosDeCarp
 import { EntradasDeMemoria } from "../components/memoria/EntradasDeMemoria.js";
 import { ResumenDeMemoria } from "../components/memoria/ResumenDeMemoria.js";
 import { buttonClass } from "../components/ui/Button.js";
+import { folderPath } from "../lib/folders/folder-tabs.js";
 import { useFoldersStore } from "../stores/folders-store.js";
 
 // La memoria propia de una carpeta (F12.7 PR7): la misma pantalla que la del
@@ -42,7 +43,7 @@ export function CarpetaMemoriaPage({ entradas = false }: { entradas?: boolean })
     content = (
       <>
         <Link
-          to={`/carpetas/${folder.id}${entradas ? "/memoria" : ""}`}
+          to={entradas ? `/carpetas/${folder.id}/memoria` : folderPath(folder.id, "memoria")}
           className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-md text-sm font-semibold text-accent hover:underline"
         >
           <ArrowLeft size={15} strokeWidth={2} className="shrink-0" aria-hidden />

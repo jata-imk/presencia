@@ -1467,7 +1467,7 @@ una unidad.
 **Memoria solo de una carpeta (F12.7 PR4):** por default la
 memoria es una sola: cualquier chat puede recordar a otro. Un
 CM que lleva varios clientes puede aislar la de cada uno con
-«Solo esta carpeta», en la pantalla de la carpeta. Aislada,
+«Solo esta carpeta», en la tab Memoria de la carpeta. Aislada,
 funciona en los dos sentidos: sus chats solo se recuerdan
 entre ellos, y los demás no ven nada de ella. Si no encuentra
 algo, la nota dice "Busqué en los chats de esta carpeta, sin
@@ -1755,12 +1755,29 @@ sin inventar datos.
 - **Su pantalla** (F12.7 PR2, `/carpetas/:id`): se abre con
   un clic en el nombre de la carpeta en el sidebar (el
   chevron solo la expande), en el "Carpeta /" del título de
-  un chat o desde el buscador. Ahí se cambian el nombre y el
-  ícono, se escriben las instrucciones (se guardan solas,
-  con "✓ Guardado"), se elige con qué voz escriben sus chats,
-  y están la lista de sus chats y «Nuevo chat en esta
-  carpeta». Crear una carpeta desde el sidebar abre
-  su pantalla, para escribirle las instrucciones de una vez.
+  un chat o desde el buscador. Arriba, siempre a la vista,
+  están el nombre, el ícono y «Nuevo chat en esta carpeta»; lo
+  demás va en cinco tabs (2026-12-25): **Chats ·
+  Instrucciones · Archivos · Voz · Memoria**. Antes todo iba
+  apilado y la lista de chats quedaba hasta el fondo.
+  - **Se abre en Chats** (decisión de Jose, 2026-12-25): entrar
+    a una carpeta es casi siempre para seguir una
+    conversación. Crear una carpeta desde el sidebar abre
+    Instrucciones, para escribirlas de una vez, y también
+    «Ver carpeta» desde el banner de un chat.
+  - **La tab va en la dirección** (`?seccion=voz`), así que
+    recargar o compartir el enlace cae en la misma. Cambiar de
+    tab no es navegar: «Atrás» sale de la carpeta, y al volver
+    de editar la voz o la memoria se regresa a su tab.
+  - **Cambiar de tab no pierde nada:** las instrucciones a
+    medio escribir siguen ahí y se guardan solas (con
+    "✓ Guardado"), y lo que se está subiendo sigue subiendo.
+    Si algo falla mientras se mira otra tab, la suya se marca
+    con un punto: Instrucciones si no se guardaron, Archivos
+    si uno no se subió, Voz si no se creó la propia y Memoria
+    si no se guardó el cambio. La de memoria importa más de lo
+    que parece: sin la marca, el creator creería aislado a un
+    cliente que no lo está.
 - **Su voz** (F12.7 PR3): la Voz de marca del creator o una
   propia, para un cliente que suena distinto. Nace con el
   estilo del creator y sin sus datos, y se edita en
@@ -1780,16 +1797,17 @@ sin inventar datos.
   ya no los puede abrir. También por Telegram. Un archivo se
   puede usar en cuanto termina de subir; su descripción se
   prepara después y cuenta para la cuota una sola vez.
-  - **En su pantalla** hay una sección Archivos: se suben
+  - **En su pantalla**, en la tab Archivos, se suben
     documentos con «Subir documento» o arrastrándolos, y
     «Elegir de Biblioteca» deja marcar varias imágenes a la
     vez. Cada uno dice cómo va ("Subiendo 40%", "Leyendo…",
     "Preparando la descripción…") y se puede ver, descargar y
     quitar. Uno que no se puede leer dice por qué; si falló la
     red, ofrece «Reintentar», que antes revisa si el documento
-    ya había quedado, para no guardarlo dos veces. Salir de la
-    pantalla cancela lo que no terminó de subir; lo que ya
-    subió completo se guarda. Cerrar el selector mientras
+    ya había quedado, para no guardarlo dos veces. Cambiar de
+    tab no interrumpe una subida; salir de la pantalla cancela
+    lo que no terminó, y lo que ya subió completo se guarda.
+    Cerrar el selector mientras
     agrega varias imágenes deja fuera las que faltan.
   - **Una foto que no está en Biblioteca** se sube desde el
     mismo selector: queda en Biblioteca y en la carpeta.
@@ -1834,7 +1852,7 @@ IA aplica el tono específico de ese cliente.
 **Por qué es expandible:** Click muestra qué exactamente
 tiene la carpeta: un extracto de sus instrucciones, los
 nombres de sus primeros archivos, qué voz usa, qué memoria, y
-«Ver carpeta». Transparencia total.
+«Ver carpeta», que abre sus Instrucciones. Transparencia total.
 
 **Por qué siempre entra plegado:** un chat nace al mandar su
 primer mensaje, así que nunca se ve vacío, y abierto le

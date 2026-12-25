@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { FolderDto, FolderFileDto } from "@presencia/shared";
 import { fetchFolderFiles } from "../../lib/folders/folder-files-api.js";
 import { filesLabel } from "../../lib/folders/folder-files.js";
+import { folderPath } from "../../lib/folders/folder-tabs.js";
 import { useMemoryEnabled } from "../../lib/use-memory-enabled.js";
 import { useChatsStore } from "../../stores/chats-store.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
@@ -95,7 +96,8 @@ function Franja({ folder }: { folder: FolderDto }) {
             <Dato titulo="Memoria">{memory.long}</Dato>
           </dl>
           <Link
-            to={`/carpetas/${folder.id}`}
+            // Lo que cuenta el banner es el contexto, no la lista de chats.
+            to={folderPath(folder.id, "instrucciones")}
             className="self-start font-semibold text-accent hover:underline"
           >
             Ver carpeta
