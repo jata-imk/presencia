@@ -4,6 +4,7 @@ import { tabForKey } from "./tab-keys.js";
 const IDS = ["a", "b", "c"] as const;
 const tecla = (key: string, over: Partial<KeyboardEvent> = {}) => ({
   key,
+  repeat: false,
   altKey: false,
   ctrlKey: false,
   metaKey: false,
@@ -25,6 +26,10 @@ describe("tabForKey", () => {
 
   it.each(["Tab", "Enter", " ", "ArrowDown", "x"])("deja pasar %j", (key) => {
     expect(tabForKey(IDS, "a", tecla(key))).toBeNull();
+  });
+
+  it("dejarla presionada cuenta una sola vez", () => {
+    expect(tabForKey(IDS, "a", tecla("ArrowRight", { repeat: true }))).toBeNull();
   });
 
   it.each(["altKey", "ctrlKey", "metaKey", "shiftKey"])(

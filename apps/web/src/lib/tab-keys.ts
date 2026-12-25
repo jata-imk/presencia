@@ -2,14 +2,17 @@
 // según el patrón de WAI-ARIA: las flechas dan la vuelta, Inicio y Fin van a
 // los extremos.
 
-type Tecla = Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
+type Tecla = Pick<KeyboardEvent, "key" | "repeat" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
 
 /** Desde `from`, la que tiene el foco. `null`: la tecla no es de la fila y sigue su curso. */
 export function tabForKey<T extends string>(
   ids: readonly T[],
   from: T,
-  { key, altKey, ctrlKey, metaKey, shiftKey }: Tecla,
+  { key, repeat, altKey, ctrlKey, metaKey, shiftKey }: Tecla,
 ): T | null {
+  // Dejarla presionada no gira por las tabs: cada cambio reescribe la URL, y
+  // Safari truena si se reescribe unas cien veces seguidas.
+  if (repeat) return null;
   // Alt+← (⌘← en Mac) es el «Atrás» del navegador.
   if (altKey || ctrlKey || metaKey || shiftKey) return null;
   const index = ids.indexOf(from);
