@@ -28,12 +28,40 @@ export interface DraftGroup {
 /** Los borradores cuyo chat se eliminó: un solo grupo, al final. */
 export const ORPHANS_KEY = "sin-conversacion";
 
+/** Los chats de los borradores, sin repetir, en orden de primera aparición. */
+export function chatIdsOf(drafts: PublicationCardDto[]): string[] {
+  return [...new Set(drafts.map((card) => card.chatId))].filter((id) => id !== null);
+}
+
 /**
- * Agrupa por conversación, en orden de primera aparición. La API manda los
- * borradores del más nuevo al más viejo, así que la conversación con el
- * borrador más reciente queda primero sin comparar fechas.
+ * El orden de las conversaciones en pantalla. La API manda los borradores del
+ * más nuevo al más viejo, así que al entrar la más reciente queda primero sin
+ * comparar fechas. Desde ahí, la que ya estaba conserva su lugar y solo las
+ * nuevas entran arriba.
+ *
+ * No se reordena en vivo a propósito: mover un mazo en el DOM le quita el
+ * puntero a la tarjeta que se arrastra (`lostpointercapture` cancela el
+ * gesto), y un programado viejo que vuelve a borrador subiría su conversación
+ * como si fuera la más reciente.
+ *
+ * Devuelve `previous` tal cual si nada cambió, para poder guardarlo en estado
+ * durante el render sin ciclar.
  */
-export function groupDrafts(drafts: PublicationCardDto[], chatOf: ChatLookup): DraftGroup[] {
+export function stableOrder(previous: readonly string[], chatIds: string[]): readonly string[] {
+  const present = new Set(chatIds);
+  const seen = new Set(previous);
+  const added = chatIds.filter((id) => !seen.has(id));
+  const kept = previous.filter((id) => present.has(id));
+  if (added.length === 0 && kept.length === previous.length) return previous;
+  return [...added, ...kept];
+}
+
+/** Agrupa por conversación, en el orden de `order` (ver `stableOrder`). */
+export function groupDrafts(
+  drafts: PublicationCardDto[],
+  chatOf: ChatLookup,
+  order: readonly string[],
+): DraftGroup[] {
   const groups = new Map<string, DraftGroup>();
   const orphans: PublicationCardDto[] = [];
 
@@ -56,7 +84,7 @@ export function groupDrafts(drafts: PublicationCardDto[], chatOf: ChatLookup): D
     });
   }
 
-  const result = [...groups.values()];
+  const result = order.flatMap((chatId) => groups.get(chatId) ?? []);
   if (orphans.length > 0) {
     result.push({ key: ORPHANS_KEY, kind: "orphans", chat: null, cards: orphans });
   }

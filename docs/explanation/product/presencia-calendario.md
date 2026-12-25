@@ -521,9 +521,10 @@ hay por conversación, y se abre solo el que toca.
   ve como tarjetas apiladas si hay más de uno; abierto, la
   misma tarjeta crece y los borradores quedan adentro, para
   que se lean como suyos.
-- La conversación con el borrador más reciente va primero y
-  sale abierta. Un borrador nuevo de otro chat no cierra el
-  mazo que se está usando.
+- Al entrar, la conversación con el borrador más reciente va
+  primero y sale abierta. Desde ahí nada se mueve solo: una
+  conversación nueva entra arriba, las demás conservan su
+  lugar, y el mazo que se está usando no se cierra.
 - Los borradores de un chat eliminado se juntan al final, en
   "Sin conversación". El borrador sobrevive al chat.
 - Un chat archivado conserva su mazo: archivar ordena la lista

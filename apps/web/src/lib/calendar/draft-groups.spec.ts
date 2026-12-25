@@ -2,11 +2,13 @@ import type { ChatSummary, PublicationCardDto } from "@presencia/shared";
 import { describe, expect, it } from "vitest";
 import { card } from "../../stories/fixtures/cards.js";
 import {
+  chatIdsOf,
   defaultOpenKey,
   folderOfDraft,
   groupDrafts,
   networksOf,
   ORPHANS_KEY,
+  stableOrder,
   type ChatLookup,
 } from "./draft-groups.js";
 import { filterDrafts } from "./filters.js";
@@ -32,13 +34,17 @@ const lookup =
 const draft = (id: string, chatId: string | null, over: Partial<PublicationCardDto> = {}) =>
   card(id, { chatId, ...over });
 
+/** Como al entrar al Calendario: sin un orden anterior que conservar. */
+const agrupa = (drafts: PublicationCardDto[], chatOf: ChatLookup) =>
+  groupDrafts(drafts, chatOf, stableOrder([], chatIdsOf(drafts)));
+
 const forma = (groups: ReturnType<typeof groupDrafts>) =>
   groups.map((g) => [g.key, g.kind, g.cards.map((c) => c.id)]);
 
 describe("groupDrafts", () => {
   it("agrupa por chat en orden de aparición, aunque vengan intercalados", () => {
     const drafts = [draft("1", "b"), draft("2", "a"), draft("3", "b")];
-    expect(forma(groupDrafts(drafts, lookup({ a: chat("a"), b: chat("b") })))).toEqual([
+    expect(forma(agrupa(drafts, lookup({ a: chat("a"), b: chat("b") })))).toEqual([
       ["b", "chat", ["1", "3"]],
       ["a", "chat", ["2"]],
     ]);
@@ -46,7 +52,7 @@ describe("groupDrafts", () => {
 
   it("junta los huérfanos en un grupo al final, sin chat o con el chat eliminado", () => {
     const drafts = [draft("1", null), draft("2", "borrado"), draft("3", "a")];
-    expect(forma(groupDrafts(drafts, lookup({ a: chat("a"), borrado: null })))).toEqual([
+    expect(forma(agrupa(drafts, lookup({ a: chat("a"), borrado: null })))).toEqual([
       ["a", "chat", ["3"]],
       [ORPHANS_KEY, "orphans", ["1", "2"]],
     ]);
@@ -54,14 +60,36 @@ describe("groupDrafts", () => {
 
   it("un chat que aún no carga conserva su grupo y su lugar", () => {
     const drafts = [draft("1", "x"), draft("2", "a")];
-    expect(forma(groupDrafts(drafts, lookup({ a: chat("a") })))).toEqual([
+    expect(forma(agrupa(drafts, lookup({ a: chat("a") })))).toEqual([
       ["x", "loading", ["1"]],
       ["a", "chat", ["2"]],
     ]);
   });
 
   it("sin borradores no hay grupos", () => {
-    expect(groupDrafts([], lookup({}))).toEqual([]);
+    expect(agrupa([], lookup({}))).toEqual([]);
+  });
+});
+
+describe("stableOrder", () => {
+  it("al entrar, el de los borradores", () => {
+    expect(stableOrder([], ["b", "a"])).toEqual(["b", "a"]);
+  });
+
+  it("un borrador nuevo en una conversación que ya estaba no la mueve", () => {
+    const antes = ["a", "b", "c"];
+    // La misma referencia: guardarlo en estado durante el render no cicla.
+    expect(stableOrder(antes, ["c", "a", "b"])).toBe(antes);
+  });
+
+  it("una conversación nueva entra arriba y las demás conservan su lugar", () => {
+    expect(stableOrder(["a", "b"], ["n", "b", "a"])).toEqual(["n", "a", "b"]);
+  });
+
+  it("la que se queda sin borradores sale, y si vuelve entra como nueva", () => {
+    const sinB = stableOrder(["a", "b", "c"], ["a", "c"]);
+    expect(sinB).toEqual(["a", "c"]);
+    expect(stableOrder(sinB, ["b", "a", "c"])).toEqual(["b", "a", "c"]);
   });
 });
 
@@ -77,10 +105,7 @@ describe("networksOf", () => {
 });
 
 describe("defaultOpenKey", () => {
-  const groups = groupDrafts(
-    [draft("1", "a"), draft("2", "b")],
-    lookup({ a: chat("a"), b: chat("b") }),
-  );
+  const groups = agrupa([draft("1", "a"), draft("2", "b")], lookup({ a: chat("a"), b: chat("b") }));
 
   it("abre el primero si no había ninguno", () => {
     expect(defaultOpenKey(groups, null)).toBe("a");

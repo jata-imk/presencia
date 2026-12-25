@@ -3,9 +3,11 @@ import type { PublicationCardDto } from "@presencia/shared";
 import type { CalendarFilters } from "../cards-api.js";
 import { useChatsStore } from "../../stores/chats-store.js";
 import {
+  chatIdsOf,
   defaultOpenKey,
   folderOfDraft,
   groupDrafts,
+  stableOrder,
   type ChatLookup,
   type DraftGroup,
 } from "./draft-groups.js";
@@ -40,12 +42,19 @@ export function useDraftGroups(
     () => filterDrafts(drafts, filters, (card) => folderOfDraft(card, chatOf)),
     [drafts, chatOf, folderId, network, status],
   );
-  const groups = useMemo(() => groupDrafts(visible, chatOf), [visible, chatOf]);
+
+  // El orden sale de TODOS los borradores y no de los visibles: así quitar un
+  // filtro no manda arriba las conversaciones que estaban ocultas.
+  const [lastOrder, setLastOrder] = useState<readonly string[]>([]);
+  const order = stableOrder(lastOrder, chatIdsOf(drafts));
+  if (order !== lastOrder) setLastOrder(order);
+
+  const groups = useMemo(() => groupDrafts(visible, chatOf, order), [visible, chatOf, order]);
 
   // Lo que el usuario abrió o cerró a mano; el resto sigue el default.
   const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
-  // Se ajusta durante el render y no en un efecto: con un efecto, el primer
-  // pintado mostraría todos los mazos cerrados y uno se abriría después.
+  // Como el orden, se ajusta durante el render y no en un efecto: con un
+  // efecto, el primer pintado mostraría todos los mazos cerrados.
   const [pinned, setPinned] = useState<string | null>(null);
   const openByDefault = defaultOpenKey(groups, pinned);
   if (openByDefault !== pinned) setPinned(openByDefault);
@@ -65,9 +74,9 @@ export function useDraftGroups(
   return { groups, count: visible.length, isOpen, toggle };
 }
 
-/** Cuántas veces se reintenta un lookup que falló, y la primera espera. */
-const MAX_RETRIES = 4;
-const RETRY_MS = 2_000;
+/** La espera antes de reintentar un lookup que falló: se duplica hasta el tope. */
+const RETRY_MIN_MS = 2_000;
+const RETRY_MAX_MS = 32_000;
 
 /**
  * Busca el chat de cada borrador en chats-store. No da por hecho que el
@@ -91,8 +100,8 @@ function useChatLookup(drafts: PublicationCardDto[], folderId: string | undefine
   );
 
   // En una clave de texto: el efecto solo corre cuando cambian los ids.
-  const unknownKey = [...new Set(drafts.map((card) => card.chatId))]
-    .filter((id) => id !== null && !known.has(id))
+  const unknownKey = chatIdsOf(drafts)
+    .filter((id) => !known.has(id))
     .sort()
     .join(",");
 
@@ -106,11 +115,13 @@ function useChatLookup(drafts: PublicationCardDto[], folderId: string | undefine
     void reloadChatIds().then((existing) => {
       if (existing === null) {
         // No se sabe si existen: se quedan como están y se vuelve a preguntar,
-        // cada vez más espaciado y con tope.
+        // cada vez más espaciado. Sin límite de veces: LiveCards no recupera
+        // una lista que nunca cargó, así que rendirse dejaría el título
+        // genérico hasta salir del Calendario. Al salir, el timer que quede
+        // solo escribe en un estado desmontado: no sigue pidiendo.
         for (const id of ids) asked.current.delete(id);
-        if (attempt < MAX_RETRIES) {
-          window.setTimeout(() => setAttempt(attempt + 1), RETRY_MS * 2 ** attempt);
-        }
+        const wait = Math.min(RETRY_MIN_MS * 2 ** attempt, RETRY_MAX_MS);
+        window.setTimeout(() => setAttempt(attempt + 1), wait);
         return;
       }
       setAttempt(0);
