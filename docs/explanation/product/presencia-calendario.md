@@ -116,9 +116,10 @@ A la izquierda, el panel de borradores está expandido (porque
 Jose tiene 12 borradores pendientes): publicaciones que creó
 en chats pero no programó todavía. Vienen en mazos, uno por
 conversación, con su título, cuántos borradores hay dentro y
-los logos de sus redes. El de la conversación más reciente
-está abierto y enseña sus mini-cards, cada una con su red y
-las primeras líneas de texto.
+los logos de sus redes en abanico, como naipes. El de la
+conversación más reciente está abierto y enseña adentro sus
+mini-cards, cada una con su red y las primeras líneas de
+texto.
 
 En el centro, la grilla del mes: 7 columnas, 5 filas. Cada
 celda es un día. Algunos días tienen 1 post, otros 2 o 3,
@@ -517,7 +518,9 @@ hay por conversación, y se abre solo el que toca.
 
 - Cada mazo dice el título del chat, su carpeta si está en
   una, cuántos borradores tiene y para qué redes. Cerrado se
-  ve como tarjetas apiladas si hay más de uno.
+  ve como tarjetas apiladas si hay más de uno; abierto, la
+  misma tarjeta crece y los borradores quedan adentro, para
+  que se lean como suyos.
 - La conversación con el borrador más reciente va primero y
   sale abierta. Un borrador nuevo de otro chat no cierra el
   mazo que se está usando.

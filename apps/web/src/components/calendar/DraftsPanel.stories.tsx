@@ -59,6 +59,12 @@ const MUCHOS = [
   tiktok("h2", null),
 ];
 
+const TODAS_LAS_REDES = (
+  ["linkedin", "instagram", "tiktok", "x", "facebook", "youtube", "threads"] as const
+).map((network) =>
+  card(`r-${network}`, { chatId: "semana", network, content: CONTENIDO.linkedin }),
+);
+
 function Bandeja({
   drafts,
   filters = {},
@@ -113,6 +119,12 @@ type Story = StoryObj<typeof meta>;
 export const Muchas: Story = { name: "Muchas conversaciones" };
 
 export const Una: Story = { name: "Una conversación", args: { drafts: DE_LA_SEMANA } };
+
+/** El abanico más ancho posible: los siete naipes tienen que caber en la columna. */
+export const TodasLasRedes: Story = {
+  name: "Una conversación con todas las redes",
+  args: { drafts: TODAS_LAS_REDES },
+};
 
 export const EnCarpeta: Story = {
   name: "En una carpeta (filtrada)",
