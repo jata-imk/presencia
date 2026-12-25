@@ -15,7 +15,7 @@ export function NoCargo({
   className = "",
 }: {
   mensaje: string;
-  onRetry: () => Promise<void>;
+  onRetry: () => Promise<unknown>;
   className?: string;
 }) {
   const [retrying, setRetrying] = useState(false);

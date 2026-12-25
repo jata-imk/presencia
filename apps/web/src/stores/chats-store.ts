@@ -66,8 +66,10 @@ interface ChatsState {
   chats: ChatSummary[] | null;
   archivedChats: ChatSummary[] | null;
   error: string | null;
-  refresh: () => Promise<void>;
-  refreshArchived: () => Promise<void>;
+  /** Devuelve lo que mandó el servidor, o `null` si falló (no lanza). */
+  refresh: () => Promise<ChatSummary[] | null>;
+  /** Igual que `refresh`, con los archivados. */
+  refreshArchived: () => Promise<ChatSummary[] | null>;
   /** F12.7: con `folderId`, el chat nace dentro de la carpeta y usa su contexto. */
   create: (title?: string, folderId?: string) => Promise<ChatSummary>;
   rename: (id: string, title: string) => Promise<ChatSummary>;
@@ -146,20 +148,24 @@ export const useChatsStore = create<ChatsState>()(
           const rows = await apiFetch<ChatSummary[]>("/api/chats");
           forgetStyleIfMoved(get().chats, rows);
           set({ chats: rows, error: null }, false, "chats/refresh");
+          return rows;
         } catch {
           set({ error: "No se pudieron cargar tus chats." }, false, "chats/refresh");
+          return null;
         }
       },
       refreshArchived: async () => {
         try {
           const rows = await apiFetch<ChatSummary[]>("/api/chats/archived");
           set({ archivedChats: rows, error: null }, false, "chats/refreshArchived");
+          return rows;
         } catch {
           set(
             { error: "No se pudieron cargar tus chats archivados." },
             false,
             "chats/refreshArchived",
           );
+          return null;
         }
       },
       create: async (title, folderId) => {

@@ -210,6 +210,7 @@ async function seed(): Promise<void> {
     const cuentaDe = await seedCalendar(tx, user.id, {
       sueltoId: rows[0]?.id,
       enCarpetaId: rows[3]?.id,
+      archivadoId: rows[4]?.id,
     });
     const ritmo = await seedRitmo(tx, user.id, cuentaDe);
     // En la misma transacción: si algo falla, la cuenta no queda a medias.
@@ -333,7 +334,7 @@ async function seedAssets(
 async function seedCalendar(
   tx: Tx,
   userId: string,
-  chatIds: { sueltoId?: string; enCarpetaId?: string },
+  chatIds: { sueltoId?: string; enCarpetaId?: string; archivadoId?: string },
 ): Promise<CuentaDe> {
   const redes: SocialNetwork[] = ["linkedin", "instagram", "x", "facebook"];
   const cuentas = await tx
@@ -476,7 +477,10 @@ async function seedCalendar(
       chatId: chatIds.sueltoId,
     },
 
-    // Borradores sin fecha — la bandeja del panel izquierdo (PR3).
+    // Borradores sin fecha — la bandeja del panel izquierdo (PR3), en mazos por
+    // conversación: un chat suelto, uno en carpeta (para el filtro), uno
+    // archivado (su título se pide aparte) y uno sin chat, como si se hubiera
+    // eliminado («Sin conversación»).
     {
       network: "linkedin",
       content: textoDe("Tres errores que cometí escalando mi marca personal."),
@@ -486,6 +490,16 @@ async function seedCalendar(
       network: "instagram",
       content: visualDe("Reel detrás de cámaras del setup de grabación."),
       chatId: chatIds.sueltoId,
+    },
+    {
+      network: "instagram",
+      content: visualDe("Mérida a las 6 de la mañana, antes del calor."),
+      chatId: chatIds.enCarpetaId,
+    },
+    {
+      network: "linkedin",
+      content: textoDe("Lo que aprendí de mandar un newsletter durante un año."),
+      chatId: chatIds.archivadoId,
     },
     { network: "x", content: textoDe("Hilo: cómo reutilizo un solo post en cuatro formatos 🧵") },
   ];
