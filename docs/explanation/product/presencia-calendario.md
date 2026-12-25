@@ -522,7 +522,8 @@ hay por conversación, y se abre solo el que toca.
   misma tarjeta crece y los borradores quedan adentro, para
   que se lean como suyos.
 - Al entrar, la conversación con el borrador más reciente va
-  primero y sale abierta. Desde ahí nada se mueve solo: una
+  primero y sale abierta; un programado que acabas de devolver
+  a borrador cuenta como reciente. Desde ahí nada se mueve solo: una
   conversación nueva entra arriba, las demás conservan su
   lugar, y el mazo que se está usando no se cierra.
 - Los borradores de un chat eliminado se juntan al final, en

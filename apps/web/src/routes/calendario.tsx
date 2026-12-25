@@ -230,11 +230,6 @@ export function CalendarioPage() {
   useEffect(() => {
     void loadDrafts();
   }, [loadDrafts]);
-  // Si ya respondió el servidor en ESTA visita: antes de eso, lo que se ve son
-  // los borradores que quedaron guardados de la anterior.
-  const draftLoads = useCardsStore((s) => s.draftLoads);
-  const [draftLoadsAtMount] = useState(draftLoads);
-  const draftsSettled = draftLoads !== draftLoadsAtMount;
 
   const entriesByDay = useMemo(() => groupByDay(cards, timeZone), [cards, timeZone]);
 
@@ -257,7 +252,7 @@ export function CalendarioPage() {
   // Los borradores se filtran en el cliente: no tienen fecha, así que el
   // endpoint de rango no los devuelve, y son pocos por definición. Llegan
   // agrupados por conversación, con qué mazos están abiertos.
-  const bandeja = useDraftGroups(drafts, filters, draftsSettled);
+  const bandeja = useDraftGroups(drafts, filters);
 
   const selectedDay = useMemo(() => parseDayParam(selectedKey), [selectedKey]);
   // Las cards del modal se releen del rango por id en cada render, no se

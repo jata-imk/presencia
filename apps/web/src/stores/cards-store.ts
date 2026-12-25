@@ -46,11 +46,6 @@ interface CardsState {
   rangeError: string | null;
   /** Borradores sin fecha, más nuevos primero. null = nunca se pidieron. */
   draftIds: string[] | null;
-  /**
-   * Cuántas veces se aplicó una respuesta de `loadDrafts`. No basta con que la
-   * promesa termine: una carga encimada por otra termina sin aplicar nada.
-   */
-  draftLoads: number;
   /** El chat en pantalla (lo fija chat.tsx). Es el único chat que `revalidate` recarga. */
   openChatId: string | null;
   /** Si el Calendario está montado (lo fija calendario.tsx). */
@@ -170,7 +165,6 @@ export const useCardsStore = create<CardsState>()(
       rangeLoading: false,
       rangeError: null,
       draftIds: null,
-      draftLoads: 0,
       openChatId: null,
       calendarOpen: false,
 
@@ -286,7 +280,6 @@ export const useCardsStore = create<CardsState>()(
               const { byId } = mergeEntities(state.byId, rows, requestedAt);
               return {
                 byId,
-                draftLoads: state.draftLoads + 1,
                 draftIds: reconcileIds(
                   rows.map((row) => row.id),
                   state.draftIds,
