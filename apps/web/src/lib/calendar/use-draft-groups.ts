@@ -32,6 +32,13 @@ export interface DraftGroupsState {
 export function useDraftGroups(
   drafts: PublicationCardDto[],
   filters: CalendarFilters,
+  /**
+   * Los borradores ya son los del servidor. Al volver al Calendario primero se
+   * pintan los guardados, cuyo orden puede no ser el bueno (uno devuelto a
+   * borrador queda al frente): el orden y el mazo abierto se fijan hasta que
+   * llega la respuesta.
+   */
+  settled = true,
 ): DraftGroupsState {
   // Por valor y no por `filters`: el objeto es nuevo en cada render de la ruta.
   const { folderId } = filters;
@@ -46,8 +53,8 @@ export function useDraftGroups(
   // El orden sale de TODOS los borradores y no de los visibles: así quitar un
   // filtro no manda arriba las conversaciones que estaban ocultas.
   const [lastOrder, setLastOrder] = useState<readonly string[]>([]);
-  const order = stableOrder(lastOrder, chatIdsOf(drafts));
-  if (order !== lastOrder) setLastOrder(order);
+  const order = settled ? stableOrder(lastOrder, chatIdsOf(drafts)) : chatIdsOf(drafts);
+  if (settled && order !== lastOrder) setLastOrder(order);
 
   const groups = useMemo(() => groupDrafts(visible, chatOf, order), [visible, chatOf, order]);
 
@@ -57,7 +64,7 @@ export function useDraftGroups(
   // efecto, el primer pintado mostraría todos los mazos cerrados.
   const [pinned, setPinned] = useState<string | null>(null);
   const openByDefault = defaultOpenKey(groups, pinned);
-  if (openByDefault !== pinned) setPinned(openByDefault);
+  if (settled && openByDefault !== pinned) setPinned(openByDefault);
 
   const isOpen = useCallback(
     (key: string) => overrides.get(key) ?? key === openByDefault,
@@ -133,12 +140,33 @@ function useChatLookup(drafts: PublicationCardDto[], folderId: string | undefine
     });
   }, [unknownKey, attempt]);
 
-  // Mover un chat de carpeta en otro dispositivo no llega por el stream. Al
-  // poner el filtro la grilla le pregunta al servidor; si la bandeja usara la
-  // carpeta que ya tenía, las dos dirían cosas distintas. Sin chats cargados
-  // no hace falta: los pide el efecto de arriba.
+  // Mover un chat de carpeta en otro dispositivo no llega por el stream. Con
+  // el filtro puesto, la grilla le pregunta al servidor al elegirlo y al volver
+  // a la pestaña (LiveCards); si la bandeja usara la carpeta que ya tenía, las
+  // dos dirían cosas distintas.
   useEffect(() => {
-    if (folderId && useChatsStore.getState().chats) void reloadChatIds();
+    if (!folderId) return;
+    let timer: number | undefined;
+    let disposed = false;
+    const reload = (wait = RETRY_MIN_MS) => {
+      window.clearTimeout(timer);
+      void reloadChatIds().then((existing) => {
+        if (existing !== null || disposed) return;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => reload(Math.min(wait * 2, RETRY_MAX_MS)), wait);
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    // Sin chats cargados no hace falta: los pide el efecto de arriba.
+    if (useChatsStore.getState().chats) reload();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [folderId]);
 
   return useCallback(
