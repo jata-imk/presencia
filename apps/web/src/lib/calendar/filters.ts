@@ -85,17 +85,26 @@ export function writeFilters(params: URLSearchParams, filters: CalendarFilters):
 /**
  * Los borradores se filtran en el cliente y no con otra llamada: no tienen
  * fecha, así que el endpoint de rango no aplica, y son pocos por definición
- * (lo que el usuario creó y todavía no programó). Filtrar por carpeta no se
- * puede acá — el DTO no trae la carpeta, solo el chat — así que ese filtro
- * se ignora para la bandeja en vez de vaciarla en falso.
+ * (lo que el usuario creó y todavía no programó).
+ *
+ * El DTO trae el chat y no la carpeta, así que la carpeta la resuelve quien
+ * llama (`folderOf`, con chats-store). Misma regla que la grilla: un borrador
+ * sin chat no tiene carpeta y no coincide con ninguna. Si todavía no se sabe
+ * (`undefined`), se deja pasar, para no vaciar la bandeja en falso mientras
+ * cargan los chats.
  */
 export function filterDrafts(
   drafts: PublicationCardDto[],
   filters: CalendarFilters,
+  folderOf: (card: PublicationCardDto) => string | null | undefined,
 ): PublicationCardDto[] {
   return drafts.filter((card) => {
     if (filters.network && !filters.network.includes(card.network)) return false;
     if (filters.status && !filters.status.includes(card.status)) return false;
+    if (filters.folderId) {
+      const folderId = folderOf(card);
+      if (folderId !== undefined && folderId !== filters.folderId) return false;
+    }
     return true;
   });
 }

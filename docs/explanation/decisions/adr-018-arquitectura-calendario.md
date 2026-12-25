@@ -101,7 +101,7 @@ Las hojas inferiores del módulo comparten `components/calendar/BottomSheet.tsx`
 
 ## Los filtros viven en la URL y se aplican en dos lugares distintos
 
-`?carpeta=&red=&estado=` (`lib/calendar/filters.ts`), y a diferencia del resto del estado de la URL se escriben **sin** `replace`: cada cambio empuja una entrada de historial, que es lo que hace que el back deshaga un filtro en vez de sacarte del módulo. Los tres valores se validan antes de pedir —`carpeta` como uuid— porque un valor inventado se iba derecho al endpoint y volvía un 400 que el usuario veía como un banner de error sin causa visible. Red y estado son listas repetibles, carpeta es una sola. La grilla los aplica en el **servidor** (van como query al endpoint de rango) y la bandeja de borradores en el **cliente**: un borrador no tiene `scheduled_at`, así que nunca entra en una consulta por rango, y son pocos por definición. El filtro de carpeta no se aplica a los borradores —el DTO trae el chat, no la carpeta— y se ignora en vez de vaciar la bandeja en falso.
+`?carpeta=&red=&estado=` (`lib/calendar/filters.ts`), y a diferencia del resto del estado de la URL se escriben **sin** `replace`: cada cambio empuja una entrada de historial, que es lo que hace que el back deshaga un filtro en vez de sacarte del módulo. Los tres valores se validan antes de pedir —`carpeta` como uuid— porque un valor inventado se iba derecho al endpoint y volvía un 400 que el usuario veía como un banner de error sin causa visible. Red y estado son listas repetibles, carpeta es una sola. La grilla los aplica en el **servidor** (van como query al endpoint de rango) y la bandeja de borradores en el **cliente**: un borrador no tiene `scheduled_at`, así que nunca entra en una consulta por rango, y son pocos por definición. El DTO del borrador trae el chat y no la carpeta, así que la carpeta sale de `chats-store` (addendum del 2026-12-24); hasta entonces ese filtro se ignoraba en la bandeja.
 
 `canceled` no está entre los estados filtrables: cancelar la programación devuelve la card a `draft`, así que un filtro "Cancelado" no encontraría nunca nada.
 
@@ -213,3 +213,15 @@ El chat gana la selección multired: marcar cards de turnos distintos y programa
   - El calendario no cambia: las ve y las arrastra como a cualquier grupo.
 - **Horas distintas.** Con "Personalizar por red", comparten `group_id` pero no hora, así que no se juntan, igual que dentro de un turno.
 - **Si una falla.** Si una card del lote falla al programarse, queda en borrador con el grupo nuevo. Es inocuo: sin hora, no forma grupo en el calendario.
+
+## Addendum (2026-12-24) — la bandeja, en mazos por conversación
+
+La bandeja deja de ser una lista plana: un mazo por conversación que se abre en su lugar (el porqué de producto está en `presencia-calendario.md` §3).
+
+- **El grupo es derivado, como el multi-red.** `groupDrafts` (`lib/calendar/draft-groups.ts`) agrupa por `card.chatId` en cada render y no se guarda nada. El orden es el de primera aparición, porque `listDrafts` ya manda los borradores del más nuevo al más viejo.
+- **El título y la carpeta salen de `chats-store`, no del DTO.** Meter el título en la card serían dos copias del mismo dato: un chat renombrado se vería viejo en la bandeja hasta recargarla. Mover un chat de carpeta en otro dispositivo no llega por el stream (`moveToFolder` no avisa), así que poner el filtro de carpeta vuelve a pedir los chats, igual que la grilla le vuelve a preguntar al servidor.
+- **Un chat tiene tres respuestas, no dos.** Encontrado, eliminado (`null`) y todavía no se sabe (`undefined`). Mientras no se sabe, el borrador conserva su mazo con el título genérico "Conversación" y pasa el filtro de carpeta; así nada salta de lugar ni se vacía en falso.
+- **Quién carga los chats.** `useDraftGroups` no da por hecho que el sidebar ya los pidió: en móvil no está montado. Si un borrador apunta a un chat desconocido vuelve a pedir las dos listas, activos y archivados, y solo si no está en ninguna lo da por eliminado. Pregunta una vez por id: un chat borrado seguiría siendo desconocido tras cada respuesta y se pediría en bucle. Si la petición falla, reintenta cada vez más espaciado y con tope.
+- **Qué mazo está abierto vive en la ruta.** El panel se desmonta al cerrar la hoja móvil, y perdería el estado. El que sale abierto por default se queda fijo mientras siga en la bandeja: si siempre fuera el primero, un borrador que llega por el stream cerraría el mazo en uso, y desmontar la tarjeta que se arrastra cancela el gesto (`lostpointercapture`).
+
+**Descartado:** un endpoint que devuelva los borradores ya agrupados (la agrupación tendría que rehacerse en el cliente con cada evento en vivo) y arrastrar el mazo entero (acción en bulk, no-objetivo de V1).

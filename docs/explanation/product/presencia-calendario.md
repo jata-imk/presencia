@@ -113,10 +113,12 @@ hubiera estado atrasado, alguno aparecería en ámbar. Nunca
 en rojo agresivo — esto es información, no castigo.
 
 A la izquierda, el panel de borradores está expandido (porque
-Jose tiene 12 borradores pendientes). Es una lista vertical
-de mini-cards: borradores que creó en chats pero no programó
-todavía. Cada uno con su red, primeras líneas de texto,
-timestamp relativo.
+Jose tiene 12 borradores pendientes): publicaciones que creó
+en chats pero no programó todavía. Vienen en mazos, uno por
+conversación, con su título, cuántos borradores hay dentro y
+los logos de sus redes. El de la conversación más reciente
+está abierto y enseña sus mini-cards, cada una con su red y
+las primeras líneas de texto.
 
 En el centro, la grilla del mes: 7 columnas, 5 filas. Cada
 celda es un día. Algunos días tienen 1 post, otros 2 o 3,
@@ -398,7 +400,9 @@ popover con tres grupos de filtros:
   Jose elige solo "Cliente Acme" en carpetas. La grilla se
   actualiza: solo aparecen los posts de Acme. El contador del
   botón filtros pasa a "Filtros · 1". El panel de borradores
-  también se filtra: solo borradores de Acme.
+  también se filtra: solo borradores de Acme. Los que quedaron
+  sin conversación no son de ninguna carpeta, así que con este
+  filtro no aparecen, igual que en la grilla.
 
 Esto es crítico para el CM. Sin esta vista filtrada, el
 calendario sería ruido inservible mezclando todos los
@@ -503,6 +507,26 @@ borrador es **el flujo más común** del módulo. Si tener que
 hacerlo requiriera abrir un menú, elegir "Programar", abrir
 selector de fecha, etc., sería 5 clicks. Con drag desde el
 panel a un día, es 1 gesto.
+
+**Por qué se agrupa por conversación:** una conversación suele
+ser un tema o una campaña, y es como el creator recuerda de
+dónde salió algo ("los del café", no "el tercero de la
+lista"). En una lista plana, diez borradores de un solo chat
+tapan a todos los demás. Con mazos se ve de un vistazo cuántos
+hay por conversación, y se abre solo el que toca.
+
+- Cada mazo dice el título del chat, su carpeta si está en
+  una, cuántos borradores tiene y para qué redes. Cerrado se
+  ve como tarjetas apiladas si hay más de uno.
+- La conversación con el borrador más reciente va primero y
+  sale abierta. Un borrador nuevo de otro chat no cierra el
+  mazo que se está usando.
+- Los borradores de un chat eliminado se juntan al final, en
+  "Sin conversación". El borrador sobrevive al chat.
+- Un chat archivado conserva su mazo: archivar ordena la lista
+  de chats, no descarta el trabajo pendiente.
+- Se arrastra un borrador, no un mazo: programar varios de un
+  gesto es una acción en bulk, fuera de V1 (§7).
 
 **Por qué se colapsa a rail:** cuando el usuario ya está
 enfocado en la grilla y no necesita el panel, ocupar 280px

@@ -30,7 +30,7 @@ import { MonthGrid } from "../components/calendar/MonthGrid.js";
 import { WeekGrid } from "../components/calendar/WeekGrid.js";
 import { ApiError } from "../lib/api.js";
 import { type CalendarFilters, cancelCardSchedule, rescheduleCard } from "../lib/cards-api.js";
-import { filterDrafts, parseFilters, writeFilters } from "../lib/calendar/filters.js";
+import { parseFilters, writeFilters } from "../lib/calendar/filters.js";
 import { groupByDay } from "../lib/calendar/group.js";
 import {
   conflictDays as conflictDaysOf,
@@ -50,6 +50,7 @@ import {
   todayIn,
   zonedFromIso,
 } from "../lib/calendar/tz.js";
+import { useDraftGroups } from "../lib/calendar/use-draft-groups.js";
 import { useTimezone } from "../lib/calendar/use-timezone.js";
 import { parseView, type CalendarView } from "../lib/calendar/view.js";
 import { useChannels } from "../lib/use-channels.js";
@@ -249,10 +250,9 @@ export function CalendarioPage() {
   );
 
   // Los borradores se filtran en el cliente: no tienen fecha, así que el
-  // endpoint de rango no los devuelve, y son pocos por definición. El filtro
-  // de carpeta no aplica —el DTO trae el chat, no la carpeta— y se ignora en
-  // vez de vaciar la bandeja en falso.
-  const visibleDrafts = useMemo(() => filterDrafts(drafts, filters), [drafts, filtersKey]);
+  // endpoint de rango no los devuelve, y son pocos por definición. Llegan
+  // agrupados por conversación, con qué mazos están abiertos.
+  const bandeja = useDraftGroups(drafts, filters);
 
   const selectedDay = useMemo(() => parseDayParam(selectedKey), [selectedKey]);
   // Las cards del modal se releen del rango por id en cada render, no se
@@ -755,7 +755,7 @@ export function CalendarioPage() {
         folders={folders ?? []}
         onChangeFilters={setFilters}
         onOpenDrafts={isMobile ? () => setDraftsSheetOpen(true) : undefined}
-        draftCount={visibleDrafts.length}
+        draftCount={bandeja.count}
       />
 
       {offline && <OfflineBanner />}
@@ -795,7 +795,9 @@ export function CalendarioPage() {
               con un botón "Programar" por borrador. */}
           {!isMobile && (
             <DraftsPanel
-              drafts={visibleDrafts}
+              bandeja={bandeja}
+              folders={folders ?? []}
+              filtered={activeCount > 0}
               collapsed={draftsCollapsed}
               onToggle={() => setUserDraftsCollapsed(!draftsCollapsed)}
               onStartDrag={canDrag ? (event, card) => startDrag(event, [card]) : undefined}
@@ -828,7 +830,9 @@ export function CalendarioPage() {
         <div className="relative flex min-h-0 flex-1">
           {!isMobile && (
             <DraftsPanel
-              drafts={visibleDrafts}
+              bandeja={bandeja}
+              folders={folders ?? []}
+              filtered={activeCount > 0}
               collapsed={draftsCollapsed}
               onToggle={() => setUserDraftsCollapsed(!draftsCollapsed)}
               onStartDrag={canDrag ? (event, card) => startDrag(event, [card]) : undefined}
@@ -873,7 +877,9 @@ export function CalendarioPage() {
         {isMobile && draftsSheetOpen && (
           <DraftsPanel
             key="drafts-sheet"
-            drafts={visibleDrafts}
+            bandeja={bandeja}
+            folders={folders ?? []}
+            filtered={activeCount > 0}
             collapsed={false}
             asSheet
             onToggle={() => setDraftsSheetOpen(false)}

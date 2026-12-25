@@ -1,11 +1,12 @@
-import { CalendarPlus, PanelLeftClose, PanelLeftOpen, Sparkles, X } from "lucide-react";
-import type { PublicationCardDto } from "@presencia/shared";
-import { cardPreviewText } from "../cards/card-text.js";
-import { NETWORK_META } from "../cards/NetworkLogos.js";
+import { PanelLeftClose, PanelLeftOpen, Sparkles, X } from "lucide-react";
+import type { FolderDto, PublicationCardDto } from "@presencia/shared";
+import type { DraftGroupsState } from "../../lib/calendar/use-draft-groups.js";
 import { BottomSheet } from "./BottomSheet.js";
+import { DraftDeck } from "./DraftDeck.js";
 
 // Bandeja de borradores (presencia-calendario.md §3): lo que se creó en Chat
-// y todavía no tiene fecha.
+// y todavía no tiene fecha, en un mazo por conversación (DraftDeck). Qué mazos
+// están abiertos lo guarda la ruta (`useDraftGroups`), no el panel.
 //
 // A la IZQUIERDA y no a la derecha por dirección de lectura: la izquierda es
 // el origen mental (de dónde vienen las cosas) y el calendario es el destino.
@@ -20,7 +21,9 @@ import { BottomSheet } from "./BottomSheet.js";
 // era su única forma de llegar a una fecha.
 
 export function DraftsPanel({
-  drafts,
+  bandeja,
+  folders,
+  filtered = false,
   collapsed,
   onToggle,
   onStartDrag,
@@ -29,7 +32,11 @@ export function DraftsPanel({
   asSheet = false,
   dropTarget,
 }: {
-  drafts: PublicationCardDto[];
+  bandeja: DraftGroupsState;
+  /** Para nombrar la carpeta de cada conversación. */
+  folders: FolderDto[];
+  /** Hay filtros puestos: una bandeja vacía no significa que no haya borradores. */
+  filtered?: boolean;
   collapsed: boolean;
   onToggle: () => void;
   /** Ausente en pantallas táctiles: ahí no hay arrastre (ver calendario.tsx). */
@@ -45,6 +52,8 @@ export function DraftsPanel({
    */
   dropTarget?: "idle" | "over";
 }) {
+  const { groups, count, isOpen, toggle } = bandeja;
+
   // Marca de destino: punteado cuando hay algo arrastrándose que puede caer
   // acá, relleno cuando el puntero está encima. Mismo lenguaje que las celdas
   // de la grilla, para que soltar en un lado o en el otro se lea igual.
@@ -70,9 +79,9 @@ export function DraftsPanel({
         >
           <PanelLeftOpen size={17} strokeWidth={1.75} />
         </button>
-        {drafts.length > 0 && (
+        {count > 0 && (
           <span className="rounded-full bg-accent-cta px-1.5 py-0.5 font-display text-[10px] font-bold text-accent-cta-fg">
-            {drafts.length}
+            {count}
           </span>
         )}
         {/* Vertical para que el rail siga diciendo qué es sin ocupar ancho. */}
@@ -90,7 +99,7 @@ export function DraftsPanel({
     <>
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
         <h2 className="flex-1 font-display text-sm font-bold text-fg">
-          Borradores <span className="text-accent">({drafts.length})</span>
+          Borradores <span className="text-accent">({count})</span>
         </h2>
         <button
           type="button"
@@ -111,63 +120,31 @@ export function DraftsPanel({
         <Sparkles size={12} strokeWidth={1.75} className="shrink-0 text-ai" />
         {dropTarget
           ? "Suelta acá para devolverlo a borrador"
-          : drafts.length > 0 && onStartDrag
+          : count > 0 && onStartDrag
             ? "Arrastra uno a un día para programarlo"
             : "Creados en Chat, sin fecha programada"}
       </p>
 
-      {drafts.length === 0 ? (
+      {count === 0 ? (
         <p className="px-4 pt-2 text-[13px] leading-relaxed text-fg-secondary">
-          No tienes borradores sin fecha. Los que crees en Chat y no programes van a aparecer aquí.
+          {filtered
+            ? "Ningún borrador coincide con los filtros."
+            : "No tienes borradores sin fecha. Los que crees en Chat y no programes van a aparecer aquí."}
         </p>
       ) : (
         <div className="flex min-h-0 flex-1 touch-pan-y flex-col gap-2 overflow-y-auto overscroll-contain px-3 pt-1 pb-4">
-          {drafts.map((card) => {
-            const meta = NETWORK_META[card.network];
-            const lifted = card.id === draggingId;
-            return (
-              <article
-                key={card.id}
-                // touch-action: sin esto, en una pantalla táctil el navegador
-                // se queda el gesto para hacer scroll y el pointermove nunca
-                // llega. En desktop no cambia nada.
-                // touchAction solo cuando hay arrastre: en táctil dejaría
-                // la lista sin scroll, porque todo deslizamiento vertical
-                // que empiece sobre una tarjeta se lo comería el gesto.
-                style={onStartDrag ? { touchAction: "none" } : undefined}
-                onPointerDown={onStartDrag ? (event) => onStartDrag(event, card) : undefined}
-                className={`rounded-xl border border-ai-border bg-ai-bg px-3 py-2.5 transition-opacity select-none ${
-                  onStartDrag ? "cursor-grab active:cursor-grabbing" : ""
-                } ${lifted ? "opacity-40" : ""}`}
-              >
-                <div className="mb-1 flex items-center gap-2">
-                  <meta.Logo size={13} />
-                  <span
-                    className="font-display text-[11px] font-semibold"
-                    style={{ color: meta.color }}
-                  >
-                    {meta.label}
-                  </span>
-                  <span className="ml-auto rounded-full border border-ai-border px-2 font-display text-[9.5px] font-bold text-accent">
-                    Borrador
-                  </span>
-                </div>
-                <p className="line-clamp-2 text-[12px] leading-relaxed text-cal-draft-fg">
-                  {cardPreviewText(card.content)}
-                </p>
-                {onSchedule && (
-                  <button
-                    type="button"
-                    onClick={() => onSchedule(card)}
-                    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border-[1.5px] border-line bg-card px-3 font-display text-[12px] font-semibold text-fg-secondary transition-colors hover:border-line-focus hover:text-brand"
-                  >
-                    <CalendarPlus size={14} strokeWidth={1.75} />
-                    Programar
-                  </button>
-                )}
-              </article>
-            );
-          })}
+          {groups.map((group) => (
+            <DraftDeck
+              key={group.key}
+              group={group}
+              folder={folders.find((folder) => folder.id === group.chat?.folderId)}
+              open={isOpen(group.key)}
+              onToggle={() => toggle(group.key)}
+              onStartDrag={onStartDrag}
+              onSchedule={onSchedule}
+              draggingId={draggingId}
+            />
+          ))}
         </div>
       )}
     </>
