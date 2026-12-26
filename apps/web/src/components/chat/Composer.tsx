@@ -1,13 +1,5 @@
 import { Check, Globe, Mic, Paperclip, Palette, Plus, Send, Square, X } from "lucide-react";
-import {
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  type ChangeEvent,
-  type ClipboardEvent,
-  type KeyboardEvent,
-  type Ref,
-} from "react";
+import { useEffect, useRef, type ChangeEvent, type ClipboardEvent, type Ref } from "react";
 import {
   ATTACHMENTS_PER_MESSAGE,
   ATTACHMENT_IMAGE_MIME_TYPES,
@@ -16,13 +8,12 @@ import {
 } from "@presencia/shared";
 import { pastedName, type PendingAttachment } from "../../lib/attachments/attachments.js";
 import { attachmentsState } from "../../lib/attachments/use-attachments.js";
-import { isSubmitKey, measureMessage, useAutoGrow } from "../../lib/use-message-input.js";
+import { IS_MAC } from "../../lib/is-mac.js";
+import { measureMessage } from "../../lib/use-message-input.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { AttachmentChip } from "./AttachmentChip.js";
-
-/** En Mac el atajo es ⌘U: Ctrl+U ahí es de edición de texto (borrar la línea). */
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
+import { MessageInput, type MessageInputHandle } from "./MessageInput.js";
 
 /** El atajo de "Subir fotos y archivos", como se escribe en cada sistema. */
 const UPLOAD_SHORTCUT = IS_MAC ? "⌘U" : "Ctrl+U";
@@ -79,14 +70,11 @@ export function Composer({
   placeholder?: string;
   large?: boolean;
   /**
-   * Acceso al textarea desde afuera, solo para enfocarlo.
-   *
-   * Lo usa la pantalla de nuevo chat: al elegir una tarjeta de sugerencia, el
-   * prompt se escribe en la caja y el cursor se va ahí, para que el usuario
-   * pueda ajustarlo antes de enviar. Va por `useImperativeHandle` y no
-   * reemplazando el `ref` interno porque ese lo necesita el autosize.
+   * Para enfocar la caja desde afuera: al elegir una tarjeta de sugerencia, el
+   * prompt se escribe en ella y el cursor se va ahí, para que el usuario pueda
+   * ajustarlo antes de enviar.
    */
-  inputRef?: Ref<HTMLTextAreaElement>;
+  inputRef?: Ref<MessageInputHandle>;
   /** Sin esto, Adjuntar se queda deshabilitado (Storybook, pantallas sin chat). */
   attachments?: ComposerAttachments;
   /**
@@ -96,7 +84,7 @@ export function Composer({
    */
   webSearch?: { on: boolean; onChange: (on: boolean) => void };
 }) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Pasarse del tope se avisa con el contador y no deja enviar.
   const { length, tooLong } = measureMessage(value);
@@ -122,7 +110,7 @@ export function Composer({
     if (files.length > 0) attachments?.onAdd(files);
   }
 
-  function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+  function handlePaste(e: ClipboardEvent) {
     if (!attachments) return;
     // El texto del portapapeles sigue a la caja (no se previene nada); los
     // archivos (una captura, una imagen copiada de una página) se adjuntan.
@@ -153,7 +141,7 @@ export function Composer({
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const active = document.activeElement;
       if (
-        active !== textareaRef.current &&
+        !boxRef.current?.contains(active) &&
         active instanceof HTMLElement &&
         (active.isContentEditable || active.tagName === "INPUT" || active.tagName === "TEXTAREA")
       ) {
@@ -165,17 +153,6 @@ export function Composer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [attachments, full]);
-
-  useImperativeHandle(inputRef, () => textareaRef.current as HTMLTextAreaElement, []);
-
-  useAutoGrow(textareaRef, value);
-
-  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (isSubmitKey(e)) {
-      e.preventDefault();
-      if (canSend && !busy) onSubmit();
-    }
-  }
 
   return (
     <div className="relative w-full">
@@ -217,13 +194,15 @@ export function Composer({
             </div>
           </div>
         )}
-        <div className={large ? "px-4 pt-3.5 pb-2" : "px-3.5 pt-3 pb-2"}>
-          <textarea
-            ref={textareaRef}
+        <div ref={boxRef} onPaste={handlePaste} className={large ? "px-4 py-3.5" : "px-3.5 py-3"}>
+          <MessageInput
+            ref={inputRef}
+            label="Mensaje"
             value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
+            onChange={onChange}
+            onSubmit={() => {
+              if (canSend && !busy) onSubmit();
+            }}
             placeholder={
               webSearch?.on
                 ? "Escribe qué quieres que busque…"
@@ -231,11 +210,9 @@ export function Composer({
                   ? "Agrega un mensaje (opcional)…"
                   : placeholder
             }
-            rows={1}
-            className={`w-full resize-none bg-transparent leading-[1.5] text-fg outline-none placeholder:text-fg-muted ${
-              large ? "text-[15px]" : "text-[14px]"
-            }`}
-            style={{ minHeight: large ? 28 : 24 }}
+            className={
+              large ? "min-h-7 text-[15px] leading-[1.5]" : "min-h-6 text-[14px] leading-[1.5]"
+            }
           />
         </div>
         <div className="flex items-center gap-0.5 border-t border-line-subtle px-2.5 py-1.5">

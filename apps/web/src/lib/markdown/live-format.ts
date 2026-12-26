@@ -10,15 +10,15 @@ import { parseCreatorMarkdown } from "./creator-dialect.js";
 
 /** Cómo se ve cada cosa. Lo que no está aquí se ve como texto. */
 const LOOKS = {
-  mark: look("text-fg-muted"),
+  mark: look("text-fg-secondary"),
   strong: look("font-semibold"),
   emphasis: look("italic"),
-  delete: look("text-fg-muted line-through"),
-  link: look("text-fg-accent underline underline-offset-2"),
+  delete: look("line-through"),
+  link: look("text-accent underline underline-offset-2"),
   inlineCode: look("rounded-sm bg-tint-plum font-mono text-[0.9em]"),
-  code: look("bg-tint-plum font-mono text-[0.9em]"),
+  code: look("font-mono text-[0.9em]"),
   heading: look("font-display text-[1.15em] font-semibold tracking-[-0.01em]"),
-  blockquote: look("text-fg-secondary"),
+  subheading: look("font-display text-[1.05em] font-semibold tracking-[-0.01em]"),
 };
 
 function look(className: string) {
@@ -46,7 +46,7 @@ export function insideOf(
     const lang = "lang" in node && node.lang ? written.indexOf(node.lang) + node.lang.length : 0;
     return [from + Math.max(open.length, lang), to - /`+$/.exec(written)![0].length];
   }
-  if (!("children" in node) || node.type === "blockquote") return at;
+  if (!("children" in node)) return at;
   const [first, last] = [node.children[0], node.children.at(-1)];
   return [first?.data?.at?.[0] ?? from, last?.data?.at?.[1] ?? to];
 }
@@ -67,7 +67,8 @@ export function formatsOf(text: string, tree: Root = parseCreatorMarkdown(text))
 
   const visit = (node: Nodes) => {
     const inside = insideOf(node, (from, to) => text.slice(from, to));
-    if (inside && node.type in LOOKS) add(node.type as Format["look"], ...inside);
+    const name = node.type === "heading" && node.depth > 2 ? "subheading" : node.type;
+    if (inside && name in LOOKS) add(name as Format["look"], ...inside);
     if ("children" in node) {
       for (const child of node.children) visit(child);
     } else if (inside) {

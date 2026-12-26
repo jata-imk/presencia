@@ -1,5 +1,5 @@
 import { MAX_MESSAGE_CHARS } from "@presencia/shared";
-import { useEffect, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 
 // Lo que comparten las dos cajas donde se escribe un mensaje: el composer y
 // la burbuja en modo edición (F10.8.2). El texto alternativo de una imagen usa
@@ -46,6 +46,6 @@ export function measureMessage(value: string): {
  * Enter envía, Shift+Enter es salto de línea. No mientras se compone con un
  * IME o una tecla muerta: ese Enter confirma el carácter, no el mensaje.
  */
-export function isSubmitKey(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
-  return e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing;
+export function isSubmitKey(e: KeyboardEvent): boolean {
+  return e.key === "Enter" && !e.shiftKey && !e.isComposing;
 }

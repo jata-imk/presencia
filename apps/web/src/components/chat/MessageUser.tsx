@@ -1,10 +1,11 @@
 import { MAX_MESSAGE_CHARS, type ExternalChannel } from "@presencia/shared";
 import type { FileUIPart } from "ai";
 import { Copy, Mic, Paperclip, Pencil, Send } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatMinSec } from "../../lib/format-duration.js";
-import { isSubmitKey, measureMessage, useAutoGrow } from "../../lib/use-message-input.js";
+import { measureMessage } from "../../lib/use-message-input.js";
 import { MessageAttachments } from "./MessageAttachments.js";
+import { MessageInput, type MessageInputHandle } from "./MessageInput.js";
 import { UserMarkdown } from "./UserMarkdown.js";
 
 // Burbuja del usuario (Chat Conversation.html, MessageUser). Plum con texto
@@ -221,19 +222,13 @@ function EditBubble({
   onSubmit: (text: string) => void;
 }) {
   const [value, setValue] = useState(initial);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<MessageInputHandle>(null);
   const measured = measureMessage(value);
   const { tooLong } = measured;
   // Con adjuntos, el texto puede quedar vacío: el mensaje sigue teniendo algo.
   const canSend = measured.canSend || (attachments > 0 && !tooLong);
-  useAutoGrow(ref, value);
 
-  useEffect(() => {
-    const box = ref.current;
-    if (!box) return;
-    box.focus();
-    box.setSelectionRange(box.value.length, box.value.length);
-  }, []);
+  useEffect(() => inputRef.current?.focusAtEnd(), []);
 
   // Sin cambios no hay nada que reemplazar: volver a correr el turno cobraría
   // y borraría los borradores de la respuesta por nada.
@@ -243,29 +238,19 @@ function EditBubble({
     else onSubmit(value.trim());
   }
 
-  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onCancel();
-    } else if (isSubmitKey(e)) {
-      e.preventDefault();
-      submit();
-    }
-  }
-
   return (
     <div className="flex justify-end">
       <div className="w-full max-w-[88%] rounded-xl border border-line-focus bg-card p-3 shadow-md sm:max-w-[72%]">
-        <textarea
-          ref={ref}
+        <MessageInput
+          ref={inputRef}
+          label="Editar mensaje"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          aria-label="Editar mensaje"
-          rows={1}
-          className="w-full resize-none bg-transparent text-[14px] leading-[1.55] text-fg outline-none"
+          onChange={setValue}
+          onSubmit={submit}
+          onEscape={onCancel}
+          className="text-[14px] leading-[1.55]"
         />
-        <div className="mt-2 flex items-center justify-end gap-2">
+        <div className="mt-3.5 flex items-center justify-end gap-2">
           {attachments > 0 && !tooLong && (
             <span className="mr-auto inline-flex items-center gap-1 text-xs text-fg-muted">
               <Paperclip size={12} aria-hidden />
