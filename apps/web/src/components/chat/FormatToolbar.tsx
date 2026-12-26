@@ -3,11 +3,13 @@ import type { EditorView } from "@codemirror/view";
 import { FloatingPortal, useMergeRefs } from "@floating-ui/react";
 import { Bold, Italic, Link, List, ListOrdered, type LucideIcon } from "lucide-react";
 import { useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
-import { useSelectionToolbar } from "../../lib/floating/use-selection-toolbar.js";
+import { useTextFloating } from "../../lib/floating/use-text-floating.js";
 import { IS_MAC } from "../../lib/is-mac.js";
 import {
   activeFormats,
+  linkInSelection,
   toggleFormat,
+  type EditableLink,
   type FormatCommand,
 } from "../../lib/markdown/format-commands.js";
 import { tabForKey } from "../../lib/tab-keys.js";
@@ -15,8 +17,10 @@ import { Tooltip } from "../ui/Tooltip.js";
 
 const shortcut = (key: string) => (IS_MAC ? `⌘${key}` : `Ctrl+${key}`);
 
+type Command = FormatCommand | "link";
+
 interface FormatButton {
-  command: FormatCommand;
+  command: Command;
   label: string;
   Icon: LucideIcon;
 }
@@ -44,32 +48,29 @@ export function FormatToolbar({
   ref,
   view,
   state,
+  onLink,
   onClose,
 }: {
   ref: Ref<HTMLDivElement>;
   view: EditorView;
   /** El texto y lo seleccionado en este render. */
   state: EditorState;
+  /** «Enlace»: el de lo seleccionado, o el que se le puede poner. */
+  onLink: (link: EditableLink) => void;
   onClose: () => void;
 }) {
   const active = useMemo(() => activeFormats(state), [state]);
+  const link = useMemo(() => linkInSelection(state), [state]);
   // Prendido solo si aquí hace algo: un enlace, por ejemplo, va en un solo renglón.
   const enabled = useMemo(
-    () => COMMANDS.filter((command) => toggleFormat(state, command)),
-    [state],
+    () => COMMANDS.filter((command) => (command === "link" ? link : toggleFormat(state, command))),
+    [state, link],
   );
-  const anchor = useMemo(
-    () => ({
-      getBoundingClientRect: () => selectionRect(view, state),
-      contextElement: view.contentDOM,
-    }),
-    [view, state],
-  );
-  const { setFloating, floatingStyles } = useSelectionToolbar(anchor);
+  const { setFloating, floatingStyles } = useTextFloating(view, state.selection.main);
   const mergedRef = useMergeRefs([ref, setFloating]);
-  const buttons = useRef(new Map<FormatCommand, HTMLButtonElement>());
+  const buttons = useRef(new Map<Command, HTMLButtonElement>());
   /** El último que se recorrió: ahí regresa Tab. */
-  const [last, setLast] = useState<FormatCommand>("strong");
+  const [last, setLast] = useState<Command>("strong");
   const tabStop = enabled.includes(last) ? last : enabled[0];
 
   // Un código o puros signos: no hay nada que ofrecer.
@@ -95,12 +96,13 @@ export function FormatToolbar({
     buttons.current.get(next)?.focus();
   }
 
-  function apply(command: FormatCommand) {
+  function apply(command: Command) {
+    if (command === "link") {
+      if (link) onLink(link);
+      return;
+    }
     const spec = toggleFormat(view.state, command);
-    if (!spec) return;
-    view.dispatch(spec);
-    // Un enlace deja el cursor donde falta escribir.
-    if (view.state.selection.main.empty) view.focus();
+    if (spec) view.dispatch(spec);
   }
 
   return (
@@ -148,19 +150,4 @@ export function FormatToolbar({
       </div>
     </FloatingPortal>
   );
-}
-
-/** Dónde se ve lo seleccionado, sin lo que quedó fuera de la caja al hacer scroll. */
-function selectionRect(view: EditorView, state: EditorState): DOMRect {
-  const { from, to } = state.selection.main;
-  const box = view.scrollDOM.getBoundingClientRect();
-  // `null`: está tan lejos que ni se pintó.
-  const start = view.coordsAtPos(from, 1);
-  const end = view.coordsAtPos(to, -1);
-  const inBox = (y: number) => Math.min(Math.max(y, box.top), box.bottom);
-  const top = inBox(start?.top ?? box.top);
-  const bottom = inBox(end?.bottom ?? box.bottom);
-  const isOneLine = start && end && end.top < start.bottom;
-  const [left, right] = isOneLine ? [start.left, end.right] : [box.left, box.right];
-  return new DOMRect(left, top, right - left, bottom - top);
 }

@@ -914,6 +914,19 @@ gris. Un brief pegado se lee de un vistazo, y la caja y la
 burbuja usan las mismas reglas: como se ve al escribirlo se
 ve enviado (están en «El mensaje enviado»).
 
+**De un enlace solo se ve su texto.** Con sus símbolos,
+`[el menú](https://ejemplo.mx/menu)` parte la frase en dos, y
+su dirección casi nunca se lee. En la caja dice «el menú»,
+subrayado, y al pasar el mouse o darle clic sale una tarjeta
+chica con la dirección, para abrirla, editarla o quitarla. El
+mensaje lo sigue llevando completo. Una dirección sola se ve
+tal cual, con la misma tarjeta.
+
+El cursor lo brinca como si fuera una letra, y por eso el
+primer Retroceso solo lo selecciona: nadie borra sin querer
+una dirección que no está viendo. Mientras se escribe a mano
+se ve entero, y se junta al cerrar su paréntesis.
+
 **Por qué tiene límites:** Hasta diciembre de 2026 la caja no
 mostraba formato, porque «si abres la puerta al rich text, los
 usuarios empiezan a "diseñar" sus prompts». ChatGPT y Claude,
@@ -938,13 +951,17 @@ entrar, las flechas para recorrerla y Esc para regresar al
 texto. Sin nada seleccionado, los dos atajos son para la
 palabra donde está el cursor, o para lo que se escriba a
 partir de ahí. Un botón apagado es algo que ahí no haría nada.
-«Enlace» escribe `[texto]()` y deja el cursor donde va la
-dirección.
+
+«Enlace» abre la tarjeta de lo seleccionado, para ponerle una
+dirección o cambiar la que tiene. Es también el camino con
+teclado: Shift+flecha selecciona un enlace completo, y Tab
+entra a la barra.
 
 **En un teléfono la caja no muestra formato.** Ahí el teclado
 y el menú que sale al seleccionar son del sistema, y una barra
-nuestra se encimaría con él. El mensaje enviado sí se ve con
-formato en todos lados.
+nuestra se encimaría con él. Es texto con sus símbolos, también
+el de los enlaces. El mensaje enviado sí se ve con formato en
+todos lados.
 
 El porqué técnico está en ADR-032.
 
@@ -1049,8 +1066,8 @@ derecha.
 y precios que ya vienen con marcas (`**así**`, `- uno`). Con
 los símbolos crudos, su propio mensaje era lo más difícil de
 leer de la conversación. El formato es **solo cómo se ve**:
-lo que se guarda y lo que lee la IA es el texto tal cual, y
-Copiar y Editar lo dan con sus símbolos.
+lo que se guarda y lo que lee la IA es el texto tal cual, el
+mismo que dan Copiar y Editar.
 
 **Qué se ve con formato:** negritas, cursivas, tachado,
 títulos, listas, casillas, citas, enlaces, código y tablas,

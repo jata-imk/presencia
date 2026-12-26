@@ -6,7 +6,7 @@
 
 ## Contexto
 
-Los mensajes enviados ya se ven con formato, pero al escribirlos `**así**` seguía con los símbolos crudos: un `<textarea>` no puede pintar formato. La spec lo había descartado a propósito, y Jose la cambió el 2026-12-26 con tres condiciones: los símbolos se quedan a la vista, en gris; sin barra fija, tablas, colores ni comandos con «/»; y en teléfono, la caja de siempre.
+Los mensajes enviados ya se ven con formato, pero al escribirlos `**así**` seguía con los símbolos crudos: un `<textarea>` no puede pintar formato. La spec lo había descartado a propósito, y Jose la cambió el 2026-12-26 con tres condiciones: los símbolos se quedan a la vista, en gris; sin barra fija, tablas, colores ni comandos con «/»; y en teléfono, la caja de siempre. Al ver las capturas sumó una excepción: de un enlace solo se ve su texto.
 
 La caja nueva no puede romper lo que ya hacía la otra: Enter envía, también con un IME o una tecla muerta de por medio; pegar y soltar archivos; Ctrl/⌘+U; el tope de 50,000 caracteres; crecer hasta 220 px; los textos precargados y Deshacer.
 
@@ -26,9 +26,19 @@ La caja nueva no puede romper lo que ya hacía la otra: Enter envía, también c
 ## Cómo quedó
 
 - **`MessageInput.tsx`**, en el JS principal, es la caja que comparten el compositor y «Editar»: el `<textarea>` y el cambio a la otra caja, que conserva el texto, el cursor y el foco. A medio acento, espera.
-- **`LiveMarkdownInput.tsx`**, en su propio archivo: CodeMirror, la barra (`FormatToolbar.tsx`; su motor, en ADR-015) y los comandos.
-- **`live-format.ts`** convierte el árbol del parser en rangos. La regla: lo gris es justo lo que no se va a ver en el mensaje. Se recalcula entero con cada tecla; con 50,000 caracteres, de la tecla al cuadro pintado pasan de 10 a 20 ms, lo mismo que en el `<textarea>`.
-- **`format-commands.ts`** es lo que hacen la barra y los atajos: escribir o quitar símbolos. Negrita, Cursiva y Enlace se comprueban antes de aplicarse: se vuelve a leer el renglón con el parser, y si no salió ese formato o se perdió texto, no se hace. Con el cursor y sin selección pasa lo mismo: se prueba con una letra, que luego se quita. Así no hay reglas aparte para un código, una dirección o la orilla de otras negritas. Un botón apagado es un comando que ahí no haría nada.
+- **`LiveMarkdownInput.tsx`**, en su propio archivo: CodeMirror, la barra (`FormatToolbar.tsx`), la tarjeta de un enlace (`LinkCard.tsx`) y los comandos. El motor de las dos que flotan está en ADR-015.
+- **`live-format.ts`** convierte el árbol del parser en rangos. La regla: lo gris es justo lo que no se va a ver en el mensaje, y un enlace es una pieza (abajo). Se recalcula entero con cada tecla; con 50,000 caracteres, de la tecla al cuadro pintado pasan de 10 a 20 ms, lo mismo que en el `<textarea>`.
+- **`format-commands.ts`** es lo que hacen la barra, los atajos y la tarjeta: escribir o quitar símbolos. Negrita, Cursiva y Enlace se comprueban antes de aplicarse: se vuelve a leer el renglón con el parser, y si no salió ese formato o se perdió texto, no se hace. Con el cursor y sin selección pasa lo mismo: se prueba con una letra, que luego se quita. Así no hay reglas aparte para un código, una dirección o la orilla de otras negritas. Un botón apagado es un comando que ahí no haría nada.
+
+### Un enlace es una sola pieza
+
+`[el menú](https://ejemplo.mx/menu)` se ve como «el menú». Es un `Decoration.replace` con un widget, y está en `EditorView.atomicRanges`: el cursor lo brinca completo. El documento no cambia, así que copiar, Deshacer y enviar siguen viendo el texto. Se descartaron dejar el sitio en gris junto al texto, que ocupa casi lo mismo, y mostrar los símbolos al acercar el cursor, como Obsidian, que mueve el renglón y enseña justo lo que estorbaba.
+
+- **Con el cursor adentro se ve entero.** En una pieza no hay dónde ponerlo, y así está al escribirlo a mano o si el `<textarea>` se cambia por esta caja a media dirección. Se vuelve pieza cuando el cursor sale.
+- **Retroceso y Supr primero la seleccionan.** Un borrado se la llevaría completa, con una dirección que no se está viendo.
+- **Un doble clic la selecciona con un filtro nuestro.** CodeMirror 6.44 calcula bien sus orillas, pero no las usa si la selección no tiene dirección (`skipAtomsForSelection`).
+- **La pieza va antes que las demás marcas en `provide`.** Al revés, unas negritas se partirían en lugar de envolverla.
+- **Guardar comprueba.** `writeLink` escribe el enlace, vuelve a leer el mensaje y solo lo acepta si salió completo y lo demás del renglón se lee igual. Así no hace falta escapar corchetes, que en este dialecto no se puede.
 
 ### Lo que un editor de código hace distinto
 
@@ -53,11 +63,11 @@ Su teclado y el menú que sale al seleccionar son del sistema y ya están hechos
 
 ### Cuánto pesa
 
-El JS principal pasa de 517.1 a 518.5 kB gzip. El editor, la barra y los comandos son 91.9 kB aparte, que se piden cuando la primera caja ya está en pantalla.
+El JS principal pasa de 517.1 a 518.6 kB gzip. El editor, la barra, la tarjeta y los comandos son 94.5 kB aparte, que se piden cuando la primera caja ya está en pantalla.
 
 ## Consecuencias
 
-- **Tres dependencias directas nuevas:** `@codemirror/state`, `view` y `commands`. Sin un wrapper de React: son unas 240 líneas.
+- **Tres dependencias directas nuevas:** `@codemirror/state`, `view` y `commands`. Sin un wrapper de React: `LiveMarkdownInput.tsx` son unas 350 líneas, con lo que decide cuándo salen la barra y la tarjeta.
 - **Hay dos cajas que cuidar.** Comparten props, clases y la regla del Enter (`isSubmitKey`). Lo que cambie en una se prueba en las dos; la historia «En un teléfono» enseña la otra.
 - **En una prueba, la caja se busca por su rol y su nombre** (`textbox`, «Mensaje»), que son los mismos en las dos. Un selector `textarea` solo encuentra una.
 - **El formato que se ve y el que se envía salen del mismo parser.** Un cambio en `creator-dialect.ts` cambia los dos a la vez.

@@ -7,26 +7,27 @@ import {
   type TransactionSpec,
 } from "@codemirror/state";
 import type { Nodes, PhrasingContent } from "mdast";
+import { addressFrom } from "./addresses.js";
 import { inline, isReadable } from "./creator-inline.js";
-import { insideOf, liveFormat } from "./live-format.js";
+import { hasOwnText, insideOf, linksIn, liveFormat } from "./live-format.js";
 
-// Lo que hacen los botones de la barra de formato, y Ctrl/⌘+B y Ctrl/⌘+I: poner o
-// quitar marcas en el texto. No guardan nada aparte: qué hay puesto se lee del
-// mensaje, con el mismo parser que lo pinta, así que un formato escrito a mano y uno
-// de la barra son lo mismo.
+// Lo que hacen los botones de la barra de formato, Ctrl/⌘+B, Ctrl/⌘+I y la tarjeta de un
+// enlace: poner o quitar marcas en el texto. No guardan nada aparte: qué hay puesto se
+// lee del mensaje, con el mismo parser que lo pinta, así que un formato escrito a mano y
+// uno de la barra son lo mismo.
 
 type InlineFormat = "strong" | "emphasis";
 type ListFormat = "bullets" | "numbers";
-export type FormatCommand = InlineFormat | ListFormat | "link";
+export type FormatCommand = InlineFormat | ListFormat;
 
 /** La marca que se escribe. La cursiva va con «_»: «*así*» son negritas, como en WhatsApp. */
 const MARKS: Record<InlineFormat, string> = { strong: "**", emphasis: "_" };
 
 /** Los formatos que ya tiene todo lo seleccionado. `null`: no hay a qué darle formato. */
-export function activeFormats(state: EditorState): ReadonlySet<FormatCommand> | null {
+export function activeFormats(state: EditorState): ReadonlySet<FormatCommand | "link"> | null {
   const lines = selectedTexts(state);
   if (lines.length === 0) return null;
-  const active = new Set<FormatCommand>();
+  const active = new Set<FormatCommand | "link">();
   for (const type of ["strong", "emphasis"] as const) {
     if (lines.every((line) => hasFormat(line, type))) active.add(type);
   }
@@ -45,7 +46,6 @@ export function toggleFormat(state: EditorState, command: FormatCommand): Transa
 }
 
 function specFor(state: EditorState, command: FormatCommand): TransactionSpec | null {
-  if (command === "link") return toggleLink(state);
   if (command === "bullets" || command === "numbers") return toggleList(state, command);
   return state.selection.main.empty ? toggleAtCursor(state, command) : toggleInline(state, command);
 }
@@ -61,8 +61,6 @@ interface Span {
 interface Format extends Span {
   type: PhrasingContent["type"];
   inside: Span;
-  /** De un enlace, a dónde lleva. */
-  url?: string;
 }
 
 /** Un pedazo de texto y los formatos que lo envuelven, del de afuera al de adentro. */
@@ -80,28 +78,28 @@ interface Selected extends Span {
   selected: Leaf[];
 }
 
-function leavesOf(
-  text: string,
-  nodes = inline({ text, at: (index) => index }),
-  within: Format[] = [],
-): Leaf[] {
+const parse = (text: string) => inline({ text, at: (index) => index });
+
+function leavesOf(text: string, nodes = parse(text), within: Format[] = []): Leaf[] {
   return nodes.flatMap((node) => {
     const [from, to] = node.data!.at!;
     if (node.type === "text") return [{ from, to, within }];
     const [start, end] = insideOf(node, (a, b) => text.slice(a, b))!;
     const inside = { from: start, to: end };
-    const url = node.type === "link" ? node.url : undefined;
-    const around = [...within, { type: node.type, from, to, inside, url }];
+    const around = [...within, { type: node.type, from, to, inside }];
     return "children" in node
       ? leavesOf(text, node.children, around)
       : [{ ...inside, within: around }];
   });
 }
 
-/** Lo que se lee, sin marcas. */
-const read = (text: string) =>
+/** Lo que se lee, sin marcas. Con `skip`, menos ese pedazo. */
+const read = (text: string, skip: Span = { from: 0, to: 0 }) =>
   leavesOf(text)
-    .map(({ from, to }) => text.slice(from, to))
+    .map(
+      ({ from, to }) =>
+        text.slice(from, Math.min(to, skip.from)) + text.slice(Math.max(from, skip.to), to),
+    )
     .join("");
 
 function selectIn(text: string, { from, to }: Span, start = 0): Selected | undefined {
@@ -311,41 +309,108 @@ function lengthOf(node: Nodes): number {
 
 // ── Enlaces ──
 
-/** El enlace con su propio texto que abarca la selección: «[menú](https://…)». */
-function linkAround({ selected }: Selected): Format | undefined {
-  const link = formatOf(selected[0]!, "link");
-  const isAround = selected.every(({ within }) => link && within.includes(link));
-  return link && isAround && !isSolid(link) ? link : undefined;
+/** Un enlace del mensaje, o el que se le puede poner a un texto. */
+export interface EditableLink extends Span {
+  /** Lo que se lee de él. Vacío: es una dirección sola. */
+  text: string;
+  /** A dónde lleva. Vacío: todavía no es un enlace. */
+  url: string;
 }
 
-function toggleLink(state: EditorState): TransactionSpec | null {
+/** El enlace que hay en un lugar del mensaje. */
+export function linkAt(state: EditorState, pos: number): EditableLink | null {
+  for (const link of linksIn(state.field(liveFormat).tree)) {
+    const [from, to] = link.data!.at!;
+    if (pos < from || pos >= to) continue;
+    const inside = insideOf(link, (start, end) => state.sliceDoc(start, end))!;
+    return { from, to, text: hasOwnText(link) ? state.sliceDoc(...inside) : "", url: link.url };
+  }
+  return null;
+}
+
+/** El enlace de lo seleccionado: el que ya tiene, o el que se le puede poner. */
+export function linkInSelection(state: EditorState): EditableLink | null {
   const [line, ...others] = selectedTexts(state);
   if (!line || others.length > 0) return null;
-  const { start, text, selected } = line;
-  const link = linkAround(line);
-  if (link) {
-    return {
-      changes: [
-        { from: start + link.from, to: start + link.inside.from },
-        { from: start + link.inside.to, to: start + link.to },
-      ],
-    };
-  }
-  // A una dirección le falta su texto; a un texto, a dónde lleva. Ahí va el cursor.
-  const address = selected.length === 1 ? formatOf(selected[0]!, "link") : undefined;
-  const { from, to } = address ?? spanFor(line, WORD);
-  const label = address ? "sitio" : text.slice(from, to);
-  const [open, close] = address ? ["[", `](${address.url!})`] : [`[${label}](`, ")"];
-  // Ya con lo que falta, ¿sale un enlace? Con otro adentro, o un corchete sin cerrar, no.
-  const missing = address ? label : "https://ejemplo.mx";
-  const complete = text.slice(0, from) + open + missing + close + text.slice(to);
-  const after = selectIn(complete, { from: from + 1, to: from + 1 + label.length });
-  if (!after || !linkAround(after)) return null;
-  if (!address && read(complete) !== read(text)) return null;
+  const { start, text } = line;
+  const current = linkAround(line);
+  if (current) return linkAt(state, start + current.from);
+  const { from, to } = spanFor(line, WORD);
+  const link = { from: start + from, to: start + to, text: text.slice(from, to), url: "" };
+  // Con otro enlace adentro, o un corchete sin cerrar, no sale.
+  return writeLink(state, { ...link, url: "https://ejemplo.mx" }) ? link : null;
+}
+
+/** El enlace que abarca toda la selección. */
+function linkAround({ selected }: Selected): Format | undefined {
+  const link = formatOf(selected[0]!, "link");
+  return selected.every(({ within }) => link && within.includes(link)) ? link : undefined;
+}
+
+/**
+ * El cambio que deja un enlace con ese texto y esa dirección (de `completeAddress`).
+ * `null`: con ese texto no sale.
+ */
+export function writeLink(
+  state: EditorState,
+  { from, to, text, url }: EditableLink,
+): TransactionSpec | null {
+  const line = textsOf(state).find((other) => other.from <= from && to <= other.to);
+  const address = url.replace(/^mailto:/i, "");
+  const label = text.trim() || address;
+  const hasLink = linksIn({ type: "paragraph", children: parse(label) }).some(hasOwnText);
+  if (!line || hasLink) return null;
+  // Una dirección sola ya es un enlace. Un paréntesis sin pareja cerraría el de la marca.
+  const paired = url.replace(/[()]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
+  const ways = [`[${label}](${url})`, `[${label}](${paired})`];
+  if (label === address) ways.unshift(address);
+
+  /** Lo demás del renglón. */
+  const readAround = ({ doc }: EditorState, end: number) =>
+    read(doc.sliceString(line.from, line.to - to + end), {
+      from: from - line.from,
+      to: end - line.from,
+    });
+  // Se vuelve a leer el mensaje: es un enlace completo, y lo demás queda igual.
+  const insert = ways.find((way) => {
+    const next = state.update({ changes: { from, to, insert: way } }).state;
+    const [link, end] = [linkAt(next, from), from + way.length];
+    const isWhole = link?.from === from && link.to === end;
+    return isWhole && readAround(next, end) === readAround(state, to);
+  });
+  if (!insert) return null;
   return {
-    changes: { from: start + from, to: start + to, insert: open + close },
-    selection: { anchor: start + from + open.length },
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    scrollIntoView: true,
+    userEvent: "input.format",
   };
+}
+
+/** El cambio que deja solo el texto de un enlace. */
+export const removeLink = ({ from, to, text }: EditableLink): TransactionSpec => ({
+  changes: [
+    { from, to: from + 1 },
+    { from: from + 1 + text.length, to },
+  ],
+  userEvent: "input.format",
+});
+
+/** «ejemplo.mx» → «https://ejemplo.mx», «ana@ejemplo.mx» → «mailto:ana@ejemplo.mx». */
+export function completeAddress(written: string): string | null {
+  const text = written.trim();
+  const { url: email, to } = addressFrom(text, 0) ?? {};
+  if (email?.startsWith("mailto:") && to === text.length) return email;
+  const hasScheme = /^(?:https?:\/\/|mailto:)./i.test(text);
+  // «menú» es un texto, y «@mariana», una persona.
+  if (!hasScheme && !/^[\p{L}\p{N}][^\s/?#@]*\.[\p{L}\p{N}]/u.test(text)) return null;
+  const url = hasScheme ? text : `https://${text}`;
+  try {
+    new URL(url);
+  } catch {
+    return null;
+  }
+  return url.replace(/[\s<>|]/g, encodeURIComponent);
 }
 
 // ── Listas ──

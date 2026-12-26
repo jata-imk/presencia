@@ -1,5 +1,6 @@
+import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { formatsOf } from "./live-format.js";
+import { formatsOf, linkPieces, liveFormat } from "./live-format.js";
 
 /** Cada tramo con formato, como se escribió. */
 const looks = (text: string, look: string) =>
@@ -39,9 +40,48 @@ describe("el formato de la caja", () => {
     expect(looks("# Uno\n## Dos\n### Tres", "subheading")).toEqual(["Tres"]);
   });
 
+  it("las marcas de un enlace van aparte de las de afuera", () => {
+    expect(looks("**[menú](https://a.mx)**", "mark")).toEqual(["**", "[", "](https://a.mx)", "**"]);
+    expect(looks("- [menú](https://a.mx)", "mark")).toEqual(["-", "[", "](https://a.mx)"]);
+  });
+
   it("lo que no es una marca no se pinta", () => {
     for (const text of ["10*20*30 y @_mariana_", "2026. Un gran año\n#Merida", "```\nsin cierre"]) {
       expect(formatsOf(text)).toEqual([]);
     }
+  });
+});
+
+describe("los enlaces en una sola pieza", () => {
+  const TEXT = "ve [uno](https://a.mx), https://b.mx y **[dos](https://c.mx)**";
+  const piecesWith = (anchor: number, head = anchor) => {
+    const state = EditorState.create({
+      doc: TEXT,
+      selection: { anchor, head },
+      extensions: liveFormat,
+    });
+    const pieces: string[] = [];
+    linkPieces(state).between(0, TEXT.length, (from, to) => {
+      pieces.push(TEXT.slice(from, to));
+    });
+    return pieces;
+  };
+  const [ONE, TWO] = ["[uno](https://a.mx)", "[dos](https://c.mx)"];
+
+  it("los que tienen su propio texto", () => {
+    expect(piecesWith(0)).toEqual([ONE, TWO]);
+  });
+
+  it("menos el que tiene el cursor adentro", () => {
+    const from = TEXT.indexOf(ONE);
+    const to = from + ONE.length;
+    expect(piecesWith(from)).toEqual([ONE, TWO]);
+    expect(piecesWith(from + 1)).toEqual([TWO]);
+    expect(piecesWith(to - 1)).toEqual([TWO]);
+    expect(piecesWith(to)).toEqual([ONE, TWO]);
+    expect(piecesWith(0, to - 1)).toEqual([TWO]);
+    // Seleccionado completo, o junto con lo demás, sigue siendo una pieza.
+    expect(piecesWith(from, to)).toEqual([ONE, TWO]);
+    expect(piecesWith(TEXT.length, 0)).toEqual([ONE, TWO]);
   });
 });

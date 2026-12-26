@@ -7,13 +7,32 @@ import {
   standardKeymap,
   undo,
 } from "@codemirror/commands";
-import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  Annotation,
+  Compartment,
+  EditorSelection,
+  EditorState,
+  type Extension,
+} from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
-import { toggleFormat, type FormatCommand } from "../../lib/markdown/format-commands.js";
-import { liveFormat } from "../../lib/markdown/live-format.js";
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+} from "react";
+import {
+  linkAt,
+  toggleFormat,
+  type EditableLink,
+  type FormatCommand,
+} from "../../lib/markdown/format-commands.js";
+import { LINK_ATTRIBUTE, linkPieces, liveFormat } from "../../lib/markdown/live-format.js";
 import { isSubmitKey, MESSAGE_INPUT_MAX_HEIGHT_PX } from "../../lib/use-message-input.js";
 import { FormatToolbar } from "./FormatToolbar.js";
+import { LinkCard } from "./LinkCard.js";
 import type { MessageInputProps, Takeover } from "./MessageInput.js";
 
 // La caja que muestra el formato mientras escribes. Es CodeMirror 6: su documento es
@@ -49,6 +68,21 @@ const format = (command: FormatCommand) => (view: EditorView) => {
   return true;
 };
 
+/**
+ * Un enlace se ve en una sola pieza: borrar una letra se lo llevaría completo. Primero se
+ * selecciona, y otra vez la misma tecla lo borra.
+ */
+const selectLink = (side: "before" | "after") => (view: EditorView) => {
+  const { empty, head } = view.state.selection.main;
+  let other = head;
+  linkPieces(view.state).between(head, head, (from, to) => {
+    if (side === "before" ? to === head : from === head) other = side === "before" ? from : to;
+  });
+  if (!empty || other === head) return false;
+  view.dispatch({ selection: EditorSelection.range(head, other), scrollIntoView: true });
+  return true;
+};
+
 /** En Mac son de borrar y de moverse, pero la app los usa: la búsqueda y el panel. */
 const TAKEN = ["Ctrl-k", "Ctrl-e"];
 
@@ -59,6 +93,8 @@ const keys = keymap.of([
   // Sin `historyKeymap`, que trae Ctrl/⌘+U: aquí es «Subir archivos».
   { key: "Mod-z", run: undo, shift: redo, preventDefault: true },
   { win: "Ctrl-y", linux: "Ctrl-y", run: redo, preventDefault: true },
+  { key: "Backspace", run: selectLink("before") },
+  { key: "Delete", run: selectLink("after") },
   // Borra un espacio a la vez, también en la sangría.
   { key: "Backspace", run: deleteCharBackwardStrict, shift: deleteCharBackwardStrict },
   ...standardKeymap.filter(({ mac = "" }) => !TAKEN.includes(mac)),
@@ -83,6 +119,14 @@ const leaveAlone = EditorView.domEventHandlers({
 const fromOutside = Annotation.define<true>();
 const placeholderSlot = new Compartment();
 
+/** Lo que sale sobre el texto: la barra de lo seleccionado, o la tarjeta de un enlace. */
+type Overlay =
+  | { type: "toolbar"; state: EditorState }
+  | { type: "link"; link: EditableLink; /** Con el mouse encima de él. */ element?: Element };
+
+/** Pasar el mouse no abre tarjetas a su paso, y da tiempo de llegar a la que se abrió. */
+const HOVER_MS = { open: 300, close: 200 };
+
 type LiveMarkdownInputProps = MessageInputProps & {
   /** El cursor y el foco del <textarea> al que reemplaza. */
   takeover?: Takeover;
@@ -92,11 +136,13 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
   const { ref, value, placeholder = "", className = "" } = props;
   const boxRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  /** El texto con algo seleccionado, mientras la barra de formato está a la vista. */
-  const [selected, setSelected] = useState<EditorState | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
   /** Con el mouse abajo se está seleccionando. Con el dedo sale el menú del sistema. */
   const pointer = useRef<"up" | "down" | "touch">("up");
+  /** El enlace bajo el mouse, y el reloj que abre su tarjeta o la cierra. */
+  const hovered = useRef<Element | null>(null);
+  const hoverTimer = useRef<number>(undefined);
 
   // El editor vive fuera de React: lo que oye usa los props del último render.
   const latest = useRef(props);
@@ -106,8 +152,16 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
 
   function updateToolbar() {
     const state = viewRef.current?.state;
-    const isDone = pointer.current === "up" && state && !state.selection.main.empty;
-    setSelected(isDone ? state : null);
+    if (!state) return;
+    setOverlay((current) => {
+      if (state.selection.main.empty) return current?.type === "link" ? current : null;
+      return pointer.current === "up" ? { type: "toolbar", state } : null;
+    });
+  }
+
+  function closeOverlay() {
+    clearTimeout(hoverTimer.current);
+    setOverlay(null);
   }
 
   const [extensions] = useState((): Extension[] => [
@@ -115,17 +169,17 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
     EditorView.domEventHandlers({
       keydown(event) {
         const { onSubmit, onEscape } = latest.current;
-        const toolbar = toolbarRef.current;
+        const floating = overlayRef.current;
         // En una laptop con pantalla táctil, lo que sigue ya no es con el dedo.
         if (pointer.current === "touch") pointer.current = "up";
         if (isSubmitKey(event)) {
           onSubmit();
-        } else if (event.key === "Escape" && (toolbar || onEscape)) {
-          // Primero se va la barra. El segundo Esc es de quien tiene la caja.
-          if (toolbar) setSelected(null);
+        } else if (event.key === "Escape" && (floating || onEscape)) {
+          // Primero se va lo que flota. El segundo Esc es de quien tiene la caja.
+          if (floating) closeOverlay();
           else onEscape?.();
-        } else if (event.key === "Tab" && !event.shiftKey && toolbar) {
-          toolbar.querySelector<HTMLElement>("[tabindex='0']")?.focus();
+        } else if (event.key === "Tab" && !event.shiftKey && floating) {
+          floating.querySelector<HTMLElement>("[tabindex='0'], a")?.focus();
         } else {
           return false;
         }
@@ -145,6 +199,7 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
         // Enter pegado a la última letra la lleva.
         latest.current.onChange(state.doc.toString());
       }
+      if (docChanged) closeOverlay();
       if (docChanged || selectionSet) updateToolbar();
     }),
     leaveAlone,
@@ -187,6 +242,7 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
     return () => {
       window.removeEventListener("pointerup", pointerUp);
       window.removeEventListener("pointercancel", pointerUp);
+      clearTimeout(hoverTimer.current);
       view.destroy();
     };
   }, []);
@@ -206,7 +262,7 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
     if (!text) {
       // Se envió: Deshacer no lo regresa.
       view.setState(newState("", { anchor: 0 }));
-      setSelected(null);
+      closeOverlay();
       return;
     }
     view.dispatch({
@@ -229,21 +285,68 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
     [],
   );
 
-  /** Pasar de la caja a la barra, o al revés, no es salir. */
-  function handleBlur({ relatedTarget }: FocusEvent) {
-    const isInside = [boxRef, toolbarRef].some(({ current }) => current?.contains(relatedTarget));
-    if (!isInside) setSelected(null);
+  const isUsingOverlay = () => overlayRef.current?.contains(document.activeElement);
+
+  function openCard(element: Element) {
+    clearTimeout(hoverTimer.current);
+    const view = viewRef.current;
+    if (!view?.state.selection.main.empty || isUsingOverlay() || !element.isConnected) return;
+    const link = linkAt(view.state, view.posAtDOM(element));
+    if (link) setOverlay({ type: "link", link, element });
   }
 
+  /** El mouse sobre un enlace abre su tarjeta, y fuera de los dos la cierra. */
+  function handleHover(target: Element | null) {
+    const isOnCard = overlay?.type === "link" && overlayRef.current?.contains(target);
+    const link = (isOnCard ? overlay.element : target?.closest(`[${LINK_ATTRIBUTE}]`)) ?? null;
+    if (link === hovered.current) return;
+    hovered.current = link;
+    clearTimeout(hoverTimer.current);
+    const change = () => {
+      if (link) openCard(link);
+      else if (!isUsingOverlay()) setOverlay((now) => (now?.type === "link" ? null : now));
+    };
+    hoverTimer.current = window.setTimeout(change, link ? HOVER_MS.open : HOVER_MS.close);
+  }
+
+  function handleClick({ target }: MouseEvent) {
+    const link = (target as Element).closest(`[${LINK_ATTRIBUTE}]`);
+    if (link) openCard(link);
+  }
+
+  function handleBlur({ target, relatedTarget }: FocusEvent) {
+    // Se fue la ventana, por ejemplo a copiar una dirección: al regresar, todo sigue ahí.
+    if (target === document.activeElement) return;
+    // Pasar de la caja a la barra, o al revés, no es salir. De la tarjeta a la caja, sí.
+    const inside = overlay?.type === "link" ? [overlayRef] : [boxRef, overlayRef];
+    if (!inside.some(({ current }) => current?.contains(relatedTarget))) closeOverlay();
+  }
+
+  const view = viewRef.current;
   return (
-    <div onFocus={updateToolbar} onBlur={handleBlur}>
-      <div ref={boxRef} className={`text-fg ${className}`} />
-      {selected && viewRef.current && (
+    <div
+      onBlur={handleBlur}
+      onClick={handleClick}
+      onMouseMove={({ target }) => handleHover(target as Element)}
+      onMouseLeave={() => handleHover(null)}
+    >
+      <div ref={boxRef} onFocus={updateToolbar} className={`text-fg ${className}`} />
+      {view && overlay?.type === "toolbar" && (
         <FormatToolbar
-          ref={toolbarRef}
-          view={viewRef.current}
-          state={selected}
-          onClose={() => setSelected(null)}
+          ref={overlayRef}
+          view={view}
+          state={overlay.state}
+          onLink={(link) => setOverlay({ type: "link", link })}
+          onClose={closeOverlay}
+        />
+      )}
+      {view && overlay?.type === "link" && (
+        <LinkCard
+          key={overlay.link.from}
+          ref={overlayRef}
+          view={view}
+          link={overlay.link}
+          takesFocus={!overlay.element}
         />
       )}
     </div>

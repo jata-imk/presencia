@@ -1,6 +1,15 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { activeFormats, toggleFormat, type FormatCommand } from "./format-commands.js";
+import {
+  activeFormats,
+  completeAddress,
+  linkAt,
+  linkInSelection,
+  removeLink,
+  toggleFormat,
+  writeLink,
+  type FormatCommand,
+} from "./format-commands.js";
 import { liveFormat } from "./live-format.js";
 
 /** La caja con lo seleccionado entre «‹» y «›», o con el cursor en «¦». */
@@ -188,23 +197,122 @@ describe("listas", () => {
 });
 
 describe("enlaces", () => {
-  it("dejan el cursor donde falta algo", () => {
-    expect(press("ve el ‹menú› ya", "link")).toBe("ve el [menú](¦) ya");
-    expect(press("ve ‹https://a.mx/b› ya", "link")).toBe("ve [¦](https://a.mx/b) ya");
-    expect(press("‹ve https://a.mx› ya", "link")).toBe("[ve https://a.mx](¦) ya");
-    // La dirección va completa, o los corchetes se quedarían a la vista.
-    expect(press("ve ‹www.a.mx› ya", "link")).toBe("ve [¦](http://www.a.mx) ya");
-    expect(press("a ‹ana@a.mx›", "link")).toBe("a [¦](mailto:ana@a.mx)");
+  /** El enlace que abre el botón: su lugar en el texto, y lo que trae el formulario. */
+  const linkIn = (written: string) => {
+    const state = boxOf(written);
+    const link = linkInSelection(state);
+    return link && [state.sliceDoc(link.from, link.to), link.text, link.url];
+  };
+  /** Como lo deja el formulario. */
+  const write = (written: string, text: string | undefined, url: string) => {
+    const state = boxOf(written);
+    const link = linkInSelection(state)!;
+    const spec = writeLink(state, { ...link, text: text ?? link.text, url });
+    return spec && writtenOf(state.update(spec).state);
+  };
+
+  it.each<[string, string, string, string]>([
+    ["ve el ‹menú› ya", "menú", "menú", ""],
+    ["ve el ‹me›nú ya", "menú", "menú", ""],
+    ["**‹su menú› ya**", "su menú", "su menú", ""],
+    ["‹ve https://a.mx› ya", "ve https://a.mx", "ve https://a.mx", ""],
+    // El que ya está: completo, aunque solo se toque una parte.
+    ["ve [el ‹menú›](https://a.mx) ya", "[el menú](https://a.mx)", "el menú", "https://a.mx"],
+    ["‹[**el** menú](https://a.mx)›", "[**el** menú](https://a.mx)", "**el** menú", "https://a.mx"],
+    // De una dirección sola solo se lee ella.
+    ["ve https://a.‹mx›/b ya", "https://a.mx/b", "", "https://a.mx/b"],
+    ["ve ‹www.a.mx›", "www.a.mx", "", "http://www.a.mx"],
+    ["a ‹ana@a.mx›", "ana@a.mx", "", "mailto:ana@a.mx"],
+  ])("%s", (written, place, text, url) => {
+    expect(linkIn(written)).toEqual([place, text, url]);
+    expect(activeIn(written).includes("link")).toBe(url !== "");
+  });
+
+  it("solo donde sí saldría uno", () => {
+    for (const written of ["‹uno\ndos›", "‹el [menú](https://a.mx) ya›", "‹el [menú›", "‹---›"]) {
+      expect(linkIn(written)).toBeNull();
+    }
+  });
+
+  it("el que hay en un lugar del texto", () => {
+    const state = boxOf("a [b](https://a.mx)[c](https://c.mx) d¦");
+    expect(linkAt(state, 1)).toBeNull();
+    expect(linkAt(state, 2)?.text).toBe("b");
+    expect(linkAt(state, 18)?.text).toBe("b");
+    // Entre dos pegados, el que empieza ahí.
+    expect(linkAt(state, 19)?.text).toBe("c");
+    expect(linkAt(state, 36)).toBeNull();
+  });
+
+  it("se escriben, y el cursor queda después", () => {
+    expect(write("ve el ‹menú› ya", undefined, "https://a.mx")).toBe(
+      "ve el [menú](https://a.mx)¦ ya",
+    );
+    expect(write("ve ‹[b](https://a.mx)›", " la  carta ", "https://b.mx")).toBe(
+      "ve [la  carta](https://b.mx)¦",
+    );
+    expect(write("ve ‹www.a.mx› ya", "su sitio", "https://a.mx")).toBe(
+      "ve [su sitio](https://a.mx)¦ ya",
+    );
+    expect(write("*‹menú›* ya", "carta *nueva*", "https://a.mx")).toBe(
+      "*[carta *nueva*](https://a.mx)¦* ya",
+    );
+  });
+
+  it("sin texto, la dirección sola", () => {
+    expect(write("ve ‹[b](https://a.mx)› ya", "", "https://b.mx/c")).toBe("ve https://b.mx/c¦ ya");
+    expect(write("a ‹[b](https://a.mx)›", " ", "mailto:ana@a.mx")).toBe("a ana@a.mx¦");
+    // Aquí sola no se leería completa: «https://b.mx/c.» termina en la «c».
+    expect(write("ve ‹[b](https://a.mx)› ya", "", "https://b.mx/c.")).toBe(
+      "ve [https://b.mx/c.](https://b.mx/c.)¦ ya",
+    );
+  });
+
+  it("un paréntesis sin pareja en la dirección no cierra la marca", () => {
+    expect(write("‹luna›", undefined, "https://a.mx/luna_(satélite)")).toBe(
+      "[luna](https://a.mx/luna_(satélite))¦",
+    );
+    expect(write("‹luna›", undefined, "https://a.mx/luna)")).toBe("[luna](https://a.mx/luna%29)¦");
+  });
+
+  it("un corchete sin pareja en el texto no se puede", () => {
+    expect(write("‹luna›", "luna [llena]", "https://a.mx")).toBe("[luna [llena]](https://a.mx)¦");
+    for (const text of ["luna [llena", "luna] llena", "a](https://b.mx) [b", "[a](https://b.mx)"]) {
+      expect(write("‹luna›", text, "https://a.mx")).toBeNull();
+    }
+  });
+
+  it("en una tabla, sin partir su celda", () => {
+    const head = "| a | b |\n|---|---|\n";
+    expect(write(`${head}| 1 | ‹dos› |`, undefined, "https://a.mx")).toBe(
+      `${head}| 1 | [dos](https://a.mx)¦ |`,
+    );
+    expect(write(`${head}| 1 | ‹dos› |`, "dos | tres", "https://a.mx")).toBeNull();
   });
 
   it("se quitan y dejan su texto", () => {
-    expect(activeIn("[el ‹menú›](https://a.mx)")).toEqual(["link"]);
-    expect(press("ve [el ‹menú›](https://a.mx) ya", "link")).toBe("ve el ‹menú› ya");
+    const state = boxOf("ve ‹[el **menú**](https://a.mx)› ya");
+    const spec = removeLink(linkInSelection(state)!);
+    expect(writtenOf(state.update(spec).state)).toBe("ve ‹el **menú**› ya");
   });
 
-  it("solo donde sí darían un enlace", () => {
-    for (const written of ["‹uno\ndos›", "‹el [menú](https://a.mx) ya›", "‹el [menú›"]) {
-      expect(press(written, "link")).toBeNull();
-    }
+  it.each([
+    ["https://ejemplo.mx/a?b=1#c", "https://ejemplo.mx/a?b=1#c"],
+    ["  ejemplo.mx ", "https://ejemplo.mx"],
+    ["www.ejemplo.mx/menú", "https://www.ejemplo.mx/menú"],
+    ["localhost.mx:8080/a", "https://localhost.mx:8080/a"],
+    ["HTTP://ejemplo.mx", "HTTP://ejemplo.mx"],
+    ["ejemplo.mx/mi menú <2|3>", "https://ejemplo.mx/mi%20menú%20%3C2%7C3%3E"],
+    ["ana.p@ejemplo.mx", "mailto:ana.p@ejemplo.mx"],
+    ["mailto:ana@ejemplo.mx?subject=Hola a ti", "mailto:ana@ejemplo.mx?subject=Hola%20a%20ti"],
+  ])("la dirección «%s» queda completa", (written, url) => {
+    expect(completeAddress(written)).toBe(url);
+  });
+
+  it.each([
+    ...["", " ", "menú", "mi menú.mx", "@mariana.mx", "ana@ejemplo", "https://", "tel:999"],
+    ...["javascript:alert(document.cookie)", "https://ejemplo.mx:puerto", "ftp://ejemplo.mx"],
+  ])("«%s» no es una dirección", (written) => {
+    expect(completeAddress(written)).toBeNull();
   });
 });
