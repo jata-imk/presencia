@@ -9,48 +9,47 @@ export interface Address {
   url?: string;
 }
 
-export function addressesIn(text: string): Address[] {
-  const found: Address[] = [];
-  let end = 0;
-  for (const { 0: sign, index } of text.matchAll(/https?:\/\/|www\.|@/gi)) {
-    if (index < end) continue;
+/** La primera dirección del texto, de `from` en adelante. */
+export function addressFrom(text: string, from: number): Address | undefined {
+  const signs = /https?:\/\/|www\.|@/gi;
+  signs.lastIndex = from;
+  for (let sign = signs.exec(text); sign; sign = signs.exec(text)) {
+    const at = sign.index;
     const address =
-      sign === "@" ? (emailAt(text, index, end) ?? userAt(text, index)) : siteAt(text, index);
-    if (!address) continue;
-    found.push(address);
-    end = address.to;
+      sign[0] === "@" ? (emailAt(text, at, from) ?? userAt(text, at)) : siteAt(text, at);
+    if (address) return address;
   }
-  return found;
 }
 
 function siteAt(text: string, from: number): Address | undefined {
   if (isLetter(text[from - 1])) return;
-  // Hasta donde empiece otra: «https://uno.mx,https://dos.mx».
-  const site =
-    /(?:https?:\/\/|www\.(?=[^\s.]+\.))([\p{L}\p{N}](?:(?![,;](?:https?:|www\.))[\p{L}\p{N}\p{M}\-._~:/?#@!$&'()*+,;=%])*)/iuy;
-  site.lastIndex = from;
-  const [written, afterScheme] = site.exec(text) ?? [];
-  if (!written || !afterScheme) return;
-  // Los signos del final son de la frase. También un «)» que no abrió adentro,
-  // y un «_» si no hay ruta, porque ningún dominio termina así.
-  const trailing = /[/?#]/.test(afterScheme) ? ".,;:!?'*~" : ".,;:!?'*~_";
-  let unopened = written.split(")").length - written.split("(").length;
-  let to = from + written.length;
-  for (; ; to--) {
-    const last = text[to - 1]!;
-    if (last === ")" && unopened > 0) unopened--;
-    else if (!trailing.includes(last)) break;
+  const domain =
+    /(?:https?:\/\/|www\.(?=[^\s.]+\.))[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}._-]*[\p{L}\p{N}\p{M}])?(?::\d+)?/iuy;
+  domain.lastIndex = from;
+  if (!domain.test(text)) return;
+
+  // La ruta, hasta un espacio, una comilla o un emoji. Un paréntesis es suyo si
+  // adentro abre y cierra, y llega hasta donde empiece otra:
+  // «https://uno.mx/a,https://dos.mx».
+  const path =
+    /[/?#](?:(?![^\p{L}\p{N}/=?&#:](?:https?:\/\/|www\.))(?:[\p{L}\p{N}\p{M}\p{Pd}!#$%&'*+,./:;=?@\\^_|~]|\([^\s()]*\)|\[[^\s[\]]*\]|\{[^\s{}]*\}))*/iuy;
+  let to = domain.lastIndex;
+  path.lastIndex = to;
+  if (path.test(text)) {
+    to = path.lastIndex;
+    // Los signos del final son de la frase.
+    while (".,;:!?'*~|–—".includes(text[to - 1]!)) to--;
   }
   const url = text.slice(from, to);
   return { from, to, url: /^www/i.test(url) ? `http://${url}` : url };
 }
 
-function emailAt(text: string, at: number, end: number): Address | undefined {
+function emailAt(text: string, at: number, start: number): Address | undefined {
   const domain = /@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?![\p{L}\p{N}])/iuy;
   domain.lastIndex = at;
   if (!domain.test(text)) return;
   let from = at;
-  while (from > end && /[\p{L}\p{N}\p{M}_.+-]/u.test(text[from - 1]!)) from--;
+  while (from > start && /[\p{L}\p{N}\p{M}_.+-]/u.test(text[from - 1]!)) from--;
   // Ningún correo empieza con un signo: el «_» de «_ana@ejemplo.mx_» es la marca.
   while (/[_.+-]/.test(text[from]!)) from++;
   const to = domain.lastIndex;

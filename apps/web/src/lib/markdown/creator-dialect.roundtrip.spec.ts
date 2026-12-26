@@ -58,8 +58,9 @@ function patternOf(message: string): RegExp {
       case "thematicBreak":
         return `${SP}([-*_])(?:${SP}[-*_]){2,}${SP}`;
       case "code": {
-        const lines = node.value.split("\n").map((line) => SP + literal(line));
-        const inside = `${SP}${literal(node.lang ?? "")}${SP}\n${lines.join("\n")}\n${SP}`;
+        const lines = node.value.split("\n").map((line) => `${SP}${literal(line)}\n`);
+        const code = node.value ? lines.join("") : `(?:${SP}\n)?`;
+        const inside = `${SP}${literal(node.lang ?? "")}${SP}\n${code}${SP}`;
         return `${SP}${between("`{3,}|~{3,}", inside)}[\`~]*${SP}`;
       }
       case "blockquote": {
@@ -95,6 +96,8 @@ const ADDRESSES = [
   "https://a.mx",
   "https://a.mx/b_",
   "http://a.b.mx/c_d?e=f_g",
+  "https://a.mx/?b[]=1|2",
+  "https://a.mx/1–2",
   "www.a.mx/x_",
   "@mariana_",
   "@_ana_",
@@ -109,7 +112,7 @@ const ADDRESSES = [
 const LINES = [
   ..."- |* |+ |1. |2. |7) |01. |2026. |> |>|>> |# |### |#|- [ ] |- [x] |- # |> - |-|1.".split("|"),
   ..."---|***|```|```js|~~~".split("|").map((line) => `${line}\n`),
-  ...["  ", "    ", "\t", "  - ", "    - ", "   1. ", "  ```\n", "", "\n", "\n\n"],
+  ...["  ", "    ", "\t", "  - ", "    - ", "   1. ", "  ```\n", "```\n```\n", "", "\n", "\n\n"],
   "| a | b |\n|---|---|\n| 1 | 2 |",
   "|",
   "|-|\n",

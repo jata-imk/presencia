@@ -93,9 +93,8 @@ function codeBlock(lines: string[], i: number, fences: number[]): Found | undefi
   const end = fences.find((at) => at > i && lines[at]!.trim().startsWith(fence));
   if (end === undefined) return;
   const indent = indentOf(lines[i]!);
-  const value = lines.slice(i + 1, end).map((line) => dedent(line, indent));
-  if (!value.some((line) => line.trim())) return;
-  return { node: { type: "code", lang: lang || null, value: value.join("\n") }, next: end + 1 };
+  const code = lines.slice(i + 1, end).map((line) => dedent(line, indent));
+  return { node: { type: "code", lang: lang || null, value: code.join("\n") }, next: end + 1 };
 }
 
 /** «# Título»: con espacio, porque «#Merida» es un hashtag. */

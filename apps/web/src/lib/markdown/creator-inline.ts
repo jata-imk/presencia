@@ -1,5 +1,5 @@
 import type { InlineCode, Link, PhrasingContent, Strong } from "mdast";
-import { addressesIn, type Address } from "./addresses.js";
+import { addressFrom, type Address } from "./addresses.js";
 
 // Lo que va adentro de un párrafo del creator: negritas, cursivas, tachado,
 // código y enlaces. Todo es texto hasta que se demuestre lo contrario (ver
@@ -12,6 +12,8 @@ const MAX_OPEN_MARKS = 50;
 const LETTER = /[\p{L}\p{N}\p{Mn}\p{Mc}]/u;
 /** El último es el cuadro de «1️⃣». */
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u20e3/u;
+/** Lo que solo va al inicio de algo: «¡Hola!», «$50», «#Merida», «@mariana». */
+const START = /[¡¿#@\p{Sc}]/u;
 
 /**
  * Una marca abre pegada al inicio de algo. Pegada a una letra está a media
@@ -21,8 +23,7 @@ function canOpen(before: string, after: string): boolean {
   if (before === after || before === "\\" || LETTER.test(before)) return false;
   // «*️⃣» es un emoji que por dentro lleva un asterisco.
   if (/\p{M}/u.test(after)) return false;
-  // Lo que solo va al inicio: una letra, un emoji, «¡», «$», «#», «@».
-  if (LETTER.test(after) || EMOJI.test(after) || /[¡¿#@\p{Sc}]/u.test(after)) return true;
+  if (LETTER.test(after) || EMOJI.test(after) || START.test(after)) return true;
   // Con otro signo hace falta un borde antes: «*-50%*» sí, «:_(» no.
   return (
     /[^\s\p{Pe}\p{Pf},:;/\\|]/u.test(after) &&
@@ -36,7 +37,7 @@ function canClose(before: string, after: string): boolean {
   if (LETTER.test(before) || EMOJI.test(before)) return true;
   return (
     /[^\s\p{Ps}\p{Pi}¡¿/\\|]/u.test(before) &&
-    (EMOJI.test(after) || /[\s\p{Pe}\p{Pf}!?.,:;…"'/|–—+-]/u.test(after))
+    (EMOJI.test(after) || START.test(after) || /[\s\p{Pe}\p{Pi}\p{Pf}!?.,:;…"'/|–—+-]/u.test(after))
   );
 }
 
@@ -146,18 +147,17 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
     return mark.unsure ? to : to - mark.run.length;
   };
 
-  const addresses = addressesIn(text);
-  let nextAddress = 0;
+  let address = addressFrom(text, 0);
   let addressEnd = -1;
   const signs = /[`[\n]|[*_~]+/g;
   let sign = signs.exec(text);
   for (let i = 0; i < text.length;) {
-    while ((addresses[nextAddress]?.from ?? i) < i) nextAddress++;
+    // La que quedó atrás ya se leyó, o era la de «[menú](https://…)».
+    if (address && address.from < i) address = addressFrom(text, i);
     if (sign && sign.index < i) {
       signs.lastIndex = i;
       sign = signs.exec(text);
     }
-    const address = addresses[nextAddress];
     const at = sign?.index ?? text.length;
 
     // Una dirección va entera: los «_» de «@cafe_la_ceiba_» son suyos.

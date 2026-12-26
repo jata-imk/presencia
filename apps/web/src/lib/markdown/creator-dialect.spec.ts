@@ -83,6 +83,10 @@ describe("lo que sí da formato", () => {
       "<p><strong>Sí</strong>/<strong>No</strong> y <em>Sí</em>/<em>No</em></p>",
     ],
     ["*¡Ojo!*—dijo", "<p><strong>¡Ojo!</strong>—dijo</p>"],
+    [
+      "**Precio:**$50 y *¡Nuevo!*#cafe",
+      "<p><strong>Precio:</strong>$50 y <strong>¡Nuevo!</strong>#cafe</p>",
+    ],
     ["*Título:* texto", "<p><strong>Título:</strong> texto</p>"],
     ["_…y más_ *[Nombre]*", "<p><em>…y más</em> <strong>[Nombre]</strong></p>"],
     ["*cafe\u0301*", "<p><strong>cafe\u0301</strong></p>"],
@@ -112,6 +116,8 @@ describe("las direcciones van enteras, con sus _", () => {
     expect(html("(ver www.ejemplo.mx/a_(b)), o https://ejemplo.mx/menu🔥")).toBe(
       `<p>(ver ${link("http://www.ejemplo.mx/a_(b)", "www.ejemplo.mx/a_(b)")}), o ${link("https://ejemplo.mx/menu")}🔥</p>`,
     );
+    expect(read("https://ejemplo.mx/60–70?f[]=1|2")).toBe("https://ejemplo.mx/60–70?f[]=1|2");
+    expect(html("https://ejemplo.mx/60–70?f[]=1|2")).toMatch(/^<p><a [^>]+>[^<]+<\/a><\/p>$/);
   });
 
   it("un correo, que nunca empieza con _", () => {
@@ -146,8 +152,11 @@ describe("las direcciones van enteras, con sus _", () => {
     expect(html("*https://uno.mx/a*/*b*")).toBe(
       `<p><strong>${link("https://uno.mx/a")}</strong>/<strong>b</strong></p>`,
     );
-    expect(html("https://uno.mx,https://dos.mx;www.tres.mx")).toBe(
-      `<p>${link("https://uno.mx")},${link("https://dos.mx")};${link("http://www.tres.mx", "www.tres.mx")}</p>`,
+    expect(html("https://uno.mx/a,https://dos.mx;www.tres.mx")).toBe(
+      `<p>${link("https://uno.mx/a")},${link("https://dos.mx")};${link("http://www.tres.mx", "www.tres.mx")}</p>`,
+    );
+    expect(html("[uno](https://uno.mx),ana@dos.mx")).toBe(
+      `<p>${link("https://uno.mx", "uno")},${link("mailto:ana@dos.mx", "ana@dos.mx")}</p>`,
     );
     expect(html("peña@ejemplo.mx, y no ana@ejemplo.meñ")).toBe(
       `<p>${link("mailto:pe%C3%B1a@ejemplo.mx", "peña@ejemplo.mx")}, y no ana@ejemplo.meñ</p>`,
@@ -161,6 +170,7 @@ describe("el código", () => {
     expect(html("- va:\n  ~~~js\n  x\n  ~~~~\nfin")).toBe(
       '<ul><li><p>va:</p><pre><code class="language-js">x\n</code></pre></li></ul><p>fin</p>',
     );
+    expect(html("```\n```\nfin")).toBe("<pre><code></code></pre><p>fin</p>");
   });
 
   it("como en WhatsApp, de varios renglones", () => {
@@ -327,7 +337,6 @@ describe("lo que se queda como se escribió", () => {
     "#",
     "* ",
     "```\nhola",
-    "```\n```",
     "~~~ OFERTA ~~~\nhola\nadiós",
     // Corchetes que no llevan a un sitio
     "[](https://ejemplo.mx)",
