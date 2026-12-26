@@ -27,8 +27,8 @@ La caja nueva no puede romper lo que ya hacía la otra: Enter envía, también c
 
 - **`MessageInput.tsx`**, en el JS principal, es la caja que comparten el compositor y «Editar»: el `<textarea>` y el cambio a la otra caja, que conserva el texto, el cursor y el foco. A medio acento, espera.
 - **`LiveMarkdownInput.tsx`**, en su propio archivo: CodeMirror, la barra (`FormatToolbar.tsx`; su motor, en ADR-015) y los comandos.
-- **`live-format.ts`** convierte el árbol del parser en rangos. La regla: lo gris es justo lo que no se va a ver en el mensaje. Se recalcula entero con cada tecla; con 50,000 caracteres, de la tecla al cuadro pintado pasan de 9 a 20 ms, lo mismo que en el `<textarea>`.
-- **`format-commands.ts`** es lo que hacen la barra y los atajos: escribir o quitar símbolos. Negrita y Cursiva se comprueban antes de aplicarse: se vuelve a leer el renglón con el parser, y si no salió ese formato o se perdió texto, no se hace. Un botón apagado es un comando que ahí no haría nada.
+- **`live-format.ts`** convierte el árbol del parser en rangos. La regla: lo gris es justo lo que no se va a ver en el mensaje. Se recalcula entero con cada tecla; con 50,000 caracteres, de la tecla al cuadro pintado pasan de 10 a 20 ms, lo mismo que en el `<textarea>`.
+- **`format-commands.ts`** es lo que hacen la barra y los atajos: escribir o quitar símbolos. Negrita, Cursiva y Enlace se comprueban antes de aplicarse: se vuelve a leer el renglón con el parser, y si no salió ese formato o se perdió texto, no se hace. Con el cursor y sin selección pasa lo mismo: se prueba con una letra, que luego se quita. Así no hay reglas aparte para un código, una dirección o la orilla de otras negritas. Un botón apagado es un comando que ahí no haría nada.
 
 ### Lo que un editor de código hace distinto
 
@@ -37,6 +37,7 @@ CodeMirror está hecho para código. Esto se apagó para que se porte como un ca
 | CodeMirror, de fábrica                                 | Aquí                                                           |
 | ------------------------------------------------------ | -------------------------------------------------------------- |
 | Ctrl/⌘+U deshace la selección (`historyKeymap`)        | Es «Subir archivos»: no se usa ese keymap                      |
+| En Mac, Ctrl+K borra lo que sigue y Ctrl+E va al final | La app los usa para la búsqueda y el panel: se le quitan       |
 | Pegar una imagen borra lo seleccionado                 | Solo la adjunta                                                |
 | Soltar un `.md` escribe lo que trae                    | Lo adjunta, como cualquier archivo                             |
 | Copiar o cortar sin selección se lleva el renglón      | No hace nada                                                   |
@@ -52,7 +53,7 @@ Su teclado y el menú que sale al seleccionar son del sistema y ya están hechos
 
 ### Cuánto pesa
 
-El JS principal pasa de 517.1 a 518.5 kB gzip. El editor, la barra y los comandos son 91.6 kB aparte, que se piden cuando la primera caja ya está en pantalla.
+El JS principal pasa de 517.1 a 518.5 kB gzip. El editor, la barra y los comandos son 91.9 kB aparte, que se piden cuando la primera caja ya está en pantalla.
 
 ## Consecuencias
 

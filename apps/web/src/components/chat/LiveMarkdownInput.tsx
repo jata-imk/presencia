@@ -49,6 +49,9 @@ const format = (command: FormatCommand) => (view: EditorView) => {
   return true;
 };
 
+/** En Mac son de borrar y de moverse, pero la app los usa: la búsqueda y el panel. */
+const TAKEN = ["Ctrl-k", "Ctrl-e"];
+
 const keys = keymap.of([
   { key: "Shift-Enter", run: insertNewline },
   { key: "Mod-b", run: format("strong") },
@@ -58,7 +61,7 @@ const keys = keymap.of([
   { win: "Ctrl-y", linux: "Ctrl-y", run: redo, preventDefault: true },
   // Borra un espacio a la vez, también en la sangría.
   { key: "Backspace", run: deleteCharBackwardStrict, shift: deleteCharBackwardStrict },
-  ...standardKeymap,
+  ...standardKeymap.filter(({ mac = "" }) => !TAKEN.includes(mac)),
 ]);
 
 const hasFiles = (data: DataTransfer | null) => (data?.files.length ?? 0) > 0;
@@ -128,13 +131,18 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
         }
         return true;
       },
-      pointerdown({ pointerType, button }) {
-        // Con el clic derecho sale un menú, y en Mac y Linux el `pointerup` nunca llega.
-        if (button === 0) pointer.current = pointerType === "touch" ? "touch" : "down";
+      pointerdown({ pointerType }) {
+        pointer.current = pointerType === "touch" ? "touch" : "down";
+      },
+      contextmenu() {
+        // En Mac y Linux, el menú se queda con el `pointerup`.
+        if (pointer.current === "down") pointer.current = "up";
       },
     }),
     EditorView.updateListener.of(({ docChanged, selectionSet, state, transactions }) => {
       if (docChanged && !transactions.some((tr) => tr.annotation(fromOutside))) {
+        // Pasa dentro del evento de la tecla, así que React pinta antes de la siguiente: un
+        // Enter pegado a la última letra la lleva.
         latest.current.onChange(state.doc.toString());
       }
       if (docChanged || selectionSet) updateToolbar();

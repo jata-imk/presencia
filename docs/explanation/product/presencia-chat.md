@@ -935,8 +935,11 @@ estorba a quien no lo usa:
 seleccionado; adentro de un código no sale. También hay
 teclado: Ctrl/⌘+B y Ctrl/⌘+I sin pasar por ella, y Tab para
 entrar, las flechas para recorrerla y Esc para regresar al
-texto. Un botón apagado es algo que ahí no haría nada. «Enlace»
-escribe `[texto]()` y deja el cursor donde va la dirección.
+texto. Sin nada seleccionado, los dos atajos son para la
+palabra donde está el cursor, o para lo que se escriba a
+partir de ahí. Un botón apagado es algo que ahí no haría nada.
+«Enlace» escribe `[texto]()` y deja el cursor donde va la
+dirección.
 
 **En un teléfono la caja no muestra formato.** Ahí el teclado
 y el menú que sale al seleccionar son del sistema, y una barra

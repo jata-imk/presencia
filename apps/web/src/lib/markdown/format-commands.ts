@@ -61,6 +61,8 @@ interface Span {
 interface Format extends Span {
   type: PhrasingContent["type"];
   inside: Span;
+  /** De un enlace, a dónde lleva. */
+  url?: string;
 }
 
 /** Un pedazo de texto y los formatos que lo envuelven, del de afuera al de adentro. */
@@ -88,7 +90,8 @@ function leavesOf(
     if (node.type === "text") return [{ from, to, within }];
     const [start, end] = insideOf(node, (a, b) => text.slice(a, b))!;
     const inside = { from: start, to: end };
-    const around = [...within, { type: node.type, from, to, inside }];
+    const url = node.type === "link" ? node.url : undefined;
+    const around = [...within, { type: node.type, from, to, inside, url }];
     return "children" in node
       ? leavesOf(text, node.children, around)
       : [{ ...inside, within: around }];
@@ -253,31 +256,57 @@ function moveMarks(
   return changes;
 }
 
-/** Desde el teclado, con el cursor y sin selección. */
+/**
+ * Desde el teclado, con el cursor y sin selección. Se prueba con una letra: lo que el
+ * botón le haría es lo que pasa con lo que se escriba ahí. Luego la letra se quita.
+ */
 function toggleAtCursor(state: EditorState, type: InlineFormat): TransactionSpec | null {
   const { head } = state.selection.main;
-  const mark = MARKS[type];
-  const [before, after] = [head - mark.length, head + mark.length];
-  // Dos veces seguidas: quita lo que acaba de poner.
-  if (state.sliceDoc(before, head) === mark && state.sliceDoc(head, after) === mark) {
-    return { changes: { from: before, to: after } };
+  const typed = state.update({
+    changes: { from: head, insert: "a" },
+    selection: EditorSelection.range(head, head + 1),
+  });
+  const [line] = selectedTexts(typed.state);
+  if (!line) return null;
+
+  const { start, text, leaves, selected } = line;
+  const format = formatOf(selected[0]!, type);
+  const inside = leaves.filter(({ within }) => format && within.includes(format));
+  const before = text.slice(inside[0]?.from, line.from);
+  if (format && inside.at(-1)!.to === line.to && isReadable(before)) {
+    // Al final de unas negritas sale de ellas, con el espacio que ya se escribió:
+    // Ctrl+B, «hola », Ctrl+B, «mundo».
+    const spaces = before.slice(before.trimEnd().length);
+    const end = start + format.to - 1;
+    return {
+      changes: [
+        { from: head - spaces.length, to: head },
+        { from: end, insert: spaces },
+      ],
+      selection: { anchor: end },
+    };
   }
-  const line = textsOf(state).find(({ from, to }) => from <= head && head <= to);
-  if (line) {
-    const text = state.sliceDoc(line.from, line.to);
-    const at = head - line.from;
-    // Al final de unas negritas sale de ellas: Ctrl+B, «hola», Ctrl+B, « mundo».
-    const closing = leavesOf(text)
-      .map((leaf) => formatOf(leaf, type))
-      .find((format) => format?.inside.to === at);
-    if (closing) return { selection: { anchor: line.from + closing.to } };
-    // A media palabra, es para la palabra.
-    if (WORD.test(text[at - 1] ?? "") && WORD.test(text[at] ?? "")) {
-      const selection = EditorSelection.range(head, head + 1);
-      return toggleInline(state.update({ selection }).state, type);
-    }
+
+  // «_hola_¦», «1¦. Café»: con algo escrito ahí, esas marcas ya no lo serían.
+  if (lengthOf(typed.state.field(liveFormat).tree) > lengthOf(state.field(liveFormat).tree) + 1) {
+    return null;
   }
-  return { changes: { from: head, insert: mark + mark }, selection: { anchor: after } };
+  const spec = toggleInline(typed.state, type);
+  if (!spec) return null;
+  const marks = typed.state.changes(spec.changes);
+  const at = marks.mapPos(head, 1);
+  const erased = ChangeSet.of({ from: at, to: at + 1 }, marks.newLength);
+  return {
+    changes: typed.changes.compose(marks).compose(erased),
+    selection: { anchor: at },
+  };
+}
+
+/** Cuántos caracteres se leen, sin los espacios. Los demás son marcas. */
+function lengthOf(node: Nodes): number {
+  if ("value" in node) return node.value.replace(/\s/g, "").length;
+  if (!("children" in node)) return 0;
+  return node.children.reduce((length, child) => length + lengthOf(child), 0);
 }
 
 // ── Enlaces ──
@@ -292,7 +321,7 @@ function linkAround({ selected }: Selected): Format | undefined {
 function toggleLink(state: EditorState): TransactionSpec | null {
   const [line, ...others] = selectedTexts(state);
   if (!line || others.length > 0) return null;
-  const { start, text } = line;
+  const { start, text, selected } = line;
   const link = linkAround(line);
   if (link) {
     return {
@@ -302,23 +331,21 @@ function toggleLink(state: EditorState): TransactionSpec | null {
       ],
     };
   }
-  const { from, to } = spanFor(line, WORD);
-  const label = text.slice(from, to);
-  const wrap = (open: string, close: string, cursor: number): TransactionSpec => ({
-    changes: [
-      { from: start + from, insert: open },
-      { from: start + to, insert: close },
-    ],
-    selection: { anchor: start + from + cursor },
-  });
   // A una dirección le falta su texto; a un texto, a dónde lleva. Ahí va el cursor.
-  const isAddress = line.selected.some(
-    ({ within }) => within.at(-1)?.type === "link" && within.at(-1)?.from === from,
-  );
-  if (isAddress && line.selected.length === 1) return wrap("[](", ")", 1);
-  // Con otro enlace adentro, o un corchete sin cerrar, no hay enlace.
-  if (read(`[${label}](https://ejemplo.mx)`) !== read(label)) return null;
-  return wrap("[", "]()", label.length + "[](".length);
+  const address = selected.length === 1 ? formatOf(selected[0]!, "link") : undefined;
+  const { from, to } = address ?? spanFor(line, WORD);
+  const label = address ? "sitio" : text.slice(from, to);
+  const [open, close] = address ? ["[", `](${address.url!})`] : [`[${label}](`, ")"];
+  // Ya con lo que falta, ¿sale un enlace? Con otro adentro, o un corchete sin cerrar, no.
+  const missing = address ? label : "https://ejemplo.mx";
+  const complete = text.slice(0, from) + open + missing + close + text.slice(to);
+  const after = selectIn(complete, { from: from + 1, to: from + 1 + label.length });
+  if (!after || !linkAround(after)) return null;
+  if (!address && read(complete) !== read(text)) return null;
+  return {
+    changes: { from: start + from, to: start + to, insert: open + close },
+    selection: { anchor: start + from + open.length },
+  };
 }
 
 // ── Listas ──

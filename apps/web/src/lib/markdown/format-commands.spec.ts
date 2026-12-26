@@ -99,13 +99,45 @@ describe("negritas y cursivas", () => {
     }
   });
 
-  it("con el cursor, se escriben ahí o van en su palabra", () => {
+  it("con el cursor, se abren y se cierran al ir escribiendo", () => {
     expect(press("hola ¦", "strong")).toBe("hola **¦**");
+    expect(press("- ¦", "emphasis")).toBe("- _¦_");
+    expect(press("**¦**", "emphasis")).toBe("**_¦_**");
+    // Dos veces seguidas no deja nada.
     expect(press("hola **¦**", "strong")).toBe("hola ¦");
+    expect(press("**_¦_**", "strong")).toBe("_¦_");
+    // Al final sale, también con el espacio ya escrito.
     expect(press("**hola¦**", "strong")).toBe("**hola**¦");
-    expect(press("_hola¦_ y", "emphasis")).toBe("_hola_¦ y");
+    expect(press("_hola ¦_ y", "emphasis")).toBe("_hola_ ¦ y");
+    expect(press("**una _dos_¦**", "strong")).toBe("**una _dos_**¦");
+    expect(press("**_hola¦_**", "strong")).toBe("**_hola_**¦");
+    // En medio, lo que siga ya no las lleva.
+    expect(press("**uno ¦ dos**", "strong")).toBe("**uno** ¦ **dos**");
+  });
+
+  it("con el cursor junto a una palabra, son para ella", () => {
     expect(press("una mari¦posa", "strong")).toBe("una **mari¦posa**");
     expect(press("una **mari¦posa**", "strong")).toBe("una mari¦posa");
+    expect(press("hola¦", "strong")).toBe("**hola¦**");
+    expect(press("una ¦mariposa", "strong")).toBe("una **¦mariposa**");
+    expect(press("**uno ¦dos**", "strong")).toBe("**uno** ¦dos");
+    expect(press("usa `el có¦digo`", "strong")).toBe("usa **`el có¦digo`**");
+    expect(press("@cafe_¦_mx", "emphasis")).toBe("_@cafe_¦_mx_");
+  });
+
+  it("con el cursor, no rompen lo de al lado", () => {
+    for (const written of [
+      "_una dos_¦",
+      "¦_una dos_",
+      "1¦. Café",
+      "#¦ Menú",
+      "[a](https://a.m¦x)",
+    ]) {
+      expect(press(written, "emphasis")).toBeNull();
+    }
+    for (const written of ["```\nho¦la\n```", "```\n¦\n```"]) {
+      expect(press(written, "strong")).toBeNull();
+    }
   });
 
   it("la selección al revés se queda al revés", () => {
@@ -160,6 +192,9 @@ describe("enlaces", () => {
     expect(press("ve el ‹menú› ya", "link")).toBe("ve el [menú](¦) ya");
     expect(press("ve ‹https://a.mx/b› ya", "link")).toBe("ve [¦](https://a.mx/b) ya");
     expect(press("‹ve https://a.mx› ya", "link")).toBe("[ve https://a.mx](¦) ya");
+    // La dirección va completa, o los corchetes se quedarían a la vista.
+    expect(press("ve ‹www.a.mx› ya", "link")).toBe("ve [¦](http://www.a.mx) ya");
+    expect(press("a ‹ana@a.mx›", "link")).toBe("a [¦](mailto:ana@a.mx)");
   });
 
   it("se quitan y dejan su texto", () => {
