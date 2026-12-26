@@ -104,13 +104,16 @@ export function FormatToolbar({
   }
 
   return (
-    <FloatingPortal>
+    // Sin `preserveTabOrder`, que al salir de la barra les quitaría el `tabIndex` a sus
+    // botones: el orden del Tab lo llevan la barra y la caja.
+    <FloatingPortal preserveTabOrder={false}>
       <div
         ref={mergedRef}
         role="toolbar"
         aria-label="Formato"
         style={floatingStyles}
-        onKeyDown={handleKeyDown}
+        // En captura: el globito del botón enfocado se quedaría con el primer Esc.
+        onKeyDownCapture={handleKeyDown}
         // El foco se queda en la caja.
         onMouseDown={(e) => e.preventDefault()}
         className="z-50 flex items-center rounded-xl border border-line bg-card p-1 shadow-lg"

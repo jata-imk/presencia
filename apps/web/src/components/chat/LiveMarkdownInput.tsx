@@ -113,6 +113,8 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
       keydown(event) {
         const { onSubmit, onEscape } = latest.current;
         const toolbar = toolbarRef.current;
+        // En una laptop con pantalla táctil, lo que sigue ya no es con el dedo.
+        if (pointer.current === "touch") pointer.current = "up";
         if (isSubmitKey(event)) {
           onSubmit();
         } else if (event.key === "Escape" && (toolbar || onEscape)) {

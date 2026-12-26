@@ -7,6 +7,7 @@ import {
   PEDIDO,
   PEDIDO_CON_FORMATO,
   PEDIDO_CON_TABLA,
+  PEDIDO_CORTO_CON_FORMATO,
   PEDIDO_LARGO,
   PEDIDO_QUE_NO_ES_MARKDOWN,
 } from "../../stories/fixtures/chat.js";
@@ -63,6 +64,12 @@ export const Ultimo: Story = { name: "Último (editable)", args: { canEdit: true
 export const EnEdicion: Story = {
   name: "En edición",
   args: { canEdit: true, editing: true },
+};
+
+/** La misma caja del compositor: se edita lo que se escribió, con sus símbolos. */
+export const EnEdicionConFormato: Story = {
+  name: "En edición, con formato",
+  args: { canEdit: true, editing: true, text: PEDIDO_CORTO_CON_FORMATO },
 };
 
 export const EdicionPasadaDelTope: Story = {

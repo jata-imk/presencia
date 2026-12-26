@@ -234,7 +234,8 @@ function ScheduleDrawerInner({
   }, [viewMonth]);
 
   // Con un diálogo encima, Escape es de él: cerraba también el drawer, y con
-  // eso se perdía el horario que el creator ya había elegido.
+  // eso se perdía el horario que el creator ya había elegido. Lo mismo si ya la
+  // usó algo del chat de al lado: la barra de formato, o cancelar una edición.
   const dialogOpen = pendingConflict !== null || generation.asking || generation.cuota !== null;
   useEffect(() => {
     // Escape cierra en los dos modos. En desktop es un panel hermano
@@ -242,7 +243,7 @@ function ScheduleDrawerInner({
     // (FloatingFocusManager, ver el JSX de abajo) solo envuelve la rama
     // mobile.
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !dialogOpen) onClose();
+      if (e.key === "Escape" && !e.defaultPrevented && !dialogOpen) onClose();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);

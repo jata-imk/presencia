@@ -21,8 +21,9 @@ const LOOKS = {
   subheading: look("font-display text-[1.05em] font-semibold tracking-[-0.01em]"),
 };
 
+/** `leading-none`: el alto lo da el renglón, que no brinca al escribir un título o un código. */
 function look(className: string) {
-  return Decoration.mark({ class: className });
+  return Decoration.mark({ class: `leading-none ${className}` });
 }
 
 /** Un tramo del mensaje y cómo se ve. */

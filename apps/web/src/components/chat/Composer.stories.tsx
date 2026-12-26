@@ -2,7 +2,11 @@ import { MAX_MESSAGE_CHARS } from "@presencia/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useArgs } from "storybook/preview-api";
 import { fn, userEvent, within } from "storybook/test";
-import { PEDIDO } from "../../stories/fixtures/chat.js";
+import {
+  PEDIDO,
+  PEDIDO_CON_FORMATO,
+  PEDIDO_CORTO_CON_FORMATO,
+} from "../../stories/fixtures/chat.js";
 import {
   CAPTURA,
   DIEZ,
@@ -57,6 +61,46 @@ type Story = StoryObj<typeof meta>;
 export const Vacio: Story = { name: "Vacío" };
 
 export const ConTexto: Story = { args: { value: PEDIDO } };
+
+/** El formato se ve mientras se escribe, con sus símbolos en gris (ADR-032). */
+export const ConFormato: Story = {
+  name: "Con formato",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+};
+
+/**
+ * Sale al seleccionar texto; aquí, unas negritas. Va en un portal: igual que el
+ * menú ＋, en "Lado a lado" sale solo en claro.
+ */
+export const BarraDeFormato: Story = {
+  name: "Con formato · barra al seleccionar",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  play: async ({ canvasElement }) => {
+    // Las negritas son un elemento aparte cuando ya cargó la caja con formato.
+    const [word] = await within(canvasElement).findAllByText("carrusel", {}, { timeout: 5000 });
+    word?.closest<HTMLElement>("[role=textbox]")?.focus();
+    if (word) getSelection()?.selectAllChildren(word);
+  },
+};
+
+export const ConFormatoLargo: Story = {
+  name: "Con formato · largo (scroll)",
+  args: { value: PEDIDO_CON_FORMATO },
+};
+
+/** Sin mouse se queda el <textarea>: los símbolos se ven, el formato no. */
+export const EnTelefono: Story = {
+  name: "En un teléfono (sin formato en vivo)",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  globals: { viewport: { value: "movil" } },
+  beforeEach: () => {
+    const matchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (query) => matchMedia(query.includes("hover") ? "not all" : query);
+    return () => {
+      window.matchMedia = matchMedia;
+    };
+  },
+};
 
 export const CercaDelTope: Story = {
   name: "Cerca del tope (contador)",
