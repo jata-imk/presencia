@@ -140,6 +140,10 @@ function PantallaDeCarpeta({
   // «Atrás» saca de la carpeta, y al volver de editar la voz o la memoria se
   // cae en la tab de donde se salió.
   function changeTab(next: FolderTab) {
+    // Lo que falló en Voz o en Memoria ya se deshizo solo: visto el error, no
+    // queda nada pendiente que marcar. Lo de Instrucciones y Archivos sí.
+    if (tab === "voz") setVoiceError(null);
+    if (tab === "memoria") setMemoryError(null);
     setParams((current) => writeFolderTab(current, next), { replace: true });
   }
 

@@ -1777,7 +1777,9 @@ sin inventar datos.
     si uno no se subió, Voz si no se creó la propia y Memoria
     si no se guardó el cambio. La de memoria importa más de lo
     que parece: sin la marca, el creator creería aislado a un
-    cliente que no lo está.
+    cliente que no lo está. En Voz y Memoria se quita al
+    verlas, porque el cambio ya se deshizo solo; en las otras
+    dos, hasta que se guarde o se descarte.
 - **Su voz** (F12.7 PR3): la Voz de marca del creator o una
   propia, para un cliente que suena distinto. Nace con el
   estilo del creator y sin sus datos, y se edita en

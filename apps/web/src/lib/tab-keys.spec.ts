@@ -28,8 +28,10 @@ describe("tabForKey", () => {
     expect(tabForKey(IDS, "a", tecla(key))).toBeNull();
   });
 
-  it("dejarla presionada cuenta una sola vez", () => {
-    expect(tabForKey(IDS, "a", tecla("ArrowRight", { repeat: true }))).toBeNull();
+  it("dejarla presionada se queda en su tab, y no suelta la tecla al navegador", () => {
+    expect(tabForKey(IDS, "a", tecla("ArrowRight", { repeat: true }))).toBe("a");
+    expect(tabForKey(IDS, "c", tecla("End", { repeat: true }))).toBe("c");
+    expect(tabForKey(IDS, "a", tecla("ArrowDown", { repeat: true }))).toBeNull();
   });
 
   it.each(["altKey", "ctrlKey", "metaKey", "shiftKey"])(

@@ -61,6 +61,7 @@ export function Tabs<T extends string>({
     );
     if (next === null) return;
     event.preventDefault();
+    if (next === focused) return;
     onChange(next);
     document.getElementById(tabId(idBase, next))?.focus();
   }

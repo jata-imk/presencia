@@ -10,23 +10,18 @@ export function tabForKey<T extends string>(
   from: T,
   { key, repeat, altKey, ctrlKey, metaKey, shiftKey }: Tecla,
 ): T | null {
-  // Dejarla presionada no gira por las tabs: cada cambio reescribe la URL, y
-  // Safari truena si se reescribe unas cien veces seguidas.
-  if (repeat) return null;
   // Alt+← (⌘← en Mac) es el «Atrás» del navegador.
   if (altKey || ctrlKey || metaKey || shiftKey) return null;
   const index = ids.indexOf(from);
   if (index === -1) return null;
-  switch (key) {
-    case "ArrowRight":
-      return ids[(index + 1) % ids.length] ?? null;
-    case "ArrowLeft":
-      return ids[(index - 1 + ids.length) % ids.length] ?? null;
-    case "Home":
-      return ids[0] ?? null;
-    case "End":
-      return ids.at(-1) ?? null;
-    default:
-      return null;
-  }
+  let next: T | undefined;
+  if (key === "ArrowRight") next = ids[(index + 1) % ids.length];
+  else if (key === "ArrowLeft") next = ids[(index - 1 + ids.length) % ids.length];
+  else if (key === "Home") next = ids[0];
+  else if (key === "End") next = ids.at(-1);
+  if (next === undefined) return null;
+  // Dejarla presionada no gira por las tabs: cada cambio reescribe la URL, y
+  // Safari truena si se reescribe unas cien veces seguidas. Se queda donde
+  // está en vez de `null`, que dejaría al navegador desplazar la página.
+  return repeat ? from : next;
 }
