@@ -13,23 +13,31 @@ import { Toggle } from "../ui/Toggle.js";
 // de un cliente no salga en el chat de otro. Se puede cambiar cuando sea: la
 // API lo resuelve al buscar, así que vale también para lo que ya se dijo.
 
-export function MemoriaDeCarpeta({ folder }: { folder: FolderDto }) {
+/** El error lo guarda la pantalla, que con él marca la tab. */
+export function MemoriaDeCarpeta({
+  folder,
+  error,
+  onError,
+}: {
+  folder: FolderDto;
+  error: string | null;
+  onError: (error: string | null) => void;
+}) {
   const update = useFoldersStore((s) => s.update);
   const memoryEnabled = useMemoryEnabled();
   // Lo que se acaba de elegir, mientras viaja. Como en MemoriaSeccion, el
   // switch espera: dos clics rápidos con uno que falla dejaban la pantalla
   // diciendo lo contrario del servidor.
   const [saving, setSaving] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const isolated = saving ?? folder.memoryScope === "folder";
 
   async function change(next: boolean) {
     setSaving(next);
-    setError(null);
+    onError(null);
     try {
       await update(folder.id, { memoryScope: next ? "folder" : "shared" });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "No pudimos guardar el cambio.");
+      onError(e instanceof ApiError ? e.message : "No pudimos guardar el cambio.");
     } finally {
       setSaving(null);
     }

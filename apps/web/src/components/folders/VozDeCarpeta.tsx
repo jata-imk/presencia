@@ -8,6 +8,7 @@ import {
   type FolderDto,
 } from "@presencia/shared";
 import { ApiError, apiFetch } from "../../lib/api.js";
+import { isAtFolderTab } from "../../lib/folders/folder-tabs.js";
 import { rutaDeVozDeCarpeta } from "../../lib/voz/ruta-de-voz.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
 import { Seccion } from "../configuracion/primitivas.js";
@@ -15,21 +16,28 @@ import { ConfirmDeleteModal } from "../ui/ConfirmDeleteModal.js";
 
 // Con qué voz escriben los chats de una carpeta (F12.7 PR3): la del creator o
 // una propia, para quien lleva la cuenta de un cliente. Aquí solo se elige y
-// se resume; se edita en su página (`/carpetas/:id/voz`), porque el editor
-// completo enterraba la lista de chats.
+// se resume; se edita en su página (`/carpetas/:id/voz`), con el editor
+// completo de Configuración.
 //
 // Elegir la propia la crea con el estilo de la Voz de marca y sin sus datos, y
 // abre el editor. Volver a la del creator la borra, así que se confirma.
 
-export function VozDeCarpeta({ folder }: { folder: FolderDto }) {
+/** El error lo guarda la pantalla, que con él marca la tab. */
+export function VozDeCarpeta({
+  folder,
+  error,
+  onError,
+}: {
+  folder: FolderDto;
+  error: string | null;
+  onError: (error: string | null) => void;
+}) {
   const navigate = useNavigate();
   const createVoice = useFoldersStore((s) => s.createVoice);
   const removeVoice = useFoldersStore((s) => s.removeVoice);
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const own = folder.brandVoiceId !== null;
-  // Con red lenta, quien ya se fue a otra pantalla no debe acabar en el editor.
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -40,12 +48,18 @@ export function VozDeCarpeta({ folder }: { folder: FolderDto }) {
 
   async function create() {
     setCreating(true);
-    setError(null);
+    onError(null);
     try {
       await createVoice(folder.id);
-      if (mounted.current) void navigate(`/carpetas/${folder.id}/voz`);
+      // Quien ya se fue a otra pantalla (aunque haya vuelto) o a otra tab no
+      // debe acabar en el editor. La tab se le pregunta a la URL y no a lo
+      // pintado: react-router pinta el cambio un momento después del clic.
+      if (mounted.current && isAtFolderTab(window.location, folder.id, "voz")) {
+        void navigate(`/carpetas/${folder.id}/voz`);
+      }
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "No se pudo crear la voz de la carpeta.");
+      onError(e instanceof ApiError ? e.message : "No se pudo crear la voz de la carpeta.");
+    } finally {
       setCreating(false);
     }
   }

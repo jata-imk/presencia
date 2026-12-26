@@ -47,6 +47,7 @@ import { TextInput } from "../ui/TextInput.js";
 import { Toggle } from "../ui/Toggle.js";
 import type { EstadoDeCampo } from "../../lib/autoguardado.js";
 import { ApiError, apiFetch } from "../../lib/api.js";
+import { folderPath } from "../../lib/folders/folder-tabs.js";
 import { useAutoguardado } from "../../lib/use-autoguardado.js";
 import { useFoldersStore } from "../../stores/folders-store.js";
 import { RUTA_DE_MI_VOZ, rutaDeVozDeCarpeta } from "../../lib/voz/ruta-de-voz.js";
@@ -579,7 +580,7 @@ export function EditorDeVoz({ destino }: { destino: DestinoDeVoz }) {
                   <span>
                     Las{" "}
                     <Link
-                      to={`/carpetas/${carpeta.folderId}`}
+                      to={folderPath(carpeta.folderId, "instrucciones")}
                       className="font-semibold text-accent hover:underline"
                     >
                       instrucciones de la carpeta

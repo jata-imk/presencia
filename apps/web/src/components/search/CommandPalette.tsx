@@ -13,6 +13,7 @@ import { useNavigate } from "react-router";
 import { NETWORK_META } from "../cards/NetworkLogos.js";
 import { Modal } from "../ui/Modal.js";
 import { useCommandPalette } from "../../lib/floating/use-command-palette.js";
+import { folderPath } from "../../lib/folders/folder-tabs.js";
 import { useSearch } from "../../lib/use-search.js";
 import { useCommandPaletteStore } from "../../stores/command-palette-store.js";
 import { useSidebarStore } from "../../stores/sidebar-store.js";
@@ -85,8 +86,8 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   // maneja son sobre ESTA lista, no sobre cada sección. Las secciones son
   // presentación; la navegación con flechas las atraviesa de corrido.
   const actions = useMemo<Action[]>(() => {
-    const go = (to: string) => () => {
-      void navigate(to);
+    const go = (to: string, replace?: boolean) => () => {
+      void navigate(to, { replace });
       onClose();
     };
     const items: Action[] = [];
@@ -118,7 +119,10 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         // sidebar para ver sus chats.
         run: () => {
           setExpandedFolder(f.id);
-          go(`/carpetas/${f.id}`)();
+          // Ya en su pantalla, regresa a la primera tab sin apilar historial,
+          // como su fila del sidebar.
+          const path = folderPath(f.id);
+          go(path, window.location.pathname === path)();
         },
       });
     }

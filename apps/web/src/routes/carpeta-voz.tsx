@@ -5,6 +5,7 @@ import { EditorDeVoz } from "../components/configuracion/EditorDeVoz.js";
 import { EncabezadoDePagina, SkeletonDePagina } from "../components/configuracion/primitivas.js";
 import { CarpetaQueNoExiste, NoCargo } from "../components/folders/EstadosDeCarpeta.js";
 import { buttonClass } from "../components/ui/Button.js";
+import { folderPath } from "../lib/folders/folder-tabs.js";
 import { useFoldersStore } from "../stores/folders-store.js";
 
 // La voz propia de una carpeta (F12.7 PR3): el mismo editor de Configuración ›
@@ -40,7 +41,7 @@ export function CarpetaVozPage() {
     content = (
       <>
         <Link
-          to={`/carpetas/${folder.id}`}
+          to={folderPath(folder.id, "voz")}
           className="mb-3 inline-flex max-w-full items-center gap-1.5 rounded-md text-sm font-semibold text-accent hover:underline"
         >
           <ArrowLeft size={15} strokeWidth={2} className="shrink-0" aria-hidden />
@@ -67,7 +68,7 @@ export function CarpetaVozPage() {
               Puedes darle una voz propia desde su pantalla.
             </p>
             <Link
-              to={`/carpetas/${folder.id}`}
+              to={folderPath(folder.id, "voz")}
               className={`${buttonClass("secondary")} mt-4 inline-block`}
             >
               Ir a la carpeta

@@ -8,8 +8,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useId, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   FOLDER_INSTRUCTIONS_MAX,
   type ChatSummary,
@@ -17,7 +17,7 @@ import {
   type UpdateFolderBody,
 } from "@presencia/shared";
 import { FOLDER_ICONS } from "../components/folders/FolderIconPicker.js";
-import { ArchivosDeCarpeta } from "../components/folders/ArchivosDeCarpeta.js";
+import { SeccionDeArchivos } from "../components/folders/ArchivosDeCarpeta.js";
 import { CarpetaQueNoExiste, NoCargo } from "../components/folders/EstadosDeCarpeta.js";
 import { MemoriaDeCarpeta } from "../components/folders/MemoriaDeCarpeta.js";
 import { ModalDeleteFolder } from "../components/folders/ModalDeleteFolder.js";
@@ -25,18 +25,26 @@ import { VozDeCarpeta } from "../components/folders/VozDeCarpeta.js";
 import { Campo, Seccion, SkeletonDePagina } from "../components/configuracion/primitivas.js";
 import { buttonClass } from "../components/ui/Button.js";
 import { Menu, MENU_ITEM_CLASS } from "../components/ui/Menu.js";
+import { TabPanel, Tabs } from "../components/ui/Tabs.js";
 import { Textarea } from "../components/ui/Textarea.js";
 import { ApiError } from "../lib/api.js";
+import {
+  FOLDER_TABS,
+  readFolderTab,
+  writeFolderTab,
+  type FolderTab,
+} from "../lib/folders/folder-tabs.js";
+import { useFolderFiles } from "../lib/folders/use-folder-files.js";
 import { haceCuanto } from "../lib/relative-time.js";
 import { useAutoguardado } from "../lib/use-autoguardado.js";
 import { useChatsStore } from "../stores/chats-store.js";
 import { useFoldersStore } from "../stores/folders-store.js";
 
-// La pantalla de una carpeta (F12.7 PR2): su nombre e ícono, las
-// instrucciones que viajan en cada turno de sus chats (PR1), los archivos que
-// el asistente puede abrir (PR5b), con qué voz escriben (la del creator o una
-// propia, PR3), con quién comparten memoria (PR4), sus chats y «Nuevo chat en
-// esta carpeta».
+// La pantalla de una carpeta (F12.7 PR2): su nombre e ícono, «Nuevo chat en
+// esta carpeta» y, en tabs, sus chats, las instrucciones que viajan en cada
+// turno de ellos (PR1), los archivos que el asistente puede abrir (PR5b), con
+// qué voz escriben (la del creator o una propia, PR3) y con quién comparten
+// memoria (PR4). Abre en Chats: apilada, la configuración los enterraba.
 //
 // Se arma con las piezas de Configuración (Seccion, Campo, autoguardado):
 // es el mismo tipo de pantalla, ajustar algo que se guarda solo, aunque vive
@@ -125,6 +133,20 @@ function PantallaDeCarpeta({
   onDeleteRequest: () => void;
 }) {
   const update = useFoldersStore((s) => s.update);
+  const idBase = useId();
+  const [params, setParams] = useSearchParams();
+  const tab = readFolderTab(params);
+  // `replace`, como la lente de Analíticas: cambiar de tab no es navegar.
+  // «Atrás» saca de la carpeta, y al volver de editar la voz o la memoria se
+  // cae en la tab de donde se salió.
+  function changeTab(next: FolderTab) {
+    // Lo que falló en Voz o en Memoria ya se deshizo solo: visto el error, no
+    // queda nada pendiente que marcar. Lo de Instrucciones y Archivos sí.
+    if (tab === "voz") setVoiceError(null);
+    if (tab === "memoria") setMemoryError(null);
+    setParams((current) => writeFolderTab(current, next), { replace: true });
+  }
+
   // Lo escrito vive aquí y no en el store: la respuesta del PATCH actualiza
   // la carpeta de la lista, y pisar la caja con ella borraría lo que se
   // tecleó mientras viajaba.
@@ -136,66 +158,101 @@ function PantallaDeCarpeta({
       await update(folder.id, parche);
     },
   });
+  const archivos = useFolderFiles(folder.id);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
+
+  // El aviso de cada tab: lo que el creator pidió ahí y no se pudo, porque el
+  // error pudo salir mientras veía otra. Por eso esos errores viven aquí y no
+  // en su tarjeta. Van todas las tabs, para que una nueva decida el suyo; Chats
+  // no guarda nada.
+  const alerts: Record<FolderTab, string | false> = {
+    chats: false,
+    instrucciones: auto.estado("instructions")?.tipo === "error" && "no se guardaron",
+    archivos: archivos.uploads.some((u) => u.status === "error") && "algo no se subió",
+    voz: voiceError !== null && "no se creó",
+    memoria: memoryError !== null && "no se guardó el cambio",
+  };
+  const panel = (id: FolderTab) => ({ idBase, id, active: tab === id });
 
   return (
     <>
       <Encabezado folder={folder} onDeleteRequest={onDeleteRequest} />
 
-      <Seccion
-        icono={ScrollText}
-        titulo="Instrucciones"
-        subtitulo="Lo que el asistente debe saber y seguir en los chats de esta carpeta."
-      >
-        <Campo
-          label="Instrucciones de la carpeta"
-          htmlFor="folder-instructions"
-          estado={auto.estado("instructions")}
-          hint={
-            <span className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {folder.brandVoiceId
-                  ? "Mandan sobre la voz de la carpeta y sus datos fijos."
-                  : "Mandan sobre tu Voz de marca y tus datos fijos."}{" "}
-                El asistente sigue tuteando y nunca inventa datos.
-              </span>
-              <span className="tabular-nums">
-                {instructions.length.toLocaleString("es-MX")} / {TOPE}
-              </span>
-            </span>
+      <Tabs
+        idBase={idBase}
+        label="Secciones de la carpeta"
+        tabs={FOLDER_TABS.map((t) => ({ ...t, alert: alerts[t.id] || undefined }))}
+        active={tab}
+        onChange={changeTab}
+        className="mb-4"
+      />
+
+      <TabPanel {...panel("chats")}>
+        <Seccion
+          icono={MessageSquare}
+          titulo="Chats"
+          accion={
+            chats && chats.length > 0 ? (
+              <span className="text-xs text-fg-muted tabular-nums">{chats.length}</span>
+            ) : undefined
           }
         >
-          <Textarea
-            id="folder-instructions"
-            maxLength={FOLDER_INSTRUCTIONS_MAX}
-            value={instructions}
-            onChange={(e) => {
-              setInstructions(e.target.value);
-              // "" -> null: vaciarlas es quitarlas.
-              auto.programar("instructions", { instructions: e.target.value.trim() || null });
-            }}
-            rows={6}
-            placeholder="Ej. Es la cuenta de Café La Ceiba, una cafetería en Mérida. Su WhatsApp es 999 555 0101 y sus posts cierran con #CaféLaCeiba."
-          />
-        </Campo>
-      </Seccion>
+          <ListaDeChats chats={chats} />
+        </Seccion>
+      </TabPanel>
 
-      <ArchivosDeCarpeta folder={folder} />
+      <TabPanel {...panel("instrucciones")}>
+        <Seccion
+          icono={ScrollText}
+          titulo="Instrucciones"
+          subtitulo="Lo que el asistente debe saber y seguir en los chats de esta carpeta."
+        >
+          <Campo
+            label="Instrucciones de la carpeta"
+            htmlFor="folder-instructions"
+            estado={auto.estado("instructions")}
+            hint={
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {folder.brandVoiceId
+                    ? "Mandan sobre la voz de la carpeta y sus datos fijos."
+                    : "Mandan sobre tu Voz de marca y tus datos fijos."}{" "}
+                  El asistente sigue tuteando y nunca inventa datos.
+                </span>
+                <span className="tabular-nums">
+                  {instructions.length.toLocaleString("es-MX")} / {TOPE}
+                </span>
+              </span>
+            }
+          >
+            <Textarea
+              id="folder-instructions"
+              maxLength={FOLDER_INSTRUCTIONS_MAX}
+              value={instructions}
+              onChange={(e) => {
+                setInstructions(e.target.value);
+                // "" -> null: vaciarlas es quitarlas.
+                auto.programar("instructions", { instructions: e.target.value.trim() || null });
+              }}
+              rows={6}
+              placeholder="Ej. Es la cuenta de Café La Ceiba, una cafetería en Mérida. Su WhatsApp es 999 555 0101 y sus posts cierran con #CaféLaCeiba."
+            />
+          </Campo>
+        </Seccion>
+      </TabPanel>
 
-      <VozDeCarpeta folder={folder} />
+      <TabPanel {...panel("archivos")}>
+        <SeccionDeArchivos folder={folder} archivos={archivos} />
+      </TabPanel>
 
-      <MemoriaDeCarpeta folder={folder} />
+      <TabPanel {...panel("voz")}>
+        <VozDeCarpeta folder={folder} error={voiceError} onError={setVoiceError} />
+      </TabPanel>
 
-      <Seccion
-        icono={MessageSquare}
-        titulo="Chats"
-        accion={
-          chats && chats.length > 0 ? (
-            <span className="text-xs text-fg-muted tabular-nums">{chats.length}</span>
-          ) : undefined
-        }
-      >
-        <ListaDeChats chats={chats} />
-      </Seccion>
+      <TabPanel {...panel("memoria")}>
+        <MemoriaDeCarpeta folder={folder} error={memoryError} onError={setMemoryError} />
+      </TabPanel>
     </>
   );
 }
