@@ -409,20 +409,26 @@ export const removeLink = ({ from, to, text }: EditableLink): TransactionSpec =>
 /** «ejemplo.mx» → «https://ejemplo.mx», «ana@ejemplo.mx» → «mailto:ana@ejemplo.mx». */
 export function completeAddress(written: string): string | null {
   const text = written.trim();
-  const { url: email, to } = addressFrom(text, 0) ?? {};
-  if (email?.startsWith("mailto:") && to === text.length) return email;
-  const hasScheme = /^(?:https?:\/\/|mailto:)./i.test(text);
-  // «menú» es un texto; «@mariana», una persona, y «ana@ejemplo.mx.», un correo a medias.
-  const [site = ""] = text.split(/[/?#]/);
-  const isSite = /^[\p{L}\p{N}].*\.[\p{L}\p{N}]/u.test(site) && !/[\s@]/.test(site);
-  if (!hasScheme && !isSite) return null;
-  const url = hasScheme ? text : `https://${text}`;
+  const scheme = missingScheme(text);
+  if (scheme === null) return null;
+  const url = scheme + text;
   try {
     new URL(url);
   } catch {
     return null;
   }
   return url.replace(/[\s<>]/g, encodeURIComponent);
+}
+
+/** Lo que le falta al inicio a una dirección, o `null` si no es una. */
+function missingScheme(text: string): string | null {
+  if (/^(?:https?:\/\/|mailto:)./i.test(text)) return "";
+  const { from, to, url } = addressFrom(text, 0) ?? {};
+  if (from === 0 && to === text.length && url?.startsWith("mailto:")) return "mailto:";
+  // «menú» es un texto; «@mariana», una persona, y «ana@ejemplo.mx.», un correo a medias.
+  const [site = ""] = text.split(/[/?#]/);
+  const isSite = /^[\p{L}\p{N}].*\.[\p{L}\p{N}]/u.test(site) && !/[\s@]/.test(site);
+  return isSite ? "https://" : null;
 }
 
 /** Sin «mailto:», solo si se vuelve a completar igual: «mailto:ana@ejemplo.mx?subject=Hola» no. */

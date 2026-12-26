@@ -323,6 +323,7 @@ describe("enlaces", () => {
     ["HTTP://ejemplo.mx", "HTTP://ejemplo.mx"],
     ["ejemplo.mx/mi menú <2>", "https://ejemplo.mx/mi%20menú%20%3C2%3E"],
     ["ejemplo.mx/@mariana", "https://ejemplo.mx/@mariana"],
+    ["ejemplo.mx/baja?correo=ana@ejemplo.mx", "https://ejemplo.mx/baja?correo=ana@ejemplo.mx"],
     ["ana.p@ejemplo.mx", "mailto:ana.p@ejemplo.mx"],
     ["mailto:ana@ejemplo.mx?subject=Hola a ti", "mailto:ana@ejemplo.mx?subject=Hola%20a%20ti"],
   ])("la dirección «%s» queda completa", (written, url) => {
@@ -331,8 +332,9 @@ describe("enlaces", () => {
 
   it.each([
     ...["", " ", "menú", "mi menú.mx", "@mariana.mx", "https://", "tel:999"],
-    // Un correo a medias no es un sitio.
+    // Un correo a medias, o con algo más, no es un sitio.
     ...["ana@ejemplo", "ana.p@ejemplo", "ana.p@ejemplo.mx.", "ana.p@ejemplo.mx?subject=Hola"],
+    ...["ana:clave@ejemplo.mx", "ventas,ana@ejemplo.mx", "correo ana@ejemplo.mx"],
     ...["javascript:alert(document.cookie)", "https://ejemplo.mx:puerto", "ftp://ejemplo.mx"],
   ])("«%s» no es una dirección", (written) => {
     expect(completeAddress(written)).toBeNull();
