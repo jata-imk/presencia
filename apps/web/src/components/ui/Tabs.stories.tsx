@@ -71,7 +71,7 @@ export const SinEspacio: Story = {
   ],
 };
 
-/** El anillo va por dentro: el scroll de la fila recortaría el de siempre. */
+/** El anillo va separado de la píldora: pegado, en oscuro se perdería. */
 export const FocoConTeclado: Story = {
   name: "Foco con teclado",
   play: async ({ canvasElement }) => {

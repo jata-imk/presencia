@@ -1,10 +1,10 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { tabForKey } from "../../lib/tab-keys.js";
 
-// Tabs para cambiar de sección dentro de una pantalla. La piel es la de las
-// pestañas del panel de publicación (PanelCard); el teclado y los `tabpanel`
-// siguen el patrón de WAI-ARIA: la fila es una sola parada de Tab, y las
-// flechas cambian de sección al moverse.
+// Tabs para cambiar de sección dentro de una pantalla. La piel es la píldora
+// rellena de las lentes de Analíticas; el teclado y los `tabpanel` siguen el
+// patrón de WAI-ARIA: la fila es una sola parada de Tab, y las flechas cambian
+// de sección al moverse.
 //
 // Los paneles se quedan montados y solo se esconden (`hidden`): lo que está a
 // medias en uno (texto sin guardar, una subida) sigue vivo al ver otro. Por lo
@@ -65,10 +65,14 @@ export function Tabs<T extends string>({
     document.getElementById(tabId(idBase, next))?.focus();
   }
 
-  // La activa no va: su panel está a la vista y anuncia su propio error.
+  // La activa no se marca ni se anuncia: su panel está a la vista y trae su
+  // propio error.
+  const alertOf = (tab: TabItem<T>) => (tab.id === active ? undefined : tab.alert);
   const announcement = tabs
-    .filter((tab) => tab.alert && tab.id !== active)
-    .map((tab) => `${tab.label}: ${tab.alert ?? ""}`)
+    .flatMap((tab) => {
+      const alert = alertOf(tab);
+      return alert ? [`${tab.label}: ${alert}`] : [];
+    })
     .join(". ");
 
   return (
@@ -77,10 +81,13 @@ export function Tabs<T extends string>({
         ref={row}
         role="tablist"
         aria-label={label}
-        className={`flex [scrollbar-width:none] overflow-x-auto border-b border-line ${className}`}
+        // En el cel llena el ancho y las tabs se reparten lo que sobra: así
+        // las cinco de una carpeta caben desde 360 px.
+        className={`flex [scrollbar-width:none] gap-0.5 overflow-x-auto rounded-full border border-line bg-card p-[3px] sm:w-fit sm:max-w-full ${className}`}
       >
         {tabs.map((tab) => {
           const selected = tab.id === active;
+          const alert = alertOf(tab);
           return (
             <button
               key={tab.id}
@@ -92,24 +99,25 @@ export function Tabs<T extends string>({
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               onKeyDown={(event) => onKeyDown(event, tab.id)}
-              // El anillo de foco va por dentro: el scroll de la fila recorta el
-              // de siempre.
-              className={`relative inline-flex h-11 shrink-0 items-center rounded-t-md border-b-2 px-1.5 font-display text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:shadow-[inset_0_0_0_2px_var(--color-line-focus)] sm:px-3 ${
+              // El anillo de siempre, separado 1 px: la del foco casi siempre
+              // es la rellena, y pegado se pierde contra el rosa en oscuro.
+              // Más ancho no cabe: la fila recorta lo que pase de su margen.
+              className={`relative inline-flex shrink-0 grow items-center justify-center rounded-full px-1.5 py-[7px] font-display text-[13px] whitespace-nowrap transition-colors focus-visible:shadow-[0_0_0_1px_var(--color-card),0_0_0_3px_var(--color-line-focus)] sm:grow-0 sm:px-4 ${
                 selected
-                  ? "border-fg text-fg"
-                  : "border-transparent text-fg-secondary hover:text-fg"
+                  ? "bg-primary font-semibold text-primary-fg"
+                  : "font-medium text-fg-secondary hover:text-fg"
               }`}
             >
               {tab.label}
-              {tab.alert && (
+              {alert && (
                 <>
                   {/* Encima y no al lado: un aviso no mueve las tabs, ni saca
                       de la vista a la última en una fila que apenas cabe. */}
                   <span
                     aria-hidden
-                    className="absolute top-2.5 right-0.5 size-1.5 rounded-full bg-error sm:right-1.5"
+                    className="absolute top-1.5 right-0.5 size-1.5 rounded-full bg-error sm:right-2"
                   />
-                  <span className="sr-only">({tab.alert})</span>
+                  <span className="sr-only">({alert})</span>
                 </>
               )}
             </button>
