@@ -51,8 +51,8 @@ export const PEDIDO_QUE_NO_ES_MARKDOWN = `#Merida y @cafe_la_ceiba_mx van al fin
 2026. Un gran año para el café
 La caja mide 10*20*30 y tarda 5~10 min
 + info en el link
-Precio: $35*
-*Aplican restricciones`;
+Precio (*): $35
+(*) Aplican restricciones ^_^`;
 
 export const RESPUESTA_PARCIAL =
   "Las marquesitas son de esas cosas que en Mérida no se discuten: crujientes, con queso de bola y";

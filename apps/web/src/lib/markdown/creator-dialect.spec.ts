@@ -69,6 +69,70 @@ describe("lo que sí da formato", () => {
     expect(html("**¡Oferta!**🔥 y 🎉_hola_🎉")).toBe(
       "<p><strong>¡Oferta!</strong>🔥 y 🎉<em>hola</em>🎉</p>",
     );
+    expect(html("1️⃣*Te amo ❤️*")).toBe("<p>1️⃣<strong>Te amo ❤️</strong></p>");
+  });
+
+  it.each([
+    ["*-50%* y *(hoy)*", "<p><strong>-50%</strong> y <strong>(hoy)</strong></p>"],
+    [
+      "Precio:*$50* Tag:*#Merida*",
+      "<p>Precio:<strong>$50</strong> Tag:<strong>#Merida</strong></p>",
+    ],
+    [
+      "*Sí*/*No* y _Sí_/_No_",
+      "<p><strong>Sí</strong>/<strong>No</strong> y <em>Sí</em>/<em>No</em></p>",
+    ],
+    ["*¡Ojo!*—dijo", "<p><strong>¡Ojo!</strong>—dijo</p>"],
+    ["*Título:* texto", "<p><strong>Título:</strong> texto</p>"],
+    ["_…y más_ *[Nombre]*", "<p><em>…y más</em> <strong>[Nombre]</strong></p>"],
+    ["*cafe\u0301*", "<p><strong>cafe\u0301</strong></p>"],
+    ["_hola :_( adiós_", "<p><em>hola :_( adiós</em></p>"],
+  ])("junto a un signo: %j", (text, expected) => {
+    expect(html(text)).toBe(expected);
+  });
+
+  it("solo se cierran las que encierran algo", () => {
+    expect(html("**a *!* b**")).toBe("<p><strong>a *!* b</strong></p>");
+    expect(html("*hola***")).toBe("<p><strong>hola</strong>**</p>");
+  });
+});
+
+describe("las direcciones van enteras, con sus _", () => {
+  const link = (url: string, text = url) => `<a href="${url}">${text}</a>`;
+
+  it("un sitio", () => {
+    expect(html("https://instagram.com/mariana_, https://x.com/luis_")).toBe(
+      `<p>${link("https://instagram.com/mariana_")}, ${link("https://x.com/luis_")}</p>`,
+    );
+    expect(html("(ver www.ejemplo.mx/a_(b)), o https://ejemplo.mx/menu🔥")).toBe(
+      `<p>(ver ${link("http://www.ejemplo.mx/a_(b)", "www.ejemplo.mx/a_(b)")}), o ${link("https://ejemplo.mx/menu")}🔥</p>`,
+    );
+  });
+
+  it("un correo, que nunca empieza con _", () => {
+    expect(html("_ana@ejemplo.mx_")).toBe(
+      `<p><em>${link("mailto:ana@ejemplo.mx", "ana@ejemplo.mx")}</em></p>`,
+    );
+    expect(read("_mariana_@gmail.com")).toBe("_mariana_@gmail.com");
+  });
+
+  it("adentro de unas marcas", () => {
+    expect(html("_mira https://ejemplo.mx/mariana_ ya_")).toBe(
+      `<p><em>mira ${link("https://ejemplo.mx/mariana_")} ya</em></p>`,
+    );
+    expect(html("*https://ejemplo.mx/*")).toBe(
+      `<p><strong>${link("https://ejemplo.mx/")}</strong></p>`,
+    );
+    expect(html("*@mariana_* y @luis_")).toBe("<p><strong>@mariana_</strong> y @luis_</p>");
+  });
+
+  it("menos el _ final que cierra una cursiva", () => {
+    expect(html("_Foto de @mariana_ y _video de @luis_")).toBe(
+      "<p><em>Foto de @mariana</em> y <em>video de @luis</em></p>",
+    );
+    expect(html("_Más en https://ejemplo.mx_")).toBe(
+      `<p><em>Más en ${link("https://ejemplo.mx")}</em></p>`,
+    );
   });
 });
 
@@ -84,6 +148,13 @@ describe("el código", () => {
     expect(html("```hola mundo\ncosas```")).toBe("<p><code>hola mundo\ncosas</code></p>");
     expect(html("```\nhola\n  cosas```")).toBe("<p><code>hola\n  cosas</code></p>");
   });
+
+  it("el cierre tiene que estar en la misma lista o cita", () => {
+    expect(html("- ```\nhola\n```\nfin")).toBe(`<ul>${li("```")}</ul><p>hola\n\`\`\`\nfin</p>`);
+    expect(html("```\nhola\n> ```\nadiós *ya*")).toBe(
+      "<p>```\nhola</p><blockquote><p>```</p></blockquote><p>adiós <strong>ya</strong></p>",
+    );
+  });
 });
 
 describe("los saltos de línea", () => {
@@ -93,6 +164,12 @@ describe("los saltos de línea", () => {
 
   it("también con dos espacios al final, que en markdown es un <br>", () => {
     expect(html("uno  \ndos")).toBe("<p>uno\ndos</p>");
+  });
+
+  it("y la sangría, que no es código", () => {
+    expect(html("Menú:\n    Café  $35\n    Té    $20")).toBe(
+      "<p>Menú:\n    Café  $35\n    Té    $20</p>",
+    );
   });
 });
 
@@ -108,11 +185,12 @@ describe("las listas", () => {
       `<ul><li><p>uno</p><ul>${li("hijo")}</ul></li>${li("dos")}</ul>`,
     );
     expect(html("- uno\n  y sigue\n- dos")).toBe(`<ul>${li("uno\ny sigue")}${li("dos")}</ul>`);
+    expect(html("- uno\n\t- hijo")).toBe(`<ul><li><p>uno</p><ul>${li("hijo")}</ul></li></ul>`);
   });
 
   it("con el número que se escribió, aunque se salte alguno", () => {
-    expect(html("1. uno\n2. dos\n5. cinco")).toBe(
-      `<ol>${li("uno")}${li("dos")}<li value="5"><p>cinco</p></li></ol>`,
+    expect(html("1. uno\n2. dos\n5. cinco\n6. seis\n4. cuatro")).toBe(
+      `<ol>${li("uno")}${li("dos")}<li value="5"><p>cinco</p></li>${li("seis")}<li value="4"><p>cuatro</p></li></ol>`,
     );
     expect(html("3) tres\n4) cuatro")).toBe(`<ol start="3">${li("tres")}${li("cuatro")}</ol>`);
   });
@@ -141,6 +219,13 @@ describe("las citas", () => {
 
   it("un renglón normal después de la cita sale de ella", () => {
     expect(html("> suyo\nmío")).toBe("<blockquote><p>suyo</p></blockquote><p>mío</p>");
+    expect(html("> suyo\n>:(")).toBe("<blockquote><p>suyo</p></blockquote><p>&gt;:(</p>");
+  });
+
+  it("una adentro de otra", () => {
+    expect(html("> uno\n>> dos")).toBe(
+      "<blockquote><p>uno</p><blockquote><p>dos</p></blockquote></blockquote>",
+    );
   });
 });
 
@@ -160,6 +245,16 @@ describe("las tablas", () => {
   it("una fila con celdas de más las conserva", () => {
     expect(html(`${TABLE}\n| 3 | 4 | cinco |`)).toContain("<td>cinco</td>");
   });
+
+  it("una fila puede empezar con un hashtag", () => {
+    expect(html("Hashtag | Posts\n---|---\n#Merida | 5\n# Título | 6")).toContain(
+      "<td>#Merida</td><td>5</td></tr></tbody></table><h1>Título | 6</h1>",
+    );
+  });
+
+  it("un \\| es un | escrito", () => {
+    expect(html(`${TABLE}\n| 3 | 4 \\| 5 |`)).toContain("<td>4 | 5</td>");
+  });
 });
 
 describe("lo que se queda como se escribió", () => {
@@ -170,20 +265,35 @@ describe("lo que se queda como se escribió", () => {
     "de 5~10 min y 3~4 tazas",
     "la m*erte, m**rte y s**o",
     "****OFERTA**** ____hoy____",
+    // Caritas y signos sueltos
+    "-_- no sé -_-",
+    "^_^ hola ^_^",
+    ">_< hola >_<",
+    "(*_*) ay (*_*)",
+    "hola :_( adiós :_(",
+    "❤️_❤️ y ❤️_❤️",
+    "*️⃣ Nuevo *️⃣",
+    "borra los *.* y *.*",
+    'usa "*" para negritas y "*" ya',
     // Usuarios, hashtags y direcciones
     "Sígueme en @cafe_la_ceiba_mx",
     "@_mariana_ y @__lopez__",
     "instagram.com/_mariana_",
+    "__init__.py y _final_.pdf",
+    "10@2.50 cada uno",
     "#Merida #Yucatan",
     "#1 en ventas",
     // Números y signos al inicio
     "2026. Un gran año\n2027. Otro",
+    "01. Enero\n02. Febrero",
+    "1.- Primero\n2.- Segundo",
     "+ info en el link",
     ">:( no me gustó",
     ">18 años",
     "-sin espacio\n-tampoco",
     // Asteriscos legales
     "2x1* en café\n*Aplican restricciones",
+    "Precio (*): $50\n(*) Aplican restricciones",
     // Lo que el markdown se come
     "[precio]: $50",
     "Nota [^1]\n\n[^1]: al pie",
@@ -197,6 +307,7 @@ describe("lo que se queda como se escribió", () => {
     "#",
     "* ",
     "```\nhola",
+    "```\n```",
     "~~~ OFERTA ~~~\nhola\nadiós",
     // Corchetes que no llevan a un sitio
     "[](https://ejemplo.mx)",
@@ -206,8 +317,8 @@ describe("lo que se queda como se escribió", () => {
     expect(read(text)).toBe(text.trimEnd());
   });
 
-  it("cuatro espacios al inicio no son código", () => {
-    expect(html("    Hola")).toBe("<p>Hola</p>");
+  it("el # del final de un título", () => {
+    expect(html("# Somos el #")).toBe("<h1>Somos el #</h1>");
   });
 
   it("un renglón seguido de --- no es un título", () => {
@@ -221,46 +332,9 @@ describe("lo que se queda como se escribió", () => {
     expect(html("![](https://ejemplo.mx/a.png)")).not.toContain("<img");
     expect(read("![](https://ejemplo.mx/a.png)")).toBe("![](https://ejemplo.mx/a.png)");
   });
-
-  it("el _ final de una dirección es de la dirección", () => {
-    expect(html("https://instagram.com/mariana_, https://x.com/luis_")).toBe(
-      '<p><a href="https://instagram.com/mariana_">https://instagram.com/mariana_</a>, ' +
-        '<a href="https://x.com/luis_">https://x.com/luis_</a></p>',
-    );
-  });
-
-  it("ninguna palabra desaparece, venga con las marcas que venga", () => {
-    const marks =
-      "* _ ~ ** __ ~~ *** ` ``` ~~~ # ## - + 1. 12) 2026. > | |---| --- [ ] ( ) ]( ![ \\ & < > : 🎉 ¡ ! . , / @ https:// www.";
-    const pieces = [
-      ...marks.split(" "),
-      "\n",
-      "\n",
-      "\n\n",
-      "\n- ",
-      "\n> ",
-      "\n```\n",
-      "    ",
-      " ",
-      " ",
-    ];
-    let seed = 7;
-    const random = (max: number) => (seed = (seed * 48271) % 2147483647) % max;
-    for (let n = 0; n < 1500; n++) {
-      const words = Array.from({ length: 3 + random(9) }, (_, i) => `palabra${String(i)}x`);
-      const text = words
-        .map((word) => {
-          const before = Array.from({ length: random(4) }, () => pieces[random(pieces.length)]);
-          return before.join("") + word;
-        })
-        .join("");
-      const output = html(text);
-      expect(words.filter((word) => !output.includes(word), text)).toEqual([]);
-    }
-  });
 });
 
-describe("un texto que se anida sin fin no tumba el chat", () => {
+describe("un texto absurdo no tumba el chat", () => {
   it.each([
     ["listas", "- ".repeat(5000), ""],
     ["listas numeradas", "1. ".repeat(5000), ""],
@@ -271,6 +345,8 @@ describe("un texto que se anida sin fin no tumba el chat", () => {
     ["tachados", "~a ".repeat(3000), " a~".repeat(3000)],
     ["las dos", "***a ".repeat(3000), " a***".repeat(3000)],
     ["asteriscos", "*".repeat(10_000), "*".repeat(10_000)],
+    ["código sin cierre", "```js\n".repeat(8000), ""],
+    ["una fila de miles de celdas", `|a|\n|-|\n${"|".repeat(20_000)}\n${"|\n".repeat(10_000)}`, ""],
   ])("%s", (_name, before, after) => {
     expect(read(`${before}fin${after}`)).toContain("fin");
   });

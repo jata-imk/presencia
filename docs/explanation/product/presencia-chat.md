@@ -1025,9 +1025,10 @@ con las costumbres de WhatsApp: `*así*` son negritas y
 de chat no es un documento, y el markdown estándar rompe
 cosas normales:
 
-- los saltos de línea se respetan;
+- los saltos de línea y la sangría se respetan;
 - `10*20*30`, `@_mariana_`, `#Merida`, `2026. Un gran año`,
-  `+ info` y `*Aplican restricciones` se quedan como están;
+  `+ info`, `-_-` y `(*) Aplican restricciones` se quedan
+  como están;
 - un renglón normal después de una lista sale de la lista;
 - una imagen de fuera no se carga: queda su enlace.
 
