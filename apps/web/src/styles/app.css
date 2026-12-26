@@ -184,9 +184,9 @@
   margin: 1em 0;
   border-color: var(--md-line);
 }
-/* Listas de tareas de GFM: la casilla reemplaza a la viñeta. En los mensajes
-   del creator va dentro del párrafo de su renglón. */
-.markdown li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
+/* Listas de tareas de GFM: la casilla reemplaza a la viñeta, pero no al número.
+   En los mensajes del creator va dentro del párrafo de su renglón. */
+.markdown ul > li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
   list-style: none;
   margin-left: -1.25em;
 }
@@ -249,6 +249,26 @@
 }
 .markdown-on-primary hr {
   border-color: var(--interactive-primary-divider);
+}
+/* La casilla del navegador, deshabilitada, se rellena de gris: sin marcar pesaba
+   más que marcada. */
+.markdown-on-primary li input[type="checkbox"] {
+  appearance: none;
+  width: 1em;
+  height: 1em;
+  border: 1.5px solid var(--md-link);
+  border-radius: 0.2em;
+  vertical-align: -0.125em;
+}
+.markdown-on-primary li input[type="checkbox"]:checked::before {
+  content: "";
+  display: block;
+  width: 0.3em;
+  height: 0.6em;
+  margin: 0 auto;
+  border: solid var(--md-link);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
 }
 /* Lo tachado no se apaga: en gris no llegaba a AA. */
 .markdown-on-primary del {

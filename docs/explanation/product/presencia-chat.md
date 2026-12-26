@@ -1029,6 +1029,7 @@ cosas normales:
 - `10*20*30`, `@_mariana_`, `#Merida`, `2026. Un gran año`,
   `+ info`, `-_-` y `(*) Aplican restricciones` se quedan
   como están;
+- una marca cierra en su mismo renglón, como en WhatsApp;
 - un renglón normal después de una lista sale de la lista;
 - una imagen de fuera no se carga: queda su enlace.
 

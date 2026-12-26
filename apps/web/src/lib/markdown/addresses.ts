@@ -25,8 +25,9 @@ export function addressesIn(text: string): Address[] {
 
 function siteAt(text: string, from: number): Address | undefined {
   if (isLetter(text[from - 1])) return;
+  // Hasta donde empiece otra: «https://uno.mx,https://dos.mx».
   const site =
-    /(?:https?:\/\/|www\.(?=[^\s.]+\.))([\p{L}\p{N}][\p{L}\p{N}\p{M}\-._~:/?#@!$&'()*+,;=%]*)/iuy;
+    /(?:https?:\/\/|www\.(?=[^\s.]+\.))([\p{L}\p{N}](?:(?![,;](?:https?:|www\.))[\p{L}\p{N}\p{M}\-._~:/?#@!$&'()*+,;=%])*)/iuy;
   site.lastIndex = from;
   const [written, afterScheme] = site.exec(text) ?? [];
   if (!written || !afterScheme) return;
@@ -45,11 +46,11 @@ function siteAt(text: string, from: number): Address | undefined {
 }
 
 function emailAt(text: string, at: number, end: number): Address | undefined {
-  const domain = /@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?![a-z0-9])/iy;
+  const domain = /@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?![\p{L}\p{N}])/iuy;
   domain.lastIndex = at;
   if (!domain.test(text)) return;
   let from = at;
-  while (from > end && /[\w.+-]/.test(text[from - 1]!)) from--;
+  while (from > end && /[\p{L}\p{N}\p{M}_.+-]/u.test(text[from - 1]!)) from--;
   // Ningún correo empieza con un signo: el «_» de «_ana@ejemplo.mx_» es la marca.
   while (/[_.+-]/.test(text[from]!)) from++;
   const to = domain.lastIndex;

@@ -1,5 +1,5 @@
 import type { InlineCode, Link, PhrasingContent, Strong } from "mdast";
-import { addressesIn } from "./addresses.js";
+import { addressesIn, type Address } from "./addresses.js";
 
 // Lo que va adentro de un párrafo del creator: negritas, cursivas, tachado,
 // código y enlaces. Todo es texto hasta que se demuestre lo contrario (ver
@@ -48,6 +48,8 @@ interface Open {
   at: number;
   /** Cuánto llevaba leído: si al cerrar es lo mismo, no encierra nada. */
   words: number;
+  /** Si ya pasó por una dirección que pudo ser su cierre. */
+  unsure?: boolean;
 }
 
 export function inline(text: string, inLink = false): PhrasingContent[] {
@@ -128,10 +130,26 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
     }
   };
 
+  /** Dónde termina una dirección: antes de la marca que cierra, si una la espera. */
+  const endOf = ({ from, to }: Address): number => {
+    // «*https://ejemplo.mx*/*otro*»
+    for (const { 0: run, index } of text.slice(from, to).matchAll(/\*+|~+/g)) {
+      const at = from + index;
+      const isOpen = open.some((mark) => mark.run === run);
+      if (isOpen && canClose(lastChar(text, at), firstChar(text, at + run.length))) return at;
+    }
+    // «_Foto de @mariana_». Si más adelante hay otro que pueda cerrar, no se sabe
+    // cuál es la marca y cuál es de un usuario: se quedan los dos como texto.
+    const mark = open.filter(({ run }) => run[0] === "_").at(-1);
+    if (!mark || !text.slice(from, to).endsWith(mark.run)) return to;
+    mark.unsure ||= closesAhead(text, to);
+    return mark.unsure ? to : to - mark.run.length;
+  };
+
   const addresses = addressesIn(text);
   let nextAddress = 0;
   let addressEnd = -1;
-  const signs = /[`[]|[*_~]+/g;
+  const signs = /[`[\n]|[*_~]+/g;
   let sign = signs.exec(text);
   for (let i = 0; i < text.length;) {
     while ((addresses[nextAddress]?.from ?? i) < i) nextAddress++;
@@ -145,13 +163,7 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
     // Una dirección va entera: los «_» de «@cafe_la_ceiba_» son suyos.
     if (address && address.from <= at) {
       const { from, url } = address;
-      let { to } = address;
-      // Menos los del final si una marca los espera y nada más adelante la
-      // cierra: «_Foto de @mariana_».
-      const waiting = open.filter((mark) => mark.run[0] === "_").at(-1)?.run;
-      if (waiting && text.slice(from, to).endsWith(waiting) && !closesAhead(text, to)) {
-        to -= waiting.length;
-      }
+      const to = endOf(address);
       if (url && !inLink) {
         const label = { type: "text" as const, value: text.slice(from, to) };
         const href = url.slice(0, url.length - (address.to - to));
@@ -162,7 +174,12 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
     }
     if (!sign) break;
 
-    if (sign[0] === "`") {
+    if (sign[0] === "\n") {
+      // Una marca cierra en su mismo renglón, como en WhatsApp: los asteriscos de
+      // «Café 2x1* / *Solo lunes / Té 2x1*» no son negritas.
+      open.length = 0;
+      i = at + 1;
+    } else if (sign[0] === "`") {
       const code = codeSpan(text, at);
       if (code.node) place(code.node, at, code.to);
       i = code.to;
@@ -213,7 +230,8 @@ function codeSpan(text: string, at: number): { node?: InlineCode; to: number } {
   for (let run = ticks.exec(text); run; run = ticks.exec(text)) {
     if (run[0].length !== size) continue;
     let value = text.slice(at + size, run.index);
-    if (!value.trim()) break;
+    // Con menos de tres, cierra en su mismo renglón, como las demás marcas.
+    if (!value.trim() || (size < 3 && value.includes("\n"))) break;
     if (value.startsWith(" ") && value.endsWith(" ")) value = value.slice(1, -1);
     const node: InlineCode = { type: "inlineCode", value };
     // «```hola / cosas```», como en WhatsApp: conserva sus renglones.
@@ -238,13 +256,13 @@ function linkAt(text: string, at: number): { node: Link; to: number } | undefine
   return { node: { type: "link", url, children: inline(label, true) }, to: link.lastIndex };
 }
 
-/** ¿El siguiente «_» que no va a media palabra cierra? */
+/** ¿El siguiente «_» del renglón que no va a media palabra cierra? */
 function closesAhead(text: string, from: number): boolean {
-  const underscores = /_+/g;
-  underscores.lastIndex = from;
-  for (let run = underscores.exec(text); run; run = underscores.exec(text)) {
-    const before = lastChar(text, run.index);
-    const after = firstChar(text, underscores.lastIndex);
+  const signs = /_+|\n/g;
+  signs.lastIndex = from;
+  for (let sign = signs.exec(text); sign && sign[0] !== "\n"; sign = signs.exec(text)) {
+    const before = lastChar(text, sign.index);
+    const after = firstChar(text, signs.lastIndex);
     if (canClose(before, after)) return true;
     if (canOpen(before, after)) return false;
   }

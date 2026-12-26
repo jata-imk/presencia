@@ -205,19 +205,22 @@ function listItem([text = "", ...rest]: string[], depth: number): ListItem {
   };
 }
 
-/** Encabezado, renglón de guiones y las filas: las que llevan «|». */
+/** Encabezado, renglón de guiones y las filas: los renglones de abajo con «|». */
 function table(lines: string[], i: number): Found | undefined {
   const under = lines[i + 1] ?? "";
   if (!lines[i]!.includes("|") || !under.includes("|")) return;
-  const rows = [cells(lines[i]!)];
+  const header = cells(lines[i]!);
   const columns = cells(under);
-  if (columns.length !== rows[0]!.length || !columns.every((c) => /^:?-+:?$/.test(c))) return;
+  if (columns.length !== header.length || !columns.every((c) => /^:?-+:?$/.test(c))) return;
 
+  const rows = [header];
   let next = i + 2;
-  // Una lista, una cita o un título la terminan, aunque lleven «|».
-  const isRow = (line = "") =>
-    line.includes("|") && !bulletAt(line) && !/^\s*(?:>|#{1,6})\s/.test(line);
-  while (isRow(lines[next])) rows.push(cells(lines[next++]!));
+  for (; lines[next]?.includes("|"); next++) {
+    const row = cells(lines[next]!);
+    // «1. Café | $35» es una fila. Con otras celdas, es una lista que sigue.
+    if (row.length !== header.length && bulletAt(lines[next])) break;
+    rows.push(row);
+  }
   // Una fila con celdas de más las conserva.
   const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
   if (width * rows.length > MAX_CELLS) return;

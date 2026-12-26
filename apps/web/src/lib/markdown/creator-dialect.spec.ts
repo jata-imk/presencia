@@ -91,6 +91,11 @@ describe("lo que sí da formato", () => {
     expect(html(text)).toBe(expected);
   });
 
+  it("se cierran en su mismo renglón, como en WhatsApp", () => {
+    const legal = "Café 2x1*\n*Solo lunes\nTé 2x1*\n*Solo martes";
+    expect(html(legal)).toBe(`<p>${legal}</p>`);
+  });
+
   it("solo se cierran las que encierran algo", () => {
     expect(html("**a *!* b**")).toBe("<p><strong>a *!* b</strong></p>");
     expect(html("*hola***")).toBe("<p><strong>hola</strong>**</p>");
@@ -132,6 +137,20 @@ describe("las direcciones van enteras, con sus _", () => {
     );
     expect(html("_Más en https://ejemplo.mx_")).toBe(
       `<p><em>Más en ${link("https://ejemplo.mx")}</em></p>`,
+    );
+    // Con dos no se sabe cuál es la marca y cuál, del usuario.
+    expect(read("_Foto de @mariana_ y @luis_")).toBe("_Foto de @mariana_ y @luis_");
+  });
+
+  it("y terminan donde empieza otra cosa", () => {
+    expect(html("*https://uno.mx/a*/*b*")).toBe(
+      `<p><strong>${link("https://uno.mx/a")}</strong>/<strong>b</strong></p>`,
+    );
+    expect(html("https://uno.mx,https://dos.mx;www.tres.mx")).toBe(
+      `<p>${link("https://uno.mx")},${link("https://dos.mx")};${link("http://www.tres.mx", "www.tres.mx")}</p>`,
+    );
+    expect(html("peña@ejemplo.mx, y no ana@ejemplo.meñ")).toBe(
+      `<p>${link("mailto:pe%C3%B1a@ejemplo.mx", "peña@ejemplo.mx")}, y no ana@ejemplo.meñ</p>`,
     );
   });
 });
@@ -246,9 +265,9 @@ describe("las tablas", () => {
     expect(html(`${TABLE}\n| 3 | 4 | cinco |`)).toContain("<td>cinco</td>");
   });
 
-  it("una fila puede empezar con un hashtag", () => {
-    expect(html("Hashtag | Posts\n---|---\n#Merida | 5\n# Título | 6")).toContain(
-      "<td>#Merida</td><td>5</td></tr></tbody></table><h1>Título | 6</h1>",
+  it("una fila puede empezar como otra cosa", () => {
+    expect(html("a | b\n---|---\n#Merida | 5\n1. Café | $35\n- uno | dos | tres")).toContain(
+      `<td>#Merida</td><td>5</td></tr><tr><td>1. Café</td><td>$35</td></tr></tbody></table><ul>${li("uno | dos | tres")}</ul>`,
     );
   });
 
@@ -301,7 +320,8 @@ describe("lo que se queda como se escribió", () => {
     "<b>hola</b> <3",
     "C:\\fotos\\menu y \\*esto\\*",
     "¯\\_(ツ)_/¯",
-    // Una marca sola, o sin cierre
+    // Una marca sola, o sin cierre en su renglón
+    "un ` aquí\ny otro ` acá",
     "-",
     "1.",
     "#",
