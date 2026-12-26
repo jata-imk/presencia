@@ -319,10 +319,17 @@ describe("enlaces", () => {
     expect(write(`${head}| 1 | ‹dos› |`, "dos | tres", "https://a.mx")).toBeNull();
   });
 
-  it("se quitan y dejan su texto", () => {
-    const state = boxOf("ve ‹[el **menú**](https://a.mx)› ya");
-    const spec = removeLink(linkInSelection(state)!);
-    expect(writtenOf(state.update(spec).state)).toBe("ve ‹el **menú**› ya");
+  it.each([
+    ["ve ‹[el **menú**](https://a.mx)› ya", "ve ‹el **menú**› ya"],
+    // Pegado a una letra, el «**» de al lado ya no sería una marca.
+    ["**Menú**‹[aquí](https://a.mx)› ya", "**Menú**‹ aquí› ya"],
+    ["**Menú:**‹[aquí](https://a.mx)› ya", "**Menú:**‹ aquí› ya"],
+    ["ve ‹[aquí](https://a.mx)›**ya**", "ve ‹aquí ›**ya**"],
+    ["_a_‹[b](https://a.mx)›_c_", "_a_‹ b ›_c_"],
+  ])("al quitar el de «%s» queda su texto", (before, after) => {
+    const state = boxOf(before);
+    const spec = removeLink(state, linkInSelection(state)!);
+    expect(writtenOf(state.update(spec).state)).toBe(after);
   });
 
   it.each([

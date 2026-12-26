@@ -364,9 +364,8 @@ export function writeLink(
   state: EditorState,
   { from, to, text, url }: EditableLink,
 ): TransactionSpec | null {
-  const line = textsOf(state).find((other) => other.from <= from && to <= other.to);
   const hasLink = linksIn({ type: "paragraph", children: parse(text) }).some(hasOwnText);
-  if (!line || hasLink) return null;
+  if (hasLink) return null;
   // Un paréntesis sin pareja cerraría el de la marca, y una barra, la celda de una tabla.
   const encoded = url.replace(
     /[()|]/g,
@@ -379,19 +378,11 @@ export function writeLink(
     // Una dirección sola ya es un enlace.
     return label === address ? [address, marked] : [marked];
   });
-
-  /** Lo demás del renglón. */
-  const readAround = ({ doc }: EditorState, end: number) =>
-    read(doc.sliceString(line.from, line.to - to + end), {
-      from: from - line.from,
-      to: end - line.from,
-    });
   // Se vuelve a leer el mensaje: es un enlace completo, y lo demás queda igual.
   const insert = ways.find((way) => {
-    const next = state.update({ changes: { from, to, insert: way } }).state;
-    const [link, end] = [linkAt(next, from), from + way.length];
-    const isWhole = link?.from === from && link.to === end;
-    return isWhole && readAround(next, end) === readAround(state, to);
+    const link = linkAt(state.update({ changes: { from, to, insert: way } }).state, from);
+    const isWhole = link?.from === from && link.to === from + way.length;
+    return isWhole && fitsInLine(state, { from, to }, way);
   });
   if (!insert) return null;
   return {
@@ -403,13 +394,36 @@ export function writeLink(
 }
 
 /** El cambio que deja solo el texto de un enlace. */
-export const removeLink = ({ from, to, text }: EditableLink): TransactionSpec => ({
-  changes: [
-    { from, to: from + 1 },
-    { from: from + 1 + text.length, to },
-  ],
-  userEvent: "input.format",
-});
+export function removeLink(state: EditorState, { from, to, text }: EditableLink): TransactionSpec {
+  const spaces = [
+    ["", ""],
+    [" ", ""],
+    ["", " "],
+    [" ", " "],
+  ] as const;
+  const [before, after] =
+    spaces.find(([start, end]) => fitsInLine(state, { from, to }, start + text + end)) ?? spaces[0];
+  return {
+    changes: [
+      { from, to: from + 1, insert: before },
+      { from: from + 1 + text.length, to, insert: after },
+    ],
+    userEvent: "input.format",
+  };
+}
+
+/**
+ * Si con ese texto en lugar de un enlace lo demás del renglón se lee igual. Una marca depende
+ * de lo que tiene pegado: en «**Menú:**[aquí](…)», sin el corchete, el «**» ya no cierra.
+ */
+function fitsInLine(state: EditorState, { from, to }: Span, insert: string): boolean {
+  const line = textsOf(state).find((other) => other.from <= from && to <= other.to);
+  if (!line) return false;
+  const [before, after] = [state.sliceDoc(line.from, from), state.sliceDoc(to, line.to)];
+  const readAround = (middle: string) =>
+    read(before + middle + after, { from: before.length, to: before.length + middle.length });
+  return readAround(insert) === readAround(state.sliceDoc(from, to));
+}
 
 /** «ejemplo.mx» → «https://ejemplo.mx», «ana@ejemplo.mx» → «mailto:ana@ejemplo.mx». */
 export function completeAddress(written: string): string | null {

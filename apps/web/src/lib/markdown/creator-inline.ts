@@ -27,8 +27,8 @@ const MAX_OPEN_MARKS = 50;
 const LETTER = /[\p{L}\p{N}\p{Mn}\p{Mc}]/u;
 /** El último es el cuadro de «1️⃣». */
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u20e3/u;
-/** Lo que solo va al inicio de algo: «¡Hola!», «$50», «#Merida», «@mariana». */
-const START = /[¡¿#@\p{Sc}]/u;
+/** Lo que solo va al inicio de algo: «¡Hola!», «$50», «#Merida», «@mariana», «[menú](…)». */
+const START = /[¡¿#@[\p{Sc}]/u;
 
 /**
  * Una marca abre pegada al inicio de algo. Pegada a una letra está a media

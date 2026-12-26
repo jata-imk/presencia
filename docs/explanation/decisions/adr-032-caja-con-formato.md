@@ -39,6 +39,7 @@ La caja nueva no puede romper lo que ya hacía la otra: Enter envía, también c
 - **Un doble clic la selecciona con un filtro nuestro.** CodeMirror 6.44 calcula bien sus orillas, pero no las usa si la selección no tiene dirección (`skipAtomsForSelection`).
 - **La pieza va antes que las demás marcas en `provide`.** Al revés, unas negritas se partirían en lugar de envolverla.
 - **Guardar comprueba.** `writeLink` escribe el enlace, vuelve a leer el mensaje y solo lo acepta si salió completo y lo demás del renglón se lee igual. Así no hace falta escapar corchetes, que en este dialecto no se puede.
+- **Quitar también.** Al `**Menú:**` de `**Menú:**[aquí](…)` lo cierra el corchete que le sigue; con una letra pegada ya no serían negritas, así que `removeLink` los separa con un espacio.
 
 ### Lo que un editor de código hace distinto
 

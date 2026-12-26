@@ -88,6 +88,10 @@ describe("lo que sí da formato", () => {
       "<p><strong>Precio:</strong>$50 y <strong>¡Nuevo!</strong>#cafe</p>",
     ],
     ["*Título:* texto", "<p><strong>Título:</strong> texto</p>"],
+    [
+      "**Menú:**[aquí](https://a.mx) y Ve:*[carta](https://b.mx)*",
+      '<p><strong>Menú:</strong><a href="https://a.mx">aquí</a> y Ve:<strong><a href="https://b.mx">carta</a></strong></p>',
+    ],
     ["_…y más_ *[Nombre]*", "<p><em>…y más</em> <strong>[Nombre]</strong></p>"],
     ["*cafe\u0301*", "<p><strong>cafe\u0301</strong></p>"],
     ["_hola :_( adiós_", "<p><em>hola :_( adiós</em></p>"],

@@ -126,7 +126,7 @@ function LinkView({
             label="Quitar enlace"
             Icon={Unlink}
             onClick={() => {
-              view.dispatch(removeLink(link));
+              view.dispatch(removeLink(view.state, link));
               view.focus();
             }}
           />
