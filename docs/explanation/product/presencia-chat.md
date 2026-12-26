@@ -1004,6 +1004,43 @@ muestra la unidad interna). La transparencia sobre consumo
 vive en el banner de cuota baja y en la página "Créditos y
 plan" de Configuración, no por mensaje.
 
+### El mensaje enviado
+
+**Qué es:** Lo que escribió el creator, en su burbuja a la
+derecha.
+
+**Por qué se ve con formato:** Un creator pega briefs, listas
+y precios que ya vienen con marcas (`**así**`, `- uno`). Con
+los símbolos crudos, su propio mensaje era lo más difícil de
+leer de la conversación. El formato es **solo cómo se ve**:
+lo que se guarda y lo que lee la IA es el texto tal cual, y
+Copiar y Editar lo dan con sus símbolos.
+
+**Qué se ve con formato:** negritas, cursivas, tachado,
+títulos, listas, casillas, citas, enlaces, código y tablas,
+con las costumbres de WhatsApp: `*así*` son negritas y
+`_así_`, cursiva.
+
+**La regla: nada de lo que escribió desaparece.** Un mensaje
+de chat no es un documento, y el markdown estándar rompe
+cosas normales:
+
+- los saltos de línea y la sangría se respetan;
+- `10*20*30`, `@_mariana_`, `#Merida`, `2026. Un gran año`,
+  `+ info`, `-_-` y `(*) Aplican restricciones` se quedan
+  como están;
+- una marca cierra en su mismo renglón, como en WhatsApp;
+- un renglón normal después de una lista sale de la lista;
+- una imagen de fuera no se carga: queda su enlace.
+
+La lista completa está en ADR-006, addendum del 2026-12-26.
+
+**Lo que llega por Telegram no se formatea**, ni las notas de
+voz: allá el formato es de Telegram, y las marcas de una
+transcripción no las puso nadie. Si el creator edita ese
+mensaje en la web, ya es un mensaje de la web y sí se ve con
+formato.
+
 ### Las cards de sugerencias en el estado vacío
 
 **Qué son:** Las 4 cards que aparecen debajo del input cuando

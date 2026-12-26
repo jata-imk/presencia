@@ -616,7 +616,9 @@ function ChatView({
     const files = messageFiles(message);
     if (!text && files.length === 0) return;
     go();
-    enviar(sendMessage({ ...messageOf(text, files), messageId: userId }));
+    // Con su metadata: si llegó por Telegram o como nota de voz, así se queda.
+    const { metadata } = message;
+    enviar(sendMessage({ ...messageOf(text, files), messageId: userId, metadata }));
   }
 
   function renderNotice(userId: string | undefined) {

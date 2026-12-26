@@ -1,7 +1,7 @@
 import { useId } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { CodeBlock } from "./CodeBlock.js";
+import { MARKDOWN_COMPONENTS } from "./markdown-components.js";
 import { TypingDots } from "./TypingDots.js";
 
 // Texto de Presencia (F10.5, Chat Rediseño.html → AIMsg): sin burbuja ni
@@ -11,33 +11,8 @@ import { TypingDots } from "./TypingDots.js";
 // del mensaje completo (AssistantMessage): un mensaje puede traer varios
 // bloques de texto entre sus cards y copiarlos por separado no servía.
 //
-// F10.6.2: GFM (tablas, URLs sueltas como links, tachado, listas de tareas)
-// y nada que desborde el ancho del chat: el código va en su bloque con
-// scroll propio, las tablas en un contenedor con scroll, y los links abren
-// en otra pestaña (el chat no se pierde) y se cortan si son muy largos.
-const COMPONENTS: Components = {
-  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-  // Solo los links de afuera abren pestaña nueva: los de la misma página
-  // (las notas al pie de GFM, "#…-fn-1" y su "↩") navegan aquí. Se pasan
-  // todos los props: id, aria-describedby y data-footnote-* hacen funcionar
-  // esas notas.
-  a: (input) => {
-    // `node` (el nodo hast) no es un atributo del DOM.
-    const props = { ...input };
-    delete props.node;
-    return props.href?.startsWith("#") ? (
-      <a {...props} />
-    ) : (
-      <a {...props} target="_blank" rel="noopener noreferrer" />
-    );
-  },
-  table: ({ children }) => (
-    <div className="markdown-table">
-      <table>{children}</table>
-    </div>
-  ),
-};
-
+// F10.6.2: GFM (tablas, URLs sueltas como links, tachado, listas de tareas).
+// Cómo se pinta cada pieza está en markdown-components.tsx.
 const REMARK_PLUGINS = [remarkGfm];
 
 export function MessageAI({ text, streaming }: { text: string; streaming: boolean }) {
@@ -55,7 +30,7 @@ export function MessageAI({ text, streaming }: { text: string; streaming: boolea
           footnoteLabel: "Notas",
           footnoteBackLabel: (n) => `Volver a la referencia ${String(n + 1)}`,
         }}
-        components={COMPONENTS}
+        components={MARKDOWN_COMPONENTS}
       >
         {text}
       </ReactMarkdown>
