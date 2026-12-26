@@ -3,7 +3,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import type { FileUIPart } from "ai";
 import { IMAGEN_DEMO } from "../../stories/fixtures/cards.js";
-import { PEDIDO, PEDIDO_LARGO } from "../../stories/fixtures/chat.js";
+import {
+  PEDIDO,
+  PEDIDO_CON_FORMATO,
+  PEDIDO_CON_TABLA,
+  PEDIDO_LARGO,
+  PEDIDO_QUE_NO_ES_MARKDOWN,
+} from "../../stories/fixtures/chat.js";
 import { MessageUser } from "./MessageUser.js";
 
 const meta = {
@@ -31,6 +37,25 @@ type Story = StoryObj<typeof meta>;
 export const Normal: Story = {};
 
 export const Largo: Story = { args: { text: PEDIDO_LARGO } };
+
+export const ConFormato: Story = { name: "Con formato", args: { text: PEDIDO_CON_FORMATO } };
+
+export const ConTablaYCodigo: Story = {
+  name: "Con formato · tabla, cita y código",
+  args: { text: PEDIDO_CON_TABLA },
+};
+
+/** Hashtags, usuarios, años, medidas y asteriscos legales. */
+export const NoEsMarkdown: Story = {
+  name: "Con formato · lo que se queda como se escribió",
+  args: { text: PEDIDO_QUE_NO_ES_MARKDOWN },
+};
+
+/** Lo que llega por otro canal no se formatea. */
+export const PorTelegram: Story = {
+  name: "Por Telegram, sin formato",
+  args: { text: PEDIDO_CON_FORMATO, channel: "telegram" },
+};
 
 /** El último mensaje: suma "Editar". */
 export const Ultimo: Story = { name: "Último (editable)", args: { canEdit: true } };

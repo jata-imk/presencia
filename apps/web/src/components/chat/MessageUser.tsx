@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { formatMinSec } from "../../lib/format-duration.js";
 import { isSubmitKey, measureMessage, useAutoGrow } from "../../lib/use-message-input.js";
 import { MessageAttachments } from "./MessageAttachments.js";
+import { UserMarkdown } from "./UserMarkdown.js";
 
 // Burbuja del usuario (Chat Conversation.html, MessageUser). Plum con texto
 // blanco en claro; en oscuro el mockup invierte a Blush Pop con texto plum
@@ -28,6 +29,11 @@ import { MessageAttachments } from "./MessageAttachments.js";
 // F11 PR7a: un mensaje que llegó como nota de voz lleva arriba "Nota de voz ·
 // 0:42" y el canal (Claude Design "Chat Telegram" §2.3). Sin botón para
 // escucharla: el audio no se guarda, el texto es la transcripción.
+//
+// El texto se ve con formato (UserMarkdown). Copiar y Editar usan `text`: lo
+// que se escribió, con sus símbolos. Lo que llegó por otro canal va tal cual:
+// en Telegram el formato es de Telegram (aquí solo llega el texto), y las
+// marcas de una transcripción no las puso nadie.
 export function MessageUser({
   text,
   files = [],
@@ -89,13 +95,15 @@ export function MessageUser({
           {voice && <VoiceHeader seconds={voice.seconds} channel={channel} />}
           {hasFiles && <MessageAttachments files={files} />}
           {text && (
-            <p
-              className={`text-[14px] leading-[1.55] whitespace-pre-wrap text-primary-fg ${
-                hasFiles ? "px-[11px] pt-1.5 pb-[7px]" : ""
-              }`}
-            >
-              {text}
-            </p>
+            <div className={hasFiles ? "px-[11px] pt-1.5 pb-[7px]" : undefined}>
+              {voice || channel ? (
+                <p className="text-[14px] leading-[1.55] whitespace-pre-wrap text-primary-fg">
+                  {text}
+                </p>
+              ) : (
+                <UserMarkdown text={text} />
+              )}
+            </div>
           )}
         </div>
         {/* Con mouse y espacio, en hover a la izquierda de la burbuja. */}

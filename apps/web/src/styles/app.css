@@ -85,7 +85,19 @@
 /* Markdown del chat (F3, provisional — ver ADR-006 addendum): Tailwind
    preflight resetea listas/headings a estilo plano; sin el plugin
    @tailwindcss/typography, esto es lo mínimo para que negritas/listas se
-   distingan del texto normal, con los tokens existentes. */
+   distingan del texto normal, con los tokens existentes.
+
+   Los colores van en variables porque hay dos fondos: el de la app (las
+   respuestas) y el de la burbuja del creator (.markdown-on-primary, abajo).
+   Las tablas regresan a los de la app: tienen su propia superficie. */
+.markdown,
+.markdown-table {
+  --md-title: var(--fg-primary);
+  --md-link: var(--fg-accent);
+  --md-quote: var(--fg-secondary);
+  --md-line: var(--border-default);
+  --md-code-bg: var(--bg-tint-plum);
+}
 .markdown :where(ul, ol) {
   margin: 0.5em 0;
   padding-left: 1.25em;
@@ -111,9 +123,10 @@
 /* F10.5: sin burbuja, la respuesta se lee como documento — los títulos que
    el modelo ya escribe ("El ángulo", "Qué cambia por red") necesitan verse
    como títulos (Chat Rediseño.html → H). */
-.markdown :where(h1, h2, h3, h4) {
+.markdown :where(h1, h2, h3, h4, h5, h6) {
   font-family: var(--font-display);
   font-weight: 600;
+  color: var(--md-title);
   letter-spacing: -0.01em;
   margin: 1.1em 0 0.35em;
   line-height: 1.35;
@@ -121,10 +134,10 @@
 .markdown :where(h1, h2) {
   font-size: 1.15em;
 }
-.markdown :where(h3, h4) {
+.markdown :where(h3, h4, h5, h6) {
   font-size: 1.05em;
 }
-.markdown :where(h1, h2, h3, h4):first-child {
+.markdown :where(h1, h2, h3, h4, h5, h6):first-child {
   margin-top: 0;
 }
 .markdown li + li {
@@ -133,7 +146,7 @@
 .markdown code {
   font-family: var(--font-mono);
   font-size: 0.9em;
-  background: var(--bg-tint-plum);
+  background: var(--md-code-bg);
   border-radius: var(--radius-sm);
   padding: 0.1em 0.3em;
 }
@@ -150,7 +163,7 @@
   overflow-wrap: anywhere;
 }
 .markdown a {
-  color: var(--fg-accent);
+  color: var(--md-link);
   text-decoration: underline;
   text-underline-offset: 2px;
   overflow-wrap: anywhere;
@@ -161,24 +174,25 @@
 .markdown blockquote {
   margin: 0.6em 0;
   padding-left: 0.9em;
-  border-left: 3px solid var(--border-default);
-  color: var(--fg-secondary);
+  border-left: 3px solid var(--md-line);
+  color: var(--md-quote);
 }
 .markdown del {
   color: var(--fg-muted);
 }
 .markdown hr {
   margin: 1em 0;
-  border-color: var(--border-default);
+  border-color: var(--md-line);
 }
-/* Listas de tareas de GFM: la casilla reemplaza a la viñeta. */
-.markdown li:has(> input[type="checkbox"]) {
+/* Listas de tareas de GFM: la casilla reemplaza a la viñeta. En los mensajes
+   del creator va dentro del párrafo de su renglón. */
+.markdown li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
   list-style: none;
   margin-left: -1.25em;
 }
-.markdown li > input[type="checkbox"] {
+.markdown li input[type="checkbox"] {
   margin-right: 0.4em;
-  accent-color: var(--fg-accent);
+  accent-color: var(--md-link);
 }
 /* Tablas: su propio scroll horizontal, como el bloque de código. */
 .markdown-table {
@@ -214,6 +228,42 @@
 }
 .markdown-table tr:last-child td {
   border-bottom: none;
+}
+
+/* Un mensaje del creator (UserMarkdown): sobre su burbuja, plum en claro y
+   Blush Pop en oscuro. Todo sale de --interactive-primary-fg, que voltea con el
+   tema. */
+.markdown-on-primary {
+  --md-title: var(--interactive-primary-fg);
+  --md-link: var(--interactive-primary-fg);
+  --md-quote: var(--interactive-primary-fg);
+  --md-line: var(--interactive-primary-fg-muted);
+  --md-code-bg: var(--interactive-primary-tint);
+}
+.markdown-on-primary .markdown-table {
+  color: var(--fg-primary);
+}
+/* Los saltos de línea simples se respetan. */
+.markdown-on-primary :where(p, h1, h2, h3, h4, h5, h6, td) {
+  white-space: pre-wrap;
+}
+.markdown-on-primary hr {
+  border-color: var(--interactive-primary-divider);
+}
+/* Lo tachado no se apaga: en gris no llegaba a AA. */
+.markdown-on-primary del {
+  color: inherit;
+}
+/* El aro de foco de la app (Pink Orchid) no se ve sobre la burbuja en oscuro. */
+.markdown-on-primary a:focus-visible {
+  box-shadow: 0 0 0 2px var(--md-link);
+}
+/* El aire de arriba y de abajo ya lo pone la burbuja. */
+.markdown-on-primary > :first-child {
+  margin-top: 0;
+}
+.markdown-on-primary > :last-child {
+  margin-bottom: 0;
 }
 
 /* Barra de progreso del toast (F6, components/ui/Toast.tsx) */

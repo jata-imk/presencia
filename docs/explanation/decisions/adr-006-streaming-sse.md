@@ -550,3 +550,30 @@ Los rasgos llegan de tres lados: el creator, el destilado del onboarding y «Apr
 - **En la app**, con `divulgador-tech` en la cuenta de dev, un post, un carrusel y una explicación salieron con la frase una vez, sin frases en el chat y con analogía propia.
 - **Sin regresión:** `barrio-merida` y `casual-merida` con Luna, sin frases de más; `suite:voz-prohibida` con Luna, 0 de 20.
 - **Carpeta con voz propia** (`carpeta-voz-propia-chat`, Luna, 2 corridas válidas; la otra la rechazó la moderación de OpenAI): el post va de usted con su cierre, y el chat le habla al CM de tú, sin la frase. En una corrida, la segunda card mezcló «Ven a probarlo» con «Lo esperamos».
+
+## Addendum (mensajes con formato, PR 1, 2026-12-26): el markdown del creator
+
+El addendum F10.6.2 resolvió el markdown de las respuestas. Los mensajes del creator seguían en texto plano, con los símbolos a la vista. Ahora también se ven con formato (`UserMarkdown`), sobre el mismo parser pero **con sus propias reglas**: una respuesta se escribe en markdown a propósito; un mensaje de chat es texto que a veces trae marcas.
+
+- **Es solo cómo se ve.** `messages` y el modelo reciben el texto tal cual, y Copiar y Editar también lo dan así. La API no cambia.
+- **El dialecto** (`apps/web/src/lib/markdown/creator-dialect.ts`) es un plugin de remark que va después de `remark-gfm`. Su regla: nada de lo que escribió desaparece, salvo las marcas que sí dieron formato.
+
+  | Escribe                                     | En una respuesta         | En su mensaje                                                 |
+  | ------------------------------------------- | ------------------------ | ------------------------------------------------------------- |
+  | Un salto de línea simple                    | se pierde                | se respeta                                                    |
+  | `*Oferta*` (WhatsApp)                       | cursiva                  | negritas                                                      |
+  | `10*20*30`, `@_mariana_`, `5~10 y 3~4`      | formato a media palabra  | tal cual                                                      |
+  | Un renglón seguido de `---`                 | título                   | el renglón y una línea                                        |
+  | `2026. Un gran año`                         | lista                    | tal cual: el número de una lista tiene hasta 3 cifras         |
+  | `1.`, `2.`, `5.`                            | 1, 2, 3                  | 1, 2, 5                                                       |
+  | Cuatro espacios al inicio                   | código                   | texto                                                         |
+  | `![foto](url)`                              | carga la imagen de fuera | un enlace                                                     |
+  | `+ info`, `>:(`, `>18 años`                 | lista o cita             | tal cual: `+` no es viñeta y una cita lleva espacio tras el > |
+  | `[precio]: $50`, `[^1]`, `&copy;`, `\_`     | desaparece o cambia      | tal cual                                                      |
+  | Un renglón normal pegado a una lista o cita | entra en ella            | sale de ella (de una tabla también)                           |
+
+- **Va dentro del parser, no como un retoque del texto antes de parsearlo.** Escaparle los símbolos al texto se equivoca dentro del código y de los enlaces, y mueve las posiciones, que hacen falta para pintar el formato mientras se escribe.
+- **Lo que llegó por otro canal va sin formato** (`metadata.channel` o `metadata.voice`). El bot guarda el texto de Telegram sin sus `entities`, así que ahí no hay marcas puestas a propósito.
+- **Los colores** de `.markdown` pasaron a variables (`--md-*`): la burbuja las cambia por los tokens de `--interactive-primary-fg`, y las tablas y los bloques de código conservan su propia superficie.
+- **Costo:** 1.5 kB gzip, porque el parser ya venía con `react-markdown`. Un mensaje de 500 caracteres tarda unos 2 ms, y va con `memo`: cada token de una respuesta repinta la conversación entera.
+- **Tope de anidación:** una lista o una cita no empieza más allá de la columna 80. Un renglón de miles de `- - - -` dejaba al parser sin pila, y el chat con ese mensaje ya no abría.
