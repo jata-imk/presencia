@@ -1,0 +1,392 @@
+import {
+  ChangeSet,
+  EditorSelection,
+  Text,
+  type EditorState,
+  type Line,
+  type TransactionSpec,
+} from "@codemirror/state";
+import type { Nodes, PhrasingContent } from "mdast";
+import { inline, isReadable } from "./creator-inline.js";
+import { insideOf, liveFormat } from "./live-format.js";
+
+// Lo que hacen los botones de la barra de formato, y Ctrl/⌘+B y Ctrl/⌘+I: poner o
+// quitar marcas en el texto. No guardan nada aparte: qué hay puesto se lee del
+// mensaje, con el mismo parser que lo pinta, así que un formato escrito a mano y uno
+// de la barra son lo mismo.
+
+type InlineFormat = "strong" | "emphasis";
+type ListFormat = "bullets" | "numbers";
+export type FormatCommand = InlineFormat | ListFormat | "link";
+
+/** La marca que se escribe. La cursiva va con «_»: «*así*» son negritas, como en WhatsApp. */
+const MARKS: Record<InlineFormat, string> = { strong: "**", emphasis: "_" };
+
+/** Los formatos que ya tiene todo lo seleccionado. `null`: no hay a qué darle formato. */
+export function activeFormats(state: EditorState): ReadonlySet<FormatCommand> | null {
+  const lines = selectedTexts(state);
+  if (lines.length === 0) return null;
+  const active = new Set<FormatCommand>();
+  for (const type of ["strong", "emphasis"] as const) {
+    if (lines.every((line) => hasFormat(line, type))) active.add(type);
+  }
+  const items = selectedLines(state).map(({ text }) => itemOf(text).kind);
+  for (const kind of ["bullets", "numbers"] as const) {
+    if (items.length > 0 && items.every((item) => item === kind)) active.add(kind);
+  }
+  if (lines.length === 1 && linkAround(lines[0]!)) active.add("link");
+  return active;
+}
+
+/** El cambio que pone o quita un formato. `null`: aquí no se puede. */
+export function toggleFormat(state: EditorState, command: FormatCommand): TransactionSpec | null {
+  const spec = specFor(state, command);
+  return spec && { ...spec, scrollIntoView: true, userEvent: "input.format" };
+}
+
+function specFor(state: EditorState, command: FormatCommand): TransactionSpec | null {
+  if (command === "link") return toggleLink(state);
+  if (command === "bullets" || command === "numbers") return toggleList(state, command);
+  return state.selection.main.empty ? toggleAtCursor(state, command) : toggleInline(state, command);
+}
+
+// ── Qué hay seleccionado ──
+
+interface Span {
+  from: number;
+  to: number;
+}
+
+/** Unas negritas, un enlace…: todo lo que abarca, y lo de adentro de sus marcas. */
+interface Format extends Span {
+  type: PhrasingContent["type"];
+  inside: Span;
+}
+
+/** Un pedazo de texto y los formatos que lo envuelven, del de afuera al de adentro. */
+interface Leaf extends Span {
+  within: Format[];
+}
+
+/** Lo seleccionado de un renglón, sin espacios en las orillas. */
+interface Selected extends Span {
+  text: string;
+  /** Dónde empieza el renglón en el mensaje. Lo demás se cuenta desde ahí. */
+  start: number;
+  leaves: Leaf[];
+  /** De `leaves`, las que toca la selección. */
+  selected: Leaf[];
+}
+
+function leavesOf(
+  text: string,
+  nodes = inline({ text, at: (index) => index }),
+  within: Format[] = [],
+): Leaf[] {
+  return nodes.flatMap((node) => {
+    const [from, to] = node.data!.at!;
+    if (node.type === "text") return [{ from, to, within }];
+    const [start, end] = insideOf(node, (a, b) => text.slice(a, b))!;
+    const inside = { from: start, to: end };
+    const around = [...within, { type: node.type, from, to, inside }];
+    return "children" in node
+      ? leavesOf(text, node.children, around)
+      : [{ ...inside, within: around }];
+  });
+}
+
+/** Lo que se lee, sin marcas. */
+const read = (text: string) =>
+  leavesOf(text)
+    .map(({ from, to }) => text.slice(from, to))
+    .join("");
+
+function selectIn(text: string, { from, to }: Span, start = 0): Selected | undefined {
+  const leaves = leavesOf(text);
+  const selected = leaves.filter((leaf) =>
+    isReadable(text.slice(Math.max(leaf.from, from), Math.min(leaf.to, to))),
+  );
+  const [first, last] = [selected[0], selected.at(-1)];
+  if (!first || !last) return;
+  const after = text.slice(Math.max(first.from, from)).trimStart();
+  const before = text.slice(0, Math.min(last.to, to)).trimEnd();
+  const span = { from: text.length - after.length, to: before.length };
+  return { ...span, text, start, leaves, selected };
+}
+
+/** Dónde está el texto de cada renglón, sin su viñeta ni otras marcas del inicio. */
+interface LineText extends Span {
+  /** En una tabla, cada celda va aparte. */
+  isCell: boolean;
+}
+
+function textsOf(state: EditorState): LineText[] {
+  const texts: LineText[] = [];
+  const visit = (node: Nodes) => {
+    if (!("children" in node)) return;
+    if (node.type !== "paragraph" && node.type !== "heading" && node.type !== "tableCell") {
+      for (const child of node.children) visit(child);
+      return;
+    }
+    for (const child of node.children) {
+      const at = child.data?.at;
+      // Sin lugar: el salto entre dos renglones.
+      if (!at) continue;
+      const last = texts.at(-1);
+      if (last?.to === at[0]) last.to = at[1];
+      else texts.push({ from: at[0], to: at[1], isCell: node.type === "tableCell" });
+    }
+  };
+  visit(state.field(liveFormat).tree);
+  return texts;
+}
+
+/** Lo seleccionado, renglón por renglón. Un código no lleva formato. */
+function selectedTexts(state: EditorState): Selected[] {
+  const { from, to } = state.selection.main;
+  return textsOf(state).flatMap((line) => {
+    if (line.to <= from || line.from >= to) return [];
+    const inLine = { from: from - line.from, to: to - line.from };
+    return selectIn(state.sliceDoc(line.from, line.to), inLine, line.from) ?? [];
+  });
+}
+
+const formatOf = (leaf: Leaf, type: Format["type"]) =>
+  leaf.within.find((format) => format.type === type);
+
+const hasFormat = ({ selected }: Selected, type: InlineFormat) =>
+  selected.every((leaf) => formatOf(leaf, type));
+
+// ── Negritas y cursivas ──
+
+/** Lo que va junto en una palabra: «@mariana», «#Merida», «$500», «20%». */
+const WORD = /[\p{L}\p{N}\p{M}\p{Sc}_@#%]/u;
+const NOT_SPACE = /\S/;
+
+function toggleInline(state: EditorState, type: InlineFormat): TransactionSpec | null {
+  const lines = selectedTexts(state);
+  const isOn = lines.every((line) => hasFormat(line, type));
+  const changes = lines.flatMap((line) =>
+    hasFormat(line, type) === isOn ? marksFor(line, type, isOn) : [],
+  );
+  return changes.length > 0 ? { changes } : null;
+}
+
+interface Change {
+  from: number;
+  to?: number;
+  insert?: string;
+}
+
+function marksFor(line: Selected, type: InlineFormat, isOn: boolean): Change[] {
+  // Las marcas van en la orilla de una palabra: «mari**posa**» no son negritas. Si con
+  // la palabra no alcanza («10*20*30»), hasta los espacios.
+  for (const part of [WORD, NOT_SPACE]) {
+    const changes = moveMarks(line, spanFor(line, part, isOn ? type : undefined), type, isOn);
+    // Se vuelve a leer: el botón hace lo que dice, y el texto es el mismo.
+    const set = ChangeSet.of(changes, line.text.length);
+    const text = set.apply(Text.of([line.text])).toString();
+    const after = selectIn(text, { from: set.mapPos(line.from, 1), to: set.mapPos(line.to, -1) });
+    if (
+      after?.selected.every((leaf) => !formatOf(leaf, type) === isOn) &&
+      read(text) === read(line.text)
+    ) {
+      return changes.map(({ from, to = from, insert }) => ({
+        from: line.start + from,
+        to: line.start + to,
+        insert,
+      }));
+    }
+  }
+  return [];
+}
+
+/** Adentro de un código o de una dirección no hay formato. */
+const isSolid = ({ type, from, inside }: Format) =>
+  type === "inlineCode" || (type === "link" && inside.from === from);
+
+/** El tramo que lleva la marca: completo hasta donde llega `part`, y sin partir otro formato. */
+function spanFor(line: Selected, part: RegExp, removed?: InlineFormat): Span {
+  const { text, selected } = line;
+  const [first, last] = [selected[0]!, selected.at(-1)!];
+  let { from, to } = line;
+  while (from > first.from && part.test(text[from - 1]!)) from--;
+  while (to < last.to && part.test(text[to]!)) to++;
+  /** El formato que quedaría a medias. Al quitar uno, el que lleva adentro. */
+  const cutIn = ({ within }: Leaf, other: Leaf) =>
+    removed
+      ? within[within.findIndex(({ type }) => type === removed) + 1]
+      : within.find((format) => isSolid(format) || !other.within.includes(format));
+  return { from: cutIn(first, last)?.from ?? from, to: cutIn(last, first)?.to ?? to };
+}
+
+function moveMarks(
+  { text, leaves }: Selected,
+  { from, to }: Span,
+  type: InlineFormat,
+  isOn: boolean,
+): Change[] {
+  const changes: Change[] = isOn ? [] : [{ from, insert: MARKS[type] }];
+  const touched = leaves.filter((leaf) => leaf.from < to && leaf.to > from);
+  for (const format of new Set(touched.flatMap(({ within }) => within))) {
+    const { inside } = format;
+    const written = text.slice(format.from, inside.from);
+    // La cursiva de «***así***» y la de «**una *dos***» van con «*» porque están junto a
+    // unas negritas. Al mover esas negritas pasa a «_», o se volvería negritas ella.
+    const mark = format.type === "emphasis" ? MARKS.emphasis : written;
+    let [open, close] = [mark, mark];
+    if (format.type === type) {
+      // Lo de los lados se queda con su formato: «**uno** dos **tres**».
+      const left = isOn ? text.slice(inside.from, from).trimEnd() : "";
+      const right = isOn ? text.slice(to, inside.to).trimStart() : "";
+      if (isReadable(left)) changes.push({ from: inside.from + left.length, insert: mark });
+      else open = "";
+      if (isReadable(right)) changes.push({ from: inside.to - right.length, insert: mark });
+      else close = "";
+    } else if (written !== "*" || format.type !== "emphasis") {
+      continue;
+    }
+    changes.push({ from: format.from, to: inside.from, insert: open });
+    changes.push({ from: inside.to, to: format.to, insert: close });
+  }
+  if (!isOn) changes.push({ from: to, insert: MARKS[type] });
+  return changes;
+}
+
+/** Desde el teclado, con el cursor y sin selección. */
+function toggleAtCursor(state: EditorState, type: InlineFormat): TransactionSpec | null {
+  const { head } = state.selection.main;
+  const mark = MARKS[type];
+  const [before, after] = [head - mark.length, head + mark.length];
+  // Dos veces seguidas: quita lo que acaba de poner.
+  if (state.sliceDoc(before, head) === mark && state.sliceDoc(head, after) === mark) {
+    return { changes: { from: before, to: after } };
+  }
+  const line = textsOf(state).find(({ from, to }) => from <= head && head <= to);
+  if (line) {
+    const text = state.sliceDoc(line.from, line.to);
+    const at = head - line.from;
+    // Al final de unas negritas sale de ellas: Ctrl+B, «hola», Ctrl+B, « mundo».
+    const closing = leavesOf(text)
+      .map((leaf) => formatOf(leaf, type))
+      .find((format) => format?.inside.to === at);
+    if (closing) return { selection: { anchor: line.from + closing.to } };
+    // A media palabra, es para la palabra.
+    if (WORD.test(text[at - 1] ?? "") && WORD.test(text[at] ?? "")) {
+      const selection = EditorSelection.range(head, head + 1);
+      return toggleInline(state.update({ selection }).state, type);
+    }
+  }
+  return { changes: { from: head, insert: mark + mark }, selection: { anchor: after } };
+}
+
+// ── Enlaces ──
+
+/** El enlace con su propio texto que abarca la selección: «[menú](https://…)». */
+function linkAround({ selected }: Selected): Format | undefined {
+  const link = formatOf(selected[0]!, "link");
+  const isAround = selected.every(({ within }) => link && within.includes(link));
+  return link && isAround && !isSolid(link) ? link : undefined;
+}
+
+function toggleLink(state: EditorState): TransactionSpec | null {
+  const [line, ...others] = selectedTexts(state);
+  if (!line || others.length > 0) return null;
+  const { start, text } = line;
+  const link = linkAround(line);
+  if (link) {
+    return {
+      changes: [
+        { from: start + link.from, to: start + link.inside.from },
+        { from: start + link.inside.to, to: start + link.to },
+      ],
+    };
+  }
+  const { from, to } = spanFor(line, WORD);
+  const label = text.slice(from, to);
+  const wrap = (open: string, close: string, cursor: number): TransactionSpec => ({
+    changes: [
+      { from: start + from, insert: open },
+      { from: start + to, insert: close },
+    ],
+    selection: { anchor: start + from + cursor },
+  });
+  // A una dirección le falta su texto; a un texto, a dónde lleva. Ahí va el cursor.
+  const isAddress = line.selected.some(
+    ({ within }) => within.at(-1)?.type === "link" && within.at(-1)?.from === from,
+  );
+  if (isAddress && line.selected.length === 1) return wrap("[](", ")", 1);
+  // Con otro enlace adentro, o un corchete sin cerrar, no hay enlace.
+  if (read(`[${label}](https://ejemplo.mx)`) !== read(label)) return null;
+  return wrap("[", "]()", label.length + "[](".length);
+}
+
+// ── Listas ──
+
+/** Citas y sangría; luego viñeta o número, y casilla. */
+const ITEM = /^((?:\s*>(?=[\s>]))*\s*)(?:([-*]|(?:0|[1-9]\d{0,2})[.)])\s+(\[[ xX]\]\s+)?)?/;
+
+function itemOf(text: string) {
+  const [all, before = "", mark, box = ""] = ITEM.exec(text)!;
+  const number = Number.parseInt(mark ?? "", 10);
+  const kind: ListFormat = Number.isNaN(number) ? "bullets" : "numbers";
+  return {
+    kind: mark ? kind : undefined,
+    number,
+    /** Dónde empieza la viñeta, la casilla y el texto. */
+    indent: before.length,
+    box: all.length - box.length,
+    text: all.length,
+  };
+}
+
+/** Los renglones con texto de la selección, sin los de un código ni los de una tabla. */
+function selectedLines(state: EditorState): Line[] {
+  const { from, to, empty } = state.selection.main;
+  const [first, last] = [state.doc.lineAt(from), state.doc.lineAt(to)];
+  // El último no cuenta si la selección termina justo donde empieza.
+  const end = !empty && last.from === to ? to - 1 : last.to;
+  const lines = new Map<number, Line>();
+  for (const text of textsOf(state)) {
+    if (text.isCell || text.from < first.from || text.from > end) continue;
+    const line = state.doc.lineAt(text.from);
+    lines.set(line.number, line);
+  }
+  return [...lines.values()];
+}
+
+function toggleList(state: EditorState, kind: ListFormat): TransactionSpec | null {
+  const lines = selectedLines(state);
+  if (lines.length === 0) return null;
+  const isOn = lines.every(({ text }) => itemOf(text).kind === kind);
+  const numbers = kind === "numbers" && !isOn ? numbersFor(state, lines) : undefined;
+  return {
+    changes: lines.map(({ from, number, text }) => {
+      const item = itemOf(text);
+      if (isOn) return { from: from + item.indent, to: from + item.text };
+      const mark = numbers ? `${String(numbers.get(number))}. ` : "- ";
+      return { from: from + item.indent, to: from + item.box, insert: mark };
+    }),
+  };
+}
+
+/** El número de cada renglón: sigue la lista de arriba, y cada sangría lleva su cuenta. */
+function numbersFor(state: EditorState, lines: Line[]): Map<number, number> {
+  const numbers = new Map(lines.map(({ number }) => [number, 1]));
+  const counts = new Map<number, number>();
+  for (let n = 1; n <= lines.at(-1)!.number; n++) {
+    const { text } = state.doc.line(n);
+    if (!text.trim()) continue;
+    const { indent, kind, number } = itemOf(text);
+    for (const other of counts.keys()) if (other > indent) counts.delete(other);
+    if (numbers.has(n)) {
+      counts.set(indent, (counts.get(indent) ?? 0) + 1);
+      numbers.set(n, counts.get(indent)!);
+    } else if (kind === "numbers") {
+      counts.set(indent, number);
+    } else {
+      counts.delete(indent);
+    }
+  }
+  return numbers;
+}

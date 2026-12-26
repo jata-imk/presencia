@@ -391,6 +391,7 @@ describe("lo que se queda como se escribió", () => {
     "[](https://ejemplo.mx)",
     "[precio](pendiente) y [llama](tel:999)",
     "[clic](javascript:alert(1))",
+    "[el\nmenú](https://ejemplo.mx)",
   ])("%j", (text) => {
     expect(read(text)).toBe(text.trimEnd());
   });
