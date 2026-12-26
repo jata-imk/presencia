@@ -275,6 +275,12 @@ describe("las tablas", () => {
     expect(html(`${TABLE}\n| 3 | 4 | cinco |`)).toContain("<td>cinco</td>");
   });
 
+  it("alineadas como dice el renglón de guiones", () => {
+    expect(html("a | b\n:-:|--:\n1 | 2")).toContain(
+      '<td style="text-align:center">1</td><td style="text-align:right">2</td>',
+    );
+  });
+
   it("una fila puede empezar como otra cosa", () => {
     expect(html("a | b\n---|---\n#Merida | 5\n1. Café | $35\n- uno | dos | tres")).toContain(
       `<td>#Merida</td><td>5</td></tr><tr><td>1. Café</td><td>$35</td></tr></tbody></table><ul>${li("uno | dos | tres")}</ul>`,
@@ -376,6 +382,7 @@ describe("un texto absurdo no tumba el chat", () => {
     ["asteriscos", "*".repeat(10_000), "*".repeat(10_000)],
     ["código sin cierre", "```js\n".repeat(8000), ""],
     ["una fila de miles de celdas", `|a|\n|-|\n${"|".repeat(20_000)}\n${"|\n".repeat(10_000)}`, ""],
+    ["miles de tablas y una fila enorme", "|a|\n|-|\n".repeat(3000) + "|".repeat(20_000), ""],
   ])("%s", (_name, before, after) => {
     expect(read(`${before}fin${after}`)).toContain("fin");
   });

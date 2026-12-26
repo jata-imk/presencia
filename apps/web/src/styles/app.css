@@ -214,7 +214,6 @@
   padding: 0.45em 0.8em;
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--border-default);
   /* Sin `anywhere` aquí: con él la tabla se encogería letra por letra en
      vez de desplazarse dentro de su caja. */
   min-width: 9em;
@@ -226,7 +225,11 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.markdown-table tr:last-child td {
+/* En la fila y no en sus celdas, que pueden faltar. */
+.markdown-table tr {
+  border-bottom: 1px solid var(--border-default);
+}
+.markdown-table tbody tr:last-child {
   border-bottom: none;
 }
 
@@ -247,7 +250,9 @@
 .markdown-on-primary :where(p, h1, h2, h3, h4, h5, h6, td) {
   white-space: pre-wrap;
 }
+/* La burbuja mide lo que su texto: en «---» solo, la línea medía cero. */
 .markdown-on-primary hr {
+  min-width: 4rem;
   border-color: var(--interactive-primary-divider);
 }
 /* La casilla del navegador, deshabilitada, se rellena de gris: sin marcar pesaba

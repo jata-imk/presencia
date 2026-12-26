@@ -19,11 +19,11 @@ import { inline } from "./creator-inline.js";
 // Lo que sale es un árbol mdast, el mismo que arma remark: de ahí en adelante
 // lo pinta react-markdown, igual que a una respuesta.
 
-// Topes, para que un texto absurdo no tumbe el chat. Pasados estos, es texto.
-/** Listas y citas, una dentro de otra: «- - - - -», «> > > >». */
+/**
+ * Listas y citas, una dentro de otra. Pasadas estas, es texto: un renglón de miles
+ * de «- - - -» dejaba a la página sin pila.
+ */
 const MAX_DEPTH = 10;
-/** Celdas de una tabla. Una fila de miles agrega miles a cada una de las demás. */
-const MAX_CELLS = 20_000;
 
 export function parseCreatorMarkdown(message: string): Root {
   return { type: "root", children: blocks(message.split(/\r\n?|\n/), 0) };
@@ -220,16 +220,19 @@ function table(lines: string[], i: number): Found | undefined {
     if (row.length !== header.length && bulletAt(lines[next])) break;
     rows.push(row);
   }
-  // Una fila con celdas de más las conserva.
-  const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
-  if (width * rows.length > MAX_CELLS) return;
+  // La alineación va en cada celda: con `align` en la tabla, cada fila se corta o
+  // se rellena al ancho del encabezado, y perdía las celdas de más.
+  const align = columns.map(alignOf);
   return {
     node: {
       type: "table",
-      align: Array.from({ length: width }, (_, column) => alignOf(columns[column] ?? "")),
       children: rows.map((row) => ({
         type: "tableRow",
-        children: row.map((cell) => ({ type: "tableCell", children: inline(cell) })),
+        children: row.map((cell, column) => ({
+          type: "tableCell",
+          children: inline(cell),
+          ...(align[column] && { data: { hProperties: { align: align[column] } } }),
+        })),
       })),
     },
     next,
