@@ -58,10 +58,9 @@ function patternOf(message: string): RegExp {
       case "thematicBreak":
         return `${SP}([-*_])(?:${SP}[-*_]){2,}${SP}`;
       case "code": {
-        const lines = node.value.split("\n").map((line) => `${SP}${literal(line)}\n`);
-        const code = node.value ? lines.join("") : `(?:${SP}\n)?`;
-        const inside = `${SP}${literal(node.lang ?? "")}${SP}\n${code}${SP}`;
-        return `${SP}${between("`{3,}|~{3,}", inside)}[\`~]*${SP}`;
+        const lines = node.value.split("\n").map((line) => SP + literal(line));
+        const lang = node.lang ? `${SP}${literal(node.lang)}${SP}\n` : "";
+        return `${SP}${between("`{3,}", `${lang}\\s*${lines.join("\n")}\\s*`)}\`*${SP}`;
       }
       case "blockquote": {
         const start = `${SP}>${SP}`;
@@ -113,6 +112,7 @@ const LINES = [
   ..."- |* |+ |1. |2. |7) |01. |2026. |> |>|>> |# |### |#|- [ ] |- [x] |- # |> - |-|1.".split("|"),
   ..."---|***|```|```js|~~~".split("|").map((line) => `${line}\n`),
   ...["  ", "    ", "\t", "  - ", "    - ", "   1. ", "  ```\n", "```\n```\n", "", "\n", "\n\n"],
+  ...["```hola ", "```a", "```a\nb```"],
   "| a | b |\n|---|---|\n| 1 | 2 |",
   "|",
   "|-|\n",

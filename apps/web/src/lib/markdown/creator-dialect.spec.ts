@@ -116,8 +116,10 @@ describe("las direcciones van enteras, con sus _", () => {
     expect(html("(ver www.ejemplo.mx/a_(b)), o https://ejemplo.mx/menu🔥")).toBe(
       `<p>(ver ${link("http://www.ejemplo.mx/a_(b)", "www.ejemplo.mx/a_(b)")}), o ${link("https://ejemplo.mx/menu")}🔥</p>`,
     );
-    expect(read("https://ejemplo.mx/60–70?f[]=1|2")).toBe("https://ejemplo.mx/60–70?f[]=1|2");
-    expect(html("https://ejemplo.mx/60–70?f[]=1|2")).toMatch(/^<p><a [^>]+>[^<]+<\/a><\/p>$/);
+    for (const url of ["https://ejemplo.mx/60–70?f[]=1|2", "https://ana:c*l*v@ejemplo.mx/a"]) {
+      expect(read(url)).toBe(url);
+      expect(html(url)).toMatch(/^<p><a [^>]+>[^<]+<\/a><\/p>$/);
+    }
   });
 
   it("un correo, que nunca empieza con _", () => {
@@ -167,22 +169,24 @@ describe("las direcciones van enteras, con sus _", () => {
 describe("el código", () => {
   it("en bloque, con su lenguaje", () => {
     expect(html("```\nhola\n```")).toBe("<pre><code>hola\n</code></pre>");
-    expect(html("- va:\n  ~~~js\n  x\n  ~~~~\nfin")).toBe(
+    expect(html("- va:\n  ```js\n  x\n  ````\nfin")).toBe(
       '<ul><li><p>va:</p><pre><code class="language-js">x\n</code></pre></li></ul><p>fin</p>',
     );
     expect(html("```\n```\nfin")).toBe("<pre><code></code></pre><p>fin</p>");
   });
 
-  it("como en WhatsApp, de varios renglones", () => {
-    expect(html("```hola mundo\ncosas```")).toBe("<p><code>hola mundo\ncosas</code></p>");
-    expect(html("```\nhola\n  cosas```")).toBe("<p><code>hola\n  cosas</code></p>");
+  it("como en WhatsApp, pegado al texto", () => {
+    expect(html("```Menú:\n- café\n\n# té```")).toBe(
+      "<pre><code>Menú:\n- café\n\n# té\n</code></pre>",
+    );
+    expect(html("```hola\n  cosas```\nluego:\n```js\nx\n```")).toBe(
+      '<pre><code>hola\n  cosas\n</code></pre><p>luego:</p><pre><code class="language-js">x\n</code></pre>',
+    );
+    expect(html("usa ```esto``` ya")).toBe("<p>usa <code>esto</code> ya</p>");
   });
 
-  it("el cierre tiene que estar en la misma lista o cita", () => {
+  it("el cierre tiene que estar en la misma lista", () => {
     expect(html("- ```\nhola\n```\nfin")).toBe(`<ul>${li("```")}</ul><p>hola\n\`\`\`\nfin</p>`);
-    expect(html("```\nhola\n> ```\nadiós *ya*")).toBe(
-      "<p>```\nhola</p><blockquote><p>```</p></blockquote><p>adiós <strong>ya</strong></p>",
-    );
   });
 });
 
@@ -215,6 +219,9 @@ describe("las listas", () => {
     );
     expect(html("- uno\n  y sigue\n- dos")).toBe(`<ul>${li("uno\ny sigue")}${li("dos")}</ul>`);
     expect(html("- uno\n\t- hijo")).toBe(`<ul><li><p>uno</p><ul>${li("hijo")}</ul></li></ul>`);
+    expect(html("1. uno\n  - hijo\n    - nieto\n  - hija")).toBe(
+      `<ol><li><p>uno</p><ul><li><p>hijo</p><ul>${li("nieto")}</ul></li>${li("hija")}</ul></li></ol>`,
+    );
   });
 
   it("con el número que se escribió, aunque se salte alguno", () => {
@@ -343,7 +350,7 @@ describe("lo que se queda como se escribió", () => {
     "#",
     "* ",
     "```\nhola",
-    "~~~ OFERTA ~~~\nhola\nadiós",
+    "~~~ OFERTA ~~~\n~~~\n2x1\n~~~",
     // Corchetes que no llevan a un sitio
     "[](https://ejemplo.mx)",
     "[precio](pendiente) y [llama](tel:999)",

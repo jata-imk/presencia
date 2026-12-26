@@ -222,23 +222,17 @@ function format(run: string, children: PhrasingContent[]): PhrasingContent {
   return bold;
 }
 
-/** `código`: entre dos tandas iguales de acentos graves. */
+/** `código`: entre dos tandas iguales de acentos graves, en el mismo renglón. */
 function codeSpan(text: string, at: number): { node?: InlineCode; to: number } {
-  const ticks = /`+/g;
+  const ticks = /`+|\n/g;
   ticks.lastIndex = at;
   const size = ticks.exec(text)![0].length;
-  for (let run = ticks.exec(text); run; run = ticks.exec(text)) {
+  for (let run = ticks.exec(text); run && run[0] !== "\n"; run = ticks.exec(text)) {
     if (run[0].length !== size) continue;
     let value = text.slice(at + size, run.index);
-    // Con menos de tres, cierra en su mismo renglón, como las demás marcas.
-    if (!value.trim() || (size < 3 && value.includes("\n"))) break;
+    if (!value.trim()) break;
     if (value.startsWith(" ") && value.endsWith(" ")) value = value.slice(1, -1);
-    const node: InlineCode = { type: "inlineCode", value };
-    // «```hola / cosas```», como en WhatsApp: conserva sus renglones.
-    if (value.includes("\n")) {
-      node.data = { hChildren: [{ type: "text", value: value.replace(/^\n|\n$/g, "") }] };
-    }
-    return { node, to: ticks.lastIndex };
+    return { node: { type: "inlineCode", value }, to: ticks.lastIndex };
   }
   return { to: at + size };
 }

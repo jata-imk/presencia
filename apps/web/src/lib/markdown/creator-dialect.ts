@@ -51,13 +51,17 @@ function blocks(lines: string[], depth: number): BlockContent[] {
     paragraph = [];
   };
 
-  // Los renglones que pueden cerrar un bloque de código. Se buscan una vez: con
-  // miles de «```js» sin cierre, cada uno recorría el mensaje entero.
-  const fences = lines.flatMap((line, i) => (/^\s*(?:`{3,}|~{3,})\s*$/.test(line) ? [i] : []));
+  // Los renglones que cierran un bloque de código: los que terminan en ```. Se
+  // buscan una vez: con miles de «```js» sin cierre, cada uno recorría el mensaje.
+  const closings = lines.flatMap((line, at) => {
+    const ticks = line.match(/`{3,}/g) ?? [];
+    if (ticks.length !== 1 || !line.trimEnd().endsWith("```")) return [];
+    return [{ at, size: ticks[0].length }];
+  });
 
   for (let i = 0; i < lines.length;) {
     const line = lines[i]!.trimEnd();
-    const block = line ? (codeBlock(lines, i, fences) ?? blockAt(lines, i, depth)) : undefined;
+    const block = line ? (codeBlock(lines, i, closings) ?? blockAt(lines, i, depth)) : undefined;
     if (block) {
       endParagraph();
       found.push(block.node);
@@ -83,18 +87,28 @@ function blockAt(lines: string[], i: number, depth: number): Found | undefined {
 }
 
 /**
- * Tres acentos graves (o ~~~), solos o con un lenguaje de los que sabe nombrar
- * CodeBlock, y con su cierre. Sin él son texto: «~~~ OFERTA ~~~».
+ * De ``` al inicio de un renglón a ``` al final de otro: solos o con su lenguaje,
+ * como en markdown, o pegados al texto, como en WhatsApp («```hola / cosas```»).
+ * Sin cierre es texto, y en un solo renglón, código en línea.
  */
-function codeBlock(lines: string[], i: number, fences: number[]): Found | undefined {
-  const [, fence, lang] = /^(`{3,}|~{3,})\s*([\w+#.-]*)$/.exec(lines[i]!.trim()) ?? [];
-  if (!fence) return;
-  // Cierran los mismos signos, o más.
-  const end = fences.find((at) => at > i && lines[at]!.trim().startsWith(fence));
+function codeBlock(
+  lines: string[],
+  i: number,
+  closings: { at: number; size: number }[],
+): Found | undefined {
+  const [, ticks, first = ""] = /^(`{3,})(.*)$/s.exec(lines[i]!.trimStart()) ?? [];
+  if (!ticks || first.includes("```")) return;
+  const end = closings.find(({ at, size }) => at > i && size >= ticks.length)?.at;
   if (end === undefined) return;
+
   const indent = indentOf(lines[i]!);
   const code = lines.slice(i + 1, end).map((line) => dedent(line, indent));
-  return { node: { type: "code", lang: lang || null, value: code.join("\n") }, next: end + 1 };
+  const last = lines[end]!.trimEnd().slice(0, -ticks.length).replace(/`+$/, "");
+  // El lenguaje es una palabra de las que sabe nombrar CodeBlock.
+  const lang = !last.trim() && /^[\w+#.-]+$/.test(first.trim()) ? first.trim() : null;
+  if (first.trim() && !lang) code.unshift(first);
+  if (last.trim()) code.push(dedent(last, indent));
+  return { node: { type: "code", lang, value: code.join("\n") }, next: end + 1 };
 }
 
 /** «# Título»: con espacio, porque «#Merida» es un hashtag. */
@@ -131,7 +145,7 @@ interface Bullet {
   number: number | null;
   text: string;
   indent: number;
-  /** La columna donde empieza su texto: la sangría que se quita a lo de adentro. */
+  /** La columna donde empieza su texto. */
   content: number;
 }
 
@@ -173,9 +187,13 @@ function list(lines: string[], i: number, depth: number): Found | undefined {
     // sale de la lista: «- uno / - dos / Hazlos cortos».
     const inner = [bullet.text];
     let after = skipBlank(lines, ++next);
+    // A todos se les quita la misma sangría, para que nadie cambie de nivel: en
+    // «1. A / ␣␣- b / ␣␣␣␣- c», dos columnas y no las tres de «1. ».
+    let sameIndent: number | undefined;
     while (after < lines.length && indentOf(lines[after]!) >= bullet.indent + 2) {
+      sameIndent ??= Math.min(bullet.content, indentOf(lines[after]!));
       for (; next < after; next++) inner.push("");
-      inner.push(dedent(lines[next++]!, bullet.content));
+      inner.push(dedent(lines[next++]!, sameIndent));
       after = skipBlank(lines, next);
     }
     const item = listItem(inner, depth);

@@ -23,8 +23,9 @@ export function addressFrom(text: string, from: number): Address | undefined {
 
 function siteAt(text: string, from: number): Address | undefined {
   if (isLetter(text[from - 1])) return;
+  // El dominio, y antes su «usuario:clave@», si lo trae.
   const domain =
-    /(?:https?:\/\/|www\.(?=[^\s.]+\.))[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}._-]*[\p{L}\p{N}\p{M}])?(?::\d+)?/iuy;
+    /(?:https?:\/\/(?:[\p{L}\p{N}._~%+-]+(?::[^\s/?#@]*)?@)?|www\.(?=[^\s.]+\.))[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}._-]*[\p{L}\p{N}\p{M}])?(?::\d+)?/iuy;
   domain.lastIndex = from;
   if (!domain.test(text)) return;
 
