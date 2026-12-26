@@ -29,7 +29,8 @@ export function activeFormats(state: EditorState): ReadonlySet<FormatCommand | "
   if (lines.length === 0) return null;
   const active = new Set<FormatCommand | "link">();
   for (const type of ["strong", "emphasis"] as const) {
-    if (lines.every((line) => hasFormat(line, type))) active.add(type);
+    const has = lines.some((line) => hasFormat(line, type));
+    if (has && missingMarks(lines, type).length === 0) active.add(type);
   }
   const items = selectedItems(state);
   for (const kind of ["bullets", "numbers"] as const) {
@@ -168,12 +169,16 @@ const hasFormat = ({ selected }: Selected, type: InlineFormat) =>
 const WORD = /[\p{L}\p{N}\p{M}\p{Sc}_@#%]/u;
 const NOT_SPACE = /\S/;
 
+/** Lo que falta para que todo lo tenga. A un renglón que no puede llevarlo no le falta nada. */
+const missingMarks = (lines: Selected[], type: InlineFormat) =>
+  lines.flatMap((line) => (hasFormat(line, type) ? [] : marksFor(line, type, false)));
+
 function toggleInline(state: EditorState, type: InlineFormat): TransactionSpec | null {
   const lines = selectedTexts(state);
-  const isOn = lines.every((line) => hasFormat(line, type));
-  const changes = lines.flatMap((line) =>
-    hasFormat(line, type) === isOn ? marksFor(line, type, isOn) : [],
-  );
+  let changes = missingMarks(lines, type);
+  if (changes.length === 0) {
+    changes = lines.flatMap((line) => (hasFormat(line, type) ? marksFor(line, type, true) : []));
+  }
   return changes.length > 0 ? { changes } : null;
 }
 

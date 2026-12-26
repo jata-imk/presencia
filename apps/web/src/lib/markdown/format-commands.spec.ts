@@ -98,6 +98,16 @@ describe("negritas y cursivas", () => {
     expect(press("‹**uno**\ndos›", "strong")).toBe("‹**uno**\n**dos›**");
   });
 
+  it("un renglón que no los puede llevar no cuenta", () => {
+    // El «_» del final es del usuario: junto a otro ya no se sabría cuál cierra.
+    const alone = "instagram.com/mariana_";
+    expect(press(`‹${alone}›`, "emphasis")).toBeNull();
+    expect(activeIn(`‹${alone}›`)).toEqual([]);
+    expect(press(`‹Promo de hoy\n${alone}›`, "emphasis")).toBe(`_‹Promo de hoy_\n${alone}›`);
+    expect(activeIn(`‹_Promo de hoy_\n${alone}›`)).toEqual(["emphasis"]);
+    expect(press(`‹_Promo de hoy_\n${alone}›`, "emphasis")).toBe(`‹Promo de hoy\n${alone}›`);
+  });
+
   it("en una tabla, celda por celda", () => {
     expect(press("‹a | b \\| c›\n--|--", "strong")).toBe("**‹a** | **b \\| c›**\n--|--");
   });

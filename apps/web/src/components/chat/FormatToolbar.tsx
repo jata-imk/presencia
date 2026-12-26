@@ -71,10 +71,9 @@ export function FormatToolbar({
   const buttons = useRef(new Map<Command, HTMLButtonElement>());
   /** El último que se recorrió: ahí regresa Tab. */
   const [last, setLast] = useState<Command>("strong");
-  const tabStop = enabled.includes(last) ? last : enabled[0];
 
   // Un código o puros signos: no hay nada que ofrecer.
-  if (!active || !tabStop) return null;
+  if (!active || enabled.length === 0) return null;
 
   function handleKeyDown(e: KeyboardEvent) {
     if (e.key === "Tab") {
@@ -90,7 +89,7 @@ export function FormatToolbar({
       onClose();
       return;
     }
-    const next = tabForKey(enabled, last, e.nativeEvent);
+    const next = tabForKey(COMMANDS, last, e.nativeEvent);
     if (!next) return;
     e.preventDefault();
     buttons.current.get(next)?.focus();
@@ -135,11 +134,12 @@ export function FormatToolbar({
                   type="button"
                   aria-label={label}
                   aria-pressed={active.has(command)}
-                  disabled={!enabled.includes(command)}
-                  tabIndex={command === tabStop ? 0 : -1}
+                  // Con `disabled`, uno que se apaga al usarlo soltaría el foco.
+                  aria-disabled={!enabled.includes(command)}
+                  tabIndex={command === last ? 0 : -1}
                   onFocus={() => setLast(command)}
                   onClick={() => apply(command)}
-                  className="flex size-8 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-secondary-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-secondary-hover aria-pressed:text-fg"
+                  className="flex size-8 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-secondary-hover hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-pressed:bg-secondary-hover aria-pressed:text-fg"
                 >
                   <Icon size={15} strokeWidth={2} aria-hidden />
                 </button>
