@@ -45,19 +45,21 @@ export function SelectionBar({ chatId }: { chatId: string }) {
   // La selección es de este chat: al salir de él se olvida.
   useEffect(() => () => clear(), [chatId, clear]);
 
-  // Esc deshace la selección antes que cerrar el panel: se escucha en captura
-  // y se marca como atendida (el panel ignora las que ya lo están).
+  // Esc deshace la selección antes que cerrar el panel. Se escucha en <html>:
+  // después de lo que tiene el foco, por si la tecla era suya (la barra de
+  // formato, cancelar una edición), y antes que el panel y el drawer, que
+  // escuchan en `document` y `window` e ignoran la que ya está atendida.
   useEffect(() => {
     if (ids.length === 0) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape" || document.querySelector('[role="dialog"][aria-modal="true"]')) {
-        return;
-      }
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       e.preventDefault();
       clear();
     }
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    const root = document.documentElement;
+    root.addEventListener("keydown", onKey);
+    return () => root.removeEventListener("keydown", onKey);
   }, [ids.length, clear]);
 
   if (ids.length === 0) return null;

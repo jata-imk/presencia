@@ -70,3 +70,21 @@ Dos límites, a propósito:
 
 - **Un tooltip nunca es la única fuente de una etiqueta.** En táctil no hay hover y el globito no existe: donde el `title` era lo único que nombraba un control (los iconos del sidebar colapsado), el `aria-label` se queda puesto.
 - **`Menu.Item` conserva el `title` nativo.** El item ya usa su ref para registrarse en el `listRef` de `use-menu` —de ahí salen las flechas— y envolverlo le robaría ese anclaje. Además un globito dentro de un menú ya abierto y flotando sobre el contenido no aporta nada.
+
+## Addendum (2026-12-26, caja con formato) — la quinta primitiva: lo que sale sobre un texto
+
+`lib/floating/use-text-floating.ts`, con dos pieles en `components/chat/`: `FormatToolbar.tsx`, la barra de formato que sale sobre lo que se selecciona en la caja del chat, y `LinkCard.tsx`, la tarjeta de un enlace (ADR-032). No encajan en ninguna de las que hay:
+
+- **No son `Menu`.** No cuelgan de un botón y salen sin quedarse con el foco: se sigue escribiendo con ellas a la vista.
+- **No son `Tooltip`.** Se les da clic y se recorren con el teclado.
+- **Su ancla no es un elemento**, es un tramo de texto que cambia de lugar con cada tecla. Por eso se miden con `getBoundingClientRect` sobre ese tramo, y llevan un `contextElement`, que es de donde `autoUpdate` sabe qué scroll escuchar.
+
+El hook solo las posiciona. Cuándo salen y cuándo se van lo decide la caja, porque se reparten el foco. Pasar de la caja a la barra, o al revés, no es salir. De la tarjeta a la caja sí: con el foco adentro es un formulario, y salir de él lo cierra.
+
+Cinco trampas que se cuelan sin error en la consola:
+
+- **`FloatingPortal` va con `preserveTabOrder={false}`.** Con el default, salir de un portal les pone `tabindex="-1"` a sus botones, y el siguiente Tab desde la caja ya no entra.
+- **Las teclas se oyen en captura.** El `Tooltip` del botón enfocado se queda con el primer Esc para cerrar su globito.
+- **Quien usa un Esc lo marca con `preventDefault`, y quien lo escucha en `document` o `window` lo respeta.** El panel de publicación ya lo hacía; el drawer de programar no, y el Esc que quitaba la barra cerraba también el drawer, con el horario ya elegido. La barra de publicaciones seleccionadas lo oía en captura, antes que todos, y soltaba la selección sin quitar la barra de formato: ahora escucha en `<html>`, después de lo que tiene el foco y antes que el panel.
+- **El foco se le da en un efecto, no con `autoFocus`.** Con `autoFocus`, la caja pierde el foco antes de que exista el `ref` de la tarjeta, no sabe que se fue a ella y la cierra.
+- **Un portal también sube sus eventos por React.** Sirve para que un solo oído en la caja siga al mouse hasta la tarjeta, pero una imagen pegada en sus campos llegaba al compositor, que la adjuntaba al mensaje. Lo que no es para nadie más se corta en la tarjeta.

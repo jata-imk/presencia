@@ -11,6 +11,7 @@ import { useFileDrop } from "../lib/attachments/use-file-drop.js";
 import { PublicationPanel } from "../components/panel/PublicationPanel.js";
 import { SelectionBar } from "../components/chat/SelectionBar.js";
 import { AssistantMessage } from "../components/chat/AssistantMessage.js";
+import type { MessageInputHandle } from "../components/chat/MessageInput.js";
 import { MessageUser } from "../components/chat/MessageUser.js";
 import { TurnStatusCard } from "../components/chat/TurnStatusCard.js";
 import { TypingDots } from "../components/chat/TypingDots.js";
@@ -163,18 +164,13 @@ function ChatView({
   // de la zona de 80 px y cada token te regresaba al final).
   const lastTop = useRef(0);
   const [atBottom, setAtBottom] = useState(true);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<MessageInputHandle>(null);
 
   // "Adaptar a otra red" del panel (F10.5): precarga el composer y le da el
   // foco — adaptar es pedirle otra card al chat (flujo 1), no un endpoint.
   function prefillComposer(text: string) {
     setInput(text);
-    requestAnimationFrame(() => {
-      const box = composerRef.current;
-      if (!box) return;
-      box.focus();
-      box.setSelectionRange(text.length, text.length);
-    });
+    requestAnimationFrame(() => composerRef.current?.focusAtEnd());
   }
 
   // routes/chats.tsx crea el chat y navega acá con el prompt de la

@@ -1,8 +1,12 @@
 import { MAX_MESSAGE_CHARS } from "@presencia/shared";
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { useArgs } from "storybook/preview-api";
 import { fn, userEvent, within } from "storybook/test";
-import { PEDIDO } from "../../stories/fixtures/chat.js";
+import {
+  PEDIDO,
+  PEDIDO_CON_FORMATO,
+  PEDIDO_CORTO_CON_FORMATO,
+} from "../../stories/fixtures/chat.js";
 import {
   CAPTURA,
   DIEZ,
@@ -57,6 +61,114 @@ type Story = StoryObj<typeof meta>;
 export const Vacio: Story = { name: "Vacío" };
 
 export const ConTexto: Story = { args: { value: PEDIDO } };
+
+/** El formato se ve mientras se escribe, con sus símbolos en gris (ADR-032). */
+export const ConFormato: Story = {
+  name: "Con formato",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+};
+
+/** Selecciona unas negritas de la caja: ahí sale la barra. */
+async function selectBold(canvasElement: HTMLElement, text: string) {
+  // Son un elemento aparte cuando ya cargó la caja con formato.
+  const [bold] = await within(canvasElement).findAllByText(text, {}, { timeout: 5000 });
+  bold?.closest<HTMLElement>("[role=textbox]")?.focus();
+  if (bold) getSelection()?.selectAllChildren(bold);
+}
+
+/**
+ * Sale al seleccionar texto; aquí, unas negritas. Va en un portal: igual que el
+ * menú ＋, en "Lado a lado" sale solo en claro.
+ */
+export const BarraDeFormato: Story = {
+  name: "Con formato · barra al seleccionar",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  play: ({ canvasElement }) => selectBold(canvasElement, "carrusel"),
+};
+
+/** En la app la caja está hasta abajo, y lo que flota cabe arriba. */
+const withRoomAbove: Decorator = (Story) => (
+  <div className="pt-36">
+    <Story />
+  </div>
+);
+
+/** Un clic en un enlace de la caja, y su tarjeta. También sale en un portal. */
+async function openLink(canvasElement: HTMLElement, text: string) {
+  const [link] = await within(canvasElement).findAllByText(text, {}, { timeout: 5000 });
+  if (link) await userEvent.click(link);
+  return within(await within(document.body).findByRole("dialog", { name: "Enlace" }));
+}
+
+/** De un enlace se ve su texto. A dónde lleva está en su tarjeta, al pasar el mouse. */
+export const Enlace: Story = {
+  name: "Con formato · enlace",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  play: async ({ canvasElement }) => {
+    await openLink(canvasElement, "el menú");
+  },
+};
+
+/** Ya se lee completa en la caja, así que no hay nada que quitarle. */
+export const EnlaceSinTexto: Story = {
+  name: "Con formato · enlace, una dirección sola",
+  args: { value: "Los precios están en https://ejemplo.mx/menu" },
+  play: async ({ canvasElement }) => {
+    await openLink(canvasElement, "https://ejemplo.mx/menu");
+  },
+};
+
+export const EnlaceEnEdicion: Story = {
+  name: "Con formato · enlace en edición",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  decorators: withRoomAbove,
+  play: async ({ canvasElement }) => {
+    const card = await openLink(canvasElement, "el menú");
+    await userEvent.click(card.getByRole("button", { name: "Editar enlace" }));
+  },
+};
+
+export const EnlaceConError: Story = {
+  name: "Con formato · enlace, dirección a medias",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  decorators: withRoomAbove,
+  play: async ({ canvasElement }) => {
+    const card = await openLink(canvasElement, "el menú");
+    await userEvent.click(card.getByRole("button", { name: "Editar enlace" }));
+    await userEvent.clear(card.getByLabelText("Dirección"));
+    await userEvent.type(card.getByLabelText("Dirección"), "ejemplo{Enter}");
+  },
+};
+
+/** Con «Enlace», en la barra: el texto ya está puesto y falta la dirección. */
+export const EnlaceNuevo: Story = {
+  name: "Con formato · enlace nuevo",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  decorators: withRoomAbove,
+  play: async ({ canvasElement }) => {
+    await selectBold(canvasElement, "Café La Ceiba");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Enlace" }));
+  },
+};
+
+export const ConFormatoLargo: Story = {
+  name: "Con formato · largo (scroll)",
+  args: { value: PEDIDO_CON_FORMATO },
+};
+
+/** Sin mouse se queda el <textarea>: los símbolos se ven, el formato no. */
+export const EnTelefono: Story = {
+  name: "En un teléfono (sin formato en vivo)",
+  args: { value: PEDIDO_CORTO_CON_FORMATO },
+  globals: { viewport: { value: "movil" } },
+  beforeEach: () => {
+    const matchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (query) => matchMedia(query.includes("hover") ? "not all" : query);
+    return () => {
+      window.matchMedia = matchMedia;
+    };
+  },
+};
 
 export const CercaDelTope: Story = {
   name: "Cerca del tope (contador)",

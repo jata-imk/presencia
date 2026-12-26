@@ -1,9 +1,24 @@
-import type { InlineCode, Link, PhrasingContent, Strong } from "mdast";
+import type { InlineCode, Link, PhrasingContent, Strong, StrongData, Text } from "mdast";
 import { addressFrom, withoutPunctuation, type Address } from "./addresses.js";
 
-// Lo que va adentro de un párrafo del creator: negritas, cursivas, tachado,
+// Lo que va adentro de un renglón del creator: negritas, cursivas, tachado,
 // código y enlaces. Todo es texto hasta que se demuestre lo contrario (ver
-// creator-dialect.ts).
+// creator-dialect.ts). Una marca cierra en su mismo renglón, como en WhatsApp: los
+// asteriscos de «Café 2x1* / *Solo lunes / Té 2x1*» no son negritas.
+
+declare module "mdast" {
+  interface Data {
+    /** Dónde empieza y termina en el mensaje, con sus marcas. */
+    at?: [from: number, to: number];
+  }
+}
+
+/** Un renglón, o parte de uno. */
+export interface Piece {
+  text: string;
+  /** El lugar en el mensaje de cada uno de sus caracteres. */
+  at: (index: number) => number;
+}
 
 /** Marcas que esperan su cierre a la vez. Pasadas estas, las más viejas son texto. */
 const MAX_OPEN_MARKS = 50;
@@ -12,8 +27,8 @@ const MAX_OPEN_MARKS = 50;
 const LETTER = /[\p{L}\p{N}\p{Mn}\p{Mc}]/u;
 /** El último es el cuadro de «1️⃣». */
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u20e3/u;
-/** Lo que solo va al inicio de algo: «¡Hola!», «$50», «#Merida», «@mariana». */
-const START = /[¡¿#@\p{Sc}]/u;
+/** Lo que solo va al inicio de algo: «¡Hola!», «$50», «#Merida», «@mariana», «[menú](…)». */
+const START = /[¡¿#@[\p{Sc}]/u;
 
 /**
  * Una marca abre pegada al inicio de algo. Pegada a una letra está a media
@@ -45,6 +60,8 @@ function canClose(before: string, after: string): boolean {
 interface Open {
   /** Como se escribió: «*», «__», «***». */
   run: string;
+  /** Dónde empieza en el renglón. */
+  from: number;
   /** Dónde quedó en `out`, como texto por si nunca cierra. */
   at: number;
   /** Cuánto llevaba leído: si al cerrar es lo mismo, no encierra nada. */
@@ -53,22 +70,24 @@ interface Open {
   unsure?: boolean;
 }
 
-export function inline(text: string, inLink = false): PhrasingContent[] {
+export function inline(piece: Piece, inLink = false): PhrasingContent[] {
+  const { text } = piece;
   const out: PhrasingContent[] = [];
   const open: Open[] = [];
+  const between = (from: number, to: number): StrongData => ({
+    at: [piece.at(from), piece.at(to)],
+  });
 
   /** Hasta dónde ya pasó el texto a `out`. */
   let written = 0;
   const write = (to: number) => {
-    // Un nodo por renglón: a los de en medio, remark les quita la sangría.
-    for (const value of text.slice(written, to).match(/[^\n]*\n|[^\n]+/g) ?? []) {
-      out.push({ type: "text", value });
-    }
+    const value = text.slice(written, to);
+    if (value) out.push({ type: "text", value, data: between(written, to) });
     written = to;
   };
   const place = (node: PhrasingContent, from: number, to: number) => {
     write(from);
-    out.push(node);
+    out.push({ ...node, data: between(from, to) });
     written = to;
   };
 
@@ -88,18 +107,20 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
       open.length = k;
       // «*!*» no son negritas: las dos marcas son texto.
       if (mark.words === words) break;
-      write(at);
+      const end = at + run.length - left;
+      write(end);
       const used = run.slice(0, Math.min(size, left));
       const children = out.splice(mark.at + 1);
       out.pop();
+      const from = mark.from + size - used.length;
       if (size > used.length) {
         mark.run = mark.run.slice(used.length);
-        out.push({ type: "text", value: mark.run });
+        out.push({ type: "text", value: mark.run, data: between(mark.from, from) });
         open.push(mark);
       }
-      out.push(format(used, children));
+      written = end + used.length;
+      out.push(format(used, children, between(from, written)));
       left -= used.length;
-      written = at + run.length - left;
     }
     return left < run.length;
   };
@@ -118,15 +139,15 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
 
     let end = at;
     for (const run of text.slice(at, to).match(/\*+|_+|~+/g) ?? []) {
-      const start = end;
+      const from = end;
       end += run.length;
       // De cuatro para arriba es adorno: «****OFERTA****».
       if (run.length > (run[0] === "~" ? 2 : 3)) continue;
       const isStar = run[0] === "*";
-      if (closes && (isStar || !isHead) && close(run, start)) continue;
+      if (closes && (isStar || !isHead) && close(run, from)) continue;
       if (!opens || (!isStar && isTail)) continue;
-      place({ type: "text", value: run }, start, end);
-      open.push({ run, at: out.length - 1, words });
+      place({ type: "text", value: run }, from, end);
+      open.push({ run, from, at: out.length - 1, words });
       if (open.length > MAX_OPEN_MARKS) open.shift();
     }
   };
@@ -151,7 +172,7 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
 
   let address = addressFrom(text, 0);
   let addressEnd = -1;
-  const signs = /[`[\n]|[*_~]+/g;
+  const signs = /[`[]|[*_~]+/g;
   let sign = signs.exec(text);
   for (let i = 0; i < text.length;) {
     // La que quedó atrás ya se leyó, o era la de «[menú](https://…)».
@@ -167,26 +188,22 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
       const { from, url } = address;
       const to = endOf(address);
       if (url && !inLink) {
-        const label = { type: "text" as const, value: text.slice(from, to) };
+        const value = text.slice(from, to);
         const href = url.slice(0, url.length - (address.to - to));
-        place({ type: "link", url: href, children: [label] }, from, to);
+        const children: Text[] = [{ type: "text", value, data: between(from, to) }];
+        place({ type: "link", url: href, children }, from, to);
       }
       i = addressEnd = to;
       continue;
     }
     if (!sign) break;
 
-    if (sign[0] === "\n") {
-      // Una marca cierra en su mismo renglón, como en WhatsApp: los asteriscos de
-      // «Café 2x1* / *Solo lunes / Té 2x1*» no son negritas.
-      open.length = 0;
-      i = at + 1;
-    } else if (sign[0] === "`") {
+    if (sign[0] === "`") {
       const code = codeSpan(text, at);
       if (code.node) place(code.node, at, code.to);
       i = code.to;
     } else if (sign[0] === "[") {
-      const link = inLink ? undefined : linkAt(text, at);
+      const link = inLink ? undefined : linkAt(piece, at);
       if (link) place(link.node, at, link.to);
       i = link?.to ?? at + 1;
     } else {
@@ -202,34 +219,37 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
 /** Las negritas que salieron de un solo `*`. */
 const whatsAppBold = new WeakSet<PhrasingContent>();
 
-function format(run: string, children: PhrasingContent[]): PhrasingContent {
-  if (run[0] === "~") return { type: "delete", children };
-  if (run.length === 3) return { type: "emphasis", children: [{ type: "strong", children }] };
+function format(run: string, children: PhrasingContent[], data: StrongData): PhrasingContent {
+  if (run[0] === "~") return { type: "delete", children, data };
+  if (run.length === 3) {
+    const [from, to] = data.at!;
+    const strong: Strong = { type: "strong", children, data: { at: [from + 1, to - 1] } };
+    return { type: "emphasis", children: [strong], data };
+  }
   // «*así*» son negritas, como en WhatsApp. Junto con «**» es cursiva, como en
   // markdown: «**una *dos* tres**», «*una **dos** tres*».
   if (run.length === 2) {
     return {
       type: "strong",
       children: children.map((child) =>
-        child.type === "strong" && whatsAppBold.has(child)
-          ? { type: "emphasis", children: child.children }
-          : child,
+        child.type === "strong" && whatsAppBold.has(child) ? { ...child, type: "emphasis" } : child,
       ),
+      data,
     };
   }
   const hasDouble = children.some((child) => child.type === "strong" && !whatsAppBold.has(child));
-  if (run === "_" || hasDouble) return { type: "emphasis", children };
-  const bold: Strong = { type: "strong", children };
+  if (run === "_" || hasDouble) return { type: "emphasis", children, data };
+  const bold: Strong = { type: "strong", children, data };
   whatsAppBold.add(bold);
   return bold;
 }
 
-/** `código`: entre dos tandas iguales de acentos graves, en el mismo renglón. */
+/** `código`: entre dos tandas iguales de acentos graves. */
 function codeSpan(text: string, at: number): { node?: InlineCode; to: number } {
-  const ticks = /`+|\n/g;
+  const ticks = /`+/g;
   ticks.lastIndex = at;
   const size = ticks.exec(text)![0].length;
-  for (let run = ticks.exec(text); run && run[0] !== "\n"; run = ticks.exec(text)) {
+  for (let run = ticks.exec(text); run; run = ticks.exec(text)) {
     if (run[0].length !== size) continue;
     let value = text.slice(at + size, run.index);
     if (!value.trim()) break;
@@ -243,20 +263,21 @@ function codeSpan(text: string, at: number): { node?: InlineCode; to: number } {
  * `[texto](https://…)`. Lleva a un sitio o a un correo: «[precio](pendiente)» y
  * «[llama](tel:999)» son texto.
  */
-function linkAt(text: string, at: number): { node: Link; to: number } | undefined {
+function linkAt(piece: Piece, at: number): { node: Link; to: number } | undefined {
   const link =
     /\[((?:[^[\]]|\[[^[\]]*\])+)\]\(((?:https?:\/\/|mailto:)(?:[^\s()<>]|\([^\s()<>]*\))+)\)/iy;
   link.lastIndex = at;
-  const [, label, url] = link.exec(text) ?? [];
+  const [, label, url] = link.exec(piece.text) ?? [];
   if (!label?.trim() || !url) return;
-  return { node: { type: "link", url, children: inline(label, true) }, to: link.lastIndex };
+  const children = inline({ text: label, at: (index) => piece.at(at + 1 + index) }, true);
+  return { node: { type: "link", url, children }, to: link.lastIndex };
 }
 
 /** ¿El siguiente «_» del renglón que no va a media palabra cierra? */
 function closesAhead(text: string, from: number): boolean {
-  const signs = /_+|\n/g;
+  const signs = /_+/g;
   signs.lastIndex = from;
-  for (let sign = signs.exec(text); sign && sign[0] !== "\n"; sign = signs.exec(text)) {
+  for (let sign = signs.exec(text); sign; sign = signs.exec(text)) {
     const before = lastChar(text, sign.index);
     const after = firstChar(text, signs.lastIndex);
     if (canClose(before, after)) return true;
@@ -265,7 +286,8 @@ function closesAhead(text: string, from: number): boolean {
   return false;
 }
 
-const isReadable = (text: string) => LETTER.test(text) || EMOJI.test(text);
+/** Trae algo que leer, y no solo signos. */
+export const isReadable = (text: string) => LETTER.test(text) || EMOJI.test(text);
 
 /** El carácter que sigue y el de antes: un emoji cuenta como uno, y la orilla, como espacio. */
 const firstChar = (text: string, at: number) => Array.from(text.slice(at, at + 2))[0] ?? " ";

@@ -1,6 +1,15 @@
-import type { AlignType, BlockContent, Code, List, ListItem, Root } from "mdast";
+import type {
+  AlignType,
+  BlockContent,
+  Code,
+  Data,
+  List,
+  ListItem,
+  PhrasingContent,
+  Root,
+} from "mdast";
 import type { Options } from "react-markdown";
-import { inline } from "./creator-inline.js";
+import { inline, type Piece } from "./creator-inline.js";
 
 // El markdown de lo que escribe el creator.
 //
@@ -26,7 +35,14 @@ import { inline } from "./creator-inline.js";
 const MAX_DEPTH = 10;
 
 export function parseCreatorMarkdown(message: string): Root {
-  const lines = joinCode(message.replace(/\r\n?/g, "\n")).split("\n");
+  let end = 0;
+  const lines = joinCode(message.replace(/\r\n?/g, "\n"))
+    .split("\n")
+    .map((written): Line => {
+      const start = end;
+      end += written.length + 1;
+      return { text: written.trimEnd(), start, removed: [] };
+    });
   return { type: "root", children: blocks(lines, 0) };
 }
 
@@ -37,24 +53,64 @@ export const CREATOR_PLUGINS: Options["remarkPlugins"] = [
   },
 ];
 
+/** Un renglón, sin los espacios del final. */
+interface Line {
+  text: string;
+  /** Dónde empieza en el mensaje. */
+  start: number;
+  /** Lo que ya se le quitó del inicio. A los renglones de su código les toca lo mismo. */
+  removed: ((line: string) => string)[];
+}
+
+/** El renglón sin sus primeros `count` caracteres. */
+const cut = (line: Line, count: number): Line => ({
+  ...line,
+  text: line.text.slice(count),
+  start: line.start + count,
+});
+
+/** Le quita su parte a un renglón de una cita o de una viñeta, y a los de su código. */
+function strip(line: Line, remove: (line: string) => string): Line {
+  const count = line.text.length - remove(line.text).length;
+  return { ...cut(line, count), removed: [...line.removed, remove] };
+}
+
+/** De dónde a dónde van estos renglones en el mensaje. */
+const span = (first: Line, last = first): Data => ({
+  at: [first.start, last.start + last.text.length],
+});
+
+const inlineOf = ({ text, start }: Line) => inline({ text, at: (index) => start + index });
+
 /** Un bloque, que se decide por cómo empieza su renglón, y dónde sigue lo demás. */
 interface Found {
   node: BlockContent;
   next: number;
 }
 
-function blocks(lines: string[], depth: number): BlockContent[] {
+function blocks(lines: Line[], depth: number): BlockContent[] {
   const found: BlockContent[] = [];
-  let paragraph: string[] = [];
+  let paragraph: PhrasingContent[] = [];
+  const addLine = (line: Line) => {
+    // Un salto simple se respeta. Va con el texto de antes: un nodo menos por renglón.
+    const last = paragraph.at(-1);
+    if (last?.type === "text") last.value += "\n";
+    else if (last) paragraph.push({ type: "text", value: "\n" });
+    for (const node of inlineOf(line)) paragraph.push(node);
+  };
   const endParagraph = () => {
-    if (paragraph.length === 0) return;
-    found.push({ type: "paragraph", children: inline(paragraph.join("\n")) });
+    if (paragraph.length > 0) found.push({ type: "paragraph", children: paragraph });
     paragraph = [];
   };
 
   for (let i = 0; i < lines.length;) {
-    const line = lines[i]!.trimEnd();
-    const block = line ? blockAt(lines, i, depth) : undefined;
+    const line = lines[i]!;
+    if (!line.text) {
+      endParagraph();
+      i++;
+      continue;
+    }
+    const block = blockAt(lines, i, depth);
     if (block) {
       endParagraph();
       found.push(block.node);
@@ -64,22 +120,20 @@ function blocks(lines: string[], depth: number): BlockContent[] {
     const code = codeIn(line);
     if (code) {
       // «Mejora esto: ```…``` y hazlo corto»: tres bloques.
-      if (code.before.trim()) paragraph.push(code.before.trimEnd());
+      if (code.before.text) addLine(code.before);
       endParagraph();
       found.push(code.node);
-      lines[i] = code.after.trimStart();
+      lines[i] = code.after;
       continue;
     }
-    // Un salto simple se respeta; un renglón vacío separa párrafos.
-    if (line) paragraph.push(line);
-    else endParagraph();
+    addLine(line);
     i++;
   }
   endParagraph();
   return found;
 }
 
-function blockAt(lines: string[], i: number, depth: number): Found | undefined {
+function blockAt(lines: Line[], i: number, depth: number): Found | undefined {
   return (
     // Antes que un título: «# | Producto» es un encabezado de tabla.
     table(lines, i) ??
@@ -111,22 +165,30 @@ function joinCode(message: string): string {
   return joined + message.slice(written);
 }
 
-/** Aplica `change` a un renglón, y a los del código que trae juntos. */
-const eachLine = (line: string, change: (line: string) => string) =>
-  line.split("\r").map(change).join("\r");
-
 /** El primer código de varios renglones que trae `line`, y lo que va antes y después. */
-function codeIn(line: string): { before: string; node: Code; after: string } | undefined {
+function codeIn(line: Line): { before: Line; node: Code; after: Line } | undefined {
   let open: { at: number; size: number } | undefined;
-  for (const { 0: ticks, index } of line.matchAll(/`{3,}/g)) {
+  for (const { 0: ticks, index } of line.text.matchAll(/`{3,}/g)) {
     if (!open) {
       open = { at: index, size: ticks.length };
     } else if (ticks.length >= open.size) {
-      const code = line.slice(open.at + open.size, index);
-      if (code.includes("\r")) {
-        const before = line.slice(0, open.at);
-        const node = codeBlock(dedent(code, indentOf(before)));
-        return { before, node, after: line.slice(index + ticks.length) };
+      const to = index + ticks.length;
+      const inside = line.text.slice(open.at + open.size, index).split("\r");
+      if (inside.length > 1) {
+        const before = line.text.slice(0, open.at);
+        const indent = indentOf(before);
+        const lines = inside.map((written, k) =>
+          // El primero va en el renglón del ```, al que ya se le quitó.
+          dedent(
+            k === 0 ? written : line.removed.reduce((l, remove) => remove(l), written),
+            indent,
+          ),
+        );
+        return {
+          before: { ...line, text: before.trimEnd() },
+          node: { ...codeBlock(lines), data: { at: [line.start + open.at, line.start + to] } },
+          after: cut(line, to + spacesIn(line.text.slice(to))),
+        };
       }
       // En un solo renglón es código en línea: lo lee `inline`.
       open = undefined;
@@ -138,8 +200,7 @@ function codeIn(line: string): { before: string; node: Code; after: string } | u
 const LANGUAGE =
   /^(?:text|txt|plaintext|markdown|md|html|xml|css|scss|js|jsx|javascript|ts|tsx|typescript|json|ya?ml|csv|sql|python|py|bash|sh|shell|php|java|kotlin|swift|go|rust|ruby|c|cpp|csharp)$/i;
 
-function codeBlock(joined: string): Code {
-  const [first = "", ...lines] = joined.split("\r");
+function codeBlock([first = "", ...lines]: string[]): Code {
   const lang = LANGUAGE.test(first.trim()) ? first.trim() : null;
   if (first.trim() && !lang) lines.unshift(first);
   // El renglón del ``` que cierra.
@@ -148,29 +209,32 @@ function codeBlock(joined: string): Code {
 }
 
 /** «# Título»: con espacio, porque «#Merida» es un hashtag. */
-function heading(lines: string[], i: number): Found | undefined {
-  const [, marks, text] = /^(#{1,6})\s+([^\r]+)$/.exec(lines[i]!.trim()) ?? [];
-  if (!marks || !text) return;
+function heading(lines: Line[], i: number): Found | undefined {
+  const line = lines[i]!;
+  const [start, marks] = /^\s*(#{1,6})\s+(?=\S)/.exec(line.text) ?? [];
+  if (!start || !marks || line.text.includes("\r")) return;
   const depth = marks.length as 1 | 2 | 3 | 4 | 5 | 6;
-  return { node: { type: "heading", depth, children: inline(text) }, next: i + 1 };
+  const children = inlineOf(cut(line, start.length));
+  return { node: { type: "heading", depth, children, data: span(line) }, next: i + 1 };
 }
 
 /** «---», «***» o «* * *». */
-const DIVIDER = /^([-*_])(?:\s*\1){2,}$/;
-function divider(lines: string[], i: number): Found | undefined {
-  if (DIVIDER.test(lines[i]!.trim())) return { node: { type: "thematicBreak" }, next: i + 1 };
+const DIVIDER = /^\s*([-*_])(?:\s*\1){2,}$/;
+function divider(lines: Line[], i: number): Found | undefined {
+  if (DIVIDER.test(lines[i]!.text)) return { node: { type: "thematicBreak" }, next: i + 1 };
 }
 
 /** «> cita»: con espacio, porque «>:(» y «>18 años» son texto. */
-function quote(lines: string[], i: number, depth: number): Found | undefined {
-  if (!/^\s*>\s+\S/.test(lines[i]!)) return;
-  const inner: string[] = [];
+function quote(lines: Line[], i: number, depth: number): Found | undefined {
+  if (!/^\s*>\s+\S/.test(lines[i]!.text)) return;
+  const inner: Line[] = [];
   let next = i;
   // Ya adentro valen también el «>» vacío y la cita de la cita («>> así»).
-  for (; /^\s*>(?:[\s>]|$)/.test(lines[next] ?? ""); next++) {
-    inner.push(eachLine(lines[next]!, (line) => line.replace(/^\s*>\s?/, "")));
+  for (; /^\s*>(?:[\s>]|$)/.test(lines[next]?.text ?? ""); next++) {
+    inner.push(strip(lines[next]!, (line) => line.replace(/^\s*>\s?/, "")));
   }
-  return { node: { type: "blockquote", children: blocks(inner, depth + 1) }, next };
+  const data = span(lines[i]!, lines[next - 1]);
+  return { node: { type: "blockquote", children: blocks(inner, depth + 1), data }, next };
 }
 
 /** Un renglón que empieza con viñeta o número. */
@@ -179,35 +243,36 @@ interface Bullet {
   kind: string;
   /** El número que escribió. */
   number: number | null;
-  text: string;
+  /** Lo que sigue de la marca. */
+  content: Line;
   indent: number;
-  /** La columna donde empieza su texto. */
-  content: number;
+  /** La columna donde empieza `content`. */
+  column: number;
 }
 
 /**
  * Hasta tres cifras («2026. Un gran año» no es una lista) y sin cero al inicio
  * («01.» se vería como «1.»). Sin «+»: «+ info en el link» tampoco lo es.
  */
-function bulletAt(line: string | undefined): Bullet | undefined {
-  const written = line?.trim() ?? "";
-  const match = /^([-*]|(?:0|[1-9]\d{0,2})[.)])(?:(\s+)(.+))?$/s.exec(written);
-  if (!line || !match || DIVIDER.test(written)) return;
-  const [, mark = "", gap = " ", text = ""] = match;
-  const indent = indentOf(line);
+function bulletAt(line: Line | undefined): Bullet | undefined {
+  const match = /^\s*([-*]|(?:0|[1-9]\d{0,2})[.)])(\s+|$)/.exec(line?.text ?? "");
+  if (!line || !match || DIVIDER.test(line.text)) return;
+  const [start, mark = "", gap] = match;
+  const indent = indentOf(line.text);
+  const column = indentOf(" ".repeat(indent + mark.length) + (gap || " "));
   return {
     kind: mark.at(-1)!,
     number: mark.length > 1 ? Number.parseInt(mark, 10) : null,
-    text,
+    content: strip(cut(line, start.length), (text) => dedent(text, column)),
     indent,
-    content: indentOf(" ".repeat(indent + mark.length) + gap),
+    column,
   };
 }
 
-function list(lines: string[], i: number, depth: number): Found | undefined {
+function list(lines: Line[], i: number, depth: number): Found | undefined {
   const first = bulletAt(lines[i]);
   // Un «-» solo es texto. En una lista ya empezada, es la viñeta por llenar.
-  if (!first?.text) return;
+  if (!first?.content.text) return;
   const node: List = {
     type: "list",
     ordered: first.number !== null,
@@ -221,18 +286,16 @@ function list(lines: string[], i: number, depth: number): Found | undefined {
   while (bullet?.kind === first.kind) {
     // Lo suyo: su texto y los renglones de abajo con más sangría. Uno normal
     // sale de la lista: «- uno / - dos / Hazlos cortos».
-    const inner = [dedent(bullet.text, bullet.content)];
+    const inner: Line[] = [];
     let after = skipBlank(lines, ++next);
     // A todos se les quita la misma sangría, para que nadie cambie de nivel: en
     // «1. A / ␣␣- b / ␣␣␣␣- c», dos columnas y no las tres de «1. ».
-    let sameIndent: number | undefined;
-    while (after < lines.length && indentOf(lines[after]!) >= bullet.indent + 2) {
-      sameIndent ??= Math.min(bullet.content, indentOf(lines[after]!));
-      for (; next < after; next++) inner.push("");
-      inner.push(dedent(lines[next++]!, sameIndent));
+    const indent = Math.min(bullet.column, indentOf(lines[after]?.text ?? ""));
+    while (after < lines.length && indentOf(lines[after]!.text) >= bullet.indent + 2) {
+      for (; next <= after; next++) inner.push(strip(lines[next]!, (l) => dedent(l, indent)));
       after = skipBlank(lines, next);
     }
-    const item = listItem(inner, depth);
+    const item = listItem(bullet.content, inner, depth);
     // El número que escribió, aunque se salte alguno: 1, 2, 5.
     if (bullet.number !== expected) {
       item.data = { hProperties: { value: String(bullet.number) } };
@@ -246,31 +309,31 @@ function list(lines: string[], i: number, depth: number): Found | undefined {
   return { node, next };
 }
 
-function listItem([text = "", ...rest]: string[], depth: number): ListItem {
+function listItem(content: Line, rest: Line[], depth: number): ListItem {
   // «- [x] listo»
-  const [, box, task] = /^\[([ xX])\]\s+(.+)$/s.exec(text) ?? [];
+  const [box = "", mark] = /^\[([ xX])\]\s+(?=\S)/.exec(content.text) ?? [];
   return {
     type: "listItem",
-    checked: box === undefined ? null : box !== " ",
+    checked: mark === undefined ? null : mark !== " ",
     // Cada renglón en su propio párrafo: ahí se respetan los saltos.
     spread: true,
-    children: blocks([task ?? text, ...rest], depth + 1),
+    children: blocks([cut(content, box.length), ...rest], depth + 1),
   };
 }
 
 /** Una fila trae «|», y no un código de varios renglones. */
-const isRow = (line = "") => line.includes("|") && !line.includes("\r");
+const isRow = (line?: Line) => !!line?.text.includes("|") && !line.text.includes("\r");
 
 /** Encabezado, renglón de guiones y las filas de abajo, hasta otro bloque. */
-function table(lines: string[], i: number): Found | undefined {
+function table(lines: Line[], i: number): Found | undefined {
   if (!isRow(lines[i]) || !isRow(lines[i + 1])) return;
   const header = cells(lines[i]!);
-  const columns = cells(lines[i + 1]!);
+  const columns = cells(lines[i + 1]!).map(({ text }) => text);
   if (columns.length !== header.length || !columns.every((c) => /^:?-+:?$/.test(c))) return;
 
   const rows = [header];
   let next = i + 2;
-  for (; isRow(lines[next]) && !/^\s*(?:#{1,6}|>)\s/.test(lines[next]!); next++) {
+  for (; isRow(lines[next]) && !/^\s*(?:#{1,6}|>)\s/.test(lines[next]!.text); next++) {
     const row = cells(lines[next]!);
     // «1. Café | $35» es una fila. Con otras celdas, es una lista que sigue.
     if (row.length !== header.length && bulletAt(lines[next])) break;
@@ -296,13 +359,19 @@ function table(lines: string[], i: number): Found | undefined {
 }
 
 /** Las celdas de una fila. «\|» es un «|» escrito. */
-function cells(row: string): string[] {
-  return row
-    .trim()
-    .replaceAll("\\|", "\0")
-    .replace(/^\||\|$/g, "")
-    .split("|")
-    .map((cell) => cell.trim().replaceAll("\0", "|"));
+function cells(row: Line): Piece[] {
+  const [edge] = /^\s*\|?/.exec(row.text)!;
+  let from = edge.length;
+  const written = row.text.slice(from).replaceAll("\\|", "\\\0").replace(/\|$/, "");
+  return written.split("|").map((cell) => {
+    const start = from + spacesIn(cell);
+    from += cell.length + 1;
+    const text = cell.trim();
+    // Un lugar por carácter: el «\» de un «\|» no se ve.
+    const places = Array.from(text.matchAll(/\\\0|[^]/g), ({ index }) => start + index);
+    places.push(start + text.length);
+    return { text: text.replaceAll("\\\0", "|"), at: (index) => row.start + places[index]! };
+  });
 }
 
 function alignOf(column: string): AlignType {
@@ -310,11 +379,14 @@ function alignOf(column: string): AlignType {
   return column.endsWith(":") ? "right" : null;
 }
 
-function skipBlank(lines: string[], from: number): number {
+function skipBlank(lines: Line[], from: number): number {
   let i = from;
-  while (i < lines.length && !lines[i]!.trim()) i++;
+  while (i < lines.length && !lines[i]!.text) i++;
   return i;
 }
+
+/** Cuántos espacios trae al inicio. */
+const spacesIn = (text: string) => text.length - text.trimStart().length;
 
 /** Las columnas que ocupa un espacio: un tabulador llega al siguiente múltiplo de 4. */
 function columnsOf(char: string | undefined, column: number): number {
@@ -334,14 +406,12 @@ function indentOf(line: string): number {
 }
 
 /** El renglón con hasta `indent` columnas menos de sangría. */
-function dedent(joined: string, indent: number): string {
-  return eachLine(joined, (line) => {
-    let i = 0;
-    for (let column = 0; column < indent; i++) {
-      const width = columnsOf(line[i], column);
-      if (!width) break;
-      column += width;
-    }
-    return line.slice(i);
-  });
+function dedent(line: string, indent: number): string {
+  let i = 0;
+  for (let column = 0; column < indent; i++) {
+    const width = columnsOf(line[i], column);
+    if (!width) break;
+    column += width;
+  }
+  return line.slice(i);
 }

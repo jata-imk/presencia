@@ -28,6 +28,13 @@ Que suene cercano, ~~de gurú~~ de barrio. El menú está en https://ejemplo.mx/
 - [x] Fotos listas
 - [ ] Falta el logo`;
 
+/** Corto: en la caja del chat cabe sin scroll. */
+export const PEDIDO_CORTO_CON_FORMATO = `Un *carrusel* para el **Café La Ceiba**, con tono _cercano_:
+
+- Portada con la marquesita
+- Precio: ~~$75~~ $68
+- Cierra con [el menú](https://ejemplo.mx/menu) y \`#merida\``;
+
 /** Lo que trae su propia superficie (tabla y bloque de código), más cita y código suelto. */
 export const PEDIDO_CON_TABLA = `Estos son los precios de diciembre:
 

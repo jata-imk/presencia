@@ -7,6 +7,7 @@ import { DropOverlay } from "../components/chat/DropOverlay.js";
 import { attachmentsState, useAttachments } from "../lib/attachments/use-attachments.js";
 import { useFileDrop } from "../lib/attachments/use-file-drop.js";
 import { ContextChip } from "../components/chat/ContextChip.js";
+import type { MessageInputHandle } from "../components/chat/MessageInput.js";
 import { SuggestionCard, SuggestionCardSkeleton } from "../components/chat/SuggestionCard.js";
 import type { TrendSignal } from "@presencia/shared";
 import { useTendencias } from "../lib/use-ritmo.js";
@@ -102,7 +103,7 @@ export function ChatsPage() {
   // Las tendencias del nicho, para las dos últimas tarjetas.
   const { tendencias, cargando: cargandoTendencias } = useTendencias();
   const [error, setError] = useState<string | null>(null);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<MessageInputHandle>(null);
 
   const name = session?.user.displayName ?? session?.user.name ?? "";
   // "+ Crear para este día" del Calendario llega como ?fecha=YYYY-MM-DD.
@@ -142,14 +143,9 @@ export function ChatsPage() {
    */
   function proponer(prompt: string) {
     setInput(prompt);
-    // En el frame siguiente: el textarea es controlado, así que en este
-    // todavía tiene el valor viejo y el cursor caería en el lugar equivocado.
-    requestAnimationFrame(() => {
-      const el = composerRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    });
+    // En el frame siguiente: en este la caja todavía tiene el texto viejo, y el
+    // cursor caería en el lugar equivocado.
+    requestAnimationFrame(() => composerRef.current?.focusAtEnd());
   }
 
   // "Crear en Chat" desde una propuesta de Ritmo o un hallazgo de Analíticas

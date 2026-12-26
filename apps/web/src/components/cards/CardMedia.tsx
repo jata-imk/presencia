@@ -662,7 +662,7 @@ function AltTextArea({ value, onChange }: { value: string; onChange: (value: str
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
-        if (!isSubmitKey(event)) return;
+        if (!isSubmitKey(event.nativeEvent)) return;
         event.preventDefault();
         event.currentTarget.form?.requestSubmit();
       }}
