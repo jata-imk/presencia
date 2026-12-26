@@ -159,14 +159,13 @@
   padding: 0;
 }
 /* Nada sin espacios (una URL, un hash) empuja el ancho del chat en móvil. */
-.markdown :where(p, li, blockquote) {
+.markdown {
   overflow-wrap: anywhere;
 }
 .markdown a {
   color: var(--md-link);
   text-decoration: underline;
   text-underline-offset: 2px;
-  overflow-wrap: anywhere;
 }
 .markdown a:hover {
   text-decoration-thickness: 2px;

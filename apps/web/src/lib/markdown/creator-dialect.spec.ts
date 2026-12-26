@@ -182,6 +182,7 @@ describe("el código", () => {
     expect(html("```hola\n  cosas```\nluego:\n```js\nx\n```")).toBe(
       '<pre><code>hola\n  cosas\n</code></pre><p>luego:</p><pre><code class="language-js">x\n</code></pre>',
     );
+    expect(html("```OFERTA\n2x1 hoy\n```")).toBe("<pre><code>OFERTA\n2x1 hoy\n</code></pre>");
     expect(html("usa ```esto``` ya")).toBe("<p>usa <code>esto</code> ya</p>");
   });
 
@@ -276,6 +277,13 @@ describe("las tablas", () => {
     expect(html(`${TABLE}\nnota\n| sola |\n| y | dos |`)).toBe(
       `${html(TABLE)}<p>nota\n| sola |\n| y | dos |</p>`,
     );
+  });
+
+  it("ni otro bloque, aunque lleve |", () => {
+    expect(html(`${TABLE}\n# Café | té\n> uno | dos`)).toBe(
+      `${html(TABLE)}<h1>Café | té</h1><blockquote><p>uno | dos</p></blockquote>`,
+    );
+    expect(html("# | Café\n---|---\n1 | Olla")).toContain("<th>#</th><th>Café</th>");
   });
 
   it("una fila con celdas de más las conserva", () => {

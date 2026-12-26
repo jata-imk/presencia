@@ -79,17 +79,22 @@ function blocks(lines: string[], depth: number): BlockContent[] {
 
 function blockAt(lines: string[], i: number, depth: number): Found | undefined {
   return (
+    // Antes que un título: «# | Producto» es un encabezado de tabla.
+    table(lines, i) ??
     heading(lines, i) ??
     divider(lines, i) ??
-    table(lines, i) ??
     (depth < MAX_DEPTH ? (quote(lines, i, depth) ?? list(lines, i, depth)) : undefined)
   );
 }
 
+/** Los que se reconocen después de ```. «```OFERTA» es el primer renglón del código. */
+const LANGUAGE =
+  /^(?:text|txt|plaintext|markdown|md|html|xml|css|scss|js|jsx|javascript|ts|tsx|typescript|json|ya?ml|csv|sql|python|py|bash|sh|shell|php|java|kotlin|swift|go|rust|ruby|c|cpp|csharp)$/i;
+
 /**
- * De ``` al inicio de un renglón a ``` al final de otro: solos o con su lenguaje,
- * como en markdown, o pegados al texto, como en WhatsApp («```hola / cosas```»).
- * Sin cierre es texto, y en un solo renglón, código en línea.
+ * De ``` al inicio de un renglón al primer ``` al final de otro: solos o con su
+ * lenguaje, como en markdown, o pegados al texto, como en WhatsApp («```hola /
+ * cosas```»). Sin cierre es texto, y en un solo renglón, código en línea.
  */
 function codeBlock(
   lines: string[],
@@ -104,8 +109,7 @@ function codeBlock(
   const indent = indentOf(lines[i]!);
   const code = lines.slice(i + 1, end).map((line) => dedent(line, indent));
   const last = lines[end]!.trimEnd().slice(0, -ticks.length).replace(/`+$/, "");
-  // El lenguaje es una palabra de las que sabe nombrar CodeBlock.
-  const lang = !last.trim() && /^[\w+#.-]+$/.test(first.trim()) ? first.trim() : null;
+  const lang = LANGUAGE.test(first.trim()) ? first.trim() : null;
   if (first.trim() && !lang) code.unshift(first);
   if (last.trim()) code.push(dedent(last, indent));
   return { node: { type: "code", lang, value: code.join("\n") }, next: end + 1 };
@@ -222,7 +226,7 @@ function listItem([text = "", ...rest]: string[], depth: number): ListItem {
   };
 }
 
-/** Encabezado, renglón de guiones y las filas: los renglones de abajo con «|». */
+/** Encabezado, renglón de guiones y las filas: los de abajo con «|», hasta otro bloque. */
 function table(lines: string[], i: number): Found | undefined {
   const under = lines[i + 1] ?? "";
   if (!lines[i]!.includes("|") || !under.includes("|")) return;
@@ -232,7 +236,7 @@ function table(lines: string[], i: number): Found | undefined {
 
   const rows = [header];
   let next = i + 2;
-  for (; lines[next]?.includes("|"); next++) {
+  for (; lines[next]?.includes("|") && !/^\s*(?:#{1,6}\s|>\s|```)/.test(lines[next]!); next++) {
     const row = cells(lines[next]!);
     // «1. Café | $35» es una fila. Con otras celdas, es una lista que sigue.
     if (row.length !== header.length && bulletAt(lines[next])) break;
