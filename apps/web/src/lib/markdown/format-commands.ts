@@ -31,9 +31,9 @@ export function activeFormats(state: EditorState): ReadonlySet<FormatCommand | "
   for (const type of ["strong", "emphasis"] as const) {
     if (lines.every((line) => hasFormat(line, type))) active.add(type);
   }
-  const items = selectedLines(state).map(({ text }) => itemOf(text).kind);
+  const items = selectedItems(state);
   for (const kind of ["bullets", "numbers"] as const) {
-    if (items.length > 0 && items.every((item) => item === kind)) active.add(kind);
+    if (items.length > 0 && items.every((item) => item.kind === kind)) active.add(kind);
   }
   if (lines.length === 1 && linkAround(lines[0]!)) active.add("link");
   return active;
@@ -119,11 +119,15 @@ function selectIn(text: string, { from, to }: Span, start = 0): Selected | undef
 interface LineText extends Span {
   /** En una tabla, cada celda va aparte. */
   isCell: boolean;
+  /** Dónde se cerró el código de antes. En ese mismo renglón puede seguir el texto. */
+  codeEnd: number;
 }
 
 function textsOf(state: EditorState): LineText[] {
   const texts: LineText[] = [];
+  let codeEnd = 0;
   const visit = (node: Nodes) => {
+    if (node.type === "code") codeEnd = node.data!.at![1];
     if (!("children" in node)) return;
     if (node.type !== "paragraph" && node.type !== "heading" && node.type !== "tableCell") {
       for (const child of node.children) visit(child);
@@ -135,7 +139,7 @@ function textsOf(state: EditorState): LineText[] {
       if (!at) continue;
       const last = texts.at(-1);
       if (last?.to === at[0]) last.to = at[1];
-      else texts.push({ from: at[0], to: at[1], isCell: node.type === "tableCell" });
+      else texts.push({ from: at[0], to: at[1], isCell: node.type === "tableCell", codeEnd });
     }
   };
   visit(state.field(liveFormat).tree);
@@ -356,14 +360,20 @@ export function writeLink(
   { from, to, text, url }: EditableLink,
 ): TransactionSpec | null {
   const line = textsOf(state).find((other) => other.from <= from && to <= other.to);
-  const address = url.replace(/^mailto:/i, "");
-  const label = text.trim() || address;
-  const hasLink = linksIn({ type: "paragraph", children: parse(label) }).some(hasOwnText);
+  const hasLink = linksIn({ type: "paragraph", children: parse(text) }).some(hasOwnText);
   if (!line || hasLink) return null;
-  // Una dirección sola ya es un enlace. Un paréntesis sin pareja cerraría el de la marca.
-  const paired = url.replace(/[()]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
-  const ways = [`[${label}](${url})`, `[${label}](${paired})`];
-  if (label === address) ways.unshift(address);
+  // Un paréntesis sin pareja cerraría el de la marca, y una barra, la celda de una tabla.
+  const encoded = url.replace(
+    /[()|]/g,
+    (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  const ways = [url, encoded].flatMap((way) => {
+    const address = shortAddress(way);
+    const label = text.trim() || address;
+    const marked = `[${label}](${way})`;
+    // Una dirección sola ya es un enlace.
+    return label === address ? [address, marked] : [marked];
+  });
 
   /** Lo demás del renglón. */
   const readAround = ({ doc }: EditorState, end: number) =>
@@ -402,76 +412,90 @@ export function completeAddress(written: string): string | null {
   const { url: email, to } = addressFrom(text, 0) ?? {};
   if (email?.startsWith("mailto:") && to === text.length) return email;
   const hasScheme = /^(?:https?:\/\/|mailto:)./i.test(text);
-  // «menú» es un texto, y «@mariana», una persona.
-  if (!hasScheme && !/^[\p{L}\p{N}][^\s/?#@]*\.[\p{L}\p{N}]/u.test(text)) return null;
+  // «menú» es un texto; «@mariana», una persona, y «ana@ejemplo.mx.», un correo a medias.
+  const [site = ""] = text.split(/[/?#]/);
+  const isSite = /^[\p{L}\p{N}].*\.[\p{L}\p{N}]/u.test(site) && !/[\s@]/.test(site);
+  if (!hasScheme && !isSite) return null;
   const url = hasScheme ? text : `https://${text}`;
   try {
     new URL(url);
   } catch {
     return null;
   }
-  return url.replace(/[\s<>|]/g, encodeURIComponent);
+  return url.replace(/[\s<>]/g, encodeURIComponent);
+}
+
+/** Sin «mailto:», solo si se vuelve a completar igual: «mailto:ana@ejemplo.mx?subject=Hola» no. */
+export function shortAddress(url: string): string {
+  const short = url.replace(/^mailto:/i, "");
+  return completeAddress(short) === url ? short : url;
 }
 
 // ── Listas ──
 
-/** Citas y sangría; luego viñeta o número, y casilla. */
-const ITEM = /^((?:\s*>(?=[\s>]))*\s*)(?:([-*]|(?:0|[1-9]\d{0,2})[.)])\s+(\[[ xX]\]\s+)?)?/;
+/** Sangría; luego viñeta o número, y casilla. */
+const ITEM = /^(\s*)(?:([-*]|(?:0|[1-9]\d{0,2})[.)])\s+(\[[ xX]\]\s+)?)?/;
 
-function itemOf(text: string) {
-  const [all, before = "", mark, box = ""] = ITEM.exec(text)!;
+type Item = ReturnType<typeof itemOf>;
+
+/** Un renglón como parte de una lista. Antes de `textFrom`, donde empieza su texto, va lo demás. */
+function itemOf({ number: line, from, to, text }: Line, textFrom = to) {
+  // Las citas que lo envuelven. «>> Oferta <<» no es una: es puro texto.
+  const quotes = /^(?:\s*>)*/.exec(text.slice(0, textFrom - from))![0].length;
+  const [all, before = "", mark, box = ""] = ITEM.exec(text.slice(quotes))!;
   const number = Number.parseInt(mark ?? "", 10);
   const kind: ListFormat = Number.isNaN(number) ? "bullets" : "numbers";
   return {
+    line,
+    from,
     kind: mark ? kind : undefined,
     number,
     /** Dónde empieza la viñeta, la casilla y el texto. */
-    indent: before.length,
-    box: all.length - box.length,
-    text: all.length,
+    indent: quotes + before.length,
+    box: quotes + all.length - box.length,
+    text: quotes + all.length,
   };
 }
 
 /** Los renglones con texto de la selección, sin los de un código ni los de una tabla. */
-function selectedLines(state: EditorState): Line[] {
+function selectedItems(state: EditorState): Item[] {
   const { from, to, empty } = state.selection.main;
   const [first, last] = [state.doc.lineAt(from), state.doc.lineAt(to)];
   // El último no cuenta si la selección termina justo donde empieza.
   const end = !empty && last.from === to ? to - 1 : last.to;
-  const lines = new Map<number, Line>();
-  for (const text of textsOf(state)) {
-    if (text.isCell || text.from < first.from || text.from > end) continue;
+  return textsOf(state).flatMap((text) => {
+    if (text.isCell || text.from < first.from || text.from > end) return [];
     const line = state.doc.lineAt(text.from);
-    lines.set(line.number, line);
-  }
-  return [...lines.values()];
+    // «``` y esto»: una viñeta al inicio quedaría adentro del código.
+    return line.from < text.codeEnd ? [] : itemOf(line, text.from);
+  });
 }
 
 function toggleList(state: EditorState, kind: ListFormat): TransactionSpec | null {
-  const lines = selectedLines(state);
-  if (lines.length === 0) return null;
-  const isOn = lines.every(({ text }) => itemOf(text).kind === kind);
-  const numbers = kind === "numbers" && !isOn ? numbersFor(state, lines) : undefined;
+  const items = selectedItems(state);
+  if (items.length === 0) return null;
+  const isOn = items.every((item) => item.kind === kind);
+  const numbers = kind === "numbers" && !isOn ? numbersFor(state, items) : undefined;
   return {
-    changes: lines.map(({ from, number, text }) => {
-      const item = itemOf(text);
-      if (isOn) return { from: from + item.indent, to: from + item.text };
-      const mark = numbers ? `${String(numbers.get(number))}. ` : "- ";
-      return { from: from + item.indent, to: from + item.box, insert: mark };
+    changes: items.map(({ line, from, indent, box, text }) => {
+      if (isOn) return { from: from + indent, to: from + text };
+      const mark = numbers ? `${String(numbers.get(line))}. ` : "- ";
+      return { from: from + indent, to: from + box, insert: mark };
     }),
   };
 }
 
 /** El número de cada renglón: sigue la lista de arriba, y cada sangría lleva su cuenta. */
-function numbersFor(state: EditorState, lines: Line[]): Map<number, number> {
-  const numbers = new Map(lines.map(({ number }) => [number, 1]));
+function numbersFor(state: EditorState, selected: Item[]): Map<number, number> {
+  const items = new Map(selected.map((item) => [item.line, item]));
+  const numbers = new Map<number, number>();
   const counts = new Map<number, number>();
-  for (let n = 1; n <= lines.at(-1)!.number; n++) {
-    const { text } = state.doc.line(n);
-    if (!text.trim()) continue;
-    const { indent, kind, number } = itemOf(text);
+  for (let n = 1; n <= selected.at(-1)!.line; n++) {
+    const line = state.doc.line(n);
+    if (!line.text.trim()) continue;
+    const { indent, kind, number } = items.get(n) ?? itemOf(line);
     for (const other of counts.keys()) if (other > indent) counts.delete(other);
-    if (numbers.has(n)) {
+    if (items.has(n)) {
       counts.set(indent, (counts.get(indent) ?? 0) + 1);
       numbers.set(n, counts.get(indent)!);
     } else if (kind === "numbers") {

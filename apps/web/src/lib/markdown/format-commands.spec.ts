@@ -6,6 +6,7 @@ import {
   linkAt,
   linkInSelection,
   removeLink,
+  shortAddress,
   toggleFormat,
   writeLink,
   type FormatCommand,
@@ -187,12 +188,26 @@ describe("listas", () => {
   it("adentro de una cita, y sin el renglón donde solo termina la selección", () => {
     expect(press("> ‹uno›", "bullets")).toBe("> - ‹uno›");
     expect(press(">‹18 años›", "bullets")).toBe("- >‹18 años›");
+    // Solo es una cita dentro de otra si ya empezó una.
+    expect(press("‹>> Oferta <<›", "bullets")).toBe("- ‹>> Oferta <<›");
+    expect(press("> uno\n>> ‹dos›", "numbers")).toBe("> uno\n>> 1. ‹dos›");
     expect(press("‹uno\n›dos", "bullets")).toBe("- ‹uno\n›dos");
   });
 
   it("una tabla y un código no llevan", () => {
     expect(press("‹a | b›\n--|--", "bullets")).toBeNull();
     expect(press("‹uno\n```\ndos\n```\ntres›", "bullets")).toBe("- ‹uno\n```\ndos\n```\n- tres›");
+  });
+
+  it("lo que sigue en el renglón donde se cierra un código tampoco", () => {
+    // La viñeta iría antes de los acentos graves: adentro del código.
+    expect(press("```\nuno\n``` ‹dos›", "bullets")).toBeNull();
+    expect(press("> ```\n> uno\n> ``` ‹dos›", "numbers")).toBeNull();
+    expect(press("‹a\n```\nuno\n``` dos\ntres›", "numbers")).toBe(
+      "1. ‹a\n```\nuno\n``` dos\n1. tres›",
+    );
+    // En un solo renglón sí empieza con él.
+    expect(press("‹```uno``` dos›", "bullets")).toBe("- ‹```uno``` dos›");
   });
 });
 
@@ -284,8 +299,12 @@ describe("enlaces", () => {
 
   it("en una tabla, sin partir su celda", () => {
     const head = "| a | b |\n|---|---|\n";
-    expect(write(`${head}| 1 | ‹dos› |`, undefined, "https://a.mx")).toBe(
-      `${head}| 1 | [dos](https://a.mx)¦ |`,
+    expect(write("‹dos›", undefined, "https://a.mx/x|y")).toBe("[dos](https://a.mx/x|y)¦");
+    expect(write(`${head}| 1 | ‹dos› |`, undefined, "https://a.mx/x|y")).toBe(
+      `${head}| 1 | [dos](https://a.mx/x%7Cy)¦ |`,
+    );
+    expect(write(`${head}| 1 | ‹dos› |`, "", "https://a.mx/x|y")).toBe(
+      `${head}| 1 | https://a.mx/x%7Cy¦ |`,
     );
     expect(write(`${head}| 1 | ‹dos› |`, "dos | tres", "https://a.mx")).toBeNull();
   });
@@ -302,7 +321,8 @@ describe("enlaces", () => {
     ["www.ejemplo.mx/menú", "https://www.ejemplo.mx/menú"],
     ["localhost.mx:8080/a", "https://localhost.mx:8080/a"],
     ["HTTP://ejemplo.mx", "HTTP://ejemplo.mx"],
-    ["ejemplo.mx/mi menú <2|3>", "https://ejemplo.mx/mi%20menú%20%3C2%7C3%3E"],
+    ["ejemplo.mx/mi menú <2>", "https://ejemplo.mx/mi%20menú%20%3C2%3E"],
+    ["ejemplo.mx/@mariana", "https://ejemplo.mx/@mariana"],
     ["ana.p@ejemplo.mx", "mailto:ana.p@ejemplo.mx"],
     ["mailto:ana@ejemplo.mx?subject=Hola a ti", "mailto:ana@ejemplo.mx?subject=Hola%20a%20ti"],
   ])("la dirección «%s» queda completa", (written, url) => {
@@ -310,9 +330,22 @@ describe("enlaces", () => {
   });
 
   it.each([
-    ...["", " ", "menú", "mi menú.mx", "@mariana.mx", "ana@ejemplo", "https://", "tel:999"],
+    ...["", " ", "menú", "mi menú.mx", "@mariana.mx", "https://", "tel:999"],
+    // Un correo a medias no es un sitio.
+    ...["ana@ejemplo", "ana.p@ejemplo", "ana.p@ejemplo.mx.", "ana.p@ejemplo.mx?subject=Hola"],
     ...["javascript:alert(document.cookie)", "https://ejemplo.mx:puerto", "ftp://ejemplo.mx"],
   ])("«%s» no es una dirección", (written) => {
     expect(completeAddress(written)).toBeNull();
+  });
+
+  it.each([
+    ["mailto:ana.p@ejemplo.mx", "ana.p@ejemplo.mx"],
+    ["https://ejemplo.mx/menu", "https://ejemplo.mx/menu"],
+    // Sin «mailto:» ya no serían un correo.
+    ["mailto:ana.p@ejemplo.mx?subject=Hola", "mailto:ana.p@ejemplo.mx?subject=Hola"],
+    ["mailto:ejemplo.mx", "mailto:ejemplo.mx"],
+  ])("la dirección «%s» se edita como «%s»", (url, shown) => {
+    expect(shortAddress(url)).toBe(shown);
+    expect(completeAddress(shown)).toBe(url);
   });
 });

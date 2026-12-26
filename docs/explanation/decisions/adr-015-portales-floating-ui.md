@@ -81,9 +81,10 @@ Dos límites, a propósito:
 
 El hook solo las posiciona. Cuándo salen y cuándo se van lo decide la caja, porque se reparten el foco. Pasar de la caja a la barra, o al revés, no es salir. De la tarjeta a la caja sí: con el foco adentro es un formulario, y salir de él lo cierra.
 
-Cuatro trampas que se cuelan sin error en la consola:
+Cinco trampas que se cuelan sin error en la consola:
 
 - **`FloatingPortal` va con `preserveTabOrder={false}`.** Con el default, salir de un portal les pone `tabindex="-1"` a sus botones, y el siguiente Tab desde la caja ya no entra.
 - **Las teclas se oyen en captura.** El `Tooltip` del botón enfocado se queda con el primer Esc para cerrar su globito.
 - **Quien usa un Esc lo marca con `preventDefault`, y quien lo escucha en `document` o `window` lo respeta.** El panel de publicación ya lo hacía; el drawer de programar no, y el Esc que quitaba la barra cerraba también el drawer, con el horario ya elegido.
 - **El foco se le da en un efecto, no con `autoFocus`.** Con `autoFocus`, la caja pierde el foco antes de que exista el `ref` de la tarjeta, no sabe que se fue a ella y la cierra.
+- **Un portal también sube sus eventos por React.** Sirve para que un solo oído en la caja siga al mouse hasta la tarjeta, pero una imagen pegada en sus campos llegaba al compositor, que la adjuntaba al mensaje. Lo que no es para nadie más se corta en la tarjeta.

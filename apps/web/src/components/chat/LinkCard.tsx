@@ -14,6 +14,7 @@ import { useTextFloating } from "../../lib/floating/use-text-floating.js";
 import {
   completeAddress,
   removeLink,
+  shortAddress,
   writeLink,
   type EditableLink,
 } from "../../lib/markdown/format-commands.js";
@@ -71,6 +72,8 @@ export function LinkCard({
         style={floatingStyles}
         // En captura: el globito del botón enfocado se quedaría con el primer Esc.
         onKeyDownCapture={handleKeyDown}
+        // Sube por React hasta el compositor, que adjunta al mensaje la imagen que se pega.
+        onPaste={(e) => e.stopPropagation()}
         className="z-50 rounded-xl border border-line bg-card shadow-lg outline-none"
       >
         {isEditing ? (
@@ -87,8 +90,6 @@ export function LinkCard({
     </FloatingPortal>
   );
 }
-
-const withoutMailto = (url: string) => url.replace(/^mailto:/i, "");
 
 function LinkView({
   view,
@@ -115,7 +116,7 @@ function LinkView({
         rel="noopener noreferrer"
         className="flex h-8 max-w-72 items-center gap-1.5 rounded-lg px-2 text-[13px] text-accent hover:bg-secondary-hover"
       >
-        <span className="truncate">{withoutMailto(link.url).replace(/^https?:\/\//i, "")}</span>
+        <span className="truncate">{link.url.replace(/^(?:https?:\/\/|mailto:)/i, "")}</span>
         <ExternalLink size={13} className="shrink-0" aria-hidden />
       </a>
       <div className="ml-1 flex items-center gap-0.5 border-l border-line-subtle pl-1">
@@ -164,7 +165,7 @@ function CardAction({
 function LinkForm({ view, link }: { view: EditorView; link: EditableLink }) {
   const id = useId();
   const [text, setText] = useState(link.text);
-  const [address, setAddress] = useState(withoutMailto(link.url));
+  const [address, setAddress] = useState(shortAddress(link.url));
   const [error, setError] = useState<{ text?: string; address?: string }>({});
   const textRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
