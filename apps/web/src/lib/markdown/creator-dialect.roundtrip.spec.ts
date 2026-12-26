@@ -11,6 +11,8 @@ import { parseCreatorMarkdown } from "./creator-dialect.js";
 const SP = "[^\\S\\n]*";
 /** Entre un bloque y otro: un salto, y los renglones vacíos que haya. */
 const GAP = `\n(?:${SP}\n)*`;
+/** Un salto adentro de un código: aparte, porque en una cita puede no llevar su «>». */
+const CODE_BREAK = "\0";
 
 const literal = (text: string) =>
   text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&").replaceAll("\n", `${SP}\n`);
@@ -23,7 +25,15 @@ function patternOf(message: string): RegExp {
     return `(?<${group}>${mark})${inside}\\k<${group}>`;
   };
   const inline = (node: Parents) => node.children.map(pattern).join("");
-  const blocks = (node: Parents) => node.children.map(pattern).join(GAP);
+  const blocks = (node: Parents) =>
+    node.children
+      .map((child, i, all) => {
+        if (i === 0) return pattern(child);
+        // Un código puede ir en el mismo renglón que el texto de junto.
+        const isGlued = [child.type, all[i - 1]!.type].includes("code");
+        return `${isGlued ? `(?:${GAP})?` : GAP}${pattern(child)}`;
+      })
+      .join("");
 
   function item(node: ListItem, mark: string): string {
     const box = node.checked === null ? "" : `[^\\S\\n]+\\[${node.checked ? "[xX]" : " "}\\]`;
@@ -49,7 +59,7 @@ function patternOf(message: string): RegExp {
         const isBare = [label, `http:\\/\\/${label}`, `mailto:${label}`].includes(
           literal(node.url),
         );
-        return `${isBare ? `(?:${label}|` : "(?:"}\\[${label}\\]\\(${literal(node.url)}\\))`;
+        return `(?:${isBare ? `(?:${label})|` : ""}\\[${label}\\]\\(${literal(node.url)}\\))`;
       }
       case "paragraph":
         return `${SP}${inline(node)}${SP}`;
@@ -59,12 +69,16 @@ function patternOf(message: string): RegExp {
         return `${SP}([-*_])(?:${SP}[-*_]){2,}${SP}`;
       case "code": {
         const lines = node.value.split("\n").map((line) => SP + literal(line));
-        const lang = node.lang ? `${SP}${literal(node.lang)}${SP}\n` : "";
-        return `${SP}${between("`{3,}", `${lang}\\s*${lines.join("\n")}\\s*`)}\`*${SP}`;
+        const edge = `(?:${SP}${node.lang ? literal(node.lang) + SP : ""}${CODE_BREAK})?`;
+        const inside = `${edge}${lines.join(CODE_BREAK)}(?:${SP}${CODE_BREAK})?${SP}`;
+        return `${SP}${between("`{3,}", inside)}\`*${SP}`;
       }
       case "blockquote": {
         const start = `${SP}>${SP}`;
-        return `${start}${blocks(node).replaceAll("\n", `\n${start}`)}(?:\n${start})*`;
+        const inside = blocks(node)
+          .replaceAll("\n", `\n${start}`)
+          .replaceAll(CODE_BREAK, `${CODE_BREAK}(?:${start})?`);
+        return `${start}${inside}(?:\n${start})*`;
       }
       case "list": {
         let number = (node.start ?? 1) - 1;
@@ -85,7 +99,8 @@ function patternOf(message: string): RegExp {
         throw new Error(`El dialecto no da «${node.type}»`);
     }
   }
-  return new RegExp(`^(?:${SP}\n)*${blocks(parseCreatorMarkdown(message))}\\s*$`);
+  const tree = blocks(parseCreatorMarkdown(message)).replaceAll(CODE_BREAK, "\n");
+  return new RegExp(`^(?:${SP}\n)*${tree}\\s*$`);
 }
 
 const WORDS = ["hola", "Té", "año", "50", "a", "$35", "🎉", "❤️", "1️⃣", "cafe\u0301"];
@@ -117,12 +132,14 @@ const LINES = [
   "|",
   "|-|\n",
 ].map((line) => `\n${line}`);
+/** Y lo que abre o sigue a media línea. */
+const INSIDE = ["```\n", "\n```", "```\na | b\n```", " | ", " | "];
 
 describe("de ida y vuelta: lo que se ve, más las marcas que dieron formato, es el mensaje", () => {
   it.each([
     ["las marcas", [WORDS, MARKS, SIGNS]],
     ["con direcciones", [WORDS, MARKS, SIGNS, ADDRESSES, ADDRESSES]],
-    ["con renglones", [WORDS, MARKS, SIGNS, ADDRESSES, LINES, LINES]],
+    ["con renglones", [WORDS, MARKS, SIGNS, ADDRESSES, LINES, LINES, INSIDE]],
   ])("%s", (_name, pools) => {
     // Siempre los mismos textos: un fallo se repite.
     let seed = 7;

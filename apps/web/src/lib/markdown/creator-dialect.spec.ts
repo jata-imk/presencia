@@ -116,7 +116,11 @@ describe("las direcciones van enteras, con sus _", () => {
     expect(html("(ver www.ejemplo.mx/a_(b)), o https://ejemplo.mx/menu🔥")).toBe(
       `<p>(ver ${link("http://www.ejemplo.mx/a_(b)", "www.ejemplo.mx/a_(b)")}), o ${link("https://ejemplo.mx/menu")}🔥</p>`,
     );
-    for (const url of ["https://ejemplo.mx/60–70?f[]=1|2", "https://ana:c*l*v@ejemplo.mx/a"]) {
+    for (const url of [
+      "https://ejemplo.mx/60–70?f[]=1|2",
+      "https://ana:c*l*v@ejemplo.mx/a",
+      "https://wa.me/529991234567?text=¡Hola!%20Quiero%20info",
+    ]) {
       expect(read(url)).toBe(url);
       expect(html(url)).toMatch(/^<p><a [^>]+>[^<]+<\/a><\/p>$/);
     }
@@ -137,6 +141,15 @@ describe("las direcciones van enteras, con sus _", () => {
       `<p><strong>${link("https://ejemplo.mx/")}</strong></p>`,
     );
     expect(html("*@mariana_* y @luis_")).toBe("<p><strong>@mariana_</strong> y @luis_</p>");
+  });
+
+  it("sin el signo final, que es de la frase", () => {
+    expect(html("_Visita https://ejemplo.mx/a._ ya")).toBe(
+      `<p><em>Visita ${link("https://ejemplo.mx/a")}.</em> ya</p>`,
+    );
+    expect(html("*Mira https://ejemplo.mx/a!*#ya, https://ejemplo.mx/b—hoy")).toBe(
+      `<p><strong>Mira ${link("https://ejemplo.mx/a")}!</strong>#ya, ${link("https://ejemplo.mx/b")}—hoy</p>`,
+    );
   });
 
   it("menos el _ final que cierra una cursiva", () => {
@@ -175,19 +188,34 @@ describe("el código", () => {
     expect(html("```\n```\nfin")).toBe("<pre><code></code></pre><p>fin</p>");
   });
 
-  it("como en WhatsApp, pegado al texto", () => {
+  it("como en WhatsApp, de ``` al siguiente ```, donde estén", () => {
     expect(html("```Menú:\n- café\n\n# té```")).toBe(
       "<pre><code>Menú:\n- café\n\n# té\n</code></pre>",
     );
-    expect(html("```hola\n  cosas```\nluego:\n```js\nx\n```")).toBe(
-      '<pre><code>hola\n  cosas\n</code></pre><p>luego:</p><pre><code class="language-js">x\n</code></pre>',
+    expect(html("Mejora esto: ```\nhola\n  *ya*\n``` y hazlo corto")).toBe(
+      "<p>Mejora esto:</p><pre><code>hola\n  *ya*\n</code></pre><p>y hazlo corto</p>",
+    );
+    expect(html("```hola\ncosas```\nluego:\n```js\nx\n```")).toBe(
+      '<pre><code>hola\ncosas\n</code></pre><p>luego:</p><pre><code class="language-js">x\n</code></pre>',
     );
     expect(html("```OFERTA\n2x1 hoy\n```")).toBe("<pre><code>OFERTA\n2x1 hoy\n</code></pre>");
     expect(html("usa ```esto``` ya")).toBe("<p>usa <code>esto</code> ya</p>");
   });
 
-  it("el cierre tiene que estar en la misma lista", () => {
-    expect(html("- ```\nhola\n```\nfin")).toBe(`<ul>${li("```")}</ul><p>hola\n\`\`\`\nfin</p>`);
+  it("un título o una fila de tabla no se lo quedan", () => {
+    const code = "<pre><code>x | y\n</code></pre>";
+    expect(html("# Copy: ```\nx | y\n```")).toBe(`<p># Copy:</p>${code}`);
+    expect(html("Copy: ```\nx | y\n```\n-|-")).toBe(`<p>Copy:</p>${code}<p>-|-</p>`);
+    const table = "a | b\n---|---\n1 | 2";
+    expect(html(`${table}\nCopy: \`\`\`\nx | y\n\`\`\``)).toBe(`${html(table)}<p>Copy:</p>${code}`);
+  });
+
+  it("va completo en la viñeta o la cita donde empieza", () => {
+    const code = "<pre><code>uno\n\ndos\n</code></pre>";
+    expect(html("- ```\nuno\n\ndos\n```\n- tres")).toBe(`<ul><li>${code}</li>${li("tres")}</ul>`);
+    expect(html("> ```\n> uno\n>\n> dos\n> ```\nfin")).toBe(
+      `<blockquote>${code}</blockquote><p>fin</p>`,
+    );
   });
 });
 

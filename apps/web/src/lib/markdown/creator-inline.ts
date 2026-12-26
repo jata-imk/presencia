@@ -1,5 +1,5 @@
 import type { InlineCode, Link, PhrasingContent, Strong } from "mdast";
-import { addressFrom, type Address } from "./addresses.js";
+import { addressFrom, withoutPunctuation, type Address } from "./addresses.js";
 
 // Lo que va adentro de un párrafo del creator: negritas, cursivas, tachado,
 // código y enlaces. Todo es texto hasta que se demuestre lo contrario (ver
@@ -137,14 +137,16 @@ export function inline(text: string, inLink = false): PhrasingContent[] {
     for (const { 0: run, index } of text.slice(from, to).matchAll(/\*+|~+/g)) {
       const at = from + index;
       const isOpen = open.some((mark) => mark.run === run);
-      if (isOpen && canClose(lastChar(text, at), firstChar(text, at + run.length))) return at;
+      if (isOpen && canClose(lastChar(text, at), firstChar(text, at + run.length))) {
+        return withoutPunctuation(text, at);
+      }
     }
     // «_Foto de @mariana_». Si más adelante hay otro que pueda cerrar, no se sabe
     // cuál es la marca y cuál es de un usuario: se quedan los dos como texto.
     const mark = open.filter(({ run }) => run[0] === "_").at(-1);
     if (!mark || !text.slice(from, to).endsWith(mark.run)) return to;
     mark.unsure ||= closesAhead(text, to);
-    return mark.unsure ? to : to - mark.run.length;
+    return mark.unsure ? to : withoutPunctuation(text, to - mark.run.length);
   };
 
   let address = addressFrom(text, 0);

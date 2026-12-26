@@ -29,18 +29,13 @@ function siteAt(text: string, from: number): Address | undefined {
   domain.lastIndex = from;
   if (!domain.test(text)) return;
 
-  // La ruta, hasta un espacio, una comilla o un emoji. Un paréntesis es suyo si
-  // adentro abre y cierra, y llega hasta donde empiece otra:
-  // «https://uno.mx/a,https://dos.mx».
+  // La ruta, hasta un espacio, una comilla o un emoji, o hasta donde empiece otra:
+  // «https://uno.mx/a,https://dos.mx». Un paréntesis es suyo si adentro abre y
+  // cierra, y lleva «¡» y «¿» por los de WhatsApp: «wa.me/52…?text=¡Hola!».
   const path =
-    /[/?#](?:(?![^\p{L}\p{N}/=?&#:](?:https?:\/\/|www\.))(?:[\p{L}\p{N}\p{M}\p{Pd}!#$%&'*+,./:;=?@\\^_|~]|\([^\s()]*\)|\[[^\s[\]]*\]|\{[^\s{}]*\}))*/iuy;
-  let to = domain.lastIndex;
-  path.lastIndex = to;
-  if (path.test(text)) {
-    to = path.lastIndex;
-    // Los signos del final son de la frase.
-    while (".,;:!?'*~|–—".includes(text[to - 1]!)) to--;
-  }
+    /[/?#](?:(?![^\p{L}\p{N}/=?&#:](?:https?:\/\/|www\.))(?:[\p{L}\p{N}\p{M}!#$%&'*+,./:;=?@\\^_|~¡¿–-]|\([^\s()]*\)|\[[^\s[\]]*\]|\{[^\s{}]*\}))*/iuy;
+  path.lastIndex = domain.lastIndex;
+  const to = path.test(text) ? withoutPunctuation(text, path.lastIndex) : domain.lastIndex;
   const url = text.slice(from, to);
   return { from, to, url: /^www/i.test(url) ? `http://${url}` : url };
 }
@@ -62,6 +57,13 @@ function userAt(text: string, from: number): Address | undefined {
   const user = /@[\w.]*\w/y;
   user.lastIndex = from;
   if (user.test(text)) return { from, to: user.lastIndex };
+}
+
+/** Dónde termina una dirección: los signos del final son de la frase. */
+export function withoutPunctuation(text: string, to: number): number {
+  let end = to;
+  while (".,;:!?'*~|–".includes(text[end - 1]!)) end--;
+  return end;
 }
 
 const isLetter = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
