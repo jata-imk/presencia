@@ -34,6 +34,11 @@ describe("el formato de la caja", () => {
     expect(looks("| a | **b** |\n|---|---|", "strong")).toEqual(["b"]);
   });
 
+  it("un título chico se ve como en la burbuja: menos grande", () => {
+    expect(looks("# Uno\n## Dos\n### Tres", "heading")).toEqual(["Uno", "Dos"]);
+    expect(looks("# Uno\n## Dos\n### Tres", "subheading")).toEqual(["Tres"]);
+  });
+
   it("lo que no es una marca no se pinta", () => {
     for (const text of ["10*20*30 y @_mariana_", "2026. Un gran año\n#Merida", "```\nsin cierre"]) {
       expect(formatsOf(text)).toEqual([]);

@@ -905,12 +905,45 @@ una señal clara de dónde empezar. Si el input se ve igual
 de pequeño que un mensaje normal de WhatsApp, el usuario
 duda.
 
-**Por qué es simple (no rich text):** Soporta texto plano,
-adjuntos, transcripción y selector de estilo. Pero no
-markdown, no formato visual, no slash commands. Razón: si
-abrís la puerta al rich text, los usuarios empiezan a
-"diseñar" sus prompts y se distraen del flujo conversacional.
-ChatGPT y Claude.ai mantienen input simple por algo.
+**Por qué es texto, con el formato a la vista:** Se sigue
+escribiendo texto: lo que se guarda y lo que lee la IA es lo
+que se tecleó o se pegó, carácter por carácter. Lo que cambia
+es cómo se ve. En una computadora, `**así**` se pone en
+negritas al escribirlo, con sus símbolos a la vista y en
+gris. Un brief pegado se lee de un vistazo, y la caja y la
+burbuja usan las mismas reglas: como se ve al escribirlo se
+ve enviado (están en «El mensaje enviado»).
+
+**Por qué tiene límites:** Hasta diciembre de 2026 la caja no
+mostraba formato, porque «si abres la puerta al rich text, los
+usuarios empiezan a "diseñar" sus prompts». ChatGPT y Claude,
+que eran el ejemplo de caja simple, ya lo muestran. La
+preocupación sigue siendo buena, y por eso el formato no
+estorba a quien no lo usa:
+
+- **No hay barra fija.** Sale una chica encima de lo que se
+  selecciona, y se va sola.
+- **Trae cinco botones:** Negrita, Cursiva, Lista con viñetas,
+  Lista numerada y Enlace. Un `## ` escrito a mano sí se ve
+  como título, pero ofrecerlo es lo que invita a diseñar.
+- **Nada se agrega solo.** Shift+Enter baja de renglón sin
+  poner la siguiente viñeta, y pegar de una página trae su
+  texto, sin convertir su formato en símbolos.
+- **Sin tablas, colores ni comandos con «/».**
+
+**Cómo se usa la barra:** Con el mouse, sale al soltar lo
+seleccionado; adentro de un código no sale. También hay
+teclado: Ctrl/⌘+B y Ctrl/⌘+I sin pasar por ella, y Tab para
+entrar, las flechas para recorrerla y Esc para regresar al
+texto. Un botón apagado es algo que ahí no haría nada. «Enlace»
+escribe `[texto]()` y deja el cursor donde va la dirección.
+
+**En un teléfono la caja no muestra formato.** Ahí el teclado
+y el menú que sale al seleccionar son del sistema, y una barra
+nuestra se encimaría con él. El mensaje enviado sí se ve con
+formato en todos lados.
+
+El porqué técnico está en ADR-032.
 
 **La toolbar interna:**
 
@@ -1980,6 +2013,10 @@ mismas guardas que Regenerar: si la respuesta tiene
 borradores programados o publicados no se deja, y si tiene
 borradores con ediciones pide confirmación.
 
+Es la misma caja del input principal, con su formato a la
+vista y su barra. Con la barra abierta, el primer Esc la
+cierra y el segundo cancela.
+
 **Por qué solo el último:** editar uno de en medio obligaría a
 borrar todo lo que vino después (o a ramificar la
 conversación). Es destructivo y no entra en V1.
@@ -2165,6 +2202,13 @@ sigue accesible desde la vista "Archivados".
   "Nota de voz · 0:42" y el texto, sin botón para escucharla.
 - **Dictar en el composer de la web.** Las notas de voz
   entran por Telegram; dictar en la web es backlog.
+- **Un editor de documentos en la caja.** Mostrar el formato
+  de lo que se escribe es el límite (sección 3, «El input
+  principal»): sin barra fija, tablas, colores, imágenes entre
+  el texto ni comandos con «/». Quedan en el backlog, por si
+  un creator los pide: el formato en vivo en el teléfono,
+  títulos en la barra, listas que se continúan solas y pegar
+  con el formato de la página de origen.
 - **Buscar dentro de los adjuntos.** Volver a ver un adjunto
   (F10.11) es pedirlo entero o por páginas, no una búsqueda
   por significado dentro de él. Tampoco se parte un PDF

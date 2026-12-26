@@ -70,3 +70,19 @@ Dos límites, a propósito:
 
 - **Un tooltip nunca es la única fuente de una etiqueta.** En táctil no hay hover y el globito no existe: donde el `title` era lo único que nombraba un control (los iconos del sidebar colapsado), el `aria-label` se queda puesto.
 - **`Menu.Item` conserva el `title` nativo.** El item ya usa su ref para registrarse en el `listRef` de `use-menu` —de ahí salen las flechas— y envolverlo le robaría ese anclaje. Además un globito dentro de un menú ya abierto y flotando sobre el contenido no aporta nada.
+
+## Addendum (2026-12-26, caja con formato) — la quinta primitiva: la barra sobre un texto
+
+`lib/floating/use-selection-toolbar.ts` + `components/chat/FormatToolbar.tsx`. Es la barra de formato que sale sobre lo que se selecciona en la caja del chat (ADR-032). No encaja en ninguna de las que hay:
+
+- **No es `Menu`.** No cuelga de un botón y no se queda con el foco: se sigue escribiendo con ella a la vista.
+- **No es `Tooltip`.** Se le da clic y se recorre con el teclado.
+- **Su ancla no es un elemento**, es un pedazo de texto que cambia de lugar con cada tecla. Por eso el hook recibe quién lo mide (`getBoundingClientRect`) y un `contextElement`, que es de donde `autoUpdate` sabe qué scroll escuchar.
+
+El hook solo la posiciona. Cuándo sale y cuándo se va lo decide la caja, porque se reparten el foco: pasar de una a la otra no es salir.
+
+Tres trampas que se cuelan sin error en la consola:
+
+- **`FloatingPortal` va con `preserveTabOrder={false}`.** Con el default, salir de un portal les pone `tabindex="-1"` a sus botones, y el siguiente Tab desde la caja ya no entra.
+- **La barra oye las teclas en captura.** El `Tooltip` del botón enfocado se queda con el primer Esc para cerrar su globito.
+- **Quien usa un Esc lo marca con `preventDefault`, y quien lo escucha en `document` o `window` lo respeta.** El panel de publicación ya lo hacía; el drawer de programar no, y el Esc que quitaba la barra cerraba también el drawer, con el horario ya elegido.

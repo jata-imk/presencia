@@ -128,8 +128,9 @@ export function LiveMarkdownInput(props: LiveMarkdownInputProps) {
         }
         return true;
       },
-      pointerdown({ pointerType }) {
-        pointer.current = pointerType === "touch" ? "touch" : "down";
+      pointerdown({ pointerType, button }) {
+        // Con el clic derecho sale un menú, y en Mac y Linux el `pointerup` nunca llega.
+        if (button === 0) pointer.current = pointerType === "touch" ? "touch" : "down";
       },
     }),
     EditorView.updateListener.of(({ docChanged, selectionSet, state, transactions }) => {
