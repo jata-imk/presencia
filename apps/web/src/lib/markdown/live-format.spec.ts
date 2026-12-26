@@ -84,4 +84,43 @@ describe("los enlaces en una sola pieza", () => {
     expect(piecesWith(from, to)).toEqual([ONE, TWO]);
     expect(piecesWith(TEXT.length, 0)).toEqual([ONE, TWO]);
   });
+
+  /**
+   * Borra lo que va entre «‹» y «›» con el cursor en «¦», y regresa cómo queda la caja. La
+   * tecla ya extendió el borrado hasta la orilla de la pieza: eso lo hace CodeMirror.
+   */
+  const erase = (written: string) => {
+    const [from, to, anchor] = ["‹", "›", "¦"].map(
+      (sign) => written.slice(0, written.indexOf(sign)).replace(/[‹›¦]/g, "").length,
+    );
+    const state = EditorState.create({
+      doc: written.replace(/[‹›¦]/g, ""),
+      selection: { anchor: anchor! },
+      extensions: liveFormat,
+    });
+    const next = state.update({ changes: { from: from!, to }, userEvent: "delete.backward" }).state;
+    const { main } = next.selection;
+    const [before, inside, after] = [
+      next.sliceDoc(0, main.from),
+      next.sliceDoc(main.from, main.to),
+      next.sliceDoc(main.to),
+    ];
+    return inside ? `${before}‹${inside}›${after}` : `${before}¦${after}`;
+  };
+
+  it("borrar una letra o una palabra junto a uno primero lo selecciona", () => {
+    expect(erase(`ve ‹${ONE}›¦ ya`)).toBe(`ve ‹${ONE}› ya`);
+    expect(erase(`ve ¦‹${ONE}› ya`)).toBe(`ve ‹${ONE}› ya`);
+    expect(erase(`ve ‹${ONE} ›¦ya`)).toBe(`ve ‹${ONE}› ya`);
+    expect(erase(`${ONE}‹${TWO}›¦`)).toBe(`${ONE}‹${TWO}›`);
+    // Lo que va antes de llegar a él sí se borra.
+    expect(erase(`(ve ‹${ONE})›¦`)).toBe(`(ve ${ONE}¦`);
+  });
+
+  it("borrar otra cosa, o todo el renglón, no lo selecciona", () => {
+    expect(erase(`${ONE}‹ ›¦ya`)).toBe(`${ONE}¦ya`);
+    expect(erase(`‹ve ${ONE}›¦ ya`)).toBe("¦ ya");
+    expect(erase(`‹${ONE} ya›¦`)).toBe("¦");
+    expect(erase(`‹${ONE}${TWO}›¦`)).toBe("¦");
+  });
 });

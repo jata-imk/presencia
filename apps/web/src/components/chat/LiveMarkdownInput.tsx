@@ -7,13 +7,7 @@ import {
   standardKeymap,
   undo,
 } from "@codemirror/commands";
-import {
-  Annotation,
-  Compartment,
-  EditorSelection,
-  EditorState,
-  type Extension,
-} from "@codemirror/state";
+import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderText } from "@codemirror/view";
 import {
   useImperativeHandle,
@@ -29,7 +23,7 @@ import {
   type EditableLink,
   type FormatCommand,
 } from "../../lib/markdown/format-commands.js";
-import { LINK_ATTRIBUTE, linkPieces, liveFormat } from "../../lib/markdown/live-format.js";
+import { LINK_ATTRIBUTE, liveFormat } from "../../lib/markdown/live-format.js";
 import { isSubmitKey, MESSAGE_INPUT_MAX_HEIGHT_PX } from "../../lib/use-message-input.js";
 import { FormatToolbar } from "./FormatToolbar.js";
 import { LinkCard } from "./LinkCard.js";
@@ -68,21 +62,6 @@ const format = (command: FormatCommand) => (view: EditorView) => {
   return true;
 };
 
-/**
- * Un enlace se ve en una sola pieza: borrar una letra se lo llevaría completo. Primero se
- * selecciona, y otra vez la misma tecla lo borra.
- */
-const selectLink = (side: "before" | "after") => (view: EditorView) => {
-  const { empty, head } = view.state.selection.main;
-  let other = head;
-  linkPieces(view.state).between(head, head, (from, to) => {
-    if (side === "before" ? to === head : from === head) other = side === "before" ? from : to;
-  });
-  if (!empty || other === head) return false;
-  view.dispatch({ selection: EditorSelection.range(head, other), scrollIntoView: true });
-  return true;
-};
-
 /** En Mac son de borrar y de moverse, pero la app los usa: la búsqueda y el panel. */
 const TAKEN = ["Ctrl-k", "Ctrl-e"];
 
@@ -93,8 +72,6 @@ const keys = keymap.of([
   // Sin `historyKeymap`, que trae Ctrl/⌘+U: aquí es «Subir archivos».
   { key: "Mod-z", run: undo, shift: redo, preventDefault: true },
   { win: "Ctrl-y", linux: "Ctrl-y", run: redo, preventDefault: true },
-  { key: "Backspace", run: selectLink("before") },
-  { key: "Delete", run: selectLink("after") },
   // Borra un espacio a la vez, también en la sangría.
   { key: "Backspace", run: deleteCharBackwardStrict, shift: deleteCharBackwardStrict },
   ...standardKeymap.filter(({ mac = "" }) => !TAKEN.includes(mac)),

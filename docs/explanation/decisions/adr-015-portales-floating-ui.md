@@ -85,6 +85,6 @@ Cinco trampas que se cuelan sin error en la consola:
 
 - **`FloatingPortal` va con `preserveTabOrder={false}`.** Con el default, salir de un portal les pone `tabindex="-1"` a sus botones, y el siguiente Tab desde la caja ya no entra.
 - **Las teclas se oyen en captura.** El `Tooltip` del botón enfocado se queda con el primer Esc para cerrar su globito.
-- **Quien usa un Esc lo marca con `preventDefault`, y quien lo escucha en `document` o `window` lo respeta.** El panel de publicación ya lo hacía; el drawer de programar no, y el Esc que quitaba la barra cerraba también el drawer, con el horario ya elegido.
+- **Quien usa un Esc lo marca con `preventDefault`, y quien lo escucha en `document` o `window` lo respeta.** El panel de publicación ya lo hacía; el drawer de programar no, y el Esc que quitaba la barra cerraba también el drawer, con el horario ya elegido. La barra de publicaciones seleccionadas lo oía en captura, antes que todos, y soltaba la selección sin quitar la barra de formato: ahora escucha en `<html>`, después de lo que tiene el foco y antes que el panel.
 - **El foco se le da en un efecto, no con `autoFocus`.** Con `autoFocus`, la caja pierde el foco antes de que exista el `ref` de la tarjeta, no sabe que se fue a ella y la cierra.
 - **Un portal también sube sus eventos por React.** Sirve para que un solo oído en la caja siga al mouse hasta la tarjeta, pero una imagen pegada en sus campos llegaba al compositor, que la adjuntaba al mensaje. Lo que no es para nadie más se corta en la tarjeta.

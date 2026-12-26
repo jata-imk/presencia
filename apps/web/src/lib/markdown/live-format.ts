@@ -1,4 +1,10 @@
-import { EditorSelection, EditorState, StateField, type Range } from "@codemirror/state";
+import {
+  EditorSelection,
+  EditorState,
+  StateField,
+  type Range,
+  type TransactionSpec,
+} from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import type { Link, Nodes, PhrasingContent, Root } from "mdast";
 import { parseCreatorMarkdown } from "./creator-dialect.js";
@@ -165,6 +171,30 @@ const selectWhole = EditorState.transactionFilter.of((tr) => {
   return isWhole ? tr : [tr, { selection: EditorSelection.undirectionalRange(start, end) }];
 });
 
+/**
+ * Borrar una letra o una palabra se llevaría la pieza completa, con una dirección que no se
+ * está viendo. Primero la selecciona, y otra vez la misma tecla la borra.
+ */
+const selectBeforeDeleting = EditorState.transactionFilter.of((tr) => {
+  const { startState } = tr;
+  const { empty, head } = startState.selection.main;
+  if (!empty || !tr.isUserEvent("delete")) return tr;
+  let instead: TransactionSpec | undefined;
+  tr.changes.iterChangedRanges((from, to) => {
+    linkPieces(startState).between(from, to, (start, end) => {
+      // Desde el cursor, hacia atrás o hacia adelante: las orillas de la pieza, y hasta dónde borra.
+      const [near, far, last] = head === to ? [end, start, from] : [start, end, to];
+      const between = { from: Math.min(near, head), to: Math.max(near, head) };
+      const text = startState.sliceDoc(between.from, between.to);
+      // Si sigue más allá, o hay palabras antes de llegar a ella, se está borrando el renglón.
+      if (far !== last || /[\p{L}\p{N}]/u.test(text)) return;
+      // En «(ve el [menú](…))», Ctrl+Retroceso se lleva los dos paréntesis juntos.
+      instead = text.trim() ? { changes: between } : { selection: { anchor: near, head: far } };
+    });
+  });
+  return instead ? { ...instead, scrollIntoView: true } : tr;
+});
+
 interface LiveFormat {
   tree: Root;
   decorations: DecorationSet;
@@ -181,6 +211,7 @@ export const liveFormat = StateField.define<LiveFormat>({
     EditorView.decorations.compute([field, "selection"], linkPieces),
     EditorView.atomicRanges.of(({ state }) => linkPieces(state)),
     selectWhole,
+    selectBeforeDeleting,
     EditorView.decorations.from(field, ({ decorations }) => decorations),
   ],
 });

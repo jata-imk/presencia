@@ -35,7 +35,7 @@ La caja nueva no puede romper lo que ya hacía la otra: Enter envía, también c
 `[el menú](https://ejemplo.mx/menu)` se ve como «el menú». Es un `Decoration.replace` con un widget, y está en `EditorView.atomicRanges`: el cursor lo brinca completo. El documento no cambia, así que copiar, Deshacer y enviar siguen viendo el texto. Se descartaron dejar el sitio en gris junto al texto, que ocupa casi lo mismo, y mostrar los símbolos al acercar el cursor, como Obsidian, que mueve el renglón y enseña justo lo que estorbaba.
 
 - **Con el cursor adentro se ve entero.** En una pieza no hay dónde ponerlo, y así está al escribirlo a mano o si el `<textarea>` se cambia por esta caja a media dirección. Se vuelve pieza cuando el cursor sale.
-- **Retroceso y Supr primero la seleccionan.** Un borrado se la llevaría completa, con una dirección que no se está viendo.
+- **Borrar una letra o una palabra primero la selecciona.** Si no, se la llevaría completa, con una dirección que no se está viendo. La regla cuida el borrado (un `transactionFilter`) y no las teclas: además de Retroceso y Supr, borran Ctrl+Retroceso, Shift+Retroceso y varias de Mac.
 - **Un doble clic la selecciona con un filtro nuestro.** CodeMirror 6.44 calcula bien sus orillas, pero no las usa si la selección no tiene dirección (`skipAtomsForSelection`).
 - **La pieza va antes que las demás marcas en `provide`.** Al revés, unas negritas se partirían en lugar de envolverla.
 - **Guardar comprueba.** `writeLink` escribe el enlace, vuelve a leer el mensaje y solo lo acepta si salió completo y lo demás del renglón se lee igual. Así no hace falta escapar corchetes, que en este dialecto no se puede.
@@ -63,7 +63,7 @@ Su teclado y el menú que sale al seleccionar son del sistema y ya están hechos
 
 ### Cuánto pesa
 
-El JS principal pasa de 517.1 a 518.6 kB gzip. El editor, la barra, la tarjeta y los comandos son 94.5 kB aparte, que se piden cuando la primera caja ya está en pantalla.
+El JS principal pasa de 517.1 a 518.6 kB gzip. El editor, la barra, la tarjeta y los comandos son unos 95 kB aparte, que se piden cuando la primera caja ya está en pantalla.
 
 ## Consecuencias
 
