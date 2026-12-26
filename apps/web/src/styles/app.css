@@ -245,6 +245,11 @@
 .markdown-on-primary .markdown-table {
   color: var(--fg-primary);
 }
+/* La burbuja es más angosta que una respuesta: con 9em, tres columnas cortas (una
+   lista de precios) no cabían en el teléfono. */
+.markdown-on-primary :where(th, td) {
+  min-width: 6em;
+}
 /* Los saltos de línea simples se respetan. */
 .markdown-on-primary :where(p, h1, h2, h3, h4, h5, h6, td) {
   white-space: pre-wrap;
