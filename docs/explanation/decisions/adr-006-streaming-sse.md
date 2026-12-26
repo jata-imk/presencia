@@ -558,22 +558,27 @@ El addendum F10.6.2 resolvió el markdown de las respuestas. Los mensajes del cr
 - **Es solo cómo se ve.** `messages` y el modelo reciben el texto tal cual, y Copiar y Editar también lo dan así. La API no cambia.
 - **El dialecto** (`apps/web/src/lib/markdown/creator-dialect.ts`) es un plugin de remark que va después de `remark-gfm`. Su regla: nada de lo que escribió desaparece, salvo las marcas que sí dieron formato.
 
-  | Escribe                                     | En una respuesta         | En su mensaje                                                 |
-  | ------------------------------------------- | ------------------------ | ------------------------------------------------------------- |
-  | Un salto de línea simple                    | se pierde                | se respeta                                                    |
-  | `*Oferta*` (WhatsApp)                       | cursiva                  | negritas                                                      |
-  | `10*20*30`, `@_mariana_`, `5~10 y 3~4`      | formato a media palabra  | tal cual                                                      |
-  | Un renglón seguido de `---`                 | título                   | el renglón y una línea                                        |
-  | `2026. Un gran año`                         | lista                    | tal cual: el número de una lista tiene hasta 3 cifras         |
-  | `1.`, `2.`, `5.`                            | 1, 2, 3                  | 1, 2, 5                                                       |
-  | Cuatro espacios al inicio                   | código                   | texto                                                         |
-  | `![foto](url)`                              | carga la imagen de fuera | un enlace                                                     |
-  | `+ info`, `>:(`, `>18 años`                 | lista o cita             | tal cual: `+` no es viñeta y una cita lleva espacio tras el > |
-  | `[precio]: $50`, `[^1]`, `&copy;`, `\_`     | desaparece o cambia      | tal cual                                                      |
-  | Un renglón normal pegado a una lista o cita | entra en ella            | sale de ella (de una tabla también)                           |
+  | Escribe                                                 | En una respuesta                  | En su mensaje                                                      |
+  | ------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------ |
+  | Un salto de línea simple                                | se pierde                         | se respeta                                                         |
+  | `*Oferta*` (WhatsApp)                                   | cursiva                           | negritas                                                           |
+  | `10*20*30`, `@_mariana_`, `5~10 y 3~4`, `m**rte y s**o` | formato a media palabra           | tal cual: una marca solo cuenta en los bordes de una palabra       |
+  | `*¡Oferta!*🎉`                                          | con los asteriscos a la vista     | negritas: un emoji también es borde                                |
+  | Un renglón seguido de `---`                             | título                            | el renglón y una línea                                             |
+  | `2026. Un gran año`                                     | lista                             | tal cual: el número de una lista tiene hasta 3 cifras              |
+  | `1.`, `2.`, `5.`                                        | 1, 2, 3                           | 1, 2, 5                                                            |
+  | Un renglón normal pegado a una lista o cita             | entra en ella                     | sale de ella (de una tabla también), y la numeración sigue después |
+  | Cuatro espacios al inicio                               | código                            | texto                                                              |
+  | `~~~ OFERTA ~~~`, o tres acentos graves sin cierre      | código hasta el final del mensaje | tal cual: un bloque de código necesita su cierre                   |
+  | `![foto](url)`                                          | carga la imagen de fuera          | un enlace                                                          |
+  | `[precio](pendiente)`, `[llama](tel:999)`               | un enlace a ninguna parte         | tal cual: un enlace lleva `http(s)` o `mailto`                     |
+  | `https://instagram.com/mariana_`                        | enlaza a @mariana                 | enlaza a @mariana\_                                                |
+  | `+ info`, `>:(`, `>18 años`                             | lista o cita                      | tal cual: `+` no es viñeta y una cita lleva espacio tras el >      |
+  | `[precio]: $50`, `[^1]`, `&copy;`, `\_`                 | desaparece o cambia               | tal cual                                                           |
 
-- **Va dentro del parser, no como un retoque del texto antes de parsearlo.** Escaparle los símbolos al texto se equivoca dentro del código y de los enlaces, y mueve las posiciones, que hacen falta para pintar el formato mientras se escribe.
-- **Lo que llegó por otro canal va sin formato** (`metadata.channel` o `metadata.voice`). El bot guarda el texto de Telegram sin sus `entities`, así que ahí no hay marcas puestas a propósito.
+- **Va dentro del parser, no como un retoque del texto antes de parsearlo.** Escaparle los símbolos al texto se equivoca dentro del código y de los enlaces, y mueve las posiciones, que hacen falta para pintar el formato mientras se escribe. Lo que sí hace es mirar el texto hacia adelante: si una cerca de código tiene cierre, si tras la viñeta hay algo.
+- **Lo que llegó por otro canal va sin formato** (`metadata.channel` o `metadata.voice`). El bot guarda el texto de Telegram sin sus `entities`, así que ahí no hay marcas puestas a propósito. Reintentarlo desde la web conserva esa metadata.
 - **Los colores** de `.markdown` pasaron a variables (`--md-*`): la burbuja las cambia por los tokens de `--interactive-primary-fg`, y las tablas y los bloques de código conservan su propia superficie.
 - **Costo:** 1.5 kB gzip, porque el parser ya venía con `react-markdown`. Un mensaje de 500 caracteres tarda unos 2 ms, y va con `memo`: cada token de una respuesta repinta la conversación entera.
-- **Tope de anidación:** una lista o una cita no empieza más allá de la columna 80. Un renglón de miles de `- - - -` dejaba al parser sin pila, y el chat con ese mensaje ya no abría.
+- **Topes de anidación:** una lista o una cita no empieza más allá de la columna 80, y un párrafo tiene a lo mucho 100 caracteres de marcas abiertas a la vez. Un renglón de miles de `- - - -` o de `*a *a … a* a*` dejaba al parser sin pila, y el chat con ese mensaje ya no abría.
+- **Se prueba como propiedad**, además de caso por caso: en 1,500 textos al azar, ninguna palabra desaparece (`creator-dialect.spec.ts`).

@@ -36,15 +36,14 @@ describe("lo que sí da formato", () => {
     ["~~así~~", "<p><del>así</del></p>"],
     ["`así`", "<p><code>así</code></p>"],
     ["***así***", "<p><em><strong>así</strong></em></p>"],
+    ["***así** y así*", "<p><em><strong>así</strong> y así</em></p>"],
     ["**una _dos_ tres**", "<p><strong>una <em>dos</em> tres</strong></p>"],
-    ["pre**medio**post", "<p>pre<strong>medio</strong>post</p>"],
     ["# Título", "<h1>Título</h1>"],
     ["[menú](https://ejemplo.mx)", '<p><a href="https://ejemplo.mx">menú</a></p>'],
     [
       "ve a https://ejemplo.mx/a_b_c",
       '<p>ve a <a href="https://ejemplo.mx/a_b_c">https://ejemplo.mx/a_b_c</a></p>',
     ],
-    ["```\nhola\n```", "<pre><code>hola\n</code></pre>"],
   ])("%j", (text, expected) => {
     expect(html(text)).toBe(expected);
   });
@@ -58,6 +57,32 @@ describe("lo que sí da formato", () => {
 
   it("*una* junto con ** sigue siendo cursiva", () => {
     expect(html("**una *dos* tres**")).toBe("<p><strong>una <em>dos</em> tres</strong></p>");
+    expect(html("*una **dos** tres*")).toBe("<p><em>una <strong>dos</strong> tres</em></p>");
+  });
+
+  it("en una lista de precios larga, con saltos simples", () => {
+    expect(html("*Café* $35\n".repeat(600)).match(/<strong>/g)).toHaveLength(600);
+  });
+
+  it("pegadas a un emoji, con o sin signos", () => {
+    expect(html("🎉*¡Oferta!*🎉")).toBe("<p>🎉<strong>¡Oferta!</strong>🎉</p>");
+    expect(html("**¡Oferta!**🔥 y 🎉_hola_🎉")).toBe(
+      "<p><strong>¡Oferta!</strong>🔥 y 🎉<em>hola</em>🎉</p>",
+    );
+  });
+});
+
+describe("el código", () => {
+  it("en bloque, con su lenguaje", () => {
+    expect(html("```\nhola\n```")).toBe("<pre><code>hola\n</code></pre>");
+    expect(html("- va:\n  ~~~js\n  x\n  ~~~~\nfin")).toBe(
+      '<ul><li><p>va:</p><pre><code class="language-js">x\n</code></pre></li></ul><p>fin</p>',
+    );
+  });
+
+  it("como en WhatsApp, de varios renglones", () => {
+    expect(html("```hola mundo\ncosas```")).toBe("<p><code>hola mundo\ncosas</code></p>");
+    expect(html("```\nhola\n  cosas```")).toBe("<p><code>hola\n  cosas</code></p>");
   });
 });
 
@@ -98,6 +123,12 @@ describe("las listas", () => {
     );
   });
 
+  it("numerada, con un renglón de detalle bajo cada punto", () => {
+    expect(html("1. Uno\nsu detalle\n2. Dos\nsu detalle")).toBe(
+      `<ol>${li("Uno")}</ol><p>su detalle</p><ol start="2">${li("Dos")}</ol><p>su detalle</p>`,
+    );
+  });
+
   it("una viñeta vacía a la mitad no parte la lista", () => {
     expect(html("- uno\n- \n- tres")).toBe(`<ul>${li("uno")}<li></li>${li("tres")}</ul>`);
   });
@@ -133,10 +164,12 @@ describe("las tablas", () => {
 
 describe("lo que se queda como se escribió", () => {
   it.each([
-    // Operaciones, medidas y rangos
+    // Operaciones, medidas, rangos y palabras censuradas
     "10*20*30",
     "5 * 3 * 2 = 30",
     "de 5~10 min y 3~4 tazas",
+    "la m*erte, m**rte y s**o",
+    "****OFERTA**** ____hoy____",
     // Usuarios, hashtags y direcciones
     "Sígueme en @cafe_la_ceiba_mx",
     "@_mariana_ y @__lopez__",
@@ -158,13 +191,17 @@ describe("lo que se queda como se escribió", () => {
     "<b>hola</b> <3",
     "C:\\fotos\\menu y \\*esto\\*",
     "¯\\_(ツ)_/¯",
-    // Una marca sola
+    // Una marca sola, o sin cierre
     "-",
     "1.",
     "#",
     "* ",
-    // Enlaces vacíos
+    "```\nhola",
+    "~~~ OFERTA ~~~\nhola\nadiós",
+    // Corchetes que no llevan a un sitio
     "[](https://ejemplo.mx)",
+    "[precio](pendiente) y [llama](tel:999)",
+    "[clic](javascript:alert(1))",
   ])("%j", (text) => {
     expect(read(text)).toBe(text.trimEnd());
   });
@@ -185,11 +222,56 @@ describe("lo que se queda como se escribió", () => {
     expect(read("![](https://ejemplo.mx/a.png)")).toBe("![](https://ejemplo.mx/a.png)");
   });
 
-  it.each(["- ", "> ", "1. ", "- > "])("miles de %j en un renglón no tumban al parser", (mark) => {
-    expect(read(`${mark.repeat(5000)}fin`)).toContain("fin");
+  it("el _ final de una dirección es de la dirección", () => {
+    expect(html("https://instagram.com/mariana_, https://x.com/luis_")).toBe(
+      '<p><a href="https://instagram.com/mariana_">https://instagram.com/mariana_</a>, ' +
+        '<a href="https://x.com/luis_">https://x.com/luis_</a></p>',
+    );
   });
 
-  it("un enlace de javascript no queda activo", () => {
-    expect(html("[clic](javascript:alert(1))")).toBe('<p><a href="">clic</a></p>');
+  it("ninguna palabra desaparece, venga con las marcas que venga", () => {
+    const marks =
+      "* _ ~ ** __ ~~ *** ` ``` ~~~ # ## - + 1. 12) 2026. > | |---| --- [ ] ( ) ]( ![ \\ & < > : 🎉 ¡ ! . , / @ https:// www.";
+    const pieces = [
+      ...marks.split(" "),
+      "\n",
+      "\n",
+      "\n\n",
+      "\n- ",
+      "\n> ",
+      "\n```\n",
+      "    ",
+      " ",
+      " ",
+    ];
+    let seed = 7;
+    const random = (max: number) => (seed = (seed * 48271) % 2147483647) % max;
+    for (let n = 0; n < 1500; n++) {
+      const words = Array.from({ length: 3 + random(9) }, (_, i) => `palabra${String(i)}x`);
+      const text = words
+        .map((word) => {
+          const before = Array.from({ length: random(4) }, () => pieces[random(pieces.length)]);
+          return before.join("") + word;
+        })
+        .join("");
+      const output = html(text);
+      expect(words.filter((word) => !output.includes(word), text)).toEqual([]);
+    }
+  });
+});
+
+describe("un texto que se anida sin fin no tumba el chat", () => {
+  it.each([
+    ["listas", "- ".repeat(5000), ""],
+    ["listas numeradas", "1. ".repeat(5000), ""],
+    ["citas", "> ".repeat(5000), ""],
+    ["listas y citas", "- > ".repeat(5000), ""],
+    ["negritas", "*a ".repeat(3000), " a*".repeat(3000)],
+    ["negritas dobles", "**a ".repeat(3000), " a**".repeat(3000)],
+    ["tachados", "~a ".repeat(3000), " a~".repeat(3000)],
+    ["las dos", "***a ".repeat(3000), " a***".repeat(3000)],
+    ["asteriscos", "*".repeat(10_000), "*".repeat(10_000)],
+  ])("%s", (_name, before, after) => {
+    expect(read(`${before}fin${after}`)).toContain("fin");
   });
 });

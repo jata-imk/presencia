@@ -1,7 +1,7 @@
 import type { Root, RootContent, TableRow } from "mdast";
-import { attention, blockQuote, list } from "micromark-core-commonmark";
+import { attention, blockQuote, codeFenced, list } from "micromark-core-commonmark";
 import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
-import type { Code, Construct, Effects, Extension, State } from "micromark-util-types";
+import type { Code, Construct, Effects, Extension, TokenizeContext } from "micromark-util-types";
 import remarkGfm from "remark-gfm";
 import type { Processor } from "unified";
 import { SKIP, visit } from "unist-util-visit";
@@ -24,41 +24,50 @@ import { SKIP, visit } from "unist-util-visit";
 
 const STAR = 42;
 const DASH = 45;
-const DOT = 46;
-const PAREN = 41;
 const GREATER_THAN = 62;
 const UNDERSCORE = 95;
+const BACKTICK = 96;
 const TILDE = 126;
 const DIGITS = Array.from({ length: 10 }, (_, digit) => 48 + digit);
 
-/** «2026.» al inicio de un renglón es un año, no el número de una lista. */
-const MAX_LIST_DIGITS = 3;
-
+// Cómo empieza cada bloque. CommonMark decide con el primer carácter; aquí se
+// mira más adelante en el texto (`y`: justo en ese punto).
+/** Viñeta o número, un espacio y algo más. «2026.» es un año: hasta 3 cifras. */
+const FIRST_ITEM = /(?:[-*]|\d{1,3}[.)])[ \t]+\S/y;
+/** En una lista ya empezada vale también la viñeta que se está por llenar. */
+const NEXT_ITEM = /(?:[-*]|\d{1,3}[.)])(?:[ \t\r\n]|$)/y;
+/** «>:(» y «>18 años» son texto. */
+const QUOTE = />[ \t]/y;
 /**
- * Hasta qué columna puede empezar una lista o una cita: así no se anidan sin
- * fin. Un renglón de miles de «- - - -» o «> > > >» dejaba al parser sin pila,
- * y el chat con ese mensaje ya no abría.
+ * Sola o con un lenguaje (los que sabe nombrar CodeBlock), y con su cierre más
+ * abajo. Sin él, «~~~ OFERTA ~~~» volvía código todo lo que seguía.
  */
+const CODE = /(([`~])\2{2,})[ \t]*[\w+#.-]*[ \t]*\r?\n(?:.*\r?\n)*?[ \t>]*\1\2*[ \t]*(?:\r?\n|$)/y;
+
+// Topes: un texto que se anida sin fin deja al parser sin pila, y el chat con
+// ese mensaje ya no abre. Pasados estos, las marcas son texto.
+/** La columna más lejana donde empieza una lista o una cita: «- - - -», «> > >». */
 const MAX_NESTING_COLUMN = 80;
+/** Los caracteres de marcas abiertas a la vez en un párrafo: «*a *a *a … a* a* a*». */
+const MAX_OPEN_MARKS = 100;
 
 // En micromark un carácter es su código UTF-16; el fin de línea y el tabulador
-// son negativos, y `null` es el fin del texto.
-const isDigit = (code: Code) => code !== null && code >= 48 && code <= 57;
-const isSpace = (code: Code) => code === 32 || code === -2 || code === -1;
-const isLineEnd = (code: Code) => code === null || code < -2;
+// son negativos, y `null` es el fin del texto. Un emoji llega como dos mitades
+// que no son letra ni espacio.
 const isAlphanumeric = (code: Code) =>
   code !== null && code > 0 && /[\p{L}\p{N}]/u.test(String.fromCharCode(code));
-/** Va pegada a lo anterior: «10*20», «@_mariana_», «ejemplo.mx/_a_», «¯\_». */
-const isGlued = (code: Code) =>
-  isAlphanumeric(code) ||
-  (code !== null && code > 0 && "@/#.=&\\".includes(String.fromCharCode(code)));
+const isBlank = (code: Code) => code === null || code < 0 || /\s/.test(String.fromCharCode(code));
+/** Pegada a «@_mariana_», «ejemplo.mx/_a_» o «¯\_», una marca sola no abre. */
+const isAddress = (code: Code) =>
+  code !== null && code > 0 && "@/#.=&\\".includes(String.fromCharCode(code));
 
 /**
- * `*así*`, `_así_` y `~así~` solo cuentan en los bordes de una palabra. La
- * marca doble (`**`, `~~`) sí vale a media palabra, porque nadie la escribe sin
- * querer; `__` no: es común en los usuarios de redes.
+ * Las marcas cuentan en los bordes de una palabra, como en WhatsApp: abren
+ * después de un espacio, un signo o un emoji, y cierran antes de uno. Así
+ * «10*20*30», «5~10» y «m**rte» se quedan como están, y «*¡Oferta!*🎉» no.
  */
 function onlyAtWordEdges(base: Construct): Construct {
+  const openMarks = new WeakMap<TokenizeContext, number>();
   return {
     ...base,
     name: `creator-${String(base.name)}`,
@@ -70,11 +79,21 @@ function onlyAtWordEdges(base: Construct): Construct {
         effects,
         (code) => {
           const token = this.events.at(-1)![1];
-          const single = token.end.offset - token.start.offset === 1;
-          if (single || marker === UNDERSCORE) {
-            token._open &&= !isGlued(previous);
-            token._close &&= !isAlphanumeric(code);
-          }
+          const size = token.end.offset - token.start.offset;
+          const open = openMarks.get(this) ?? 0;
+          // De cuatro para arriba es adorno: «****OFERTA****».
+          const isMark = size <= 3;
+          // `__` cuenta como una sola: es común en los usuarios de redes.
+          const alone = size === 1 || marker === UNDERSCORE;
+          token._open =
+            isMark &&
+            open < MAX_OPEN_MARKS &&
+            !isBlank(code) &&
+            !isAlphanumeric(previous) &&
+            !(alone && isAddress(previous));
+          token._close = isMark && open > 0 && !isBlank(previous) && !isAlphanumeric(code);
+          if (token._close) openMarks.set(this, Math.max(0, open - size));
+          else if (token._open) openMarks.set(this, open + size);
           return ok(code);
         },
         nok,
@@ -86,69 +105,6 @@ function onlyAtWordEdges(base: Construct): Construct {
     },
   };
 }
-
-/**
- * Lo que abre un renglón de lista: viñeta o número, un espacio y algo más. Un
- * «-» o un «1.» solos son texto, menos en una lista ya empezada: ahí es la
- * viñeta que se está por llenar.
- */
-function listPrefix({ started }: { started: boolean }): Construct {
-  return {
-    partial: true,
-    tokenize(effects, ok, nok) {
-      let digits = 0;
-      return start;
-
-      function start(code: Code): State | undefined {
-        effects.enter("data");
-        if (isDigit(code)) return number(code);
-        effects.consume(code);
-        return afterMarker;
-      }
-      function number(code: Code): State | undefined {
-        if (isDigit(code) && digits < MAX_LIST_DIGITS) {
-          digits++;
-          effects.consume(code);
-          return number;
-        }
-        if (code !== DOT && code !== PAREN) return finish(nok, code);
-        effects.consume(code);
-        return afterMarker;
-      }
-      function afterMarker(code: Code): State | undefined {
-        if (!isSpace(code)) return finish(started && isLineEnd(code) ? ok : nok, code);
-        effects.consume(code);
-        return beforeText;
-      }
-      function beforeText(code: Code): State | undefined {
-        if (!isSpace(code)) return finish(started || !isLineEnd(code) ? ok : nok, code);
-        effects.consume(code);
-        return beforeText;
-      }
-      function finish(next: State, code: Code): State | undefined {
-        effects.exit("data");
-        return next(code);
-      }
-    },
-  };
-}
-const FIRST_ITEM = listPrefix({ started: false });
-const NEXT_ITEM = listPrefix({ started: true });
-
-/** Una cita lleva espacio después del «>»: «>:(» y «>18 años» son texto. */
-const QUOTE_PREFIX: Construct = {
-  partial: true,
-  tokenize(effects, ok, nok) {
-    return (code) => {
-      effects.enter("data");
-      effects.consume(code);
-      return (next) => {
-        effects.exit("data");
-        return isSpace(next) ? ok(next) : nok(next);
-      };
-    };
-  },
-};
 
 /**
  * La continuación de `base` (el segundo renglón de una lista o cita) se busca a
@@ -167,28 +123,6 @@ function continuationOf(base: Construct, own: () => Construct): Construct {
   };
 }
 
-const creatorList: Construct = {
-  ...list,
-  name: "creatorList",
-  tokenize(effects, ok, nok) {
-    if (this.now().column > MAX_NESTING_COLUMN) return nok;
-    const prefix = this.containerState?.type ? NEXT_ITEM : FIRST_ITEM;
-    return effects.check(prefix, list.tokenize.call(this, effects, ok, nok), nok);
-  },
-  continuation: continuationOf(list, () => creatorList),
-};
-
-const creatorQuote: Construct = {
-  ...blockQuote,
-  name: "creatorQuote",
-  tokenize(effects, ok, nok) {
-    if (this.now().column > MAX_NESTING_COLUMN) return nok;
-    const start = blockQuote.tokenize.call(this, effects, ok, nok);
-    return this.containerState?.open ? start : effects.check(QUOTE_PREFIX, start, nok);
-  },
-  continuation: continuationOf(blockQuote, () => creatorQuote),
-};
-
 /**
  * Un renglón normal después de una lista o una cita sale de ella. CommonMark lo
  * mete en la última viñeta ("lazy continuation"), y en un chat eso es lo más
@@ -201,74 +135,117 @@ const noLazyLines: Construct = {
   },
 };
 
-const SYNTAX: Extension = {
-  text: {
-    [STAR]: onlyAtWordEdges(attention),
-    [UNDERSCORE]: onlyAtWordEdges(attention),
-    [TILDE]: onlyAtWordEdges(gfmStrikethrough().text![TILDE] as Construct),
-  },
-  // `null`: para cualquier carácter.
-  flow: { null: noLazyLines },
-  // Sin «+»: «+ info en el link» no es una viñeta.
-  document: {
-    [GREATER_THAN]: creatorQuote,
-    ...Object.fromEntries([STAR, DASH, ...DIGITS].map((code) => [code, creatorList])),
-  },
-  disable: {
-    null: [
-      // Las de arriba reemplazan a estas.
-      "attention",
-      "strikethrough",
-      "list",
-      "blockQuote",
-      // Un renglón seguido de «---» es ese renglón y una línea, no un título.
-      "setextUnderline",
-      // Cuatro espacios al inicio son sangría, no código.
-      "codeIndented",
-      // El HTML, los «&copy;» y las diagonales se ven como se escribieron.
-      "htmlFlow",
-      "htmlText",
-      "characterReference",
-      "characterEscape",
-      "hardBreakEscape",
-      // «[precio]: $50» y «[^1]» desaparecían del mensaje.
-      "definition",
-      "gfmFootnoteDefinition",
-      "gfmFootnoteCall",
-      "gfmPotentialFootnoteCall",
-      // «![](url)» cargaría una imagen de fuera.
-      "labelStartImage",
-    ],
-  },
-};
+/** Las reglas que cambian. `source` es el mensaje que se está leyendo. */
+function syntax(source: () => string): Extension {
+  const startsWith = (context: TokenizeContext, pattern: RegExp) => {
+    pattern.lastIndex = context.now().offset;
+    return pattern.test(source());
+  };
+
+  const creatorList: Construct = {
+    ...list,
+    name: "creatorList",
+    tokenize(effects, ok, nok) {
+      const item = this.containerState?.type ? NEXT_ITEM : FIRST_ITEM;
+      if (this.now().column > MAX_NESTING_COLUMN || !startsWith(this, item)) return nok;
+      // Aquí un párrafo termina en su renglón: cualquier número puede seguirle,
+      // no solo el 1 («1. Uno / su detalle / 2. Dos»).
+      const context = Object.create(this) as TokenizeContext;
+      context.interrupt = false;
+      return list.tokenize.call(context, effects, ok, nok);
+    },
+    continuation: continuationOf(list, () => creatorList),
+  };
+
+  const creatorQuote: Construct = {
+    ...blockQuote,
+    name: "creatorQuote",
+    tokenize(effects, ok, nok) {
+      if (this.now().column > MAX_NESTING_COLUMN) return nok;
+      if (!this.containerState?.open && !startsWith(this, QUOTE)) return nok;
+      return blockQuote.tokenize.call(this, effects, ok, nok);
+    },
+    continuation: continuationOf(blockQuote, () => creatorQuote),
+  };
+
+  const creatorCode: Construct = {
+    ...codeFenced,
+    name: "creatorCode",
+    tokenize(effects, ok, nok) {
+      return startsWith(this, CODE) ? codeFenced.tokenize.call(this, effects, ok, nok) : nok;
+    },
+  };
+
+  return {
+    text: {
+      [STAR]: onlyAtWordEdges(attention),
+      [UNDERSCORE]: onlyAtWordEdges(attention),
+      [TILDE]: onlyAtWordEdges(gfmStrikethrough().text![TILDE] as Construct),
+    },
+    // `null`: para cualquier carácter.
+    flow: { null: noLazyLines, [BACKTICK]: creatorCode, [TILDE]: creatorCode },
+    // Sin «+»: «+ info en el link» no es una viñeta.
+    document: {
+      [GREATER_THAN]: creatorQuote,
+      ...Object.fromEntries([STAR, DASH, ...DIGITS].map((code) => [code, creatorList])),
+    },
+    disable: {
+      null: [
+        // Las de arriba reemplazan a estas.
+        "attention",
+        "strikethrough",
+        "list",
+        "blockQuote",
+        "codeFenced",
+        // Un renglón seguido de «---» es ese renglón y una línea, no un título.
+        "setextUnderline",
+        // Cuatro espacios al inicio son sangría, no código.
+        "codeIndented",
+        // El HTML, los «&copy;» y las diagonales se ven como se escribieron.
+        "htmlFlow",
+        "htmlText",
+        "characterReference",
+        "characterEscape",
+        "hardBreakEscape",
+        // «[precio]: $50» y «[^1]» desaparecían del mensaje.
+        "definition",
+        "gfmFootnoteDefinition",
+        "gfmFootnoteCall",
+        "gfmPotentialFootnoteCall",
+        // «![](url)» cargaría una imagen de fuera.
+        "labelStartImage",
+      ],
+    },
+  };
+}
 
 /** El plugin de remark: va después de `remark-gfm` (ver CREATOR_PLUGINS). */
 export function creatorDialect(this: Processor) {
+  let source = "";
+  const parse = this.parser!;
+  this.parser = (text, file) => parse((source = text), file);
   const data = this.data() as { micromarkExtensions?: Extension[] };
-  (data.micromarkExtensions ??= []).push(SYNTAX);
+  (data.micromarkExtensions ??= []).push(syntax(() => source));
 
-  return (tree: Root, file: { toString(): string }) => {
-    const source = String(file);
-    const written = (node: { position?: RootContent["position"] }) =>
-      source.slice(node.position?.start.offset, node.position?.end.offset);
+  const written = (node: { position?: RootContent["position"] }) =>
+    source.slice(node.position?.start.offset, node.position?.end.offset);
 
+  return (tree: Root) => {
     visit(tree, (node, index, parent) => {
       if (!parent || index === undefined) return;
       switch (node.type) {
-        case "emphasis": {
+        case "emphasis":
           // «*así*» son negritas, como en WhatsApp. Junto con «**» sigue
-          // siendo cursiva: «***todo***», «**una *dos* tres**».
-          const only = node.children.length === 1 ? node.children[0] : undefined;
+          // siendo cursiva: «**una *dos* tres**», «*una **dos** tres*».
           if (
             written(node).startsWith("*") &&
             parent.type !== "strong" &&
-            only?.type !== "strong"
+            !node.children.some((child) => child.type === "strong")
           ) {
             parent.children[index] = { ...node, type: "strong" };
             return index;
           }
           return;
-        }
         case "break":
           parent.children[index] = { type: "text", value: "\n" };
           return;
@@ -280,11 +257,25 @@ export function creatorDialect(this: Processor) {
             children: [{ type: "text", value: written(node) }],
           };
           return;
-        case "link":
-          // «[](url)»: un enlace sin texto no se vería.
-          if (node.children.length > 0) return;
-          parent.children[index] = { type: "text", value: written(node) };
+        case "link": {
+          // Va a un sitio o a un correo. «[precio](pendiente)», «[llama](tel:999)»
+          // y «[](url)», que sin texto no se vería, se quedan como se escribieron.
+          const [label] = node.children;
+          if (!label || !/^(?:https?|mailto):/i.test(node.url)) {
+            parent.children[index] = { type: "text", value: written(node) };
+            return;
+          }
+          // GFM deja fuera el «_» final de una dirección suelta, y el enlace a
+          // «instagram.com/mariana_» abría el perfil de otra persona.
+          const next = parent.children[index + 1];
+          if (label.type !== "text" || next?.type !== "text" || written(node).startsWith("["))
+            return;
+          const tail = /^_*/.exec(next.value)![0];
+          node.url += tail;
+          label.value += tail;
+          next.value = next.value.slice(tail.length);
           return;
+        }
         case "list":
           node.children.forEach((item, position) => {
             // Cada renglón en su propio párrafo: ahí se respetan los saltos.
@@ -313,8 +304,13 @@ export function creatorDialect(this: Processor) {
           node.align = Array.from({ length: columns }, (_, i) => node.align?.[i] ?? null);
           return;
         }
-        case "code":
         case "inlineCode":
+          // «```hola / cosas```»: en WhatsApp, varios renglones.
+          if (node.value.includes("\n")) {
+            node.data = { hChildren: [{ type: "text", value: node.value.trim() }] };
+          }
+          return;
+        case "code":
           return SKIP;
       }
     });
