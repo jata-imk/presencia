@@ -79,12 +79,34 @@ describe("assistant-actions-store", () => {
     apiFetch.mockReturnValueOnce(list(action("pending")));
     await store().load("chat");
     const old = later<{ actions: AssistantActionDto[] }>();
-    apiFetch.mockReturnValueOnce(old.promise).mockResolvedValueOnce(action("done"));
+    apiFetch
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce(action("done"))
+      .mockReturnValueOnce(list(action("done"), action("pending", "b")));
     const loading = store().revalidate();
     await store().confirm("a", false);
     old.resolve({ actions: [action("pending")] });
     await loading;
-    expect(store().byId.a?.status).toBe("done");
+    // Y lo demás que traía esa lectura no se pierde: se vuelve a pedir.
+    await vi.waitFor(() => {
+      expect(store().byId).toMatchObject({ a: { status: "done" }, b: { status: "pending" } });
+    });
+  });
+
+  it("un clic en otro chat no le quita la lectura al que se acaba de abrir", async () => {
+    apiFetch.mockReturnValueOnce(list(action("pending")));
+    await store().load("chat");
+    const click = later<AssistantActionDto>();
+    const other = later<{ actions: AssistantActionDto[] }>();
+    apiFetch.mockReturnValueOnce(click.promise).mockReturnValueOnce(other.promise);
+    const confirming = store().confirm("a", false);
+    const loading = store().load("otro");
+    click.resolve(action("done"));
+    await confirming;
+    other.resolve({ actions: [{ ...action("pending", "b"), chatId: "otro" }] });
+    await loading;
+    expect(store()).toMatchObject({ loadedChat: "otro", byId: { b: { status: "pending" } } });
+    expect(apiFetch).toHaveBeenCalledTimes(3);
   });
 
   it("sin red avisa, suelta el botón y vuelve a leer", async () => {

@@ -6,6 +6,7 @@ import {
   type PreparedAction,
 } from "../assistant-actions/action-registry.js";
 import { FoldersService } from "../folders/folders.service.js";
+import { exactlyNamed } from "../folders/folder-name.js";
 import { normalizeQuote } from "../images/direct-quote.js";
 import { safeName } from "./attachment-context.js";
 import { ChatService } from "./chat.service.js";
@@ -30,13 +31,18 @@ const listed = (items: readonly { id: string; name: string }[]) =>
 
 /** Por su nombre: igual, o en su defecto el que lo contiene en palabras completas. */
 function byName<T extends { name: string }>(items: readonly T[], name: string) {
+  const exact = exactlyNamed(items, name);
+  // Sin símbolos ni emojis. Un nombre que es solo eso se queda vacío, y no se busca.
   const asked = normalizeQuote(name);
-  const exact = items.filter((item) => normalizeQuote(item.name) === asked);
   const partial = asked
     ? items.filter((item) => ` ${normalizeQuote(item.name)} `.includes(` ${asked} `))
     : [];
   return { exact, partial };
 }
+
+/** «Este chat», dicho completo: «Esta semana en redes» es el título de otro. */
+const THIS_CHAT =
+  /^(?:(?:en )?(?:este|esta)(?: mism[oa])?(?: (?:chat|conversacion))?|(?:el |la )?(?:chat |conversacion )?actual)$/;
 
 /** Cómo se nombra el chat en la tarjeta. */
 const nameOf = ({ chat, here }: Target) => (here ? "este chat" : `el chat «${chat.title}»`);
@@ -203,9 +209,9 @@ export class ChatActions implements OnModuleInit {
         );
       },
       run: async ({ userId }, { chatId, here, folderId, folderName }) => {
-        const destination =
-          folderId ?? (folderName === null ? null : await this.folderNamed(userId, folderName));
-        const chat = await this.chats.moveToFolder(userId, chatId, destination);
+        const chat = await (folderId === null && folderName !== null
+          ? this.chats.moveToFolderNamed(userId, chatId, folderName)
+          : this.chats.moveToFolder(userId, chatId, folderId));
         const what = nameOf({ chat, here });
         return {
           result:
@@ -216,15 +222,6 @@ export class ChatActions implements OnModuleInit {
         };
       },
     });
-  }
-
-  /**
-   * La carpeta que la tarjeta iba a crear. Si ya existe (la creó otra tarjeta, o
-   * el creator mientras tanto), es esa: no se dejan dos con el mismo nombre.
-   */
-  private async folderNamed(userId: string, name: string): Promise<string> {
-    const { exact } = byName(await this.folders.listFolders(userId), name);
-    return exact[0]?.id ?? (await this.folders.createFolder(userId, name)).id;
   }
 
   private ready<D extends object>(
@@ -247,7 +244,7 @@ export class ChatActions implements OnModuleInit {
     const all = [...open, ...archived].map((chat) => ({ chat, id: chat.id, name: chat.title }));
     const found = (chat: ChatSummary): Target => ({ chat, here: chat.id === chatId });
 
-    if (!ref || /^(?:este|esta|actual)\b/.test(normalizeQuote(ref))) {
+    if (!ref || THIS_CHAT.test(normalizeQuote(ref))) {
       const own = all.find((item) => item.id === chatId);
       return own ? found(own.chat) : invalid("este chat ya no existe.");
     }

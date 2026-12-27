@@ -55,6 +55,18 @@ describe("hacer_en_presencia: las palabras del creator", () => {
     ["fijar_chat", "¿Me lo fijas? Fíjalo arriba", "Fíjalo arriba"],
     ["archivar_chat", "Listo, archívalo", "archívalo"],
     ["archivar_chat", "Desarchiva el de Navidad", "Desarchiva el de Navidad"],
+    ["fijar_chat", "Ancla este chat", "Ancla este chat"],
+    ["renombrar_chat", "Ponle Campaña de enero a este chat", "Ponle Campaña de enero a este chat"],
+    ["renombrar_chat", "cámbiale el nombre a Ideas", "cámbiale el nombre a Ideas"],
+    [
+      "renombrar_chat",
+      "Cambia el título del chat a Ideas de post",
+      "Cambia el título del chat a Ideas de post",
+    ],
+    ["renombrar_chat", "Quiero que este chat se llame Promo", "este chat se llame Promo"],
+    ["mover_chat", "muévelo a Clientes", "muévelo a Clientes"],
+    ["mover_chat", "Sácalo de la carpeta", "Sácalo de la carpeta"],
+    ["mover_chat", "¿Lo puedes pasar a la carpeta de Rosa?", "pasar a la carpeta de Rosa"],
   ] as const)("%s: «%s» es una orden", (accion, message, pedido) => {
     expect(askedFor(accion, pedido, message)).toBe(true);
   });
@@ -70,6 +82,22 @@ describe("hacer_en_presencia: las palabras del creator", () => {
     ["la negación", "archivar_chat", "No archives este chat", "archives este chat"],
     ["un documento", "archivar_chat", "Lee este archivo", "Lee este archivo"],
     ["fíjate", "fijar_chat", "Fíjate en el tono de este post", "Fíjate en el tono"],
+    ["un título", "renombrar_chat", "Dame un título para este post", "Dame un título"],
+    ["un llamado", "renombrar_chat", "Agrega una llamada a la acción", "una llamada a la acción"],
+    ["el nombre de otra cosa", "renombrar_chat", "¿Cuál es el nombre del café?", "es el nombre"],
+    [
+      "el título de un post",
+      "renombrar_chat",
+      "Cámbiale el título al carrusel",
+      "Cámbiale el título",
+    ],
+    [
+      "leer una carpeta",
+      "mover_chat",
+      "Lee el menú de la carpeta Clientes",
+      "Lee el menú de la carpeta",
+    ],
+    ["mover una publicación", "mover_chat", "Muévelo al martes", "Muévelo al martes"],
     ["sin mensaje", "archivar_chat", null, "Archiva este chat"],
   ] as const)("no es una orden: %s", (_, accion, message, pedido) => {
     expect(askedFor(accion, pedido, message)).toBe(false);
@@ -79,7 +107,13 @@ describe("hacer_en_presencia: las palabras del creator", () => {
     ["sí", "sí"],
     ["Sí. Y dame otra idea", "Sí"],
     ["dale, hazlo", "dale, hazlo"],
-    ["Perfecto, y luego hacemos el reel", "Perfecto"],
+    ["si porfa", "si porfa"],
+    ["Sí hazlo", "Sí hazlo"],
+    ["Claro que sí", "Claro que sí"],
+    ["Ok, perfecto, gracias", "Ok, perfecto"],
+    ["Va", "Va"],
+    ["Sí, las dos", "Sí, las dos"],
+    ["Sí, ¿y luego qué sigue?", "Sí"],
     ["muévelo", "muévelo"],
     ["ya, archívalo", "archívalo"],
   ])("«%s» acepta la tarjeta", (message, pedido) => {
@@ -94,6 +128,17 @@ describe("hacer_en_presencia: las palabras del creator", () => {
     ["¿Y si mejor le cambiamos el tono?", "si mejor"],
     ["gracias", "sí"],
     ["cámbiale el nombre a Ideas", "cámbiale el nombre"],
+    ["Ok, mejor no", "Ok"],
+    ["Va, pero mejor no", "Va"],
+    ["Sí, pero no ahorita", "Sí"],
+    ["Ok, espérame", "Ok"],
+    ["Si lo archivo, ¿se pierden los borradores?", "Si lo archivo"],
+    ["si lo archivo se pierden los borradores?", "si lo archivo"],
+    ["¿Sí?", "Sí"],
+    ["Haz un carrusel de esta página", "Haz un carrusel"],
+    ["Hazlo más corto", "Hazlo más corto"],
+    ["Va, dame un título para el post", "Va"],
+    ["Perfecto, y luego hacemos el reel", "Perfecto"],
   ])("«%s» no la acepta", (message, pedido) => {
     expect(acceptedCard(pedido, message)).toBe(false);
   });

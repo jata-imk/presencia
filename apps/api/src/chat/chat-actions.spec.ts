@@ -256,6 +256,17 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
     expect((await read()).actions[0]).toMatchObject({ authorizedBy: "reply" });
   });
 
+  it("un sí a una que ya tenía un «No» no la hace, y dice qué sigue", async ({ t }) => {
+    const { userId, service, theChat, ask } = t;
+    const id = idOf(await ask({ accion: "archivar_chat" }));
+    await service.decline(userId, id);
+    expect(await service.confirmByReply(userId, id)).toMatchObject({
+      estado: "no_se_puede",
+      motivo: expect.stringContaining("sin confirmar") as string,
+    });
+    expect((await theChat()).archivedAt).toBeNull();
+  });
+
   it("lo que ya no existe falla con su motivo, y se puede reintentar", async ({ t }) => {
     const { userId, service, addChat, ask } = t;
     const other = await addChat("Lanzamiento");
@@ -317,6 +328,22 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       expect((await theChat()).pinnedAt).toBeNull();
     });
 
+    it("un título que empieza con «Esta» no es este chat", async ({ t }) => {
+      const { addChat, ask } = t;
+      await addChat("Esta semana en redes");
+      expect(await ask({ accion: "archivar_chat", chat: "Esta semana en redes" })).toMatchObject({
+        resumen: "Archivar el chat «Esta semana en redes»",
+      });
+      for (const chat of ["este", "esta conversación", "Este mismo chat", "el chat actual"]) {
+        expect(await ask({ accion: "fijar_chat", chat })).toMatchObject({
+          resumen: "Fijar este chat",
+        });
+      }
+      expect(await ask({ accion: "archivar_chat", chat: "Este verano" })).toMatchObject({
+        estado: "no_se_puede",
+      });
+    });
+
     it("si hay varios, da los ids; con uno, lo encuentra", async ({ t }) => {
       const { addChat, ask } = t;
       const reels = await addChat("Reels de mayo");
@@ -344,6 +371,19 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       });
     });
 
+    it("los símbolos cuentan en el nombre de una carpeta", async ({ t }) => {
+      const { addFolder, ask } = t;
+      await addFolder("🎉");
+      await addFolder("C++");
+      expect(await ask({ carpeta: "🔥" })).toMatchObject({
+        resumen: "Crear la carpeta «🔥» y mover ahí este chat",
+      });
+      expect(await ask({ carpeta: "C#" })).toMatchObject({ estado: "no_se_puede" });
+      expect(await ask({ carpeta: "🎉" })).toMatchObject({
+        resumen: "Mover este chat a la carpeta «🎉»",
+      });
+    });
+
     it("una parecida se pregunta antes de crear otra", async ({ t }) => {
       const { addFolder, ask } = t;
       await addFolder("Cliente: Café La Ceiba");
@@ -360,11 +400,20 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       await addChat("Otro chat");
       const one = idOf(await ask({ carpeta: "Clientes" }));
       const two = idOf(await ask({ carpeta: "Clientes", chat: "Otro chat" }));
-      await service.confirm(userId, one);
-      await service.confirm(userId, two);
+      // A la vez: la segunda espera y encuentra la que creó la primera.
+      await Promise.all([service.confirm(userId, one), service.confirm(userId, two)]);
       const after = await read();
       expect(after.folders).toHaveLength(1);
       expect(after.chats.every((chat) => chat.folderId === after.folders[0]!.id)).toBe(true);
+    });
+
+    it("si el chat ya no está, no deja una carpeta vacía", async ({ t }) => {
+      const { userId, service, addChat, read, ask } = t;
+      const other = await addChat("Lanzamiento");
+      const id = idOf(await ask({ carpeta: "Clientes", chat: "Lanzamiento" }));
+      await dbService.runWithTenant(userId, (tx) => tx.delete(chats).where(eq(chats.id, other.id)));
+      expect(await service.confirm(userId, id)).toMatchObject({ status: "failed" });
+      expect((await read()).folders).toHaveLength(0);
     });
 
     it("dice qué falta, y qué no hacía falta", async ({ t }) => {

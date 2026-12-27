@@ -20,6 +20,10 @@ export const orders = (message: string, words: RegExp): boolean =>
     return at >= 0 && !/\b(?:no|ni|nunca|tampoco)\b/.test(clause.slice(0, at));
   });
 
+/** Empezó aceptando y se echó para atrás: «Ok, mejor no». «Sí, los lunes ya no» es un sí. */
+const BACKS_OUT =
+  /^(?:(?:pero|mejor|aun|todavia|ahorita|ahora|hoy|por ahora|creo que|siempre|ya|y|o) )*(?:no|nel|nop|nah)$/;
+
 /**
  * Si le contestó que no a la pregunta. Se lee su mensaje y no la cita, que la
  * escoge el modelo. No interpreta más: si contestó otra cosa, decide el modelo.
@@ -34,7 +38,9 @@ export function refuses(message: string): boolean {
   ) {
     return true;
   }
-  if (/^(?:si|sip|simon|va|dale|ok|okay|sale|orale)\b/.test(text)) return false;
+  if (/^(?:si|sip|simon|va|dale|ok|okay|sale|orale)\b/.test(text)) {
+    return clauses.some((clause) => BACKS_OUT.test(clause));
+  }
   return (
     /^(?:no|nel|nop|nah)\b/.test(clauses[0] ?? "") ||
     clauses.some((clause) => /^(?:\S+ ){0,3}(?:no|nel|nop|nah)$/.test(clause))

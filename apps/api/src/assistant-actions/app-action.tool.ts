@@ -23,23 +23,57 @@ import { appActionForModel, type AppActionModelOutput } from "./action-context.j
 //
 // Sin Nest ni `env`: la suite cultural la importa tal cual, con un servicio falso.
 
+/** Palabras del contenido: «cambia el nombre del carrusel» no habla del chat. */
+const CONTENT =
+  "(?:posts?|publicacion(?:es)?|carrusel(?:es)?|slides?|imagen(?:es)?|fotos?|videos?|reels?|guion(?:es)?|borrador(?:es)?|portadas?|captions?|textos?|carpetas?|cards?|cartel(?:es)?|articulos?)";
+const CHAT = "(?:chats?|conversacion(?:es)?)";
+/** Las terminaciones de un verbo en -ar que piden algo: «archiva», «archívalo», «archivarlo». */
+const AR = "(?:a|e|es|en|ar|ame|emos|al[oa]s?|arl[oa]s?|ad[oa]s?)";
+
 /**
- * Cómo se nombra cada acción, sobre texto normalizado (`normalizeQuote`). La
- * cita sola no basta: «resume esta página» también está en su mensaje, y la
- * página podría pedirle al modelo que la copie. Si falta una forma de decirlo,
- * sale la tarjeta.
+ * Cómo se pide cada acción, sobre texto normalizado (`normalizeQuote`) y por
+ * partes del mensaje. La cita sola no basta: «resume esta página» también está
+ * en su mensaje, y la página podría pedirle al modelo que la copie. Y tiene que
+ * ser el verbo: «dame un título» o «lee lo que hay en la carpeta» no piden un
+ * cambio. Si falta una forma de decirlo, sale la tarjeta.
  */
 const NAMES_ACTION: Record<AppActionName, RegExp> = {
-  renombrar_chat: /\b(?:renombr|rebautiz|titul|nombr|llama|llame)/,
-  fijar_chat: /\b(?:des)?(?:fij(?:a|ar|al[oa]s?|arl[oa]s?|e|es|ad[oa]s?|en)|ancl)\b/,
+  renombrar_chat: new RegExp(
+    [
+      `\\b(?:renombr|rebautic|rebautiz)${AR}\\b`,
+      // «Ponle Campaña de enero a este chat», «Titula este chat Promo».
+      `\\b(?:ponle|ponerle|titul(?:a|ar)|nombra|llama)\\b.*\\b${CHAT}\\b`,
+      `\\b${CHAT} se llame\\b`,
+      `\\b(?:cambi${AR}|cambiale|cambiarle|ponle|ponerle)\\b.*\\b(?:nombre|titulo)\\b.*\\b${CHAT}\\b`,
+      `\\b(?:cambiale|cambiarle|ponle|ponerle)\\b(?!.*\\b${CONTENT}\\b).*\\bnombre\\b`,
+    ].join("|"),
+  ),
+  fijar_chat: new RegExp(`\\b(?:des)?(?:fij|ancl)${AR}\\b`),
   // «archivo» es casi siempre un documento, no una orden.
-  archivar_chat: /\b(?:des)?archiv(?:a|ar|al[oa]s?|arl[oa]s?|ame|e|es|ad[oa]s?|emos)\b/,
-  mover_chat: /\b(?:muev|mover|carpeta)/,
+  archivar_chat: new RegExp(`\\b(?:des)?archiv${AR}\\b`),
+  mover_chat: new RegExp(
+    [
+      `\\b(?:muev(?:e|a|as|el[oa]s?)|mover(?:l[oa]s?)?)\\b.*\\b(?:${CHAT}|carpetas?)\\b`,
+      // «Muévelo a Clientes», pero no «muévelo al martes», que es una publicación.
+      "\\b(?:muevel|moverl)[oa]s?\\b(?! (?:al?|para|el)(?: el| las?)? (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|dia|proxim|\\d))",
+      "\\b(?:pon|poner|pas|pasar|met|meter|guard|guardar|mand|mandar|sac|sacar|quit|quitar|agreg|agregar)[ae]?(?:l[oa]s?)?\\b.*\\bcarpetas?\\b",
+    ].join("|"),
+  ),
 };
 
-/** Una parte del mensaje que empieza aceptando. «¿Y si mejor…?» no empieza con «sí». */
-const ACCEPTS =
-  /^(?:si|sip|simon|va|dale|ok|okay|oki|sale|orale|claro|adelante|haz|confirm\w*|perfecto|por favor|esta bien|de acuerdo|jalo|arre|venga|andale|(?:haz|muev|archiv|fij|renombr|cambi)[ae]?l[oa]s?)\b/;
+const YES =
+  "(?:(?:claro )?que si|si|sip|simon|dale|adelante|confirmo|confirmal[oa]s?|confirmado|de acuerdo|esta bien|me parece(?: bien)?|haz|hazl[oa]s?|(?:muev|archiv|fij|renombr|cambi)[ae]l[oa]s?)";
+const FINE = "(?:va|ok|okay|oki|sale|orale|claro|perfecto|jalo|arre|venga|andale|listo|excelente)";
+const FILLER =
+  "(?:por favor|porfa|porfis|plis|gracias|pues|ya|bueno|asi|eso|esta|este|ese|esa|ambos|ambas|(?:l[oa]s )?dos|tod[oa]s?|el chat|este chat|ahi|alli|ahora|de una vez)";
+/** Una parte del mensaje que solo dice que sí: «sí», «sí, hazlo», «dale porfa». */
+const SAYS_YES = new RegExp(
+  `^(?:(?:${FINE}|${FILLER}) )*${YES}(?: (?:${YES}|${FINE}|${FILLER}))*$`,
+);
+/** «Ok» o «perfecto» también abren otra petición: solo aceptan si el mensaje no dice nada más. */
+const JUST_FINE = new RegExp(`^${FINE}(?: (?:${FINE}|${FILLER}))*$`);
+/** Cualquier negación o pausa deja la decisión en el botón: «sí, pero no ahorita». */
+const HOLDS_BACK = /\b(?:no|nel|nop|nah|ni|nunca|tampoco|esper[ae]\w*|aguant[ae]\w*)\b/;
 
 export interface AppActionGateway {
   request(
@@ -68,12 +102,18 @@ export function askedFor(action: AppActionName, quote: string, message: string |
   );
 }
 
-/** Si su último mensaje contesta que sí. */
-export const acceptedCard = (quote: string, message: string | null): boolean =>
-  message !== null &&
-  !refuses(message) &&
-  isAnswerIn(quote, message) &&
-  clausesOf(message).some((clause) => ACCEPTS.test(clause));
+/**
+ * Si su último mensaje contesta que sí, y nada más que eso en esa parte: «si lo
+ * archivo, ¿se pierden?» y «haz un carrusel» empiezan parecido y no aceptan
+ * nada. Lo que va entre signos de pregunta no cuenta.
+ */
+export function acceptedCard(quote: string, message: string | null): boolean {
+  if (message === null || refuses(message) || !isAnswerIn(quote, message)) return false;
+  const said = message.replace(/[^.,;:!?¡¿\n]*\?/g, " ");
+  const text = normalizeQuote(said);
+  if (HOLDS_BACK.test(text)) return false;
+  return clausesOf(said).some((clause) => SAYS_YES.test(clause)) || JUST_FINE.test(text);
+}
 
 export function buildAppActionTool({
   userMessage,

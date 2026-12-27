@@ -1,5 +1,5 @@
 import { Check, CircleAlert, CircleHelp, Loader2, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { APP_ACTIONS, type AppActionName, type AssistantActionStatus } from "@presencia/shared";
 import type { AppActionCard } from "../../lib/chat-types.js";
 import { useAssistantActionsStore } from "../../stores/assistant-actions-store.js";
@@ -171,6 +171,9 @@ const BORN: Record<AppActionCard["estado"], AssistantActionStatus> = {
   en_duda: "unknown",
 };
 
+/** Cada cuánto se vuelve a leer una que sigue en curso. */
+const RUNNING_REFRESH_MS = 30_000;
+
 /** La tarjeta conectada: la de la parte del mensaje, con su estado de hoy. */
 export function AssistantActionBlock({ chatId, card }: { chatId: string; card: AppActionCard }) {
   const today = useAssistantActionsStore((s) => s.byId[card.accionId]);
@@ -178,6 +181,15 @@ export function AssistantActionBlock({ chatId, card }: { chatId: string; card: A
   const ready = useAssistantActionsStore((s) => s.loadedChat === chatId);
   const confirm = useAssistantActionsStore((s) => s.confirm);
   const decline = useAssistantActionsStore((s) => s.decline);
+  const revalidate = useAssistantActionsStore((s) => s.revalidate);
+  // Si el proceso murió a la mitad, nadie avisa: la API la da por dudosa a los 2
+  // minutos, y solo al leerla.
+  const running = today?.status === "running";
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => void revalidate(chatId), RUNNING_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [running, chatId, revalidate]);
   // Una acción que esta versión no conoce (la pestaña quedó vieja) no la tumba.
   const action = APP_ACTIONS[card.accion] as (typeof APP_ACTIONS)[AppActionName] | undefined;
 

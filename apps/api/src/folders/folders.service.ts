@@ -1,9 +1,11 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { sql } from "drizzle-orm";
 import type { FolderDeleteMemory, FolderDto, UpdateFolderBody } from "@presencia/shared";
 import { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
 import { forgetFolderMemory } from "../chat/forget-folder-memory.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import { FolderFilesService } from "../folder-files/folder-files.service.js";
+import { exactlyNamed } from "./folder-name.js";
 import {
   FoldersRepository,
   type FolderPatch,
@@ -33,6 +35,17 @@ export class FoldersService {
       // Recién creada: 0 por construcción, no hace falta ir a contar.
       return toDto({ ...row, chatCount: 0, fileCount: 0 });
     });
+  }
+
+  /**
+   * La carpeta con ese nombre, o una nueva (F12.9: la que crea una tarjeta del
+   * asistente). Con candado: dos tarjetas confirmadas a la vez dejan una sola. A
+   * mano sí se pueden tener dos con el mismo nombre, y entonces es la primera.
+   */
+  async findOrCreate(tx: Tx, userId: string, name: string): Promise<string> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`folders:${userId}`}))`);
+    const [existing] = exactlyNamed(await this.repo.list(tx), name);
+    return (existing ?? (await this.repo.create(tx, { userId, name, icon: null }))).id;
   }
 
   /**

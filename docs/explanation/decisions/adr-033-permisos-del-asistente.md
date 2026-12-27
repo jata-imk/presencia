@@ -41,7 +41,11 @@ De ahí salen tres cosas: el permiso es **por acción** y no por cuenta, leer y 
 | **Un «sí» escrito**                   | El último mensaje acepta («sí», «dale», «muévelo»), no niega nada, y la tarjeta es de la respuesta a la que contesta. Una de más atrás se confirma con su botón |
 | **«No volver a preguntar»**, guardado | El último mensaje pide **esa** acción: la cita está ahí, nombra la acción y no la niega. Si no, sale la tarjeta                                                 |
 
-La cita sola no basta. «Resume esta página» también está en el mensaje del creator, y la página podría pedirle al modelo que la copie; por eso además tiene que nombrar la acción. **Cuando la revisión no reconoce una forma de decirlo, el costo es una tarjeta de más, nunca un cambio que nadie pidió.**
+La cita sola no basta. «Resume esta página» también está en el mensaje del creator, y la página podría pedirle al modelo que la copie; por eso además tiene que nombrar la acción. Tiene que ser el verbo: «dame un título» o «lee lo que hay en la carpeta» no piden un cambio.
+
+Con el «sí» pasa lo mismo: «si lo archivo, ¿se pierden los borradores?», «ok, mejor no» y «haz un carrusel» empiezan como un sí. Por eso esa parte del mensaje solo puede decir que sí («sí, hazlo porfa»); un «ok» o un «perfecto» valen si no dice nada más, y cualquier «no» o «espérame» deja la decisión en el botón.
+
+**Cuando la revisión no reconoce una forma de decirlo, el costo es una tarjeta de más, nunca un cambio que nadie pidió.**
 
 Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casilla y no acepta un «sí»: solo su botón.
 
@@ -50,7 +54,7 @@ Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casi
 - **Doble clic, dos pestañas o un reintento de red:** solo uno encuentra la fila en `pending` o `failed`. Los demás contestan cómo va.
 - **Rehacer la respuesta:** la llave única es el chat más el hash del mensaje, la acción y sus datos, así que cae en la misma fila. Si el cambio ya está hecho, `prepare` lo ve y contesta «ya estaba así»; si se deshizo, la tarjeta vuelve a esperar.
 - **Pedir lo mismo en otro mensaje** con la tarjeta todavía pendiente devuelve esa, no otra igual.
-- **El proceso muere a la mitad:** la fila se queda en `running`. A los 2 minutos se lee como `unknown` («no sé si el cambio quedó») y nunca se repite sola. Se decide al leer, sin un cron. Con las acciones de este PR repetir no haría daño; con guardar algo en una app externa, sí.
+- **El proceso muere a la mitad:** la fila se queda en `running`. A los 2 minutos se lee como `unknown` («no sé si el cambio quedó») y nunca se repite sola. Se decide al leer, sin un cron: mientras la ve en curso, la web vuelve a leerla cada 30 segundos. Con las acciones de este PR repetir no haría daño; con guardar algo en una app externa, sí.
 
 ### Una tool con muchas acciones, no una tool por acción
 

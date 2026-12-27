@@ -37,6 +37,8 @@ interface AssistantActionsState {
 
 /** La última lectura pedida: la respuesta de una anterior ya no cuenta. */
 let latest = 0;
+/** Si la última todavía no contesta. */
+let reading = false;
 
 export const useAssistantActionsStore = create<AssistantActionsState>()(
   devtools(
@@ -49,9 +51,10 @@ export const useAssistantActionsStore = create<AssistantActionsState>()(
             `/api/assistant-actions/${id}/${path}`,
             { method: "POST", body },
           );
-          // Una lectura que ya iba en camino pudo ver la acción antes de este clic.
-          latest += 1;
           set((s) => ({ byId: { ...s.byId, [id]: action } }));
+          // Una lectura que ya iba en camino pudo ver la acción antes de este clic:
+          // se pide otra, que la reemplaza. Si es de otro chat, no le afecta.
+          if (reading) void get().revalidate(action.chatId);
         } catch {
           // Repetir el clic es seguro: la API no hace dos veces la misma acción.
           showToast({ title: "No pudimos hacerlo. Inténtalo de nuevo." });
@@ -73,6 +76,7 @@ export const useAssistantActionsStore = create<AssistantActionsState>()(
         load: async (chatId) => {
           set({ chatId });
           const request = ++latest;
+          reading = true;
           try {
             const { actions } = await apiFetch<AssistantActionsDto>(
               `/api/chats/${chatId}/assistant-actions`,
@@ -82,6 +86,8 @@ export const useAssistantActionsStore = create<AssistantActionsState>()(
           } catch {
             // Sin lectura, los botones salen igual: la API contesta cómo va de verdad.
             if (request === latest) set({ loadedChat: chatId });
+          } finally {
+            if (request === latest) reading = false;
           }
         },
         revalidate: async (chatId) => {

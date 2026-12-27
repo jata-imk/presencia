@@ -346,6 +346,21 @@ export class ChatService {
     });
   }
 
+  /**
+   * Como `moveToFolder`, a una carpeta por su nombre; si no existe, la crea
+   * (F12.9, la tarjeta del asistente). En una sola transacción: si el chat ya no
+   * está, tampoco queda una carpeta vacía.
+   */
+  moveToFolderNamed(userId: string, chatId: string, name: string): Promise<ChatSummary> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      if (!chat) throw new NotFoundException("Ese chat no existe.");
+      const folderId = await this.foldersService.findOrCreate(tx, userId, name);
+      const updated = await this.repo.moveToFolder(tx, chatId, folderId);
+      return toChatSummary({ ...updated, channels: chat.channels });
+    });
+  }
+
   // No cancela publicaciones "scheduled" solo — es un compromiso real en
   // postfa.st, cancelarlo sin que el usuario lo haya pedido explícitamente
   // sería un bug, no una feature. "draft"/"published"/"failed"/"canceled"

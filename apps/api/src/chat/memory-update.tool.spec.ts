@@ -74,6 +74,7 @@ describe("actualizar_memoria", () => {
       { pedido: "Dame otra idea", pregunta: PREGUNTA },
     ],
     ["no lo cambies", "Ok, pero no lo cambies", AVISO, { pedido: "Ok", pregunta: PREGUNTA }],
+    ["se echó para atrás", "Ok, mejor no", AVISO, { pedido: "Ok", pregunta: PREGUNTA }],
     [
       "negar la orden",
       "No lo guardes en tu memoria, pero hoy abro a las 9",
