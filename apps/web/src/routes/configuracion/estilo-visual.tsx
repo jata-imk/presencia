@@ -1,11 +1,13 @@
 import { LayoutTemplate, Stamp, SwatchBook } from "lucide-react";
 import { GaleriaDeEstilos } from "../../components/configuracion/GaleriaDeEstilos.js";
+import { GeneradorDeImagenes } from "../../components/configuracion/GeneradorDeImagenes.js";
 import { EncabezadoDePagina } from "../../components/configuracion/primitivas.js";
 import { RUTA_DE_MI_VOZ } from "../../lib/voz/ruta-de-voz.js";
 
 // Configuración › Estilo visual (F10.6): con qué estilo se generan las
-// imágenes cuando el chat no pide otro. Una carpeta con voz propia tiene el
-// suyo, que se elige en su editor (F12.7) con la misma galería.
+// imágenes cuando el chat no pide otro, y con qué generador. Una carpeta con
+// voz propia tiene su estilo, que se elige en su editor (F12.7) con la misma
+// galería; el generador es uno para toda la cuenta.
 
 export function EstiloVisualPage() {
   return (
@@ -22,6 +24,7 @@ export function EstiloVisualPage() {
         insignia="Tu estilo"
         avisoAlGuardar={(nombre) => `Guardado. Generaremos tus imágenes en ${nombre}.`}
       />
+      <GeneradorDeImagenes />
       <IdentidadVisual />
     </div>
   );

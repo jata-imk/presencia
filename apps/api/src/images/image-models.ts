@@ -1,4 +1,4 @@
-import type { ImageAspectRatio } from "@presencia/shared";
+import type { ImageAspectRatio, ImageGeneratorDto } from "@presencia/shared";
 import type { SharedV4ProviderOptions } from "@ai-sdk/provider";
 import {
   DEFAULT_IMAGE_MODEL_ID,
@@ -103,33 +103,66 @@ export function imageGeneratorIds(chain: string | undefined, legacyAlternate: st
 }
 
 /**
- * Para qué es mejor cada generador, en palabras del creator: lo que se lee
- * bajo "Probar con otro generador" ("Mejor para personas y realismo"). Es
- * dato medido, no marketing: cada fuerte sale de un bake-off a ciegas y se
- * cambia con el siguiente. Un modelo sin medir no tiene fuerte, y la UI dice
- * lo de siempre. Por id exacto (con sus snapshots fechados), NO por familia
- * como WITHOUT_4_5: aquel es una limitación técnica que hereda la versión
- * siguiente; un fuerte medido no se hereda — Flare no es Sunburst.
+ * Cómo se le presenta cada generador al creator: su nombre y para qué es mejor
+ * ("Sunburst", "Mejor para dibujo y colores vivos"). El fuerte es dato medido,
+ * no marketing: sale de un bake-off a ciegas y se cambia con el siguiente. Un
+ * modelo que no está aquí se enseña como "Generador 2", sin fuerte. Por id
+ * exacto (con sus snapshots fechados), NO por familia como WITHOUT_4_5: aquel
+ * es una limitación técnica que hereda la versión siguiente; un fuerte medido
+ * no se hereda, Flare no es Sunburst. Los que salieron de la lista se quedan:
+ * todavía hay que nombrar al que alguien había elegido.
  */
-const GENERATOR_STRENGTHS: { family: RegExp; strength: string }[] = [
+const KNOWN_GENERATORS: { family: RegExp; name: string; strength: string }[] = [
   // 2026-12-26: 4.5 contra 4.1 de Nano Banana 3 en 11 pares calificados. Gana en
   // Voxel, Pixel art, Cómic, Pop art y una portada 3D, por los colores.
   {
     family: /^openai:gpt-image-2\.6-sunburst(?:-\d{4}-\d{2}-\d{2})?$/,
+    name: "Sunburst",
     strength: "Dibujo y colores vivos",
   },
   // 2026-12-26: la mejor de 4 en un pizarrón con texto, una tiendita y una foto
   // editada, y empate a 5 al editar una foto de verdad.
-  { family: /^google:gemini-nano-banana-3$/, strength: "Fotos y ediciones" },
+  {
+    family: /^google:gemini-nano-banana-3$/,
+    name: "Nano Banana 3",
+    strength: "Fotos y ediciones",
+  },
   // Los dos de antes, mientras un .env los use (gpt-image-2 se apaga el
   // 2027-02-10). Bake-off 2026-10-07: empata con Nano Banana 2 en promedio y
   // gana en lugares, producto sin logotipos y texto en español.
-  { family: /^openai:gpt-image-2(?:-\d{4}-\d{2}-\d{2})?$/, strength: "Uso general" },
+  {
+    family: /^openai:gpt-image-2(?:-\d{4}-\d{2}-\d{2})?$/,
+    name: "GPT Image 2",
+    strength: "Uso general",
+  },
   // Bake-off 2026-10-07: el mejor con personas (gym 4.5 contra 4.0, cenote
   // 4.5 contra 3.0) y el más realista según las notas de Jose.
-  { family: /^google:gemini-3\.1-flash-image(?:-preview)?$/, strength: "Personas y realismo" },
+  {
+    family: /^google:gemini-3\.1-flash-image(?:-preview)?$/,
+    name: "Nano Banana 2",
+    strength: "Personas y realismo",
+  },
 ];
 
-export function generatorStrength(id: string): string | null {
-  return GENERATOR_STRENGTHS.find(({ family }) => family.test(id))?.strength ?? null;
+/** El nombre y el fuerte de un modelo; null si no se conoce. */
+export function knownGenerator(id: string): { name: string; strength: string } | null {
+  const known = KNOWN_GENERATORS.find(({ family }) => family.test(id));
+  return known ? { name: known.name, strength: known.strength } : null;
+}
+
+/**
+ * Si dos ids son el mismo generador para el creator: el alias y su snapshot
+ * fechado llevan el mismo nombre. Fijar el snapshot en AI_MODEL_IMAGE no puede
+ * tirar lo que eligió.
+ */
+export function sameGenerator(a: string, b: string): boolean {
+  return a === b || KNOWN_GENERATORS.some(({ family }) => family.test(a) && family.test(b));
+}
+
+/** Los generadores de la lista como los ve el creator, en su orden. */
+export function describeGenerators(ids: readonly string[]): ImageGeneratorDto[] {
+  return ids.map((id, index) => ({
+    id,
+    ...(knownGenerator(id) ?? { name: `Generador ${String(index + 1)}`, strength: null }),
+  }));
 }

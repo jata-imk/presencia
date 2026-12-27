@@ -14,8 +14,9 @@ import {
   IMAGE_STYLES,
   assetContentUrl,
   imageStyleDef,
-  retryableGenerator,
+  repeatableGenerator,
   type ImageAspectRatio,
+  type ImageGeneratorDto,
   type ImageStyle,
   type LibraryGenerationDto,
   type QuotaStatusDto,
@@ -127,9 +128,9 @@ export function GenerateImagePanel({
   onValues,
   defaultStyle,
   percent,
-  generatorCount = 1,
-  generatorStrengths = [],
-  retryGenerator = 1,
+  generators = [],
+  defaultGenerator = "",
+  retryGenerator,
   busy = false,
   assetId,
   textareaRef,
@@ -145,19 +146,19 @@ export function GenerateImagePanel({
   defaultStyle: ImageStyle;
   /** Lo que cuesta, en % del mes; null mientras llega la configuración. */
   percent: number | null;
-  /** Cuántos generadores hay (con 2 o más, "Con otro generador"). */
-  generatorCount?: number;
-  /** Para qué es mejor cada uno (índice = generador − 1). */
-  generatorStrengths?: (string | null)[];
-  /** El generador de la que falló: "Reintentar" repite ese. */
-  retryGenerator?: number;
+  /** Los generadores que hay (con dos o más se ofrece otro). */
+  generators?: readonly ImageGeneratorDto[];
+  /** El que usa "Generar". */
+  defaultGenerator?: string;
+  /** El generador de la que falló: "Reintentar" repite ese. Sin él, el predeterminado. */
+  retryGenerator?: string | undefined;
   /** El pedido va en camino. */
   busy?: boolean;
   /** La imagen, en "lista". */
   assetId: string | null;
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
-  /** "Generar imagen" pide el 1; "Reintentar", `retryGenerator`; "Con otro generador", el elegido. */
-  onGenerate: (generator: number) => void;
+  /** "Generar" no dice cuál (va el predeterminado); "Reintentar" repite `retryGenerator`. */
+  onGenerate: (generator?: string) => void;
   onAnother: () => void;
   onClose: () => void;
 }) {
@@ -376,7 +377,7 @@ export function GenerateImagePanel({
             </button>
             <button
               type="button"
-              onClick={() => onGenerate(stage === "failed" ? retryGenerator : 1)}
+              onClick={() => onGenerate(stage === "failed" ? retryGenerator : undefined)}
               disabled={!ready}
               aria-busy={busy}
               className={`${BUTTON} ${PRIMARY_SLOT} whitespace-nowrap ${
@@ -397,12 +398,11 @@ export function GenerateImagePanel({
           </div>
           {/* En su fila y discreto, como en el bloque del chat: en los 512 px
               del pie no caben los tres en una línea. */}
-          {generatorCount > 1 && (
+          {generators.length > 1 && (
             <div className="flex justify-center sm:justify-end">
               <OtherGeneratorButton
-                count={generatorCount}
-                strengths={generatorStrengths}
-                current={stage === "failed" ? retryGenerator : 1}
+                generators={generators}
+                current={(stage === "failed" ? retryGenerator : undefined) ?? defaultGenerator}
                 disabled={!ready}
                 onPick={onGenerate}
                 className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -444,7 +444,7 @@ export function GenerateImageModal({
   const [busy, setBusy] = useState(false);
   const stage = stageOf(current, shown);
 
-  async function generate(generator: number) {
+  async function generate(generator?: string) {
     if (busy) return;
     setBusy(true);
     const description = values.description.trim();
@@ -453,7 +453,7 @@ export function GenerateImageModal({
         description,
         aspectRatio: values.aspectRatio,
         ...(values.style ? { style: values.style } : {}),
-        generator,
+        ...(generator ? { generator } : {}),
       });
       setShown(dto.batchId);
       // Ya iba otra (de otra pestaña): se muestra esa, con lo que pidió. Sin
@@ -494,11 +494,11 @@ export function GenerateImageModal({
         onValues={setValues}
         defaultStyle={config?.defaultStyle ?? DEFAULT_IMAGE_STYLE_ID}
         percent={config?.generatePercent ?? null}
-        generatorCount={config?.generatorCount ?? 1}
-        generatorStrengths={config?.generatorStrengths ?? []}
-        retryGenerator={retryableGenerator(
+        generators={config?.generators ?? []}
+        defaultGenerator={config?.defaultGenerator ?? ""}
+        retryGenerator={repeatableGenerator(
           current?.batchId === shown ? current.generator : undefined,
-          config?.generatorCount ?? 1,
+          config?.generators ?? [],
         )}
         busy={busy}
         assetId={stage === "done" ? (current?.assetId ?? null) : null}

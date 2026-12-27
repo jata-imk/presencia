@@ -10,6 +10,7 @@ export type UpdateUserPatch = Partial<{
   displayName: string | null;
   timezone: string;
   memoryEnabled: boolean;
+  imageGenerator: string;
 }>;
 
 // `users` NO tiene RLS (Better Auth es dueño — modelo-de-datos.md); es el

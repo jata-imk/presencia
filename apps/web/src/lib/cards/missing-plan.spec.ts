@@ -86,7 +86,6 @@ const gone = { available: false, assetIds: [] };
 describe("missingImageRequest", () => {
   it("pide solo los slides vacíos que dicen qué imagen llevan", () => {
     expect(missingImageRequest(card("instagram", carousel(true, "dos", null, "cuatro")))).toEqual({
-      generator: 1,
       aspectRatio: "4:5",
       slideIds: [slideId(2), slideId(4)],
     });
@@ -97,7 +96,6 @@ describe("missingImageRequest", () => {
       imageJob: job({ status: "failed", aspectRatio: "16:9", style: "ilus" }),
     });
     expect(missingImageRequest(li)).toEqual({
-      generator: 1,
       aspectRatio: "16:9",
       style: "ilus",
       prompt: "Un diagrama",

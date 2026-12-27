@@ -34,7 +34,7 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
   description: "Fondo de acuarela",
   aspectRatio: "4:5",
   style: "foto",
-  generator: 1,
+  generator: "fake:uno",
   assetId: null,
   createdAt: "2026-12-02T12:00:00.000Z",
   settledAt: null,
@@ -66,7 +66,7 @@ describe("generate", () => {
     await store().generate(CHAT, "p1", VALUES);
     expect(apiFetch).toHaveBeenCalledWith(PATH, {
       method: "POST",
-      body: { requestId: "p1", ...VALUES, generator: 1 },
+      body: { requestId: "p1", ...VALUES },
     });
     expect(store().byRequest.p1?.status).toBe("generating");
     expect(store().sending).toEqual({});
@@ -74,10 +74,10 @@ describe("generate", () => {
 
   it("«Con otro generador» manda el elegido", async () => {
     apiFetch.mockResolvedValueOnce(gen());
-    await store().generate(CHAT, "p1", VALUES, 2);
+    await store().generate(CHAT, "p1", VALUES, "fake:dos");
     expect(apiFetch).toHaveBeenCalledWith(PATH, {
       method: "POST",
-      body: { requestId: "p1", ...VALUES, generator: 2 },
+      body: { requestId: "p1", ...VALUES, generator: "fake:dos" },
     });
   });
 
@@ -121,7 +121,7 @@ describe("generate", () => {
     apiFetch.mockResolvedValueOnce({ generations: [] });
     await store().load(CHAT);
     apiFetch.mockRejectedValueOnce(new ApiError(message, 410, { message }));
-    await store().generate(CHAT, "p1", VALUES, 1, false, true);
+    await store().generate(CHAT, "p1", VALUES, undefined, false, true);
     expect(JSON.stringify(apiFetch.mock.lastCall)).toContain("withReference");
     apiFetch.mockResolvedValueOnce({ generations: [] });
     await store().load(CHAT);
@@ -270,10 +270,10 @@ describe("versiones (post-F12 PR3)", () => {
     apiFetch.mockResolvedValueOnce(
       gen({ id: "row-b2", batchId: "b2", createdAt: "2026-12-02T12:05:00.000Z" }),
     );
-    await store().generate(CHAT, "p1", VALUES, 2, true);
+    await store().generate(CHAT, "p1", VALUES, "fake:dos", true);
     expect(apiFetch).toHaveBeenCalledWith(PATH, {
       method: "POST",
-      body: { requestId: "p1", ...VALUES, generator: 2, newVersion: true },
+      body: { requestId: "p1", ...VALUES, generator: "fake:dos", newVersion: true },
     });
     expect(Object.keys(store().byBatch.p1 ?? {})).toEqual(["b1", "b2"]);
     expect(store().byRequest.p1?.batchId).toBe("b2");
@@ -313,7 +313,7 @@ describe("versiones (post-F12 PR3)", () => {
         new ApiError("Ya tienes 3 imágenes generándose. Espera a que termine una.", 409),
       )
       .mockResolvedValueOnce({ generations: [lista(1)] });
-    await store().generate(CHAT, "p1", VALUES, 1, true);
+    await store().generate(CHAT, "p1", VALUES, undefined, true);
     await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     expect(store().outcome.p1).toMatchObject({ kind: "conflict" });

@@ -31,8 +31,10 @@ import {
   type CardImageJob,
   type CardImageVersionDto,
   type ImageAspectRatio,
+  type ImageGeneratorDto,
   type ImageStyle,
 } from "@presencia/shared";
+import { strengthPhrase } from "../../lib/image-generators.js";
 import { GENERATION_NOT_DONE_COPY } from "../../lib/library/generation.js";
 import { isSubmitKey, useAutoGrow } from "../../lib/use-message-input.js";
 import type { ImageDraft } from "../../stores/image-draft-store.js";
@@ -43,10 +45,7 @@ import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import {
   OtherGeneratorButton,
   OtherGeneratorItemLabel,
-  otherGeneratorLabel,
   otherGenerators,
-  strengthNote,
-  strengthPhrase,
 } from "../images/OtherGenerator.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { VersionStrip } from "../images/VersionStrip.js";
@@ -64,8 +63,8 @@ import { StyleReferences, type SentStyleReference } from "./StyleReferences.js";
 export interface GenerateInput {
   prompt: string;
   aspectRatio: ImageAspectRatio;
-  /** F10.7: qué generador de la lista del servidor (1 = el principal). */
-  generator: number;
+  /** Con qué generador, por su id. Sin él, el predeterminado del creator. */
+  generator?: string;
   /** F10.6: siempre explícito, el del chip; así el trabajo guarda el que se vio. */
   style: ImageStyle;
 }
@@ -80,16 +79,16 @@ export interface CardImageGeneration {
   job: CardImageJob | null;
   /** Lo que cuesta un click, en % del mes. Nunca unidades (addendum ADR-012). */
   percent: number;
-  /** F10.7: cuántos generadores hay; con 2 o más se ofrece "Probar con otro generador". */
-  generatorCount: number;
-  /** F10.7: para qué es mejor cada generador (índice = generador − 1); null si no se midió. */
-  generatorStrengths: (string | null)[];
+  /** Los generadores que hay; con dos o más se puede pedir con otro. */
+  generators: readonly ImageGeneratorDto[];
+  /** El que usan "Generar" y "Regenerar". */
+  defaultGenerator: string;
   /** F10.6: el estilo de la Voz de marca; el chip arranca en él si la card no tiene trabajo. */
   defaultStyle: ImageStyle;
   /** Las proporciones de esta red; la primera es la default. */
   aspectOptions: readonly ImageAspectRatio[];
   /** "Más cálida", "sin gente": edita la imagen elegida (una imagen). */
-  edit: (instruction: string, generator: number) => void;
+  edit: (instruction: string) => void;
   /** Lo que cuesta una edición, en % del mes. */
   editPercent: number;
   /**
@@ -473,7 +472,7 @@ function AdjustCard({
   const ready = instruction.trim().length >= 3;
   function apply(text: string) {
     if (text.trim().length < 3) return;
-    generation.edit(text.trim(), 1);
+    generation.edit(text.trim());
     setInstruction("");
   }
   return (
@@ -707,12 +706,12 @@ export function ImageActionStrip({
   const fileInput = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
   const [pickingLibrary, setPickingLibrary] = useState(false);
-  const regenerate = (generator: number) => {
+  const regenerate = (generator?: string) => {
     if (!canRegenerate) return;
     void generation.generate({
       prompt,
       aspectRatio,
-      generator,
+      ...(generator ? { generator } : {}),
       style: style ?? generation.defaultStyle,
     });
   };
@@ -734,7 +733,7 @@ export function ImageActionStrip({
           <button
             type="button"
             disabled={busy || gone}
-            onClick={() => regenerate(1)}
+            onClick={() => regenerate()}
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line-focus bg-card px-3 font-display text-xs font-semibold text-fg transition-colors hover:bg-tint-plum disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw size={13} strokeWidth={2} aria-hidden />
@@ -774,17 +773,17 @@ export function ImageActionStrip({
               </span>
             </Tooltip>
             <Menu.Content className={`${MENU_CONTENT_CLASS} w-60`}>
-              {otherGenerators(generation.generatorCount).map((generator) => (
+              {otherGenerators(generation.generators, generation.defaultGenerator).map((other) => (
                 <Menu.Item
-                  key={generator}
+                  key={other.id}
                   className={MENU_ITEM_CLASS}
                   disabled={busy || gone}
-                  onClick={() => regenerate(generator)}
+                  onClick={() => regenerate(other.id)}
                 >
                   <Shuffle size={14} aria-hidden />
                   <OtherGeneratorItemLabel
-                    label={otherGeneratorLabel(generator, generation.generatorCount)}
-                    note={strengthNote(generation.generatorStrengths, generator)}
+                    label={`Probar con ${other.name}`}
+                    strength={other.strength}
                   />
                 </Menu.Item>
               ))}
@@ -896,8 +895,9 @@ function ImageComposer({
   const promptId = useId();
   // Con un solo alterno, el botón no abre lista: su fuerte va en el tooltip
   // y en la nota de abajo. Con varios, cada opción de la lista lleva el suyo.
-  const alternatePhrase =
-    generation.generatorCount === 2 ? strengthPhrase(generation.generatorStrengths, 2) : null;
+  const others = otherGenerators(generation.generators, generation.defaultGenerator);
+  const alternate = others.length === 1 ? others[0]! : null;
+  const alternatePhrase = alternate && strengthPhrase(alternate.strength);
 
   return (
     <div className="flex w-full flex-col gap-2.5 text-left">
@@ -978,16 +978,14 @@ function ImageComposer({
           onClick={() => {
             // Se cierra solo si la API aceptó: con un 402 o un error de red, el
             // prompt que el usuario reescribió se queda en el campo.
-            void generation
-              .generate({ prompt: prompt.trim(), aspectRatio, generator: 1, style })
-              .then((ok) => {
-                if (ok) onGenerate?.();
-              });
+            void generation.generate({ prompt: prompt.trim(), aspectRatio, style }).then((ok) => {
+              if (ok) onGenerate?.();
+            });
           }}
         />
         <OtherGeneratorButton
-          count={generation.generatorCount}
-          strengths={generation.generatorStrengths}
+          generators={generation.generators}
+          current={generation.defaultGenerator}
           disabled={busy || !ready}
           onPick={(generator) => {
             void generation
@@ -1024,7 +1022,7 @@ function ImageComposer({
             del alterno también va aquí, donde se lee en el celular. */}
         {!generation.busyElsewhere &&
           alternatePhrase &&
-          ` "Con otro generador" es ${alternatePhrase}.`}
+          ` ${alternate.name} es ${alternatePhrase}.`}
       </p>
     </div>
   );

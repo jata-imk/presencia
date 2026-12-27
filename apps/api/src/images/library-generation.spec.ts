@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_JOB_STALE_MS, retryableGenerator } from "@presencia/shared";
+import {
+  generateCardImageBodySchema,
+  IMAGE_JOB_STALE_MS,
+  jobGenerator,
+  repeatableGenerator,
+  type CardImageJob,
+} from "@presencia/shared";
 import type { ImageGenerationRow } from "./image-generations.repository.js";
 import { isStale, toLibraryGeneration } from "./library-generation.js";
 
@@ -15,7 +21,7 @@ function row(overrides: Partial<ImageGenerationRow> = {}): ImageGenerationRow {
     cardId: null,
     batchId: "33333333-3333-4333-8333-333333333333",
     kind: "generate",
-    providerSlot: "1",
+    providerSlot: "fake:uno",
     provider: "fake",
     model: "fake",
     prompt: "Estilo de la imagen: foto.\n\nQué se ve: Una taza de café",
@@ -53,7 +59,7 @@ describe("toLibraryGeneration", () => {
       description: "Una taza de café",
       aspectRatio: "4:5",
       style: "ilus",
-      generator: 1,
+      generator: "fake:uno",
       assetId: null,
       createdAt: new Date(NOW - 30_000).toISOString(),
       settledAt: null,
@@ -61,11 +67,12 @@ describe("toLibraryGeneration", () => {
     });
   });
 
-  it("el generador sale de provider_slot; las filas de antes de F10.7 se leen como 1 y 2", () => {
-    expect(toLibraryGeneration(row({ providerSlot: "3" }), NOW).generator).toBe(3);
-    expect(toLibraryGeneration(row({ providerSlot: "primary" }), NOW).generator).toBe(1);
-    expect(toLibraryGeneration(row({ providerSlot: "alternate" }), NOW).generator).toBe(2);
-    expect(toLibraryGeneration(row({ providerSlot: "basura" }), NOW).generator).toBe(1);
+  it("el generador es el id de provider_slot; lo que se guardaba antes no dice cuál fue", () => {
+    const id = "openrouter:microsoft/mai-image-2.6";
+    expect(toLibraryGeneration(row({ providerSlot: id }), NOW).generator).toBe(id);
+    for (const viejo of ["1", "3", "primary", "alternate"]) {
+      expect(toLibraryGeneration(row({ providerSlot: viejo }), NOW).generator).toBeNull();
+    }
   });
 
   it("pendiente pasado el corte: fallida, aunque nadie la haya liquidado", () => {
@@ -115,11 +122,30 @@ describe("toLibraryGeneration", () => {
   });
 });
 
-describe("retryableGenerator", () => {
-  it("repite el generador si sigue en la lista; si no (o no hay), el principal", () => {
-    expect(retryableGenerator(2, 2)).toBe(2);
-    expect(retryableGenerator(2, 1)).toBe(1);
-    expect(retryableGenerator(undefined, 3)).toBe(1);
-    expect(retryableGenerator(0, 3)).toBe(1);
+describe("el generador de un pedido guardado", () => {
+  const generators = [
+    { id: "fake:uno", name: "Uno", strength: null },
+    { id: "fake:dos", name: "Dos", strength: null },
+  ];
+
+  it("se repite si sigue en la lista; si no, o no se sabe cuál fue, va el predeterminado", () => {
+    expect(repeatableGenerator("fake:dos", generators)).toBe("fake:dos");
+    expect(repeatableGenerator("fake:dos", generators.slice(0, 1))).toBeUndefined();
+    expect(repeatableGenerator(null, generators)).toBeUndefined();
+    expect(repeatableGenerator(undefined, generators)).toBeUndefined();
+  });
+
+  it("un trabajo de antes del cambio guardó un número: no se sabe cuál fue", () => {
+    expect(jobGenerator({ generator: "fake:dos" })).toBe("fake:dos");
+    expect(jobGenerator({ generator: 2 } as unknown as CardImageJob)).toBeUndefined();
+    expect(jobGenerator({})).toBeUndefined();
+  });
+
+  it("una pestaña vieja que manda la posición no es un 400: va el predeterminado", () => {
+    const body = { aspectRatio: "4:5", prompt: "Una taza de café" };
+    expect(generateCardImageBodySchema.parse({ ...body, generator: 1 }).generator).toBeUndefined();
+    expect(generateCardImageBodySchema.parse({ ...body, generator: "fake:dos" }).generator).toBe(
+      "fake:dos",
+    );
   });
 });

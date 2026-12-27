@@ -19,7 +19,7 @@ export function generationDto(over: Partial<LibraryGenerationDto> = {}): Library
     description: "Fondo lila",
     aspectRatio: "4:5",
     style: "foto",
-    generator: 1,
+    generator: "fake:uno",
     createdAt: "2026-11-10T15:00:00.000Z",
     settledAt: status === "generating" ? null : "2026-11-10T15:01:00.000Z",
     chosenAt: null,

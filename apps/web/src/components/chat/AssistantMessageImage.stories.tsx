@@ -143,7 +143,7 @@ const version = (n: number, assetId: string, over: Parameters<typeof chatGenerat
   });
 const VERSIONES = [
   version(1, "a1b2c3d4-0008-4a00-8000-000000000008", { chosenAt: minutosAntes(5) }),
-  version(2, "a1b2c3d4-0006-4a00-8000-000000000006", { generator: 2 }),
+  version(2, "a1b2c3d4-0006-4a00-8000-000000000006", { generator: "google:gemini-nano-banana-3" }),
   version(3, "a1b2c3d4-0007-4a00-8000-000000000007"),
 ];
 

@@ -10,6 +10,7 @@ import {
   publicationCards,
 } from "../src/db/schema.js";
 import { solidPng } from "../src/images/fake-image.provider.js";
+import { SUNBURST } from "./seed-imagen-chat.js";
 
 // F12 Biblioteca: imágenes con la variedad que la pantalla tiene que mostrar.
 // Un borrador de Instagram con su imagen elegida y dos variantes que no se
@@ -247,7 +248,7 @@ export async function seedBiblioteca(
       cardId,
       batchId: crypto.randomUUID(),
       kind: imagen.edicion ? "edit" : "generate",
-      providerSlot: "1",
+      providerSlot: SUNBURST,
       provider: "fake",
       model: "seed",
       prompt: imagen.edicion?.instruccion ?? `Qué se ve: ${imagen.descripcion ?? ""}`,

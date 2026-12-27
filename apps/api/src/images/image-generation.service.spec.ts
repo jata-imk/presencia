@@ -48,7 +48,8 @@ import {
   SUBJECT_SAFE,
   withStyleReferences,
 } from "./image-prompt.js";
-import type { ImageProviders, ImageRequest, ImageResult } from "./image-provider.js";
+import { describeGenerators } from "./image-models.js";
+import type { ImageProvider, ImageRequest, ImageResult } from "./image-provider.js";
 import type {
   ImageGenerationJob,
   ImageGenerationService as ServiceType,
@@ -68,10 +69,10 @@ let storage: LocalAssetStorage;
 let userId: string;
 let chatId: string;
 let enqueue: ReturnType<typeof vi.fn>;
-// Los fuertes no importan para la mayoría de los tests: sin ellos, ninguno medido.
-let make: (
-  providers: Omit<ImageProviders, "strengths"> & Partial<Pick<ImageProviders, "strengths">>,
-) => ServiceType;
+/** Los ids de los generadores de `make`, por posición; en `ids` se pueden dar otros. */
+const G1 = "fake:uno";
+const G2 = "fake:dos";
+let make: (providers: { generators: ImageProvider[]; ids?: string[] }) => ServiceType;
 
 const VISUAL: CardContent = {
   archetype: "visual_first",
@@ -144,6 +145,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const { AiUsageRepository } = await import("../ai/ai-usage.repository.js");
     const { AiUsageService } = await import("../ai/ai-usage.service.js");
     const { BrandVoiceRepository } = await import("../brand-voice/brand-voice.repository.js");
+    const { ProfileRepository } = await import("../profile/profile.repository.js");
     const { ImageGenerationsRepository } = await import("./image-generations.repository.js");
     const { AttachmentsRepository } = await import("../attachments/attachments.repository.js");
     const { AttachmentsService } = await import("../attachments/attachments.service.js");
@@ -158,7 +160,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const credits = new CreditsService(dbService, new CreditsRepository());
     const aiUsage = new AiUsageService(dbService, new AiUsageRepository());
     enqueue = vi.fn(() => Promise.resolve(true));
-    make = (providers) =>
+    make = ({ generators, ids = [G1, G2] }) =>
       new ImageGenerationService(
         dbService,
         new CardsRepository(),
@@ -168,8 +170,14 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         credits,
         aiUsage,
         new BrandVoiceRepository(),
+        new ProfileRepository(dbService),
         { enqueue } as unknown as BossService,
-        { strengths: providers.generators.map(() => null), ...providers },
+        {
+          generators: describeGenerators(ids.slice(0, generators.length)).map((generator, i) => ({
+            ...generator,
+            provider: generators[i]!,
+          })),
+        },
       );
 
     const [user] = await dbService.db
@@ -193,7 +201,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: "Taza de café de olla",
       aspectRatio: "4:5",
     });
@@ -216,12 +223,11 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     enqueue.mockClear();
 
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: "Taza de café de olla, más cerca",
       aspectRatio: "4:5",
     });
 
-    expect(dto.imageJob).toMatchObject({ status: "generating", generator: 1, assetIds: [] });
+    expect(dto.imageJob).toMatchObject({ status: "generating", generator: G1, assetIds: [] });
     // El prompt editado queda en la card: es lo que de verdad se generó.
     expect(dto.content).toMatchObject({ imagePrompt: "Taza de café de olla, más cerca" });
     const rows = await batchRows(dto.imageJob!.id);
@@ -246,7 +252,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const cardId = await createCard();
     enqueue.mockClear();
     const body = {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5" as const,
     };
@@ -268,7 +273,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       .credits;
     const gate = vi.spyOn(credits, "assertQuotaOr402");
     await service.request(userId, cardId, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
     });
@@ -280,7 +284,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
     });
@@ -322,7 +325,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: `El logo de una marca famosa ${FAKE_BLOCK_MARKER}`,
       aspectRatio: "4:5",
     });
@@ -340,7 +342,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make({ generators: [new HalfFailingProvider()] });
     const cardId = await createCard(CAROUSEL);
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       aspectRatio: "4:5",
       slideIds: [S1, S2],
     });
@@ -361,7 +362,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make({ generators: [primary] });
     const cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
     });
@@ -386,7 +386,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make({ generators: [primary] });
     const cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
     });
@@ -428,7 +427,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make({ generators: [new SupersededWhileDrawing()] });
     cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
     });
@@ -456,7 +454,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const job: CardImageJob = {
       id: randomUUID(),
       status: "generating",
-      generator: 1,
       kind: "generate",
       aspectRatio: "4:5",
       assetIds: [],
@@ -473,39 +470,144 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const cardId = await createCard();
     await expect(
       service.request(userId, cardId, {
-        generator: 2,
+        generator: G2,
         prompt: VISUAL.imagePrompt!,
         aspectRatio: "4:5",
       }),
     ).rejects.toThrow(/Ese generador no está configurado/);
   });
 
-  it("usa el generador que se pide por su posición en la lista (F10.7)", async () => {
+  it("usa el generador que se pide, por su id", async () => {
     const segundo = new FakeImageProvider();
     const service = make({ generators: [new FakeImageProvider(), segundo] });
     const cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 2,
+      generator: G2,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "1:1",
     });
     await service.run({ userId, cardId, batchId: dto.imageJob!.id });
     expect(segundo.requests).toHaveLength(1);
-    expect((await card(cardId)).imageJob).toMatchObject({ status: "done", generator: 2 });
+    expect((await card(cardId)).imageJob).toMatchObject({ status: "done", generator: G2 });
   });
 
-  it("acepta el campo viejo (pestaña abierta durante un deploy): 'alternate' es el 2", async () => {
-    const segundo = new FakeImageProvider();
-    const service = make({ generators: [new FakeImageProvider(), segundo] });
-    const cardId = await createCard();
-    const dto = await service.request(userId, cardId, {
-      generator: 1,
-      provider: "alternate",
-      prompt: VISUAL.imagePrompt!,
-      aspectRatio: "1:1",
+  // El que eligió en Configuración (2026-12-26). Se limpia al salir: la cuenta
+  // es la misma de todos los tests.
+  describe("el generador predeterminado", () => {
+    const choose = (imageGenerator: string | null) =>
+      dbService.db.update(users).set({ imageGenerator }).where(eq(users.id, userId));
+    afterEach(() => choose(null));
+    /** Una suelta en vuelo ocupa el candado: se cierra para poder pedir la siguiente. */
+    const fail = (id: string) =>
+      dbService.runWithTenant(userId, (tx) =>
+        tx.update(imageGenerations).set({ status: "failed" }).where(eq(imageGenerations.id, id)),
+      );
+
+    it("sin elegir va el principal; elegido, va el suyo", async () => {
+      const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
+      expect(await service.config(userId)).toMatchObject({
+        defaultGenerator: G1,
+        generatorChosen: false,
+      });
+      expect(await service.setDefaultGenerator(userId, G2)).toBe(G2);
+      expect(await service.config(userId)).toMatchObject({
+        defaultGenerator: G2,
+        generatorChosen: true,
+        retiredGenerator: null,
+      });
     });
-    await service.run({ userId, cardId, batchId: dto.imageJob!.id });
-    expect(segundo.requests).toHaveLength(1);
+
+    it("en la card, generar y ajustar van con él", async () => {
+      const uno = new FakeImageProvider();
+      const dos = new FakeImageProvider();
+      const service = make({ generators: [uno, dos] });
+      await choose(G2);
+      const cardId = await createCard();
+      const generada = await service.request(userId, cardId, {
+        prompt: VISUAL.imagePrompt!,
+        aspectRatio: "4:5",
+      });
+      expect(generada.imageJob).toMatchObject({ generator: G2 });
+      await service.run({ userId, cardId, batchId: generada.imageJob!.id });
+      const ajustada = await service.requestEdit(userId, cardId, { instruction: "Más cálida" });
+      await service.run({ userId, cardId, batchId: ajustada.imageJob!.id });
+      expect(uno.requests).toHaveLength(0);
+      expect(dos.requests).toHaveLength(2);
+    });
+
+    it("la suelta también, y pedir otro a propósito le gana", async () => {
+      const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
+      await choose(G2);
+      const suelta = { description: "Una taza de café", aspectRatio: "1:1" as const };
+      const sinPedir = await service.requestLoose(userId, suelta);
+      expect(sinPedir.generator).toBe(G2);
+      await fail(sinPedir.id);
+      const pidiendo = await service.requestLoose(userId, { ...suelta, generator: G1 });
+      expect(pidiendo.generator).toBe(G1);
+      await fail(pidiendo.id);
+    });
+
+    it("reordenar la lista no cambia el elegido; si sale, va el principal y se dice; si vuelve, vuelve", async () => {
+      const sunburst = "openai:gpt-image-2.6-sunburst";
+      const nano = "google:gemini-nano-banana-3";
+      const con = (...ids: string[]) =>
+        make({ generators: ids.map(() => new FakeImageProvider()), ids });
+      await con(sunburst, nano).setDefaultGenerator(userId, nano);
+
+      expect((await con(nano, sunburst).config(userId)).defaultGenerator).toBe(nano);
+      expect(await con(sunburst).config(userId)).toMatchObject({
+        defaultGenerator: sunburst,
+        generatorChosen: false,
+        retiredGenerator: "Nano Banana 3",
+      });
+      expect(await con(sunburst, nano).config(userId)).toMatchObject({
+        defaultGenerator: nano,
+        retiredGenerator: null,
+      });
+    });
+
+    it("fijar el snapshot fechado del que eligió no se lo quita", async () => {
+      const sunburst = "openai:gpt-image-2.6-sunburst";
+      const fechado = `${sunburst}-2026-12-01`;
+      const ids = ["google:gemini-nano-banana-3", fechado];
+      await choose(sunburst);
+      const service = make({ generators: ids.map(() => new FakeImageProvider()), ids });
+      expect(await service.config(userId)).toMatchObject({
+        defaultGenerator: fechado,
+        generatorChosen: true,
+        retiredGenerator: null,
+      });
+    });
+
+    it("elegir uno que no está en la lista es un 400 y no cambia nada", async () => {
+      const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
+      await service.setDefaultGenerator(userId, G2);
+      await expect(service.setDefaultGenerator(userId, "fake:tres")).rejects.toThrow(
+        /Ese generador no está configurado/,
+      );
+      expect((await service.config(userId)).defaultGenerator).toBe(G2);
+    });
+
+    it("una fila en cola que guardó una posición (de antes del cambio) se dibuja con el predeterminado", async () => {
+      const uno = new FakeImageProvider();
+      const dos = new FakeImageProvider();
+      const service = make({ generators: [uno, dos] });
+      await service.setDefaultGenerator(userId, G2);
+      const suelta = await service.requestLoose(userId, {
+        description: "Una taza de café",
+        aspectRatio: "1:1",
+        generator: G1,
+      });
+      await dbService.runWithTenant(userId, (tx) =>
+        tx
+          .update(imageGenerations)
+          .set({ providerSlot: "1" })
+          .where(eq(imageGenerations.id, suelta.id)),
+      );
+      await service.run({ userId, cardId: null, batchId: suelta.batchId });
+      expect(uno.requests).toHaveLength(0);
+      expect(dos.requests).toHaveLength(1);
+    });
   });
 
   it("una proporción que la red no usa es un 400", async () => {
@@ -513,7 +615,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const cardId = await createCard();
     await expect(
       service.request(userId, cardId, {
-        generator: 1,
         prompt: VISUAL.imagePrompt!,
         aspectRatio: "16:9",
       }),
@@ -526,7 +627,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     enqueue.mockResolvedValueOnce(false);
     await expect(
       service.request(userId, cardId, {
-        generator: 1,
         prompt: VISUAL.imagePrompt!,
         aspectRatio: "4:5",
       }),
@@ -541,7 +641,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard();
     await expect(
-      service.requestEdit(userId, cardId, { instruction: "Hazla más cálida", generator: 1 }),
+      service.requestEdit(userId, cardId, { instruction: "Hazla más cálida" }),
     ).rejects.toThrow(/Primero genera o sube/);
   });
 
@@ -550,7 +650,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make({ generators: [primary] });
     const cardId = await createCard();
     const generated = await service.request(userId, cardId, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
       style: "neo",
@@ -560,7 +659,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
     const dto = await service.requestEdit(userId, cardId, {
       instruction: "Quita a las personas",
-      generator: 1,
     });
     // F10.6: hereda el estilo del trabajo anterior (el chip arranca en él).
     expect(dto.imageJob).toMatchObject({
@@ -623,7 +721,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const origen = await createCard();
     const generated = await service.request(userId, origen, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
     });
@@ -634,7 +731,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
     const dto = await service.requestEdit(userId, cardId, {
       instruction: "Hazla más cálida",
-      generator: 1,
     });
     const rows = await batchRows(dto.imageJob!.id);
     expect(rows[0]).toMatchObject({ cardId, parentAssetId: parentId });
@@ -652,7 +748,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard(CAROUSEL);
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       aspectRatio: "4:5",
       slideIds: [S1, S2],
     });
@@ -689,7 +784,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard();
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: VISUAL.imagePrompt!,
       aspectRatio: "4:5",
     });
@@ -719,7 +813,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard(CAROUSEL);
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       aspectRatio: "4:5",
       slideIds: [S2],
     });
@@ -730,14 +823,13 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard(CAROUSEL);
     await expect(
-      service.request(userId, cardId, { generator: 1, aspectRatio: "4:5", prompt: "x x x" }),
+      service.request(userId, cardId, { aspectRatio: "4:5", prompt: "x x x" }),
     ).rejects.toThrow(/Elige qué slides/);
     await expect(
-      service.request(userId, cardId, { generator: 1, aspectRatio: "4:5", slideIds: [S3] }),
+      service.request(userId, cardId, { aspectRatio: "4:5", slideIds: [S3] }),
     ).rejects.toThrow(/slide 3 todavía no dice/);
     await expect(
       service.request(userId, cardId, {
-        generator: 1,
         aspectRatio: "4:5",
         slideIds: [randomUUID()],
       }),
@@ -745,7 +837,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
     const single = await createCard();
     await expect(
-      service.request(userId, single, { generator: 1, aspectRatio: "4:5", slideIds: [S1] }),
+      service.request(userId, single, { aspectRatio: "4:5", slideIds: [S1] }),
     ).rejects.toThrow(/no es un carrusel/);
   });
 
@@ -753,7 +845,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make(fake());
     const cardId = await createCard(CAROUSEL);
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       aspectRatio: "4:5",
       slideIds: [S2],
     });
@@ -784,7 +875,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     const service = make({ generators: [primary] });
     const cardId = await createCard(CAROUSEL);
     const first = await service.request(userId, cardId, {
-      generator: 1,
       aspectRatio: "4:5",
       slideIds: [S2],
     });
@@ -796,7 +886,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
     const dto = await service.requestEdit(userId, cardId, {
       instruction: "Más cálida",
-      generator: 1,
       slideId: S2,
     });
     const [row] = await batchRows(dto.imageJob!.id);
@@ -854,7 +943,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         ],
       } as CardContent);
       const first = await service.request(userId, cardId, {
-        generator: 1,
         aspectRatio: "4:5",
         slideIds: [R[0], R[1], R[2]],
       });
@@ -902,7 +990,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const { cardId, R, uploadedId, parents } = await restyleFixture(service);
       expect(parents[3]).toBe(uploadedId);
 
-      const dto = await service.requestRestyle(userId, cardId, { style: "neo", generator: 1 });
+      const dto = await service.requestRestyle(userId, cardId, { style: "neo" });
       expect(dto.imageJob).toMatchObject({
         kind: "restyle",
         status: "generating",
@@ -948,7 +1036,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     it("aplicar a todo: si renovar el trabajo falla, las imágenes se dibujan y se colocan igual", async () => {
       const service = make(fake());
       const { cardId, parents } = await restyleFixture(service);
-      const dto = await service.requestRestyle(userId, cardId, { style: "neo", generator: 1 });
+      const dto = await service.requestRestyle(userId, cardId, { style: "neo" });
       const cards = (
         service as unknown as {
           cards: { renewImageJob: (...args: unknown[]) => Promise<unknown> };
@@ -988,7 +1076,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const service = make({ generators: [new Lento()] });
       const { cardId } = await restyleFixture(service);
       maximo = 0;
-      const dto = await service.requestRestyle(userId, cardId, { style: "ilus", generator: 1 });
+      const dto = await service.requestRestyle(userId, cardId, { style: "ilus" });
       await service.run({ userId, cardId, batchId: dto.imageJob!.id });
       expect(maximo).toBe(3);
       expect((await card(cardId)).imageJob).toMatchObject({ status: "done" });
@@ -1003,7 +1091,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       }
       const service = make({ generators: [new Lento()] });
       const { cardId, parents } = await restyleFixture(service);
-      const dto = await service.requestRestyle(userId, cardId, { style: "neo", generator: 1 });
+      const dto = await service.requestRestyle(userId, cardId, { style: "neo" });
       // A un segundo del corte: sin renovar, ninguna imagen se cobraría ni se pondría.
       const casiVencido = new Date(Date.now() - IMAGE_JOB_STALE_MS + 1000).toISOString();
       await dbService.runWithTenant(userId, (tx) =>
@@ -1025,7 +1113,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const service = make({ generators: [new HalfFailingProvider()] });
       const { cardId, R, parents } = await restyleFixture(service);
       vi.spyOn(console, "error").mockImplementation(() => {});
-      const dto = await service.requestRestyle(userId, cardId, { style: "pop", generator: 1 });
+      const dto = await service.requestRestyle(userId, cardId, { style: "pop" });
       await service.run({ userId, cardId, batchId: dto.imageJob!.id });
       vi.mocked(console.error).mockRestore();
 
@@ -1047,7 +1135,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       // «Reintentar las que no salieron»: solo esos slides.
       const retry = await service.requestRestyle(userId, cardId, {
         style: "pop",
-        generator: 1,
         slideIds: job.failedSlideIds,
       });
       const retryRows = await batchRows(retry.imageJob!.id);
@@ -1067,9 +1154,9 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         .spyOn(credits, "assertQuotaOr402")
         .mockRejectedValueOnce(new HttpException({ code: "quota_exhausted" }, 402));
       enqueue.mockClear();
-      await expect(
-        service.requestRestyle(userId, cardId, { style: "neo", generator: 1 }),
-      ).rejects.toMatchObject({ status: 402 });
+      await expect(service.requestRestyle(userId, cardId, { style: "neo" })).rejects.toMatchObject({
+        status: 402,
+      });
       // Pidió el precio de las 4 de una vez.
       const { quoteFlatAction } = await import("../credits/rate-card.js");
       expect(gate).toHaveBeenCalledWith(userId, quoteFlatAction("image_generation") * 4);
@@ -1081,17 +1168,16 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     it("aplicar a todo: fuera de un carrusel, o sin imágenes, es un 400", async () => {
       const service = make(fake());
       const suelta = await createCard();
-      await expect(
-        service.requestRestyle(userId, suelta, { style: "neo", generator: 1 }),
-      ).rejects.toMatchObject({ status: 400 });
+      await expect(service.requestRestyle(userId, suelta, { style: "neo" })).rejects.toMatchObject({
+        status: 400,
+      });
       const vacio = await createCard(CAROUSEL);
-      await expect(
-        service.requestRestyle(userId, vacio, { style: "neo", generator: 1 }),
-      ).rejects.toMatchObject({ status: 400 });
+      await expect(service.requestRestyle(userId, vacio, { style: "neo" })).rejects.toMatchObject({
+        status: 400,
+      });
       await expect(
         service.requestRestyle(userId, vacio, {
           style: "neo",
-          generator: 1,
           slideIds: [randomUUID()],
         }),
       ).rejects.toMatchObject({ status: 404 });
@@ -1195,7 +1281,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       cardId: string,
       slideIds: string[],
       style: ImageStyle = "foto",
-    ) => service.request(userId, cardId, { generator: 1, aspectRatio: "4:5", slideIds, style });
+    ) => service.request(userId, cardId, { aspectRatio: "4:5", slideIds, style });
 
     it("un slide nuevo lleva los de su estilo, la portada primero y sin la foto subida", async () => {
       const { service, primary, cardId, parents, uploadedId } = await fixture();
@@ -1267,7 +1353,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const { service, cardId, R, parents } = await fixture();
       const dto = await service.requestEdit(userId, cardId, {
         instruction,
-        generator: 1,
         slideId: R[0],
       });
       const [adjusted] = await batchRows(dto.imageJob!.id);
@@ -1454,7 +1539,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         const attachmentId = await photo();
         await refer(cardId, { attachmentId }, []);
         const dto = await service.request(userId, cardId, {
-          generator: 1,
           aspectRatio: "4:5",
           prompt: VISUAL.imagePrompt!,
           style: "neo",
@@ -1471,7 +1555,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         const adjust = async (slideId: string, instruction: string) => {
           const dto = await service.requestEdit(userId, cardId, {
             instruction,
-            generator: 1,
             slideId,
           });
           // El trabajo del ajuste también dice que viene de una referencia.
@@ -1566,17 +1649,26 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     });
   });
 
-  it("el config anuncia el precio en %, nunca en unidades, y el fuerte sin el modelo", async () => {
+  it("el config anuncia el precio en %, nunca en unidades, y los generadores por su nombre", async () => {
     const config = await make({
       generators: [new FakeImageProvider(), new FakeImageProvider()],
-      strengths: [null, "Personas y realismo"],
+      ids: ["openai:gpt-image-2.6-sunburst", "xai:grok-imagine-image-2.0"],
     }).config(userId);
     // Plan creator: 30,000 unidades; una imagen, 700 = 2.3%.
     expect(config).toEqual({
       generatePercent: 2.3,
       editPercent: 2.3,
-      generatorCount: 2,
-      generatorStrengths: [null, "Personas y realismo"],
+      generators: [
+        {
+          id: "openai:gpt-image-2.6-sunburst",
+          name: "Sunburst",
+          strength: "Dibujo y colores vivos",
+        },
+        { id: "xai:grok-imagine-image-2.0", name: "Generador 2", strength: null },
+      ],
+      defaultGenerator: "openai:gpt-image-2.6-sunburst",
+      generatorChosen: false,
+      retiredGenerator: null,
       // n imágenes redondeadas UNA vez: 3 son 7.0%, no 3 × 2.3 = 6.9%.
       batchPercents: [2.3, 4.7, 7, 9.3, 11.7, 14, 16.3, 18.7, 21, 23.3],
       defaultStyle: "foto",
@@ -1649,7 +1741,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     expect((await service.config(userId)).defaultStyle).toBe("foto");
 
     const dto = await service.request(userId, cardId, {
-      generator: 1,
       prompt: "Un frappé",
       aspectRatio: "4:5",
     });
@@ -1915,7 +2006,6 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const service = make(fake());
       const cardId = await createCard();
       const cardDto = await service.request(userId, cardId, {
-        generator: 1,
         prompt: VISUAL.imagePrompt!,
         aspectRatio: "4:5",
       });
@@ -2047,39 +2137,39 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
     });
 
     // Post-F12 PR2: «Con otro generador» en la suelta (chat y Biblioteca).
-    it("con otro generador: la fila guarda el 2, el worker dibuja con el 2 y el GET lo dice", async () => {
+    it("con otro generador: la fila guarda su id, el worker dibuja con él y el GET lo dice", async () => {
       const segundo = new FakeImageProvider();
       const service = make({ generators: [new FakeImageProvider(), segundo] });
-      const b = { ...body(), generator: 2 };
+      const b = { ...body(), generator: G2 };
       const dto = await service.requestFromChat(userId, chatId, b);
-      expect(dto).toMatchObject({ status: "generating", generator: 2 });
+      expect(dto).toMatchObject({ status: "generating", generator: G2 });
       const [row] = await batchRows(dto.batchId);
-      expect(row).toMatchObject({ providerSlot: "2" });
+      expect(row).toMatchObject({ providerSlot: G2 });
 
       await service.run({ userId, cardId: null, batchId: dto.batchId });
       expect(segundo.requests).toHaveLength(1);
       const mine = (await service.chatGenerations(userId, chatId)).find(
         (g) => g.requestId === b.requestId,
       );
-      expect(mine).toMatchObject({ status: "done", generator: 2 });
+      expect(mine).toMatchObject({ status: "done", generator: G2 });
     });
 
-    it("en Biblioteca también: con el 2, la fila y el worker usan el 2; sin él, el 1", async () => {
+    it("en Biblioteca también: con el 2, la fila y el worker usan el 2; sin él, el principal", async () => {
       const segundo = new FakeImageProvider();
       const service = make({ generators: [new FakeImageProvider(), segundo] });
       const sinGenerador = await service.requestLoose(userId, {
         description: "Una taza de café",
         aspectRatio: "1:1",
       });
-      expect(sinGenerador.generator).toBe(1);
+      expect(sinGenerador.generator).toBe(G1);
       await settleRow(sinGenerador.id, "failed");
 
       const dto = await service.requestLoose(userId, {
         description: "Una taza de café",
         aspectRatio: "1:1",
-        generator: 2,
+        generator: G2,
       });
-      expect(dto.generator).toBe(2);
+      expect(dto.generator).toBe(G2);
       await service.run({ userId, cardId: null, batchId: dto.batchId });
       expect(segundo.requests).toHaveLength(1);
     });
@@ -2088,7 +2178,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const service = make(fake());
       const before = (await chatRows()).length;
       await expect(
-        service.requestFromChat(userId, chatId, { ...body(), generator: 3 }),
+        service.requestFromChat(userId, chatId, { ...body(), generator: "fake:tres" }),
       ).rejects.toThrow(/Ese generador no está configurado/);
       expect(await chatRows()).toHaveLength(before);
       expect(enqueue).not.toHaveBeenCalled();
@@ -2132,14 +2222,14 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         }
       });
 
-      it("la propuesta anterior repite el generador que eligió el creator; la rehecha va con el 1", async () => {
+      it("la propuesta anterior repite el generador que eligió el creator; la rehecha va con el predeterminado", async () => {
         const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
         for (const [keepRequested, esperado] of [
-          [true, 2],
-          [false, 1],
+          [true, G2],
+          [false, G1],
         ] as const) {
           const b = body();
-          const first = await service.requestFromChat(userId, chatId, { ...b, generator: 2 });
+          const first = await service.requestFromChat(userId, chatId, { ...b, generator: G2 });
           await settleRow(first.id, "failed");
           const out = await service.requestDirect(
             userId,
@@ -2152,14 +2242,14 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         }
       });
 
-      it("si el generador de la anterior ya no está en la lista, la repite con el principal (review de #249)", async () => {
+      it("si el generador de la anterior ya no está en la lista, la repite con el predeterminado (review de #249)", async () => {
         const conDos = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
         const b = body();
-        const first = await conDos.requestFromChat(userId, chatId, { ...b, generator: 2 });
+        const first = await conDos.requestFromChat(userId, chatId, { ...b, generator: G2 });
         await settleRow(first.id, "failed");
         const conUno = make(fake());
         const out = await conUno.requestDirect(userId, chatId, b, ["generating", "done"], true);
-        expect(out).toMatchObject({ kind: "started", generation: { generator: 1 } });
+        expect(out).toMatchObject({ kind: "started", generation: { generator: G1 } });
       });
 
       it("lo empezado desde un mensaje: en vuelo o entregado, no lo fallido ni lo de antes", async () => {
@@ -2762,7 +2852,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
           const other = await service.requestFromChat(userId, chatId, {
             ...b,
             newVersion: true,
-            generator: 2,
+            generator: G2,
           });
           await run(service, other.batchId);
 

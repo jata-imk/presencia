@@ -563,6 +563,15 @@ marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
   esa card, o en este si no hay), y si la descripción pide un estilo, manda
   ella. Cambiar el chip no genera nada ni toca el default; el link "Cambiar
   tu estilo por defecto" del chip trae a esta página.
+- **Generador de imágenes** (2026-12-26): debajo de la galería, con cuál
+  se hacen las imágenes cuando no se pide otro. Una tarjeta por generador,
+  con su nombre y para qué es mejor ("Sunburst · Mejor para dibujo y
+  colores vivos"); cuestan lo mismo. Se guarda al elegir. Es **uno para
+  toda la cuenta**: una carpeta con voz propia tiene su estilo, pero usa el
+  mismo generador. Con un solo generador configurado la sección no sale. Si
+  el que eligió ya no está disponible, una línea lo dice y mientras tanto va
+  el principal; si regresa, su elección vuelve. En cada imagen se puede
+  pedir otro sin tocar este.
 - **Identidad visual · Próximamente:** logo, colores de marca y plantillas.
   Se anuncia para que se entienda que el estilo no es lo mismo que la
   marca visual, pero nada de eso es V1.

@@ -38,8 +38,8 @@ interface ChatImageState {
   /** GET del chat: al abrirlo, al terminar el turno y al reconectar. */
   load: (chatId: string) => Promise<void>;
   /**
-   * "Generar", "Reintentar" o "Con otro generador" (`generator`, 1 = el
-   * principal). Con `newVersion`, «Otra versión» o «Con otro generador» con la
+   * "Generar", "Reintentar" o con otro generador (`generator`, su id; sin él,
+   * el predeterminado). Con `newVersion`, «Otra versión» o «Con otro generador» con la
    * imagen lista: el servidor dibuja otra en vez de contestar la que salió.
    * `withReference`: la propuesta parte de otra imagen. Cuál, lo sabe el
    * servidor; esto solo evita que la dibuje de cero si aún no la encuentra.
@@ -49,7 +49,7 @@ interface ChatImageState {
     chatId: string,
     requestId: string,
     values: ImageBlockValues,
-    generator?: number,
+    generator?: string,
     newVersion?: boolean,
     withReference?: boolean,
   ) => Promise<void>;
@@ -181,7 +181,7 @@ export const useChatImageStore = create<ChatImageState>()(
           chatId,
           requestId,
           values,
-          generator = 1,
+          generator,
           newVersion = false,
           withReference = false,
         ) => {
@@ -197,7 +197,7 @@ export const useChatImageStore = create<ChatImageState>()(
               await requestChatImage(chatId, {
                 requestId,
                 ...values,
-                generator,
+                ...(generator ? { generator } : {}),
                 ...(newVersion ? { newVersion: true } : {}),
                 ...(withReference ? { withReference: true } : {}),
               }),

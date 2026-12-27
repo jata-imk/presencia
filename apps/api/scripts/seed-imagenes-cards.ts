@@ -17,7 +17,7 @@ import {
 } from "../src/db/schema.js";
 import { solidPng } from "../src/images/fake-image.provider.js";
 import { composeImagePrompt, composeInspiredPrompt } from "../src/images/image-prompt.js";
-import { prepararFoto } from "./seed-imagen-chat.js";
+import { prepararFoto, SUNBURST } from "./seed-imagen-chat.js";
 
 // Imágenes en las cards (2026-12-23): borradores que ya dicen qué imagen
 // llevan y todavía no la tienen. Sale de lo que Jose vio en prod: un carrusel
@@ -230,7 +230,7 @@ export async function seedImagenesCards(
       cardId: instagram.id,
       batchId: crypto.randomUUID(),
       kind: "generate" as const,
-      providerSlot: "1",
+      providerSlot: SUNBURST,
       provider: "fake",
       model: "seed",
       prompt: composeImagePrompt(PROMPTS[i]!, null, g.style),
@@ -412,7 +412,7 @@ async function sembrarConReferencia(
       cardId: instagram.id,
       batchId: crypto.randomUUID(),
       kind: "generate" as const,
-      providerSlot: "1",
+      providerSlot: SUNBURST,
       provider: "fake",
       model: "seed",
       prompt: composeInspiredPrompt(PROMPTS[i]!, null),

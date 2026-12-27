@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import type { ImageBlockValues } from "../../lib/chat-image/block.js";
-import { IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
+import { IMAGES_CONFIG, TRES_GENERADORES } from "../../stories/fixtures/cards.js";
 import { DESCRIPCION_CITA, VERSION_ITEMS } from "../../stories/fixtures/chat-image.js";
 import { LIBRARY_GENERATED_ASSET_ID, QUOTA_EXHAUSTED } from "../../stories/fixtures/library.js";
 import { ImageProposalView, type ImageProposalViewProps } from "./ImageProposalBlock.js";
@@ -22,9 +22,9 @@ function BlockStory(props: Partial<ImageProposalViewProps> & { initial?: ImageBl
       <ImageProposalView
         stage="propuesta"
         percent={2}
-        generatorCount={IMAGES_CONFIG.generatorCount}
-        generatorStrengths={IMAGES_CONFIG.generatorStrengths}
-        retryGenerator={1}
+        generators={IMAGES_CONFIG.generators}
+        defaultGenerator={IMAGES_CONFIG.defaultGenerator}
+        retryGenerator={IMAGES_CONFIG.defaultGenerator}
         busy={false}
         outcome={null}
         dateLabel={null}
@@ -111,8 +111,8 @@ export const Fallo: Story = { name: "Falló", args: { stage: "fallo" } };
 
 /** "Reintentar" repite el 2; "Con otro generador" ofrece el principal. */
 export const FalloConOtro: Story = {
-  name: "Falló · con el generador 2",
-  args: { stage: "fallo", retryGenerator: 2 },
+  name: "Falló · con Nano Banana 3",
+  args: { stage: "fallo", retryGenerator: "google:gemini-nano-banana-3" },
 };
 
 export const Rechazada: Story = { args: { stage: "rechazada" } };
@@ -187,14 +187,13 @@ export const ReferenciaBorrada: Story = {
 
 export const UnGenerador: Story = {
   name: "Propuesta · un solo generador (sin «Con otro generador»)",
-  args: { generatorCount: 1 },
+  args: { generators: IMAGES_CONFIG.generators.slice(0, 1) },
 };
 
 export const TresGeneradores: Story = {
   name: "Propuesta · tres generadores (lista)",
   args: {
-    generatorCount: 3,
-    generatorStrengths: [...IMAGES_CONFIG.generatorStrengths, null],
+    generators: TRES_GENERADORES,
   },
 };
 
@@ -202,8 +201,7 @@ export const RechazadaTres: Story = {
   name: "Rechazada · tres generadores",
   args: {
     stage: "rechazada",
-    generatorCount: 3,
-    generatorStrengths: [...IMAGES_CONFIG.generatorStrengths, null],
+    generators: TRES_GENERADORES,
   },
 };
 
@@ -233,7 +231,7 @@ export const ListaConVersiones: Story = {
     assetId: VERSION_ITEMS[1]!.assetId,
     versions: VERSION_ITEMS,
     chosenId: VERSION_ITEMS[1]!.id,
-    retryGenerator: 2,
+    retryGenerator: "google:gemini-nano-banana-3",
   },
 };
 
@@ -244,7 +242,7 @@ export const ListaVersionesUnGenerador: Story = {
     assetId: VERSION_ITEMS[1]!.assetId,
     versions: VERSION_ITEMS.slice(0, 2),
     chosenId: VERSION_ITEMS[1]!.id,
-    generatorCount: 1,
+    generators: IMAGES_CONFIG.generators.slice(0, 1),
   },
 };
 

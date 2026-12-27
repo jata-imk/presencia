@@ -1,4 +1,4 @@
-import type { ImageAspectRatio } from "@presencia/shared";
+import type { ImageAspectRatio, ImageGeneratorDto } from "@presencia/shared";
 import type { ImageModelUsage } from "ai";
 import type { FallbackAttempt } from "../ai/fallback.js";
 
@@ -84,15 +84,17 @@ export interface ImageProvider {
 }
 
 /**
- * F10.7: los generadores de la lista AI_MODEL_IMAGE, en orden. El generador N
- * (`generators[N - 1]`) es una cadena de respaldo que arranca en el N-ésimo y
- * sigue con los demás: "Probar con otro generador" elige con cuál empezar, y
+ * F10.7: los generadores de la lista AI_MODEL_IMAGE, en orden (el primero es
+ * el principal). El `provider` de cada uno es una cadena de respaldo que
+ * arranca en él y sigue con los demás: elegir uno es decir con cuál empezar, y
  * si ese está caído, igual responde alguno.
  */
+export interface ImageGenerator extends ImageGeneratorDto {
+  provider: ImageProvider;
+}
+
 export interface ImageProviders {
-  generators: ImageProvider[];
-  /** Para qué es mejor cada uno (`generatorStrength`), en el mismo orden; null si no se midió. */
-  strengths: (string | null)[];
+  generators: ImageGenerator[];
 }
 
 export const IMAGE_PROVIDERS = Symbol("IMAGE_PROVIDERS");

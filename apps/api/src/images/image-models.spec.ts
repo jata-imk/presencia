@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { generatorStrength, imageCallOptions, imageGeneratorIds } from "./image-models.js";
+import {
+  describeGenerators,
+  imageCallOptions,
+  imageGeneratorIds,
+  knownGenerator,
+  sameGenerator,
+} from "./image-models.js";
 
 describe("imageGeneratorIds", () => {
   it("la lista de AI_MODEL_IMAGE en orden; sin variable, el default", () => {
@@ -81,20 +87,43 @@ describe("imageCallOptions", () => {
   });
 });
 
-describe("generatorStrength", () => {
-  it("el fuerte medido en el bake-off; un modelo sin medir no tiene", () => {
-    expect(generatorStrength("openai:gpt-image-2.6-sunburst")).toBe("Dibujo y colores vivos");
-    expect(generatorStrength("google:gemini-nano-banana-3")).toBe("Fotos y ediciones");
-    // gpt-image-2, mientras un .env lo use.
-    expect(generatorStrength("openai:gpt-image-2")).toBe("Uso general");
-    // Otro de la familia de OpenAI que no pasó por el bake-off no hereda el fuerte.
-    expect(generatorStrength("openai:gpt-image-1.5")).toBeNull();
-    // Ni un hermano o la versión siguiente: el fuerte se mide, no se hereda.
-    expect(generatorStrength("openai:gpt-image-2-mini")).toBeNull();
-    expect(generatorStrength("openai:gpt-image-2.6-flare")).toBeNull();
-    expect(generatorStrength("google:gemini-nano-banana-2.1")).toBeNull();
-    // El snapshot fechado del mismo modelo sí lo conserva.
-    expect(generatorStrength("openai:gpt-image-2-2026-04-21")).toBe("Uso general");
-    expect(generatorStrength("openrouter:meta/muse-image")).toBeNull();
+describe("los nombres y fuertes de los generadores", () => {
+  it("cada modelo medido tiene los suyos; uno sin medir no los hereda de su familia", () => {
+    expect(knownGenerator("openai:gpt-image-2.6-sunburst")).toEqual({
+      name: "Sunburst",
+      strength: "Dibujo y colores vivos",
+    });
+    expect(knownGenerator("google:gemini-nano-banana-3")).toEqual({
+      name: "Nano Banana 3",
+      strength: "Fotos y ediciones",
+    });
+    // gpt-image-2, mientras un .env lo use; el snapshot fechado es el mismo modelo.
+    expect(knownGenerator("openai:gpt-image-2")?.name).toBe("GPT Image 2");
+    expect(knownGenerator("openai:gpt-image-2-2026-04-21")?.name).toBe("GPT Image 2");
+    for (const id of [
+      "openai:gpt-image-1.5",
+      "openai:gpt-image-2-mini",
+      "openai:gpt-image-2.6-flare",
+      "google:gemini-nano-banana-2.1",
+      "openrouter:meta/muse-image",
+    ]) {
+      expect(knownGenerator(id)).toBeNull();
+    }
+  });
+
+  it("el alias y su snapshot son el mismo generador; dos modelos distintos, no", () => {
+    const sunburst = "openai:gpt-image-2.6-sunburst";
+    expect(sameGenerator(sunburst, `${sunburst}-2026-12-01`)).toBe(true);
+    expect(sameGenerator("openai:gpt-image-1.5", "openai:gpt-image-1.5")).toBe(true);
+    expect(sameGenerator(sunburst, "openai:gpt-image-2")).toBe(false);
+    // Sin nombre conocido no se adivina parentesco.
+    expect(sameGenerator("openai:gpt-image-1.5", "openai:gpt-image-1.5-2026-01-01")).toBe(false);
+  });
+
+  it("uno sin nombre se enseña por su lugar en la lista", () => {
+    expect(describeGenerators(["google:gemini-nano-banana-3", "openai:gpt-image-1.5"])).toEqual([
+      { id: "google:gemini-nano-banana-3", name: "Nano Banana 3", strength: "Fotos y ediciones" },
+      { id: "openai:gpt-image-1.5", name: "Generador 2", strength: null },
+    ]);
   });
 });

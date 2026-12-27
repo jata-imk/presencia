@@ -6,12 +6,13 @@ import { BrandVoiceModule } from "../brand-voice/brand-voice.module.js";
 import { CardsModule } from "../cards/cards.module.js";
 import { CreditsModule } from "../credits/credits.module.js";
 import { JobsModule } from "../jobs/jobs.module.js";
+import { ProfileModule } from "../profile/profile.module.js";
 import { createImageModelResolver } from "../ai/provider-registry.js";
 import { env } from "../env.js";
 import { AiSdkImageProvider } from "./ai-sdk-image.provider.js";
 import { FakeImageProvider } from "./fake-image.provider.js";
 import { FallbackImageProvider } from "./fallback-image.provider.js";
-import { generatorStrength, imageGeneratorIds } from "./image-models.js";
+import { describeGenerators, imageGeneratorIds } from "./image-models.js";
 import { parseSimulateDown } from "../ai/fallback.js";
 import { ImageGenerationService } from "./image-generation.service.js";
 import { ImageGenerationsRepository } from "./image-generations.repository.js";
@@ -23,35 +24,34 @@ import { ImagesController } from "./images.controller.js";
 // puede fallar por configuración.
 //
 // F10.7: AI_MODEL_IMAGE es la lista de generadores, en orden. El primero es
-// el principal y "Probar con otro generador" ofrece los demás. Cada uno es
-// una cadena de respaldo que arranca en él y sigue con los otros en orden:
-// elegir el 3 es "empieza por el 3", no "solo el 3", y si está caído igual
-// responde alguno. Un bloqueo de contenido nunca cae al siguiente.
+// el principal, salvo que el creator haya elegido otro. Cada uno es una cadena
+// de respaldo que arranca en él y sigue con los otros en orden: elegir uno es
+// "empieza por ese", no "solo ese", y si está caído igual responde alguno. Un
+// bloqueo de contenido nunca cae al siguiente.
 /**
- * Con el fake, los fuertes de los dos primeros de la lista, armada igual que
- * en prod (con el ALT viejo, si quedó puesto) para que dev muestre el mismo
- * texto. Sin tumbar el arranque: con el fake, env.ts no valida
- * AI_MODEL_IMAGE, y una lista mal escrita que nadie va a usar no debe impedir
- * levantar el stack.
+ * Los ids con el fake: los de la lista, armada igual que en prod (con el ALT
+ * viejo, si quedó puesto) para que dev enseñe los mismos nombres. Al menos
+ * dos, para poder elegir sin gastar. Sin tumbar el arranque: con el fake,
+ * env.ts no valida AI_MODEL_IMAGE, y una lista mal escrita que nadie va a usar
+ * no debe impedir levantar el stack.
  */
-function fakeStrengths(): (string | null)[] {
+function fakeGeneratorIds(): string[] {
+  let ids: string[] = [];
   try {
-    const ids = imageGeneratorIds(env.AI_MODEL_IMAGE, env.AI_MODEL_IMAGE_ALT);
-    return [0, 1].map((i) => (ids[i] ? generatorStrength(ids[i]) : null));
+    ids = imageGeneratorIds(env.AI_MODEL_IMAGE, env.AI_MODEL_IMAGE_ALT);
   } catch {
-    return [null, null];
+    // Se queda con los de relleno.
   }
+  return [...ids, "fake:generador-1", "fake:generador-2"].slice(0, Math.max(ids.length, 2));
 }
 
 export function buildImageProviders(): ImageProviders {
   if (env.IMAGE_PROVIDER === "fake") {
-    // Dos, para que en dev se vea "Probar con otro generador" sin gastar.
     return {
-      generators: [
-        new FakeImageProvider(env.IMAGE_FAKE_DELAY_MS),
-        new FakeImageProvider(env.IMAGE_FAKE_DELAY_MS),
-      ],
-      strengths: fakeStrengths(),
+      generators: describeGenerators(fakeGeneratorIds()).map((generator) => ({
+        ...generator,
+        provider: new FakeImageProvider(env.IMAGE_FAKE_DELAY_MS),
+      })),
     };
   }
   const resolve = createImageModelResolver(process.env);
@@ -60,21 +60,19 @@ export function buildImageProviders(): ImageProviders {
   const links = ids.map((id) => new AiSdkImageProvider(resolve(id), id, { maxRetries: 0 }));
   const simulateDown = parseSimulateDown(env.AI_FALLBACK_SIMULATE);
   return {
-    generators: links.map(
-      (first, index) =>
-        new FallbackImageProvider([first, ...links.filter((_, i) => i !== index)], {
-          simulateDown,
-        }),
-    ),
-    // El fuerte del que se pidió, aunque un respaldo dibuje si ese se cae.
-    strengths: ids.map(generatorStrength),
+    generators: describeGenerators(ids).map((generator, index) => ({
+      ...generator,
+      provider: new FallbackImageProvider([links[index]!, ...links.filter((_, i) => i !== index)], {
+        simulateDown,
+      }),
+    })),
   };
 }
 
 // La generación necesita la card, el storage, los adjuntos (una imagen puede
 // partir de una foto del chat), el cobro, la telemetría, la voz de marca (el
-// nicho entra al prompt) y la cola. Ninguno de esos módulos
-// importa este, así que no hay ciclo. ImagesJobs no se declara acá sino en
+// nicho entra al prompt), el perfil (el generador predeterminado) y la cola.
+// Ninguno de esos módulos importa este, así que no hay ciclo. ImagesJobs no se declara acá sino en
 // ScheduledJobsModule, donde vive la lista completa de lo que se agenda.
 @Module({
   imports: [
@@ -85,6 +83,7 @@ export function buildImageProviders(): ImageProviders {
     CardsModule,
     CreditsModule,
     JobsModule,
+    ProfileModule,
   ],
   controllers: [ImagesController],
   providers: [

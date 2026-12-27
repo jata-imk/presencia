@@ -195,7 +195,6 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
           imageJob: {
             id: randomUUID(),
             status: "failed",
-            provider: "primary",
             kind: "generate",
             aspectRatio: "4:5",
             assetIds: [],
@@ -235,7 +234,6 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
     const stale = {
       id: randomUUID(),
       status: "generating",
-      provider: "primary",
       kind: "generate",
       aspectRatio: "4:5",
       assetIds: [],
@@ -589,7 +587,6 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
     const job: CardImageJob = {
       id: randomUUID(),
       status: "generating",
-      provider: "primary",
       kind: "generate",
       aspectRatio: "4:5",
       slideIds: [id],

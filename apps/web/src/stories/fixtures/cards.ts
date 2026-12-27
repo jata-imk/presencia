@@ -192,7 +192,22 @@ export const IMAGES_CONFIG: ImagesConfigDto = {
   generatePercent: 4.7,
   editPercent: 4.7,
   batchPercents: [4.7, 9.4, 14.1, 18.8, 23.5],
-  generatorCount: 2,
-  generatorStrengths: ["Dibujo y colores vivos", "Fotos y ediciones"],
+  generators: [
+    {
+      id: "openai:gpt-image-2.6-sunburst",
+      name: "Sunburst",
+      strength: "Dibujo y colores vivos",
+    },
+    { id: "google:gemini-nano-banana-3", name: "Nano Banana 3", strength: "Fotos y ediciones" },
+  ],
+  defaultGenerator: "openai:gpt-image-2.6-sunburst",
+  generatorChosen: false,
+  retiredGenerator: null,
   defaultStyle: "foto",
 };
+
+/** Con un tercero sin nombre ni fuerte medido. */
+export const TRES_GENERADORES: ImagesConfigDto["generators"] = [
+  ...IMAGES_CONFIG.generators,
+  { id: "xai:grok-imagine-image-2.0", name: "Generador 3", strength: null },
+];

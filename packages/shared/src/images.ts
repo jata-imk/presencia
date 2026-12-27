@@ -34,54 +34,53 @@ export const IMAGE_ASPECT_OPTIONS: Record<SocialNetwork, readonly ImageAspectRat
 };
 
 /**
- * F10.7: qué generador se pide, por su posición en la lista AI_MODEL_IMAGE
- * del servidor (1 = el principal). "Probar con otro generador" pide el 2, el
- * 3… El navegador nunca sabe qué modelo es cada uno: solo cuántos hay.
+ * Un generador de imágenes, por el id de su modelo ("openai:gpt-image-2.6-sunburst").
+ * Hasta el 2026-12-26 se pedía por su posición en AI_MODEL_IMAGE; con el id,
+ * reordenar la lista no cambia lo que eligió el creator ni lo que dice el
+ * historial de quién dibujó.
  */
-export const imageGeneratorSchema = z.number().int().min(1).max(10);
+export const imageGeneratorSchema = z.string().trim().min(1).max(200);
 
 /**
- * Hasta F10.7 se pedía "primary" o "alternate". Se sigue aceptando para las
- * pestañas que quedaron abiertas durante un deploy, y se lee en los trabajos
- * guardados de antes.
+ * El generador de un pedido. Sin él, el predeterminado del creator, que
+ * resuelve el servidor. Una pestaña abierta desde antes del cambio manda la
+ * posición (un número): cuenta como si no lo trajera, en vez de ser un 400.
  */
-export const legacyImageProviderSlotSchema = z.enum(["primary", "alternate"]);
-type LegacyImageProviderSlot = z.infer<typeof legacyImageProviderSlotSchema>;
+const requestedGeneratorSchema = imageGeneratorSchema.optional().catch(undefined);
 
-/**
- * El valor viejo traducido: "alternate" es el 2 —el ALT viejo entra en esa
- * posición de la lista (imageGeneratorIds)— y "primary", el 1. La única
- * traducción: la usan el pedido, el trabajo guardado y la fila de la DB.
- */
-export function legacyGenerator(slot: string): number | null {
-  if (slot === "alternate") return 2;
-  if (slot === "primary") return 1;
-  return null;
-}
+/** `PUT /images/generator`: el que hará las imágenes cuando no se pida otro. */
+export const setImageGeneratorBodySchema = z.object({ generator: imageGeneratorSchema });
+export type SetImageGeneratorBody = z.infer<typeof setImageGeneratorBodySchema>;
 
-/** El generador de un pedido, con el campo viejo traducido. */
-export function requestedGenerator(body: {
-  generator?: number;
-  provider?: LegacyImageProviderSlot;
-}): number {
-  return (body.provider && legacyGenerator(body.provider)) ?? body.generator ?? 1;
+/** Un generador de la lista del servidor, como se le enseña al creator. */
+export interface ImageGeneratorDto {
+  id: string;
+  /** "Sunburst"; sin nombre conocido, "Generador 2". */
+  name: string;
+  /** Para qué es mejor ("Fotos y ediciones"); null si no se midió. */
+  strength: string | null;
 }
 
 /**
- * El generador con que se repite un pedido guardado («Reintentar»): el mismo,
- * salvo que ya no esté en la lista del servidor (el .env se acortó); entonces
- * el principal, para que no quede un 400 sin salida.
+ * El generador con que se repite un pedido guardado («Reintentar», «Otra
+ * versión»): el mismo si sigue en la lista. Si no está, o no se sabe cuál fue,
+ * `undefined`: va el predeterminado, y no queda un 400 sin salida.
  */
-export function retryableGenerator(generator: number | undefined, count: number): number {
-  return generator !== undefined && generator >= 1 && generator <= count ? generator : 1;
+export function repeatableGenerator(
+  generator: string | null | undefined,
+  generators: readonly ImageGeneratorDto[],
+): string | undefined {
+  return generators.find(({ id }) => id === generator)?.id;
 }
 
-/** El generador de un trabajo guardado, nuevo (`generator`) o de antes de F10.7 (`provider`). */
-export function jobGenerator(job: {
-  generator?: number;
-  provider?: LegacyImageProviderSlot;
-}): number {
-  return job.generator ?? (job.provider ? legacyGenerator(job.provider) : null) ?? 1;
+/**
+ * El generador que pidió un trabajo guardado. Los de antes del 2026-12-26
+ * guardaron una posición (`generator: 2`) o "primary" | "alternate": con la
+ * lista de hoy ya no dicen cuál fue, y cuentan como que no se sabe.
+ */
+export function jobGenerator(job: Pick<CardImageJob, "generator">): string | undefined {
+  const stored: unknown = job.generator;
+  return typeof stored === "string" ? stored : undefined;
 }
 
 /**
@@ -90,9 +89,7 @@ export function jobGenerator(job: {
  * genera es lo que vio en pantalla, no lo que quedó guardado.
  */
 export const generateCardImageBodySchema = z.object({
-  generator: imageGeneratorSchema.default(1),
-  /** Legado (antes de F10.7): ver `requestedGenerator`. */
-  provider: legacyImageProviderSlotSchema.optional(),
+  generator: requestedGeneratorSchema,
   /** Obligatorio en una imagen suelta; en un carrusel cada slide trae el suyo. */
   prompt: z.string().trim().min(3).max(2000).optional(),
   aspectRatio: imageAspectRatioSchema,
@@ -152,10 +149,11 @@ export type CardImageFromLibraryBody = z.infer<typeof cardImageFromLibraryBodySc
 export interface CardImageJob {
   id: string;
   status: "generating" | "done" | "failed" | "blocked";
-  /** F10.7: el generador pedido (1 = el principal). Ausente en trabajos de antes. */
-  generator?: number;
-  /** Legado: los trabajos de antes de F10.7 guardaban "primary" | "alternate". */
-  provider?: LegacyImageProviderSlot;
+  /**
+   * El generador pedido. Se lee con `jobGenerator`: los trabajos de antes del
+   * 2026-12-26 guardaron aquí un número.
+   */
+  generator?: string;
   /**
    * Pulido post-F12.7, PR C: `restyle` es «Aplicar a todo» del carrusel. Sus
    * filas son ediciones (`edit` en `image_generations`); el trabajo lo marca
@@ -172,7 +170,7 @@ export interface CardImageJob {
   aspectRatio: ImageAspectRatio;
   /**
    * F10.6: el estilo con que se generó. El chip del composer arranca en él,
-   * así "Regenerar" y "Probar con otro generador" lo repiten.
+   * así "Regenerar" lo repite, también con otro generador.
    * Una edición no lo aplica (conserva el de su imagen) pero lo hereda del
    * trabajo anterior, para que el chip no caiga al default. Ausente en
    * trabajos anteriores a F10.6.
@@ -241,8 +239,8 @@ export const IMAGE_JOB_STALE_MS = 5 * 60 * 1000;
 
 /**
  * Lo que la card necesita para ofrecer la generación: el precio, siempre como
- * porcentaje del mes y nunca en unidades (addendum ADR-012), y si hay un
- * segundo generador configurado.
+ * porcentaje del mes y nunca en unidades (addendum ADR-012), y con qué
+ * generadores puede pedirla.
  */
 export interface ImagesConfigDto {
   /** Un click en "Generar" (una imagen), o un slide de un carrusel. */
@@ -261,16 +259,22 @@ export interface ImagesConfigDto {
    */
   batchPercents: number[];
   /**
-   * F10.7: cuántos generadores hay en la lista del servidor. Con 2 o más se
-   * ofrece "Probar con otro generador"; nunca se dice cuáles son.
+   * Los generadores de la lista del servidor, en su orden (el primero es el
+   * principal). Con dos o más se puede elegir.
    */
-  generatorCount: number;
+  generators: ImageGeneratorDto[];
+  /** El que hace las imágenes si no se pide otro: el que eligió el creator o el principal. */
+  defaultGenerator: string;
   /**
-   * F10.7: para qué es mejor cada generador ("Personas y realismo"), por
-   * posición (índice = generador − 1); null si no se midió. Lo que mide el
-   * bake-off, nunca el nombre del modelo.
+   * Si `defaultGenerator` lo eligió el creator. En `false` es el principal, que
+   * cambia con la lista del servidor: tocarlo en Configuración sí lo guarda.
    */
-  generatorStrengths: (string | null)[];
+  generatorChosen: boolean;
+  /**
+   * El nombre del que eligió el creator, si ya no está en la lista: mientras
+   * tanto va el principal. Null si sigue ahí o nunca eligió.
+   */
+  retiredGenerator: string | null;
   /** F10.6: el estilo de la Voz de marca (Fotográfico si nunca eligió): con él arranca el chip. */
   defaultStyle: ImageStyle;
 }
@@ -300,7 +304,7 @@ export interface ImageQuoteDto {
  * Cuántas imágenes produce un click en "Generar", y cada slide de un carrusel.
  * F10 eran dos variantes para elegir; desde F10.7 es una (decisión de Jose,
  * 2026-10-07): el creator no paga una segunda imagen que no pidió, y si no le
- * gusta la regenera o prueba con otro generador.
+ * gusta la regenera, con el mismo generador o con otro.
  */
 export const IMAGES_PER_GENERATION = 1;
 
@@ -310,17 +314,17 @@ export const IMAGES_PER_GENERATION = 1;
  * "Generar imagen" en Biblioteca: una imagen sin card ni borrador. No hay red
  * que acote la proporción, así que valen las tres; el estilo, si no viene, es
  * el de la Voz de marca. `generator` (post-F12): «Con otro generador» del
- * modal; sin él, el principal.
+ * modal.
  */
 export const generateLibraryImageBodySchema = z.object({
   description: z.string().trim().min(3).max(2000),
   aspectRatio: imageAspectRatioSchema,
   style: imageStyleSchema.optional(),
-  generator: imageGeneratorSchema.default(1),
+  generator: requestedGeneratorSchema,
 });
 /**
- * Lo que viaja (sin `generator` = el principal): la web, Telegram y la tool
- * del chat lo arman sin pasar por el schema.
+ * Lo que viaja: la web, Telegram y la tool del chat lo arman sin pasar por el
+ * schema.
  */
 export type GenerateLibraryImageBody = z.input<typeof generateLibraryImageBodySchema>;
 
@@ -334,7 +338,7 @@ export const generateChatImageBodySchema = z.object({
   requestId: z.uuid(),
   description: z.string().trim().min(3).max(2000),
   aspectRatio: imageAspectRatioSchema,
-  generator: imageGeneratorSchema.default(1),
+  generator: requestedGeneratorSchema,
   /**
    * Post-F12 PR3: «Otra versión» o «Con otro generador» con la imagen ya
    * lista. Sin esto, pedir una propuesta que ya salió contesta esa (la guarda
@@ -387,10 +391,10 @@ export interface LibraryGenerationDto {
   aspectRatio: ImageAspectRatio;
   style: ImageStyle;
   /**
-   * El generador que se pidió (1 = el principal; post-F12). «Reintentar»
-   * repite este; nunca dice cuál modelo es.
+   * El generador que se pidió: «Reintentar» y «Otra versión» repiten este.
+   * Null en las de antes del 2026-12-26, que guardaron una posición.
    */
-  generator: number;
+  generator: string | null;
   /** La imagen, cuando `status` es "done". */
   assetId: string | null;
   createdAt: string;
@@ -573,9 +577,7 @@ export interface CurrentLibraryGenerationDto {
  */
 export const editCardImageBodySchema = z.object({
   instruction: z.string().trim().min(3).max(500),
-  generator: imageGeneratorSchema.default(1),
-  /** Legado (antes de F10.7): ver `requestedGenerator`. */
-  provider: legacyImageProviderSlotSchema.optional(),
+  generator: requestedGeneratorSchema,
   /** F10.6: en un carrusel, el slide cuya imagen se ajusta (sin él, la portada). */
   slideId: z.uuid().optional(),
 });
@@ -590,7 +592,7 @@ export type EditCardImageBody = z.infer<typeof editCardImageBodySchema>;
  */
 export const restyleCarouselBodySchema = z.object({
   style: imageStyleSchema,
-  generator: imageGeneratorSchema.default(1),
+  generator: requestedGeneratorSchema,
   slideIds: z.array(z.uuid()).min(1).max(10).optional(),
 });
 export type RestyleCarouselBody = z.input<typeof restyleCarouselBodySchema>;

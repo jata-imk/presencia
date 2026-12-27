@@ -410,10 +410,10 @@ El tratamiento depende del arquetipo de la card:
 >   LinkedIn, etc.) y el botón dice el precio antes del click:
 >   "Generar imagen · 2.3% de tu mes". Nunca se genera sola. Cada click
 >   da **una imagen** (F10.7; antes eran dos variantes): si no gusta,
->   "Regenerar" saca otra con el generador principal y "Probar con otro
->   generador" usa el alterno, que dice para qué es mejor ("Mejor para
->   fotos y ediciones") sin nombrar el modelo (ADR-025). Todas se
->   guardan en Biblioteca y en las versiones de la card. Mientras genera (10 a 60 s) la card muestra
+>   "Regenerar" saca otra con tu generador predeterminado (se elige en
+>   Configuración › Estilo visual) y el menú ⋯ ofrece el otro por su
+>   nombre: "Probar con Nano Banana 3 · Mejor para fotos y ediciones"
+>   (ADR-025). Todas se guardan en Biblioteca y en las versiones de la card. Mientras genera (10 a 60 s) la card muestra
 >   el hueco con la proporción pedida y se puede seguir en el chat: el
 >   resultado llega solo. Si el generador se niega (personas reales,
 >   marcas) o falla, la card lo dice y **no se cobra**.

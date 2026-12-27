@@ -1,7 +1,6 @@
 import {
   IMAGE_JOB_STALE_MS,
   imageStyleDef,
-  legacyGenerator,
   type ImageAspectRatio,
   type ImageStyle,
   type LibraryGenerationDto,
@@ -67,14 +66,11 @@ export function toLibraryGeneration(
 }
 
 /**
- * La columna `provider_slot` de `image_generations` es texto: desde F10.7
- * guarda la posición del generador ("1", "2"…); las filas de antes dicen
- * "primary" o "alternate" (= 1 y 2), y una que quedó pendiente durante el
- * deploy se lee igual.
+ * El generador que se pidió, según `provider_slot`: el id de su modelo. Null
+ * en las filas de antes del 2026-12-26, que guardaron su posición en la lista
+ * ("1", "2"…) o "primary" | "alternate": con la lista de hoy ya no dicen cuál
+ * fue. Un id siempre lleva su proveedor ("openai:…").
  */
-export function generatorOfSlot(slot: string): number {
-  const legacy = legacyGenerator(slot);
-  if (legacy !== null) return legacy;
-  const n = Number(slot);
-  return Number.isInteger(n) && n >= 1 ? n : 1;
+export function generatorOfSlot(slot: string): string | null {
+  return slot.includes(":") ? slot : null;
 }

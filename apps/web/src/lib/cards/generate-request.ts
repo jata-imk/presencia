@@ -45,7 +45,7 @@ export function missingImageRequest(
   const { content, network, imageJob } = card;
   if (content.archetype === "video_script" || !missingImages(content, draft.prompt)) return null;
   const style = draft.style ?? imageJob?.style;
-  const base = { generator: 1, ...(style ? { style } : {}) };
+  const base = style ? { style } : {};
   if (content.slides) {
     const slideIds = describedEmptySlides(content.slides).map((slide) => slide.id);
     if (slideIds.length === 0) return null;
