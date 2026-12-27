@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import { zodSchema } from "ai";
 import {
   CARD_ARCHETYPE_TOOLS,
+  GUIA_DE_HASHTAGS,
+  MAXIMO_HASHTAGS,
+  MAXIMO_HASHTAGS_GUARDADOS,
   buildPostText,
+  cardContentSchema,
   cardTextFieldsSchema,
   normalizeHashtags,
+  topeDeHashtags,
   type CardContent,
 } from "@presencia/shared";
 
@@ -42,7 +47,7 @@ describe("hashtags", () => {
     expect(content.hashtags).toEqual(["tacos", "merida", "uno", "dos"]);
   });
 
-  it("una card nunca pasa de 30 hashtags, aunque separarlos los multiplique", () => {
+  it("una card del chat nace con 5 hashtags como mucho, aunque separarlos los multiplique", () => {
     const def = tool("crear_borrador_texto");
     const juntos = Array.from(
       { length: 12 },
@@ -51,7 +56,21 @@ describe("hashtags", () => {
     const content = def.buildContent(
       def.inputSchema.parse({ network: "linkedin", body: "Hola", hashtags: juntos }),
     );
-    expect(content.hashtags).toHaveLength(30);
+    expect(content.hashtags).toEqual(["a0", "b0", "c0", "a1", "b1"]);
+  });
+
+  // Las hay en la base, de cuando el tope era 30. Este schema se vuelve a
+  // parsear al cambiar la imagen, al restaurar y en Analíticas.
+  it("leer una card vieja con más de 5 no le quita ninguno", () => {
+    const ocho = Array.from({ length: 8 }, (_, i) => `t${String(i)}`);
+    const content = { archetype: "text_first", body: "Hola", hashtags: ocho, assetIds: [] };
+    expect(cardContentSchema.parse(content).hashtags).toEqual(ocho);
+  });
+
+  it("una card vieja puede quedarse como está o bajar, no subir", () => {
+    expect(topeDeHashtags(0)).toBe(MAXIMO_HASHTAGS);
+    expect(topeDeHashtags(5)).toBe(5);
+    expect(topeDeHashtags(8)).toBe(8);
   });
 
   // La migración 0052 repite esta regla en SQL: si cambia aquí, cambia allá.
@@ -80,7 +99,7 @@ describe("hashtags", () => {
   it("los topes del editor cuentan lo normalizado, no lo crudo", () => {
     const largo = "a".repeat(100);
     expect(cardTextFieldsSchema.parse({ hashtags: [`#${largo}`] }).hashtags).toEqual([largo]);
-    const treinta = Array.from({ length: 30 }, (_, i) => `t${String(i)}`);
+    const treinta = Array.from({ length: MAXIMO_HASHTAGS_GUARDADOS }, (_, i) => `t${String(i)}`);
     expect(cardTextFieldsSchema.safeParse({ hashtags: [...treinta, "#"] }).success).toBe(true);
     expect(cardTextFieldsSchema.safeParse({ hashtags: [...treinta, "otra"] }).success).toBe(false);
   });
@@ -88,12 +107,17 @@ describe("hashtags", () => {
   // El transform no puede romper la conversión del SDK: zodSchema() convierte
   // con io "input", y un transform suelto (sin pipe) lanzaría aquí.
   it.each(CARD_ARCHETYPE_TOOLS.map((t) => t.toolName))(
-    "%s sigue convirtiéndose a JSON Schema",
+    "%s sigue convirtiéndose a JSON Schema, con la guía",
     (name) => {
       const json = zodSchema(tool(name).inputSchema).jsonSchema as {
         properties: Record<string, { type?: unknown; items?: { type?: unknown } }>;
       };
-      expect(json.properties.hashtags).toMatchObject({ type: "array", items: { type: "string" } });
+      expect(json.properties.hashtags).toMatchObject({
+        type: "array",
+        items: { type: "string" },
+        // Lo único que le dice al modelo cuántos poner.
+        description: GUIA_DE_HASHTAGS,
+      });
     },
   );
 });

@@ -179,6 +179,13 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
     expect(dto.content.assetIds).toHaveLength(1);
   });
 
+  it("cambiar la imagen de una card vieja no le quita hashtags", async () => {
+    const hashtags = Array.from({ length: 8 }, (_, i) => `t${String(i)}`);
+    const cardId = await createCard({ ...VISUAL, hashtags });
+    const dto = await media.attachUpload(userA, cardId, PNG);
+    expect(dto.content.hashtags).toEqual(hashtags);
+  });
+
   it("subir otra reemplaza la elegida", async () => {
     const cardId = await createCard(VISUAL);
     const first = await media.attachUpload(userA, cardId, PNG);

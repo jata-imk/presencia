@@ -1,7 +1,9 @@
 import { tool, type JSONValue, type ToolSet } from "ai";
 import {
   CARD_ARCHETYPE_TOOLS,
+  MAXIMO_HASHTAGS,
   withStyleReference,
+  type CardToolInput,
   type CardToolOutput,
   type ImageReferenceProblem,
 } from "@presencia/shared";
@@ -40,21 +42,38 @@ const STYLE_REFERENCE_NOT_FOUND =
   "en este chat no hay ninguna imagen con lo que pasaste en referenciaEstilo (o no es una " +
   "imagen, o ya se borró)";
 
+/** Lo que la tool deja anotado de los hashtags que no entraron, si hubo. */
+export function droppedHashtags({
+  hashtags,
+}: CardToolInput): Pick<CardToolOutput, "hashtagsQuitados"> {
+  const quitados = hashtags.length - MAXIMO_HASHTAGS;
+  return quitados > 0 ? { hashtagsQuitados: quitados } : {};
+}
+
 /**
- * Lo que lee el modelo de un borrador que creó: el output tal cual o, si pidió
- * el estilo de una imagen que no se encontró, con qué decirle al creator. Se
- * creó de todos modos: el texto es la publicación, y rehacerla solo dejaría dos.
+ * Lo que lee el modelo de un borrador que creó: el output tal cual o, si algo de
+ * lo que pidió no entró (el estilo de una imagen que no se encontró, más hashtags
+ * que el tope), con qué decirle al creator. Se creó de todos modos: el texto es la
+ * publicación, y rehacerla solo dejaría dos.
  */
-export function cardOutputForModel({ sinReferencia, ...card }: CardToolOutput) {
-  if (!sinReferencia) return card;
-  const why = NO_STYLE_REFERENCE[sinReferencia] ?? STYLE_REFERENCE_NOT_FOUND;
-  return {
-    ...card,
-    aviso:
+export function cardOutputForModel({ sinReferencia, hashtagsQuitados, ...card }: CardToolOutput) {
+  const avisos: string[] = [];
+  if (sinReferencia) {
+    const why = NO_STYLE_REFERENCE[sinReferencia] ?? STYLE_REFERENCE_NOT_FOUND;
+    avisos.push(
       `El borrador sí se creó, pero sin el estilo de esa imagen: ${why}. No lo crees otra vez. ` +
-      "Díselo al creator, y que la puede elegir él desde la imagen de la publicación, con " +
-      "«Usar el estilo de una imagen».",
-  };
+        "Díselo al creator, y que la puede elegir él desde la imagen de la publicación, con " +
+        "«Usar el estilo de una imagen».",
+    );
+  }
+  if (hashtagsQuitados) {
+    avisos.push(
+      `El borrador sí se creó, con los primeros ${String(MAXIMO_HASHTAGS)} hashtags: es el ` +
+        "máximo por publicación. No lo crees otra vez. Si el creator pidió más, dile que ese " +
+        "es el tope.",
+    );
+  }
+  return avisos.length > 0 ? { ...card, aviso: avisos.join(" ") } : card;
 }
 
 // Una tool por entrada de CARD_ARCHETYPE_TOOLS (@presencia/shared) — nombre,
@@ -102,6 +121,7 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
           status: card.status,
           content,
           ...(sinReferencia ? { sinReferencia } : {}),
+          ...droppedHashtags(input),
         };
       },
       toModelOutput: ({ output }) => ({

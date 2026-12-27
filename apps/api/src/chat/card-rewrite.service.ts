@@ -14,11 +14,13 @@ import {
 } from "ai";
 import { z } from "zod";
 import {
+  GUIA_DE_HASHTAGS,
   NETWORK_LABELS,
   NETWORK_TEXT_LIMITS,
   cardContentSchema,
   mediaOf,
   summarizeCardContent,
+  topeDeHashtags,
   type CardContent,
   type CardContentChangeDto,
   type SocialNetwork,
@@ -61,15 +63,23 @@ import { buildLayeredPrompt, type PromptLayers } from "./system-prompt.js";
 
 const TASK_KIND = "post_adapt" as const;
 
+// `null` = la instrucción no habla de hashtags, y se quedan los de la card. No se
+// le pide copiarlos: medido el 2026-12-26, con «Hazlo más corto» Luna dejó en 5
+// una card vieja de 8, porque la guía dice que 5 es el máximo.
+const hashtags = z
+  .array(z.string())
+  .nullable()
+  .describe(`null si la instrucción no habla de hashtags. Si habla de ellos: ${GUIA_DE_HASHTAGS}`);
+
 /** Lo que se le pide al modelo: solo el texto de la card, por arquetipo. */
 const REWRITE_SCHEMAS = {
-  visual_first: z.object({ caption: z.string(), hashtags: z.array(z.string()) }),
-  text_first: z.object({ body: z.string(), hashtags: z.array(z.string()) }),
+  visual_first: z.object({ caption: z.string(), hashtags }),
+  text_first: z.object({ body: z.string(), hashtags }),
   video_script: z.object({
     hook: z.string(),
     script: z.string(),
     caption: z.string(),
-    hashtags: z.array(z.string()),
+    hashtags,
   }),
 } as const;
 
@@ -240,9 +250,12 @@ export class CardRewriteService {
       const next = cardContentSchema.parse({
         ...latest,
         ...result.object,
+        hashtags: result.object.hashtags ?? latest.hashtags,
         archetype: latest.archetype,
         ...mediaOf(latest),
       });
+      // Después de normalizar: "#a #b" en un solo string son dos.
+      next.hashtags = next.hashtags.slice(0, topeDeHashtags(latest.hashtags.length));
       const change = await this.content.write(tx, userId, locked, next, {
         source: "ai",
         instruction,
@@ -298,7 +311,11 @@ export function rewritePrompt(
     `Instrucción: "${instruction}"`,
     `Límite de ${NETWORK_LABELS[network]}: ${String(NETWORK_TEXT_LIMITS[network])} caracteres en total, contando los hashtags.`,
     "Cambia solo lo que la instrucción pide. Conserva el ángulo, los datos y la voz del creator. " +
-      'No inventes datos nuevos. Los hashtags van sin "#".',
+      "No inventes datos nuevos.",
+    "Los hashtags: si la instrucción no habla de ellos, responde null y se quedan los del " +
+      "borrador, sean cuantos sean. Si pide ponerlos, cambiarlos, agregar o quitar, responde la " +
+      "lista completa: al agregar o quitar uno, los demás no cambian. La guía para elegirlos: " +
+      GUIA_DE_HASHTAGS,
     `<borrador>\n${draftText(content)}\n</borrador>`,
   ];
   if (transcript) {

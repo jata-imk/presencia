@@ -1,8 +1,16 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import {
   CARD_EDIT_SESSION_IDLE_MS,
+  MAXIMO_HASHTAGS,
   cardContentSchema,
   mediaOf,
+  topeDeHashtags,
   type CardContent,
   type CardContentChangeDto,
   type CardTextFields,
@@ -67,6 +75,12 @@ export class CardContentService {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const card = await this.lockEditable(tx, cardId);
       const current = card.content as CardContent;
+      // Aquí y no en el schema del body: el tope depende de cuántos tiene ya.
+      if (fields.hashtags && fields.hashtags.length > topeDeHashtags(current.hashtags.length)) {
+        throw new BadRequestException(
+          `Una publicación lleva máximo ${String(MAXIMO_HASHTAGS)} hashtags.`,
+        );
+      }
       // El schema del arquetipo descarta los campos que no son suyos (`body`
       // en un post visual) y la imagen se queda la que está.
       const next = cardContentSchema.parse({

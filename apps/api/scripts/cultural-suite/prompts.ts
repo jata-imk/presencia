@@ -154,6 +154,12 @@ export interface CulturalPrompt {
    */
   required?: string[];
   /**
+   * 2026-12-26 (hashtag-checks.ts): cuántos hashtags debe traer cada borrador,
+   * si el caso pide otra cantidad que 2 o 3, y los que tienen que ir. Sin el
+   * campo, se mide contra 2 o 3.
+   */
+  expectsHashtags?: { range?: [number, number]; required?: string[] };
+  /**
    * Post-F12.7 (history-luna-prompts.ts): el primer mensaje del creator, que
    * Luna contesta de verdad antes del caso. `text` es el segundo, y lo
    * contesta el modelo que se mide con el historial de Luna tal cual (su

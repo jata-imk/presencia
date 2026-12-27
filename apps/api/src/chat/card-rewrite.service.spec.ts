@@ -72,7 +72,10 @@ function modelo(
   });
 }
 
-async function createCard(status: "draft" | "scheduled" = "draft"): Promise<string> {
+async function createCard(
+  status: "draft" | "scheduled" = "draft",
+  content: CardContent = VISUAL,
+): Promise<string> {
   return dbService.runWithTenant(userId, async (tx) => {
     const [card] = await tx
       .insert(publicationCards)
@@ -81,7 +84,7 @@ async function createCard(status: "draft" | "scheduled" = "draft"): Promise<stri
         chatId,
         network: "instagram",
         archetype: "visual_first",
-        content: VISUAL,
+        content,
         status,
         scheduledAt: status === "scheduled" ? new Date(Date.now() + 3_600_000) : null,
       })
@@ -104,7 +107,7 @@ async function createCard(status: "draft" | "scheduled" = "draft"): Promise<stri
             toolCallId: "call-1",
             state: "output-available",
             input: {},
-            output: { cardId: card!.id, network: "instagram", status: "draft", content: VISUAL },
+            output: { cardId: card!.id, network: "instagram", status: "draft", content },
           },
         ],
       },
@@ -202,6 +205,26 @@ describe("CardRewriteService", () => {
     if (usuarios.length > 0) await dbService.db.delete(users).where(inArray(users.id, usuarios));
     await dbService.onModuleDestroy();
   }, 30_000);
+
+  it("la guía de hashtags viaja en el prompt y el tope recorta", { timeout: 20_000 }, async () => {
+    const siete = Array.from({ length: 7 }, (_, i) => `t${String(i)}`);
+    const respuesta = JSON.stringify({ caption: "Café rico en casa.", hashtags: siete });
+    let prompt = "";
+    const nueva = await crear(respuesta, (p) => (prompt = p)).rewrite(
+      userId,
+      await createCard(),
+      "Ponle más hashtags",
+    );
+    expect(prompt).toContain("Pon 2 o 3 hashtags específicos");
+    expect(prompt).toContain("responde null");
+    expect(nueva.card.content.hashtags).toEqual(siete.slice(0, 5));
+
+    // Una de antes del tope que ya tenía 7 los conserva si no se habla de ellos.
+    const vieja = await createCard("draft", { ...VISUAL, hashtags: siete });
+    const sinHashtags = JSON.stringify({ caption: "Café rico.", hashtags: null });
+    const corta = await crear(sinHashtags).rewrite(userId, vieja, "Hazlo más corto");
+    expect(corta.card.content.hashtags).toEqual(siete);
+  });
 
   it(
     "deja el cambio como versión de la misma card y cobra una vez",

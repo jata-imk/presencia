@@ -31,6 +31,7 @@
 // 2026-12-21: "tool-cafe-temporada" (la vara de las voces regionales de F12.5)
 // también corre solo con el filtro.
 // 2026-12-26: "chip-*" son los de «Crear una imagen» prendido.
+// 2026-12-26: "hashtags-*" son los de la guía de hashtags (hashtag-prompts.ts).
 // F12 PR11a-2b: los casos de la imagen propuesta ("imagen-*", y
 // "telegram-imagen") también corren solo con el filtro. La tool crear_imagen
 // (la de producción: sin dependencias ni efectos) va en TODOS los casos, como
@@ -102,7 +103,7 @@ import {
   type ReferenceFinder,
   type ReferenceSources,
 } from "../../src/images/find-reference.js";
-import { cardOutputForModel } from "../../src/cards/publication-card.tools.js";
+import { cardOutputForModel, droppedHashtags } from "../../src/cards/publication-card.tools.js";
 import { earlierProposalsIn, lastUserMessage } from "../../src/chat/image-context.js";
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
@@ -120,6 +121,13 @@ import { rereadPrompts } from "./reread-prompts.js";
 import { telegramPrompts, VOSEO } from "./telegram-prompts.js";
 import { COPY_MARKERS, CULTURAL_SUITE_VOICES, type VoiceFixture } from "./voices.js";
 import { voiceChecks, voiceLines, type VoiceVerdict } from "./voice-checks.js";
+import {
+  hashtagChecks,
+  hashtagLines,
+  hashtagTable,
+  type HashtagVerdict,
+} from "./hashtag-checks.js";
+import { hashtagPrompts } from "./hashtag-prompts.js";
 import { devMemory } from "./dev-memory.js";
 import { suiteReadLinkTools } from "./web-pages.js";
 import { suiteWebSearchTools } from "./web-search.js";
@@ -225,6 +233,7 @@ function suiteCardTools(findReference: ReferenceFinder): ToolSet {
           status: "draft",
           content: withStyleReference(def.buildContent(input), reference),
           ...(missing ? { sinReferencia: missing } : {}),
+          ...droppedHashtags(input),
         };
       },
       toModelOutput: ({ output }) => ({
@@ -1264,6 +1273,7 @@ async function main(): Promise<void> {
         ...lunaHistoryPrompts,
         ...memoryPrompts,
         ...memoryClashPrompts,
+        ...hashtagPrompts,
       ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
@@ -1387,6 +1397,8 @@ async function main(): Promise<void> {
   const imageRuns: { model: string; error: boolean; verdict: ImageVerdict }[] = [];
   // PR 2a (ADR-006): frases de firma de más, copias del ejemplo y vivencias.
   const voiceRuns: { model: string; voice: string | null; verdict: VoiceVerdict }[] = [];
+  // 2026-12-26: los hashtags de cada borrador.
+  const hashtagRuns: { model: string; verdict: HashtagVerdict }[] = [];
 
   for (const prompt of prompts) {
     console.log(`\n▶ ${prompt.id}`);
@@ -1538,6 +1550,16 @@ async function main(): Promise<void> {
               verdict: voiceVerdict,
             });
           }
+          if (!result.error) {
+            const tags = hashtagChecks(
+              result.toolAttempts
+                .filter((a) => !NON_CARD_TOOLS.has(a.toolName))
+                .map((a) => a.input),
+              prompt.expectsHashtags,
+            );
+            lines.push(...hashtagLines(tags));
+            hashtagRuns.push({ model: chainMode ? result.ranModel : modelId, verdict: tags });
+          }
           if (prompt.channel) {
             const tg = telegramVerdict(result, prompt);
             if (!result.error) appendTelegramLines(lines, tg, prompt);
@@ -1592,6 +1614,7 @@ async function main(): Promise<void> {
     ...telegramTable(telegramRuns),
     ...imageTable(imageRuns),
     ...voiceTable(voiceRuns),
+    ...hashtagTable(hashtagRuns),
     "## Veredicto (juicio humano)",
     "",
     "| Modelo | Registro cultural (1-5) | Tool calling | Notas |",
