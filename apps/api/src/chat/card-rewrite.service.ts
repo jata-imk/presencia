@@ -22,7 +22,7 @@ import {
   buildPostText,
   summarizeCardContent,
   recortarHashtags,
-  topeDeHashtags,
+  topeAlReescribir,
   type CardContent,
   type CardContentChangeDto,
   type SocialNetwork,
@@ -256,14 +256,13 @@ export class CardRewriteService {
         archetype: latest.archetype,
         ...mediaOf(latest),
       });
-      if (result.object.hashtags) {
-        // Después de normalizar: "#a #b" en un solo string son dos.
-        next.hashtags = recortarHashtags(
-          next.hashtags,
-          buildPostText({ ...next, hashtags: [] }),
-          topeDeHashtags(latest.hashtags.length),
-        );
-      }
+      // Después de normalizar: "#a #b" en un solo string son dos. También con
+      // `null`: el texto nuevo puede traer uno que ya estaba en el campo.
+      next.hashtags = recortarHashtags(
+        next.hashtags,
+        buildPostText({ ...next, hashtags: [] }),
+        topeAlReescribir(latest).total,
+      );
       const change = await this.content.write(tx, userId, locked, next, {
         source: "ai",
         instruction,
@@ -314,7 +313,7 @@ export function rewritePrompt(
   instruction: string,
   transcript: string,
 ): string {
-  const tope = topeDeHashtags(content.hashtags.length);
+  const tope = topeAlReescribir(content).enCampo;
   const parts = [
     `Reescribe este borrador para ${NETWORK_LABELS[network]} siguiendo la instrucción del creator.`,
     `Instrucción: "${instruction}"`,
@@ -323,7 +322,7 @@ export function rewritePrompt(
       "No inventes datos nuevos.",
     "Los hashtags: si la instrucción no habla de ellos, responde null y se quedan los del " +
       "borrador, sean cuantos sean. Si pide agregar o quitar alguno, responde la lista completa: " +
-      `los demás no cambian. Este borrador admite hasta ${String(tope)} en total; si al agregar ` +
+      `los demás no cambian. En la lista caben hasta ${String(tope)}; si al agregar ` +
       "se pasa, quita el menos específico de los que ya tenía, nunca el que te piden. Si pide " +
       `ponerlos o cambiarlos por otros, elígelos así: ${COMO_ELEGIR_HASHTAGS}`,
     `<borrador>\n${draftText(content)}\n</borrador>`,

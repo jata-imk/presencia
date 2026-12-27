@@ -105,6 +105,16 @@ describe("el tope de hashtags", () => {
     expect(output.hashtagsQuitados).toBe(1);
   });
 
+  it("«#1» en el texto no es un hashtag y no quita lugar", async () => {
+    const { saved, output } = await crear({
+      ...VISUAL,
+      caption: "Somos la cafetería #1 de Mérida",
+      hashtags: con(5),
+    });
+    expect(saved.hashtags).toHaveLength(5);
+    expect(output).not.toHaveProperty("hashtagsQuitados");
+  });
+
   it("uno que solo se repetía en el texto no cuenta como quitado", async () => {
     const { saved, output } = await crear({ ...VISUAL, caption: "Ven #t0", hashtags: con(3) });
     expect(saved.hashtags).toEqual(["t1", "t2"]);

@@ -1,4 +1,10 @@
-import { normalizeHashtags, type CardContent, type SocialNetwork } from "./publication.js";
+import {
+  hashtagsDelTexto,
+  topeDeHashtags,
+  normalizeHashtags,
+  type CardContent,
+  type SocialNetwork,
+} from "./publication.js";
 
 /**
  * Aplana una CardContent al único campo de texto que aceptan los
@@ -20,6 +26,18 @@ export function buildPostText(content: CardContent): string {
         ? `${content.hook}\n\n${content.script}\n\n${content.caption}`
         : content.body;
   return withHashtags(body, content.hashtags);
+}
+
+/**
+ * El tope de una card guardada al reescribirla, y cuántos de esos caben en el
+ * campo. Cuenta los dos lados: contando solo el campo, una card con 8 y otros 2
+ * en el texto perdería dos que nadie pidió quitar.
+ */
+export function topeAlReescribir(content: CardContent): { total: number; enCampo: number } {
+  const enTexto = hashtagsDelTexto(buildPostText({ ...content, hashtags: [] }));
+  const soloEnCampo = content.hashtags.filter((tag) => !enTexto.has(tag.toLowerCase())).length;
+  const total = topeDeHashtags(soloEnCampo + enTexto.size);
+  return { total, enCampo: Math.max(0, total - enTexto.size) };
 }
 
 /**

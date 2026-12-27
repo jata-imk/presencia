@@ -123,8 +123,15 @@ export function normalizeHashtags(tags: readonly string[]): string[] {
   return [...new Set(clean)];
 }
 
-/** Un hashtag escrito dentro del texto, además de los del campo aparte. */
-export const HASHTAG_EN_TEXTO = /(?:^|\s)#[\p{L}\p{N}_]+/gu;
+/**
+ * Un hashtag escrito dentro del texto, además de los del campo aparte. Con al
+ * menos una letra: «la cafetería #1» no es un hashtag para ninguna red.
+ */
+export const HASHTAG_EN_TEXTO = /(?:^|\s)#(?=[\p{N}_]*\p{L})[\p{L}\p{N}_]+/gu;
+
+/** Los del texto, sin "#", sin repetir y en minúsculas: para compararlos con el campo. */
+export const hashtagsDelTexto = (texto: string): Set<string> =>
+  new Set(normalizeHashtags(texto.match(HASHTAG_EN_TEXTO) ?? []).map((tag) => tag.toLowerCase()));
 
 /**
  * Los del campo que caben: sin los que ya van escritos en el texto (se
@@ -132,9 +139,7 @@ export const HASHTAG_EN_TEXTO = /(?:^|\s)#[\p{L}\p{N}_]+/gu;
  * hashtags igual.
  */
 export function recortarHashtags(tags: readonly string[], texto: string, tope: number): string[] {
-  const enTexto = new Set(
-    normalizeHashtags(texto.match(HASHTAG_EN_TEXTO) ?? []).map((tag) => tag.toLowerCase()),
-  );
+  const enTexto = hashtagsDelTexto(texto);
   return tags
     .filter((tag) => !enTexto.has(tag.toLowerCase()))
     .slice(0, Math.max(0, tope - enTexto.size));

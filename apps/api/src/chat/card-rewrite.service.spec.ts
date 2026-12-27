@@ -217,7 +217,7 @@ describe("CardRewriteService", () => {
     );
     expect(prompt).toContain("Pon 2 o 3 hashtags específicos");
     expect(prompt).toContain("responde null");
-    expect(prompt).toContain("admite hasta 5 en total");
+    expect(prompt).toContain("caben hasta 5");
     // Aquí el modelo no le habla al creator: solo devuelve los campos.
     expect(prompt).not.toContain("dile al creator");
     expect(nueva.card.content.hashtags).toEqual(siete.slice(0, 5));
@@ -230,9 +230,31 @@ describe("CardRewriteService", () => {
       vieja,
       "Hazlo más corto",
     );
-    expect(prompt).toContain("admite hasta 7 en total");
+    expect(prompt).toContain("caben hasta 7");
     expect(corta.card.content.hashtags).toEqual(siete);
   });
+
+  it(
+    "cuenta los hashtags del texto sin quitar de más ni repetir",
+    { timeout: 20_000 },
+    async () => {
+      const ocho = Array.from({ length: 8 }, (_, i) => `t${String(i)}`);
+      const caption = "Café #uno #dos";
+      const vieja = await createCard("draft", { ...VISUAL, caption, hashtags: ocho });
+      const quitaUno = await crear(JSON.stringify({ caption, hashtags: ocho.slice(1) })).rewrite(
+        userId,
+        vieja,
+        "Quita #t0",
+      );
+      expect(quitaUno.card.content.hashtags).toEqual(ocho.slice(1));
+
+      const card = await createCard("draft", { ...VISUAL, hashtags: ["CaféLaCeiba", "Mérida"] });
+      const alTexto = await crear(
+        JSON.stringify({ caption: "Hoy #CaféLaCeiba abre", hashtags: null }),
+      ).rewrite(userId, card, "Menciona #CaféLaCeiba en la primera línea");
+      expect(alTexto.card.content.hashtags).toEqual(["Mérida"]);
+    },
+  );
 
   it(
     "deja el cambio como versión de la misma card y cobra una vez",
