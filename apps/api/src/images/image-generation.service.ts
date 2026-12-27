@@ -84,7 +84,7 @@ import {
   composeStyleConvertPrompt,
   withStyleReferences,
 } from "./image-prompt.js";
-import { knownGenerator } from "./image-models.js";
+import { knownGenerator, sameGenerator } from "./image-models.js";
 import {
   ImageReferenceGoneException,
   referenceOfOutput,
@@ -269,7 +269,7 @@ export class ImageGenerationService {
     const voice = await this.dbService.runWithTenant(userId, (tx) =>
       this.brandVoice.findForChat(tx, chatId),
     );
-    const { generator, retired } = await this.defaultGenerator(userId);
+    const { generator, chosen, retired } = await this.defaultGenerator(userId);
     return {
       generatePercent: flatActionsPercentOfQuota(REASON, IMAGES_PER_GENERATION, tier),
       editPercent: flatActionPercentOfQuota(REASON, tier),
@@ -279,6 +279,7 @@ export class ImageGenerationService {
         strength,
       })),
       defaultGenerator: generator.id,
+      generatorChosen: chosen,
       retiredGenerator: retired,
       // "Generar las n que faltan", redondeado una vez sobre el total.
       batchPercents: Array.from({ length: MAX_BATCH_IMAGES }, (_, i) =>
@@ -1012,8 +1013,14 @@ export class ImageGenerationService {
     return row && !isStale(row, Date.now()) ? toLibraryGeneration(row) : null;
   }
 
+  /** El de ese id; si no está, el que sea el mismo modelo con otro id (su snapshot). */
   private findGenerator(id: string | null): ImageGenerator | undefined {
-    return this.providers.generators.find((generator) => generator.id === id);
+    if (id === null) return undefined;
+    const { generators } = this.providers;
+    return (
+      generators.find((generator) => generator.id === id) ??
+      generators.find((generator) => sameGenerator(generator.id, id))
+    );
   }
 
   private requireGenerator(id: string): ImageGenerator {
@@ -1024,18 +1031,19 @@ export class ImageGenerationService {
 
   /**
    * El predeterminado del creator: el que eligió en Configuración, o el
-   * principal si nunca eligió. Si el suyo ya no está en la lista, también el
-   * principal, y `retired` dice cuál era.
+   * principal si nunca eligió (`chosen` los distingue). Si el suyo ya no está
+   * en la lista, también el principal, y `retired` dice cuál era.
    */
   private async defaultGenerator(
     userId: string,
-  ): Promise<{ generator: ImageGenerator; retired: string | null }> {
-    const chosen = (await this.profile.findById(userId))?.imageGenerator ?? null;
-    const generator = this.findGenerator(chosen);
-    if (generator) return { generator, retired: null };
+  ): Promise<{ generator: ImageGenerator; chosen: boolean; retired: string | null }> {
+    const stored = (await this.profile.findById(userId))?.imageGenerator ?? null;
+    const generator = this.findGenerator(stored);
+    if (generator) return { generator, chosen: true, retired: null };
     return {
       generator: this.providers.generators[0]!,
-      retired: chosen && (knownGenerator(chosen)?.name ?? "El generador que elegiste"),
+      chosen: false,
+      retired: stored && (knownGenerator(stored)?.name ?? "El generador que elegiste"),
     };
   }
 

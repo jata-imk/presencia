@@ -518,8 +518,8 @@ Hasta aquí todo iba con el primero de `AI_MODEL_IMAGE`, y el navegador sabía c
 - **El generador viaja y se guarda por id, no por posición** (`generator` en los pedidos, `CardImageJob` y `LibraryGenerationDto`; `image_generations.provider_slot`). Con la posición, reordenar la lista cambiaba lo que el creator había elegido y lo que decía el historial.
   - Lo guardado antes (`"1"`, `"2"`, `primary`, `alternate`, números en `image_job`) ya no dice cuál fue: se lee como que no se sabe y va el predeterminado. No se migra.
   - Una pestaña abierta desde antes manda un número: cuenta como si no trajera generador, en vez de ser un 400.
-- **Si el suyo sale de la lista**, va el principal y Configuración lo dice con su nombre (`ImagesConfigDto.retiredGenerator`). El id no se borra: si el modelo regresa, su elección vuelve. Por eso los retirados se quedan en `KNOWN_GENERATORS`.
+- **Si el suyo sale de la lista**, va el principal y Configuración lo dice con su nombre (`ImagesConfigDto.retiredGenerator`). El id no se borra: si el modelo regresa, su elección vuelve. Por eso los retirados se quedan en `KNOWN_GENERATORS`. Cambiar un alias por su snapshot fechado no es sacarlo: es el mismo generador y la elección sigue (`sameGenerator`).
 - **La cadena de respaldo no cambia.** Elegir uno es decir con cuál empezar; si está caído dibuja el siguiente, y un rechazo por contenido no pasa a otro.
-- **`ImagesConfigDto`** trae `generators` (`{ id, name, strength }`, en el orden de la lista) y `defaultGenerator`, en vez de `generatorCount` y `generatorStrengths`.
+- **`ImagesConfigDto`** trae `generators` (`{ id, name, strength }`, en el orden de la lista), `defaultGenerator` y `generatorChosen` (si lo eligió o es el principal: tocar el marcado sin haber elegido sí lo guarda), en vez de `generatorCount` y `generatorStrengths`.
 
 **Despliegue:** la 0085 solo agrega una columna que el código viejo ignora: primero la migración y después app y worker juntos.

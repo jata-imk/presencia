@@ -505,10 +505,14 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
     it("sin elegir va el principal; elegido, va el suyo", async () => {
       const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
-      expect((await service.config(userId)).defaultGenerator).toBe(G1);
+      expect(await service.config(userId)).toMatchObject({
+        defaultGenerator: G1,
+        generatorChosen: false,
+      });
       expect(await service.setDefaultGenerator(userId, G2)).toBe(G2);
       expect(await service.config(userId)).toMatchObject({
         defaultGenerator: G2,
+        generatorChosen: true,
         retiredGenerator: null,
       });
     });
@@ -553,10 +557,24 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       expect((await con(nano, sunburst).config(userId)).defaultGenerator).toBe(nano);
       expect(await con(sunburst).config(userId)).toMatchObject({
         defaultGenerator: sunburst,
+        generatorChosen: false,
         retiredGenerator: "Nano Banana 3",
       });
       expect(await con(sunburst, nano).config(userId)).toMatchObject({
         defaultGenerator: nano,
+        retiredGenerator: null,
+      });
+    });
+
+    it("fijar el snapshot fechado del que eligió no se lo quita", async () => {
+      const sunburst = "openai:gpt-image-2.6-sunburst";
+      const fechado = `${sunburst}-2026-12-01`;
+      const ids = ["google:gemini-nano-banana-3", fechado];
+      await choose(sunburst);
+      const service = make({ generators: ids.map(() => new FakeImageProvider()), ids });
+      expect(await service.config(userId)).toMatchObject({
+        defaultGenerator: fechado,
+        generatorChosen: true,
         retiredGenerator: null,
       });
     });
@@ -1649,6 +1667,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         { id: "xai:grok-imagine-image-2.0", name: "Generador 2", strength: null },
       ],
       defaultGenerator: "openai:gpt-image-2.6-sunburst",
+      generatorChosen: false,
       retiredGenerator: null,
       // n imágenes redondeadas UNA vez: 3 son 7.0%, no 3 × 2.3 = 6.9%.
       batchPercents: [2.3, 4.7, 7, 9.3, 11.7, 14, 16.3, 18.7, 21, 23.3],

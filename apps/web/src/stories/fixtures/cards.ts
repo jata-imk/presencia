@@ -201,6 +201,7 @@ export const IMAGES_CONFIG: ImagesConfigDto = {
     { id: "google:gemini-nano-banana-3", name: "Nano Banana 3", strength: "Fotos y ediciones" },
   ],
   defaultGenerator: "openai:gpt-image-2.6-sunburst",
+  generatorChosen: false,
   retiredGenerator: null,
   defaultStyle: "foto",
 };

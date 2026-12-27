@@ -10,15 +10,19 @@ import { VOZ_COMPLETA } from "../../stories/fixtures/voz-de-carpeta.js";
 // voz de una carpeta está en "Carpetas/Voz de carpeta" › "Estilo de imagen".
 // Elegir uno contesta siempre la misma voz, así que solo se ve el cambio.
 
+const GUARDAR_GENERADOR = {
+  "/api/images/generator": { body: { generator: IMAGES_CONFIG.defaultGenerator } },
+};
+
 const conEstilo = (imageStyle: BrandVoiceDto["imageStyle"]) => ({
-  api: { "/api/brand-voice": { body: { ...VOZ_COMPLETA, imageStyle } } },
+  api: { "/api/brand-voice": { body: { ...VOZ_COMPLETA, imageStyle } }, ...GUARDAR_GENERADOR },
 });
 
 const conGeneradores = (config: Partial<ImagesConfigDto>) => ({
   api: {
     "/api/brand-voice": { body: VOZ_COMPLETA },
     "/api/images/config": { body: { ...IMAGES_CONFIG, ...config } },
-    "/api/images/generator": { body: { generator: IMAGES_CONFIG.defaultGenerator } },
+    ...GUARDAR_GENERADOR,
   },
 });
 
@@ -69,7 +73,10 @@ export const EstiloRetirado: Story = {
 /** Eligió el segundo: la tarjeta marcada no es la primera. */
 export const GeneradorElegido: Story = {
   name: "Generador · eligió Nano Banana 3",
-  parameters: conGeneradores({ defaultGenerator: "google:gemini-nano-banana-3" }),
+  parameters: conGeneradores({
+    defaultGenerator: "google:gemini-nano-banana-3",
+    generatorChosen: true,
+  }),
 };
 
 /** El suyo salió de la lista: el aviso se va al elegir, aunque toque el mismo que lo reemplaza. */

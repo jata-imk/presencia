@@ -266,6 +266,11 @@ export interface ImagesConfigDto {
   /** El que hace las imágenes si no se pide otro: el que eligió el creator o el principal. */
   defaultGenerator: string;
   /**
+   * Si `defaultGenerator` lo eligió el creator. En `false` es el principal, que
+   * cambia con la lista del servidor: tocarlo en Configuración sí lo guarda.
+   */
+  generatorChosen: boolean;
+  /**
    * El nombre del que eligió el creator, si ya no está en la lista: mientras
    * tanto va el principal. Null si sigue ahí o nunca eligió.
    */

@@ -30,9 +30,12 @@ export function GeneradorDeImagenes() {
   const retirado = elegido === null ? config.retiredGenerator : null;
   const nombreDelActual = config.generators.find(({ id }) => id === actual)?.name;
 
+  const yaEligio = elegido !== null || config.generatorChosen;
+
   function elegir({ id, name }: ImageGeneratorDto) {
-    // Con el suyo retirado, tocar el que lo reemplaza sí se guarda: es confirmarlo.
-    if (id === actual && !retirado) return;
+    // Si nunca eligió, o el suyo salió de la lista, el marcado es el principal:
+    // tocarlo sí se guarda, y ya no cambia si el orden de la lista cambia.
+    if (id === actual && yaEligio) return;
     const turno = ++ultimo.current;
     setElegido(id);
     cola.current = cola.current.then(async () => {

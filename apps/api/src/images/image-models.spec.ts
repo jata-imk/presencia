@@ -4,6 +4,7 @@ import {
   imageCallOptions,
   imageGeneratorIds,
   knownGenerator,
+  sameGenerator,
 } from "./image-models.js";
 
 describe("imageGeneratorIds", () => {
@@ -108,6 +109,15 @@ describe("los nombres y fuertes de los generadores", () => {
     ]) {
       expect(knownGenerator(id)).toBeNull();
     }
+  });
+
+  it("el alias y su snapshot son el mismo generador; dos modelos distintos, no", () => {
+    const sunburst = "openai:gpt-image-2.6-sunburst";
+    expect(sameGenerator(sunburst, `${sunburst}-2026-12-01`)).toBe(true);
+    expect(sameGenerator("openai:gpt-image-1.5", "openai:gpt-image-1.5")).toBe(true);
+    expect(sameGenerator(sunburst, "openai:gpt-image-2")).toBe(false);
+    // Sin nombre conocido no se adivina parentesco.
+    expect(sameGenerator("openai:gpt-image-1.5", "openai:gpt-image-1.5-2026-01-01")).toBe(false);
   });
 
   it("uno sin nombre se enseña por su lugar en la lista", () => {

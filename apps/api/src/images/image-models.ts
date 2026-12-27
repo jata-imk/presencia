@@ -150,6 +150,15 @@ export function knownGenerator(id: string): { name: string; strength: string } |
   return known ? { name: known.name, strength: known.strength } : null;
 }
 
+/**
+ * Si dos ids son el mismo generador para el creator: el alias y su snapshot
+ * fechado llevan el mismo nombre. Fijar el snapshot en AI_MODEL_IMAGE no puede
+ * tirar lo que eligió.
+ */
+export function sameGenerator(a: string, b: string): boolean {
+  return a === b || KNOWN_GENERATORS.some(({ family }) => family.test(a) && family.test(b));
+}
+
 /** Los generadores de la lista como los ve el creator, en su orden. */
 export function describeGenerators(ids: readonly string[]): ImageGeneratorDto[] {
   return ids.map((id, index) => ({
