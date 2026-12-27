@@ -1,8 +1,5 @@
-// Las reglas de una nota de voz (F11, ADR-030), sin dependencias: las leen el
-// copy del bot, el servicio de transcripción y los tests.
-
-/** Lo más larga que se transcribe una nota. Una más larga recibe un aviso, sin cobro. */
-export const MAX_VOICE_SECONDS = 600;
+// La regla de cobro de una nota de voz (F11, ADR-030). Lo más larga que puede
+// ser está en @presencia/shared (`MAX_VOICE_SECONDS`): la web también la usa.
 
 /** Minutos que se cobran: por minuto iniciado, y al menos uno (Telegram redondea a segundos enteros). */
 export function billedMinutes(seconds: number): number {

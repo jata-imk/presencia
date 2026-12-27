@@ -24,7 +24,7 @@ import type { Response } from "express";
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { SessionUser } from "../auth/auth.js";
 import { ChatService } from "./chat.service.js";
-import { parseLastUserMessage } from "./last-user-message.js";
+import { parseLastUserMessage, voiceSecondsOf } from "./last-user-message.js";
 import { WebTurnSink } from "./turn-sink.js";
 
 @Controller("chats")
@@ -141,6 +141,7 @@ export class ChatController {
       createImage: trigger.data.createImage,
       timezone: user.timezone,
       channel: "web" as const,
+      voiceSeconds: voiceSecondsOf(userMessage),
     };
 
     if (trigger.data.trigger === "regenerate-message") {

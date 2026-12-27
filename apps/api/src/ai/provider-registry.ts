@@ -275,13 +275,30 @@ export const DEFAULT_EMBEDDING_MODEL_ID = "google:gemini-embedding-001";
  * erró igual (docs/reference/transcripcion/2026-12-21-bakeoff.md).
  *
  * Default propio y no AI_MODEL, como las imágenes: un modelo de texto no
- * transcribe. Solo se valida con el bot prendido (env.ts): sin Telegram nadie
- * transcribe, y CI no tiene por qué tener la key de Groq.
+ * transcribe. Solo se valida donde se transcribe (`transcriptionOn`, abajo).
  */
 export const DEFAULT_TRANSCRIPTION_CHAIN = "groq:whisper-large-v3-turbo,openai:gpt-transcribe";
 
 /** Los proveedores con modelos de transcripción en el AI SDK que probamos en el bake-off. */
 export const TRANSCRIPTION_PROVIDERS = ["groq", "openai"] as const;
+
+/**
+ * Si este entorno transcribe notas de voz: siempre en producción (la web tiene
+ * micrófono), y en dev con el bot prendido o con la cadena puesta. Sin eso, la
+ * API arranca sin la key de Groq (CI no la tiene) y el micrófono de la web
+ * contesta que no pudo.
+ */
+export function transcriptionOn(value: {
+  NODE_ENV?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  AI_MODEL_TRANSCRIBE?: string;
+}): boolean {
+  return (
+    value.NODE_ENV === "production" ||
+    value.TELEGRAM_BOT_TOKEN !== undefined ||
+    value.AI_MODEL_TRANSCRIBE !== undefined
+  );
+}
 
 /** Cuántas dimensiones guarda la memoria (≤ 2000: el tope del índice HNSW de pgvector). */
 export const EMBEDDING_DIMENSIONS = 1536;

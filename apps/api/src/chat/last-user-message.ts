@@ -1,10 +1,18 @@
 import { BadRequestException, PayloadTooLargeException } from "@nestjs/common";
-import { ATTACHMENTS_PER_MESSAGE, MAX_MESSAGE_CHARS, attachmentIdFromUrl } from "@presencia/shared";
+import {
+  ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_CHARS,
+  MAX_VOICE_SECONDS,
+  attachmentIdFromUrl,
+} from "@presencia/shared";
 import { safeValidateUIMessages, type UIMessage } from "ai";
 import { z } from "zod";
 import { attachmentIdsIn } from "./attachment-context.js";
 
 const uuidSchema = z.uuid();
+const voiceMetadataSchema = z.object({
+  voice: z.object({ seconds: z.number().int().min(1).max(MAX_VOICE_SECONDS) }),
+});
 
 /**
  * El mensaje del creator al que hay que responder: el último del body. El
@@ -56,6 +64,17 @@ export async function parseLastUserMessage(body: unknown): Promise<UIMessage> {
  */
 export function storableMessageId(message: UIMessage): string | undefined {
   return uuidSchema.safeParse(message.id).success ? message.id : undefined;
+}
+
+/**
+ * Cuánto duraba, si el mensaje es una nota de voz grabada en la web: lo dice
+ * su `metadata.voice`. Es solo la etiqueta «Nota de voz · 0:42»: el cobro ya se
+ * hizo al transcribir, con la duración que midió el servidor (VoiceController).
+ * Una metadata que no cuadra se ignora: el mensaje queda como escrito.
+ */
+export function voiceSecondsOf(message: UIMessage): number | undefined {
+  const parsed = voiceMetadataSchema.safeParse(message.metadata);
+  return parsed.success ? parsed.data.voice.seconds : undefined;
 }
 
 function textLengthOf(message: UIMessage): number {

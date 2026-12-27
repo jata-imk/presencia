@@ -9,9 +9,12 @@ import { useFileDrop } from "../lib/attachments/use-file-drop.js";
 import { ContextChip } from "../components/chat/ContextChip.js";
 import type { MessageInputHandle } from "../components/chat/MessageInput.js";
 import { SuggestionCard, SuggestionCardSkeleton } from "../components/chat/SuggestionCard.js";
-import type { TrendSignal } from "@presencia/shared";
+import { MAX_MESSAGE_CHARS, type QuotaStatusDto, type TrendSignal } from "@presencia/shared";
+import { QuotaExhaustedModal } from "../components/QuotaExhaustedModal.js";
 import { useMessageExtras } from "../lib/use-message-extras.js";
 import { useTendencias } from "../lib/use-ritmo.js";
+import { useVoiceNote } from "../lib/voice/use-voice-note.js";
+import { withSpoken, type VoiceMark } from "../lib/voice/voice-note.js";
 import { formatDayLong } from "../lib/calendar/tz.js";
 import { authClient } from "../lib/auth-client.js";
 import { useChatsStore } from "../stores/chats-store.js";
@@ -174,10 +177,22 @@ export function ChatsPage() {
     onFiles: attachments.add,
   });
 
-  async function startChat(prompt: string) {
+  // Una nota de voz se transcribe ANTES de crear el chat: si falla, no queda un
+  // chat vacío. Si después no se puede mandar, lo dicho se queda en la caja.
+  const [voiceQuota, setVoiceQuota] = useState<QuotaStatusDto | null>(null);
+  const voice = useVoiceNote({
+    onText: (spoken, mark) => {
+      const text = withSpoken(input, spoken);
+      setInput(text);
+      if (text.length <= MAX_MESSAGE_CHARS) void startChat(text, mark);
+    },
+    onQuota: setVoiceQuota,
+  });
+
+  async function startChat(prompt: string, mark?: VoiceMark) {
     const trimmed = prompt.trim();
     if ((!trimmed && pending.parts.length === 0) || starting) return;
-    if (pending.uploading || pending.blocked) return;
+    if (pending.uploading || pending.blocked || pending.tooHeavy) return;
     setError(null);
     setStarting(true);
     try {
@@ -194,7 +209,12 @@ export function ChatsPage() {
       }
       const chat = await createChat(undefined, target?.id);
       void navigate(`/chats/${chat.id}`, {
-        state: { initialPrompt: trimmed, initialFiles: pending.parts, initialExtras: extras },
+        state: {
+          initialPrompt: trimmed,
+          initialFiles: pending.parts,
+          initialExtras: extras,
+          initialVoice: mark,
+        },
       });
     } catch {
       setError("No se pudo crear el chat. Inténtalo de nuevo.");
@@ -239,6 +259,9 @@ export function ChatsPage() {
           )}
         </div>
 
+        {voiceQuota && (
+          <QuotaExhaustedModal quota={voiceQuota} onDismiss={() => setVoiceQuota(null)} />
+        )}
         <div className="mb-5">
           <Composer
             value={input}
@@ -259,6 +282,7 @@ export function ChatsPage() {
               onRemove: attachments.remove,
               onRetry: attachments.retry,
             }}
+            voice={voice}
             {...composerExtras}
           />
           {error && <p className="mt-2 text-center text-sm text-error">{error}</p>}

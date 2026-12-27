@@ -23,6 +23,7 @@ import {
   formatModelEntry,
   parseModelChain,
   parseModelId,
+  transcriptionOn,
   type EnvSource,
 } from "../ai/provider-registry.js";
 import { embeddingOptions } from "../chat/memory.js";
@@ -143,8 +144,8 @@ export function sondasDelEntorno(source: EnvSource, opciones: { imagenes: boolea
     },
   });
 
-  // Transcripción: solo con el bot prendido (sin Telegram nadie transcribe).
-  if (source.TELEGRAM_BOT_TOKEN) {
+  // Transcripción: donde se transcriben notas de voz (el bot y la web).
+  if (transcriptionOn(source)) {
     const resolverTranscripcion = createTranscriptionModelResolver(source);
     for (const { id } of parseModelChain(
       source.AI_MODEL_TRANSCRIBE ?? DEFAULT_TRANSCRIPTION_CHAIN,

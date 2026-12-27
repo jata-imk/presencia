@@ -30,11 +30,13 @@ import { pastedName, type PendingAttachment } from "../../lib/attachments/attach
 import { attachmentsState } from "../../lib/attachments/use-attachments.js";
 import { IS_MAC } from "../../lib/is-mac.js";
 import { measureMessage } from "../../lib/use-message-input.js";
+import type { VoiceControl } from "../../lib/voice/use-voice-note.js";
 import { GeneratorPicker, type GeneratorControl } from "../images/GeneratorPicker.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { AttachmentChip } from "./AttachmentChip.js";
 import { MessageInput, type MessageInputHandle } from "./MessageInput.js";
+import { VoiceBar } from "./VoiceBar.js";
 
 /** El atajo de "Subir fotos y archivos", como se escribe en cada sistema. */
 const UPLOAD_SHORTCUT = IS_MAC ? "⌘U" : "Ctrl+U";
@@ -83,8 +85,13 @@ const COUNTER_FROM = Math.floor(MAX_MESSAGE_CHARS * 0.9);
 //
 // El ＋ abre un menú: "Subir fotos y archivos" (F10.9, Claude Design "Chat
 // Adjuntos" §1; también con Ctrl/⌘+U) y, deshabilitado con "Pronto", Estilo
-// de respuesta. Transcribir audio se queda en la barra, también deshabilitado:
-// ninguno de los dos tiene backend todavía.
+// de respuesta, que no tiene backend todavía.
+//
+// El micrófono (2026-12-27) va junto a Enviar: al grabar, Enviar aparece casi
+// bajo el mismo dedo. Tocar y tocar: se transcribe y se manda, sin revisar.
+// Mientras hay una nota, su barra (VoiceBar) toma el lugar del ＋; el texto, los
+// adjuntos y el chip siguen a la vista, porque se van en el mismo mensaje.
+//
 // Pegar (Ctrl/Cmd+V) y soltar sobre la columna terminan en el mismo `onAdd`. El
 // estimado "≈ N créditos" del mockup no se pinta — no hay un endpoint de
 // costo estimado antes de enviar (solo se conoce el costo real al terminar
@@ -102,6 +109,7 @@ export function Composer({
   attachments,
   webSearch,
   createImage,
+  voice,
 }: ComposerExtras & {
   value: string;
   onChange: (value: string) => void;
@@ -118,6 +126,8 @@ export function Composer({
   inputRef?: Ref<MessageInputHandle>;
   /** Sin esto, Adjuntar se queda deshabilitado (Storybook, pantallas sin chat). */
   attachments?: ComposerAttachments;
+  /** Sin esto no hay micrófono. */
+  voice?: VoiceControl;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -132,19 +142,43 @@ export function Composer({
   // error: el envío saldría sin él y el creator creería que lo mandó. Con «Crear
   // una imagen» hace falta decir cuál: una foto sola no es un pedido, y esto cobra.
   const needsText = createImage?.on === true;
+  const note = voice?.note.state ?? "idle";
+  const voiceActive = note !== "idle";
+  // Grabando, o detenida sola con algo que mandar.
+  const holdsNote = note === "recording" || note === "stopped";
+  // Un aviso no estorba para escribir: se puede mandar texto, y el aviso se va.
+  const onlyNotice = note === "blocked" || note === "silent";
+  // Lo dicho es el texto: con una nota, «Crear una imagen» ya tiene su pedido.
+  const canSendVoice = holdsNote && !busy && !tooLong && !uploading && !blocked;
   const canSend =
     (hasText || (parts.length > 0 && !needsText)) && !tooLong && !uploading && !blocked;
+  const sendable = holdsNote ? canSendVoice : canSend;
   const hint = withErrors
     ? "Quita los archivos con error para enviar"
     : tooHeavy
       ? "Estos archivos juntos son demasiado largos: quita alguno o mándalo en otro mensaje"
       : uploading
         ? "Esperando a que terminen de subir…"
-        : !hasText && parts.length > 0
+        : !hasText && parts.length > 0 && !voiceActive
           ? needsText
             ? "Escribe qué imagen quieres"
             : "Puedes enviar solo los archivos"
           : null;
+
+  // Al empezar a grabar, Enter y la barra mandan la nota; en un teléfono, además
+  // se guarda el teclado.
+  const sendRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (note === "recording") sendRef.current?.focus();
+  }, [note]);
+
+  function submit() {
+    if (canSendVoice) voice?.onSend();
+    else if (!holdsNote && note !== "transcribing" && canSend && !busy) {
+      if (onlyNotice) voice?.onDiscard();
+      onSubmit();
+    }
+  }
 
   function addFiles(files: File[]) {
     if (files.length > 0) attachments?.onAdd(files);
@@ -194,6 +228,20 @@ export function Composer({
     return () => window.removeEventListener("keydown", onKey);
   }, [attachments, full]);
 
+  const chips = (
+    <>
+      {webSearch?.on && <ExtraChip icon={Globe} label="Buscar en la web" extra={webSearch} />}
+      {createImage?.on && (
+        <>
+          <ExtraChip icon={ImagePlus} label="Crear una imagen" short="Imagen" extra={createImage} />
+          <span className="ml-1 inline-flex">
+            <GeneratorPicker control={createImage.generator} />
+          </span>
+        </>
+      )}
+    </>
+  );
+
   return (
     <div className="relative w-full">
       {busy && (
@@ -240,9 +288,7 @@ export function Composer({
             label="Mensaje"
             value={value}
             onChange={onChange}
-            onSubmit={() => {
-              if (canSend && !busy) onSubmit();
-            }}
+            onSubmit={submit}
             placeholder={
               createImage?.on
                 ? "Describe la imagen que quieres…"
@@ -257,122 +303,103 @@ export function Composer({
             }
           />
         </div>
+        {/* Fuera de la fila de abajo: Ctrl/⌘+U también sirve mientras se graba. */}
+        {attachments && (
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={ACCEPT}
+            onChange={handlePick}
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden
+          />
+        )}
+        {voiceActive && (webSearch?.on || createImage?.on) && (
+          <div className="flex flex-wrap items-center gap-0.5 px-2.5 pb-1.5">{chips}</div>
+        )}
         <div className="flex items-center gap-0.5 border-t border-line-subtle px-2.5 py-1.5">
-          {/* `flex-wrap`: en un teléfono angosto el selector baja de línea antes
+          {voiceActive && voice ? (
+            <VoiceBar voice={voice} />
+          ) : (
+            <>
+              {/* `flex-wrap`: en un teléfono angosto el selector baja de línea antes
               que empujar el botón de enviar fuera de la caja. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-0.5">
-            {/* El ＋ abre un menú y no el selector directo: hoy trae los
+              <div className="flex min-w-0 flex-wrap items-center gap-0.5">
+                {/* El ＋ abre un menú y no el selector directo: hoy trae los
                 archivos y lo que viene "Pronto", y es donde F10.10 pone
                 "Buscar en la web" (QA de Jose, 2026-10-20). */}
-            {/* Sin tooltip: se quedaba asomado detrás del menú abierto, y el
+                {/* Sin tooltip: se quedaba asomado detrás del menú abierto, y el
                 menú ya dice qué hay adentro. */}
-            <Menu placement="top-start">
-              <Menu.Trigger
-                aria-label="Agregar archivos y más"
-                className="flex size-7 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-secondary-hover hover:text-fg aria-expanded:bg-secondary-hover aria-expanded:text-fg"
-              >
-                <Plus size={16} strokeWidth={1.75} />
-              </Menu.Trigger>
-              <Menu.Content className={`${MENU_CONTENT_CLASS} w-80`}>
-                <Menu.Item
-                  className={`${MENU_ITEM_CLASS} items-start`}
-                  disabled={!attachments || full}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Paperclip size={14} className="mt-0.5" aria-hidden />
-                  <span className="flex flex-1 flex-col">
-                    Subir fotos y archivos
-                    {/* Lo único que dice que se puede soltar o pegar; con 10, el
+                <Menu placement="top-start">
+                  <Menu.Trigger
+                    aria-label="Agregar archivos y más"
+                    className="flex size-7 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-secondary-hover hover:text-fg aria-expanded:bg-secondary-hover aria-expanded:text-fg"
+                  >
+                    <Plus size={16} strokeWidth={1.75} />
+                  </Menu.Trigger>
+                  <Menu.Content className={`${MENU_CONTENT_CLASS} w-80`}>
+                    <Menu.Item
+                      className={`${MENU_ITEM_CLASS} items-start`}
+                      disabled={!attachments || full}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Paperclip size={14} className="mt-0.5" aria-hidden />
+                      <span className="flex flex-1 flex-col">
+                        Subir fotos y archivos
+                        {/* Lo único que dice que se puede soltar o pegar; con 10, el
                         porqué de que esté apagado (un `title` en un botón
                         deshabilitado no se ve en casi ningún navegador). */}
-                    <span className="text-[11.5px] text-fg-muted">
-                      {full
-                        ? `Ya tienes ${String(ATTACHMENTS_PER_MESSAGE)}: es el límite por mensaje`
-                        : "También puedes arrastrarlos o pegarlos"}
-                    </span>
-                  </span>
-                  <kbd className="mt-0.5 font-display text-[11px] font-medium text-fg-muted">
-                    {UPLOAD_SHORTCUT}
-                  </kbd>
-                </Menu.Item>
-                {createImage && (
-                  <ExtraItem icon={ImagePlus} label="Crear una imagen" extra={createImage}>
-                    {createImage.percent === null
-                      ? "Se genera al enviar"
-                      : `Se genera al enviar · ${quotaPercentLabel(createImage.percent)}`}
-                  </ExtraItem>
-                )}
-                {webSearch && (
-                  <ExtraItem icon={Globe} label="Buscar en la web" extra={webSearch}>
-                    Para algo reciente: precios, horarios, noticias
-                  </ExtraItem>
-                )}
-                <div className="mx-1 my-1 border-t border-line-subtle" role="separator" />
-                <Menu.Item className={MENU_ITEM_CLASS} disabled>
-                  <Palette size={14} aria-hidden />
-                  <span className="flex-1">Estilo de respuesta</span>
-                  <span className="rounded-full bg-secondary px-1.5 py-px text-[10.5px] font-medium text-fg-muted">
-                    Pronto
-                  </span>
-                </Menu.Item>
-              </Menu.Content>
-            </Menu>
-            {webSearch?.on && <ExtraChip icon={Globe} label="Buscar en la web" extra={webSearch} />}
-            {createImage?.on && (
-              <>
-                <ExtraChip
-                  icon={ImagePlus}
-                  label="Crear una imagen"
-                  short="Imagen"
-                  extra={createImage}
-                />
-                <span className="ml-1 inline-flex">
-                  <GeneratorPicker control={createImage.generator} />
-                </span>
-              </>
-            )}
-            {/* Dictar se queda a la vista, junto al ＋ (como el micrófono de
-                Claude y ChatGPT): no es "algo que se agrega", es otra forma de
-                escribir (Jose, 2026-10-20). En móvil le cede el lugar al
-                selector de generador: todavía no hace nada. */}
-            <span className={createImage?.on ? "hidden sm:inline-flex" : "inline-flex"}>
-              <Tooltip label="Transcribir audio — próximamente">
-                <button
-                  type="button"
-                  disabled
-                  aria-label="Transcribir audio"
-                  className="flex size-7 items-center justify-center rounded-md text-fg-muted opacity-50"
+                        <span className="text-[11.5px] text-fg-muted">
+                          {full
+                            ? `Ya tienes ${String(ATTACHMENTS_PER_MESSAGE)}: es el límite por mensaje`
+                            : "También puedes arrastrarlos o pegarlos"}
+                        </span>
+                      </span>
+                      <kbd className="mt-0.5 font-display text-[11px] font-medium text-fg-muted">
+                        {UPLOAD_SHORTCUT}
+                      </kbd>
+                    </Menu.Item>
+                    {createImage && (
+                      <ExtraItem icon={ImagePlus} label="Crear una imagen" extra={createImage}>
+                        {createImage.percent === null
+                          ? "Se genera al enviar"
+                          : `Se genera al enviar · ${quotaPercentLabel(createImage.percent)}`}
+                      </ExtraItem>
+                    )}
+                    {webSearch && (
+                      <ExtraItem icon={Globe} label="Buscar en la web" extra={webSearch}>
+                        Para algo reciente: precios, horarios, noticias
+                      </ExtraItem>
+                    )}
+                    <div className="mx-1 my-1 border-t border-line-subtle" role="separator" />
+                    <Menu.Item className={MENU_ITEM_CLASS} disabled>
+                      <Palette size={14} aria-hidden />
+                      <span className="flex-1">Estilo de respuesta</span>
+                      <span className="rounded-full bg-secondary px-1.5 py-px text-[10.5px] font-medium text-fg-muted">
+                        Pronto
+                      </span>
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu>
+                {chips}
+              </div>
+              {items.length > 0 && (
+                // Con el chip y el selector no cabe en móvil: ahí solo sale al llegar
+                // al límite, y los archivos se ven arriba.
+                <span
+                  className={`ml-1.5 font-display text-[11.5px] font-semibold whitespace-nowrap ${
+                    full ? "text-warning-fg" : "text-fg-muted"
+                  } ${createImage?.on && !full ? "hidden sm:inline" : ""}`}
                 >
-                  <Mic size={14} strokeWidth={1.5} />
-                </button>
-              </Tooltip>
-            </span>
-            {attachments && (
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ACCEPT}
-                onChange={handlePick}
-                className="hidden"
-                tabIndex={-1}
-                aria-hidden
-              />
-            )}
-          </div>
-          {items.length > 0 && (
-            // Con el chip y el selector no cabe en móvil: ahí solo sale al llegar
-            // al límite, y los archivos se ven arriba.
-            <span
-              className={`ml-1.5 font-display text-[11.5px] font-semibold whitespace-nowrap ${
-                full ? "text-warning-fg" : "text-fg-muted"
-              } ${createImage?.on && !full ? "hidden sm:inline" : ""}`}
-            >
-              {items.length}/{ATTACHMENTS_PER_MESSAGE}
-              <span className="hidden sm:inline">{full ? " · límite por mensaje" : ""}</span>
-            </span>
+                  {items.length}/{ATTACHMENTS_PER_MESSAGE}
+                  <span className="hidden sm:inline">{full ? " · límite por mensaje" : ""}</span>
+                </span>
+              )}
+              <div className="flex-1" />
+            </>
           )}
-          <div className="flex-1" />
           {hint && (
             <span
               className={`mr-2 hidden text-xs whitespace-nowrap sm:inline ${
@@ -392,6 +419,20 @@ export function Composer({
                 : `${length.toLocaleString("es-MX")} / ${MAX_MESSAGE_CHARS.toLocaleString("es-MX")}`}
             </span>
           )}
+          {voice && (!voiceActive || note === "blocked") && (
+            <Tooltip label="Grabar una nota de voz">
+              <button
+                type="button"
+                aria-label="Grabar una nota de voz"
+                // Con un turno en curso no se puede mandar, ni escrito ni hablado.
+                disabled={busy}
+                onClick={voice.onStart}
+                className="mr-1 flex size-[30px] shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-secondary-hover hover:text-fg disabled:opacity-50"
+              >
+                <Mic size={16} strokeWidth={1.75} />
+              </button>
+            </Tooltip>
+          )}
           {busy ? (
             <button
               type="button"
@@ -401,23 +442,24 @@ export function Composer({
             >
               <Square size={11} strokeWidth={2} className="fill-white text-white" />
             </button>
-          ) : (
+          ) : holdsNote || !voiceActive || onlyNotice ? (
             <button
+              ref={sendRef}
               type="button"
-              aria-label="Enviar mensaje"
-              disabled={!canSend}
-              onClick={onSubmit}
+              aria-label={holdsNote ? "Enviar nota de voz" : "Enviar mensaje"}
+              disabled={!sendable}
+              onClick={submit}
               className={`flex size-[30px] shrink-0 items-center justify-center rounded-md transition-all ${
-                canSend ? "scale-100 bg-primary opacity-100" : "scale-95 bg-secondary opacity-50"
+                sendable ? "scale-100 bg-primary opacity-100" : "scale-95 bg-secondary opacity-50"
               }`}
             >
               <Send
                 size={14}
                 strokeWidth={2}
-                className={canSend ? "text-primary-fg" : "text-fg-muted"}
+                className={sendable ? "text-primary-fg" : "text-fg-muted"}
               />
             </button>
-          )}
+          ) : null}
         </div>
         {hint && (
           <div

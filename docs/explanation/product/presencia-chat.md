@@ -148,9 +148,9 @@ A medida que escribe, varias cosas pasan:
      mensaje (ver "Leer enlaces y buscar en la web"). Y desde el
      2026-12-26, "Crear una imagen", que genera una al enviar
      (ver "La imagen que propone el asistente").
-   - 🎤 Transcribir audio (si prefiere dictar en lugar de
-     tipear), a la vista junto al ＋: no es algo que se agrega,
-     es otra forma de escribir.
+   - 🎤 Grabar una nota de voz, a la vista junto a Enviar: no
+     es algo que se agrega, es otra forma de escribir (ver
+     "Las notas de voz").
 
 Jose decide pedir el post directamente. Tipea:
 
@@ -1064,7 +1064,8 @@ El porqué técnico está en ADR-032.
 > cosa, y esa sí la pone el asistente: ver «Las imágenes de una
 > publicación pueden tomar el estilo de una imagen tuya».
 
-- **Transcribir audio:** para usuarios que prefieren dictar
+- **Grabar una nota de voz:** junto a Enviar. Se transcribe
+  y se manda sola (ver "Las notas de voz").
 - **Estilo de respuesta:** selector tipo Claude (Conciso,
   Explicativo, Creativo, etc.). Esto es DISTINTO de la voz
   de marca del usuario (que es fija). El estilo es ad-hoc
@@ -1076,6 +1077,46 @@ contradice el modelo de suscripción con cuota (nunca se
 muestra la unidad interna). La transparencia sobre consumo
 vive en el banner de cuota baja y en la página "Créditos y
 plan" de Configuración, no por mensaje.
+
+### Las notas de voz (2026-12-27)
+
+**Qué es:** hablar en vez de escribir. El creator toca el
+micrófono, habla y toca Enviar (o Enter). Lo que dijo se
+transcribe y **se manda solo, sin revisarlo**: quien manda un
+audio quiere ir rápido, y un paso para confirmar lo volvería
+más lento que escribir (decisión de Jose). Si oyó mal, el
+último mensaje se puede editar.
+
+**Tocar y tocar, no mantener presionado:** deja las manos
+libres en una nota larga y funciona igual con mouse, dedo y
+teclado. Al grabar, Enviar queda casi bajo el mismo dedo.
+
+**Todo va en el mismo mensaje:** lo que ya estaba escrito,
+luego lo que dijo, con sus archivos y su chip ("Buscar en la
+web", "Crear una imagen"). Así se manda una foto y se explica
+por voz. Con las reglas de Enviar: espera a que suban los
+archivos.
+
+**Cómo se ve:** la fila de abajo de la caja muestra el
+tiempo, lo que oye el micrófono y una ✕ para descartarla. En
+el chat queda "Nota de voz · 0:42" con el texto, igual que
+las de Telegram. El audio no se guarda.
+
+**Cuando algo sale mal:**
+
+- **No se pudo transcribir** (la red, el proveedor): la nota
+  se queda en la caja con "Reintentar" y "Descartar". No hay
+  que volver a hablar, y no se cobra dos veces. Vive en la
+  pantalla: recargar o salir del chat la tira.
+- **No se oyó nada** (micrófono silenciado): no se manda ni
+  se cobra. El transcriptor inventa frases con el silencio.
+- **Se cortó** (una llamada en el teléfono) **o llegó a los 10
+  minutos:** se detiene con lo que llevaba y espera a que el
+  creator la mande.
+- **Permiso negado, sin micrófono o navegador viejo:** dice
+  qué pasó y cómo arreglarlo. La caja sigue sirviendo.
+- **Lo dicho ya no se puede mandar así** (otro turno en curso,
+  se pasa del máximo): queda escrito en la caja.
 
 ### El mensaje enviado
 
@@ -1780,8 +1821,8 @@ publicación.
 - **Una por mensaje**, con la misma cuota y el tope de 3. Lo que
   no se pudo generar queda como propuesta, con el generador que
   se eligió.
-- **En móvil** todo cabe en una línea: el chip dice "Imagen" y el
-  micrófono, que todavía no hace nada, se esconde.
+- **En móvil** todo cabe en una línea, con el micrófono: el chip
+  dice "Imagen".
 - En Telegram no existe: ahí se pide con palabras.
 
 La imagen puede **partir de otra** (pulido post-F12.7): una
@@ -2263,11 +2304,9 @@ sigue accesible desde la vista "Archivados".
   familia" quedan para V2.
 - **Modo voz interactivo (conversación bidireccional por
   audio).** En V1 solo transcripción de audio a texto.
-- **Reproducir una nota de voz.** El audio que llega por
-  Telegram se transcribe y no se guarda (F11): la web muestra
+- **Reproducir una nota de voz.** El audio, de Telegram o
+  grabado en la web, se transcribe y no se guarda: se ve
   "Nota de voz · 0:42" y el texto, sin botón para escucharla.
-- **Dictar en el composer de la web.** Las notas de voz
-  entran por Telegram; dictar en la web es backlog.
 - **Un editor de documentos en la caja.** Mostrar el formato
   de lo que se escribe es el límite (sección 3, «El input
   principal»): sin barra fija, tablas, colores, imágenes entre

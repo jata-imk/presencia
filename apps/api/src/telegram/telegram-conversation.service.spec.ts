@@ -47,7 +47,7 @@ function montar({
     transcribe: vi.fn<
       (input: {
         userId: string;
-        messageId: string;
+        charge: { type: string; id: string };
         audio: Uint8Array;
         seconds: number;
         signal?: AbortSignal;
@@ -944,7 +944,7 @@ describe("TelegramConversationService · notas de voz", () => {
     expect(input).toMatchObject({ userId: "u1", seconds: 42 });
     expect(input.audio).toEqual(new Uint8Array([1, 2, 3]));
     // El cobro va con el id del mensaje que lleva la transcripción.
-    expect(mensajeDe(t).id).toBe(input.messageId);
+    expect(mensajeDe(t).id).toBe(input.charge.id);
     expect(mensajeDe(t).parts).toEqual([{ type: "text", text: "hazme 3 ideas para reels" }]);
     expect(opcionesDe(t)).toMatchObject({ channel: "telegram", voiceSeconds: 42 });
     // El eco: HTML, plegable, en el tema.

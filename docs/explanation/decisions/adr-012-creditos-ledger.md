@@ -156,6 +156,7 @@ Decisión de Jose:
 - **Se cobra en cuanto contesta el proveedor,** con `allowOverdraft`, aunque el texto venga vacío o el creator detenga justo después: ya se pagó.
   - Una cadena caída o un detener antes de la respuesta no cobran.
   - Un cobro que falla se registra en el log y la nota sigue (como `web_search`).
+- **La misma nota otra vez no se cobra dos veces** (2026-12-27). La web reintenta si la respuesta se perdió en la red. El asiento lleva de referencia la huella del audio (`voice_note`, SHA-256 calculado en el servidor): `ledger_dedup` rechaza el segundo y la transcripción sigue, y el gate de una nota ya cobrada solo pide el turno. No se usa un id que mande el navegador: repitiéndolo con otros audios se transcribiría gratis. En Telegram la referencia sigue siendo el mensaje. La duración de una nota de la web la mide el servidor (addendum de ADR-030).
 - **Gate antes de bajar el audio:** que alcance para la nota **más** `minimumTurnUnits`. Sin él se cobraría una nota cuyo turno el chat después rechaza con 402.
 
 ## Addendum (2026-11-07, F12.5 PR3) — `voice_distill`: destilar la voz se cobra por tokens

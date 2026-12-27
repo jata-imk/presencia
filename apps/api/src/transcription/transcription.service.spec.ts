@@ -94,7 +94,12 @@ describe("TranscriptionService", { timeout: 30_000 }, () => {
     const messageId = randomUUID();
     const text = await crear([
       link("groq", () => Promise.resolve({ text: "  hazme 3 ideas  ", raw: { language: "es" } })),
-    ]).transcribe({ userId, messageId, audio: new Uint8Array([1]), seconds: 61 });
+    ]).transcribe({
+      userId,
+      charge: { type: "message", id: messageId },
+      audio: new Uint8Array([1]),
+      seconds: 61,
+    });
     expect(text).toBe("hazme 3 ideas");
     const cobros = await cobrosDe(messageId);
     expect(cobros).toHaveLength(1);
@@ -114,7 +119,12 @@ describe("TranscriptionService", { timeout: 30_000 }, () => {
     await crear([
       link("groq", caido),
       link("openai", () => Promise.resolve({ text: "hola", raw: {} })),
-    ]).transcribe({ userId, messageId, audio: new Uint8Array([1]), seconds: 12 });
+    ]).transcribe({
+      userId,
+      charge: { type: "message", id: messageId },
+      audio: new Uint8Array([1]),
+      seconds: 12,
+    });
     expect((await cobrosDe(messageId))[0]).toMatchObject({ delta: -10 });
     expect((await usosDe()).at(-1)).toMatchObject({
       provider: "openai",
@@ -126,9 +136,27 @@ describe("TranscriptionService", { timeout: 30_000 }, () => {
     const messageId = randomUUID();
     const text = await crear([
       link("groq", () => Promise.resolve({ text: " ", raw: {} })),
-    ]).transcribe({ userId, messageId, audio: new Uint8Array([1]), seconds: 5 });
+    ]).transcribe({
+      userId,
+      charge: { type: "message", id: messageId },
+      audio: new Uint8Array([1]),
+      seconds: 5,
+    });
     expect(text).toBe("");
     expect(await cobrosDe(messageId)).toHaveLength(1);
+  });
+
+  // La web reintenta el mismo audio si la respuesta se perdió en la red.
+  it("la misma nota otra vez se transcribe, pero no se cobra dos veces", async () => {
+    const messageId = randomUUID();
+    const service = crear([link("groq", () => Promise.resolve({ text: "hola", raw: {} }))]);
+    const charge = { type: "voice_note" as const, id: messageId };
+    const input = { userId, charge, audio: new Uint8Array([1]), seconds: 61 };
+    expect(await service.transcribe(input)).toBe("hola");
+    expect(await service.transcribe(input)).toBe("hola");
+    const cobros = await cobrosDe(messageId);
+    expect(cobros).toHaveLength(1);
+    expect(cobros[0]).toMatchObject({ delta: -20 });
   });
 
   it("si toda la cadena cae, lanza y no cobra", async () => {
@@ -136,7 +164,7 @@ describe("TranscriptionService", { timeout: 30_000 }, () => {
     await expect(
       crear([link("groq", caido)]).transcribe({
         userId,
-        messageId,
+        charge: { type: "message", id: messageId },
         audio: new Uint8Array([1]),
         seconds: 30,
       }),
@@ -152,5 +180,9 @@ describe("TranscriptionService", { timeout: 30_000 }, () => {
     const minutos = Math.ceil(rawBalance / 10) + 1;
     const error = await service.assertQuota(userId, minutos * 60).catch((e: unknown) => e);
     expect((error as { getStatus(): number }).getStatus()).toBe(402);
+    // Si esa nota ya se cobró, el reintento solo pide el turno: ya está pagada.
+    const charge = { type: "voice_note" as const, id: randomUUID() };
+    await service.transcribe({ userId, charge, audio: new Uint8Array([1]), seconds: 5 });
+    await expect(service.assertQuota(userId, minutos * 60, charge)).resolves.toBeUndefined();
   });
 });

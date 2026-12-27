@@ -62,6 +62,7 @@
     "ipaddr.js": "2.5.0",
     "linkedom": "0.18.13",
     "marked": "18.1.1",
+    "mediabunny": "^1.66.8",
     "pg": "^8.16.0",
     "pg-boss": "12.25.0",
     "reflect-metadata": "^0.2.2",

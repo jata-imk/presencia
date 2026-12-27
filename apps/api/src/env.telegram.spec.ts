@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { transcriptionOn } from "./ai/provider-registry.js";
 
 // Las reglas de arranque del canal Telegram (F11, ADR-030). env.ts valida al
 // importarse, así que cada escenario importa de nuevo con su propio
@@ -104,6 +105,18 @@ describe("env: canal Telegram", () => {
     );
     const { env } = await loadEnv({ TELEGRAM_BOT_TOKEN: TOKEN });
     expect(env.TELEGRAM_BOT_TOKEN).toBe(TOKEN);
+  });
+
+  // La web también graba notas de voz: en producción la cadena va siempre.
+  it("en producción la exige aunque no haya bot; en dev, si la cadena está puesta", async () => {
+    await expect(loadEnv({ NODE_ENV: "production", GROQ_API_KEY: "" })).rejects.toThrow(
+      /falta GROQ_API_KEY/,
+    );
+    await expect(
+      loadEnv({ AI_MODEL_TRANSCRIBE: "groq:whisper-large-v3-turbo", GROQ_API_KEY: "" }),
+    ).rejects.toThrow(/falta GROQ_API_KEY/);
+    expect(transcriptionOn({ NODE_ENV: "development" })).toBe(false);
+    expect(transcriptionOn({ NODE_ENV: "production" })).toBe(true);
   });
 
   it("la cadena no acepta @esfuerzo ni proveedores sin transcripción", async () => {

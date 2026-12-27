@@ -5,9 +5,15 @@ import {
   MAX_MESSAGE_CHARS,
   attachmentContentUrl,
 } from "@presencia/shared";
+import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
 import { attachmentIdsIn } from "./attachment-context.js";
-import { lastTurnOf, parseLastUserMessage, storableMessageId } from "./last-user-message.js";
+import {
+  lastTurnOf,
+  parseLastUserMessage,
+  storableMessageId,
+  voiceSecondsOf,
+} from "./last-user-message.js";
 
 const ID = "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b";
 
@@ -112,5 +118,20 @@ describe("lastTurnOf", () => {
     expect(lastTurnOf(chat, "u0")).toBeNull();
     expect(lastTurnOf(chat, "a1")).toBeNull();
     expect(lastTurnOf(chat, "nada")).toBeNull();
+  });
+});
+
+describe("voiceSecondsOf", () => {
+  const con = (metadata: unknown) => ({ ...user(ID, "hola"), metadata }) as UIMessage;
+
+  it("lee cuánto duraba una nota de voz grabada en la web", () => {
+    expect(voiceSecondsOf(con({ voice: { seconds: 42 } }))).toBe(42);
+  });
+
+  it("ignora la que falta o no cuadra: el mensaje queda como escrito", () => {
+    expect(voiceSecondsOf(con(undefined))).toBeUndefined();
+    for (const seconds of [0, -1, 1.5, 601, "42", null]) {
+      expect(voiceSecondsOf(con({ voice: { seconds } }))).toBeUndefined();
+    }
   });
 });

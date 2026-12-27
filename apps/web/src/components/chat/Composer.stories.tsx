@@ -25,7 +25,22 @@ import {
 } from "../../stories/fixtures/attachments.js";
 import { generatorControl, IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
 import type { PendingAttachment } from "../../lib/attachments/attachments.js";
+import type { VoiceControl } from "../../lib/voice/use-voice-note.js";
+import type { VoiceNote } from "../../lib/voice/voice-note.js";
 import { Composer, type ComposerExtras } from "./Composer.js";
+
+/** Una voz de mentira para las barras: sube y baja como quien habla con pausas. */
+const VOICE: Omit<VoiceControl, "note"> = {
+  level: () => {
+    const t = performance.now() / 1000;
+    return Math.abs(Math.sin(t * 9) * Math.sin(t * 2.3) * Math.sin(t * 0.9));
+  },
+  onStart: fn(),
+  onSend: fn(),
+  onRetry: fn(),
+  onDiscard: fn(),
+};
+const conNota = (note: VoiceNote): { voice: VoiceControl } => ({ voice: { ...VOICE, note } });
 
 const meta = {
   title: "Chat/Composer",
@@ -36,6 +51,7 @@ const meta = {
     onSubmit: fn(),
     onStop: fn(),
     busy: false,
+    voice: { ...VOICE, note: { state: "idle" } },
   },
   // El texto vive en los args: escribir en la caja lo actualiza, y cambiar el
   // control "value" del panel llega a la caja (con un useState local, solo se
@@ -286,7 +302,7 @@ export const CrearImagenUnGenerador: Story = {
   },
 };
 
-/** El chip se acorta y el micrófono, que todavía no hace nada, cede su lugar. */
+/** El chip se acorta para que quepan el selector y el micrófono. */
 export const CrearImagenMovil: Story = {
   name: "Crear una imagen · móvil",
   args: {
@@ -335,4 +351,137 @@ export const AdjuntosPdfEscaneadoLargo: Story = {
 export const AdjuntosDiez: Story = {
   name: "Adjuntos · 10 de 10 (límite)",
   args: conAdjuntos(DIEZ, "Todo lo de la campaña de octubre"),
+};
+
+// 2026-12-27: las notas de voz. Cada estado de la barra que toma el lugar del ＋;
+// en la app, el micrófono y el servidor los van pasando.
+
+/** El navegador muestra su propio aviso encima; esto dice qué se está esperando. */
+export const VozPermiso: Story = {
+  name: "Nota de voz · pidiendo permiso",
+  args: conNota({ state: "asking" }),
+};
+
+/** Enviar (o Enter) la transcribe y la manda; la ✕ la tira. */
+export const VozGrabando: Story = {
+  name: "Nota de voz · grabando",
+  // `render` y no `args`: el tiempo cuenta desde que se abre la historia.
+  render: (args) => (
+    <div className="max-w-[752px] pt-12">
+      <Composer
+        {...args}
+        {...conNota({ state: "recording", startedAt: performance.now() - 42_000 })}
+      />
+    </div>
+  ),
+};
+
+/** En el último minuto dice cuánto cabe. */
+export const VozCercaDelLimite: Story = {
+  name: "Nota de voz · cerca de los 10 minutos",
+  render: (args) => (
+    <div className="max-w-[752px] pt-12">
+      <Composer
+        {...args}
+        {...conNota({ state: "recording", startedAt: performance.now() - 552_000 })}
+      />
+    </div>
+  ),
+};
+
+/** Todo se va en el mismo mensaje: lo escrito, los archivos, el chip y lo dicho. */
+export const VozConTodo: Story = {
+  name: "Nota de voz · con texto, adjuntos y chip",
+  args: { ...conAdjuntos([IMAGEN, KIT_PDF], "Para el Café La Ceiba:"), createImage: crearImagen() },
+  render: (args) => (
+    <div className="max-w-[752px] pt-12">
+      <Composer
+        {...args}
+        {...conNota({ state: "recording", startedAt: performance.now() - 12_000 })}
+      />
+    </div>
+  ),
+};
+
+export const VozConTodoMovil: Story = {
+  ...VozConTodo,
+  name: "Nota de voz · con todo, móvil",
+  globals: { viewport: { value: "movil" } },
+};
+
+/** No se manda mientras sube un archivo: saldría sin él. */
+export const VozEsperandoArchivo: Story = {
+  name: "Nota de voz · esperando un archivo",
+  args: conAdjuntos([subiendo(IMAGEN, 64)]),
+  render: VozGrabando.render,
+};
+
+export const VozTope: Story = {
+  name: "Nota de voz · llegó a los 10 minutos",
+  args: conNota({ state: "stopped", reason: "limit", seconds: 598 }),
+};
+
+/** Entró una llamada o se desconectó el micrófono: lo grabado se queda. */
+export const VozCortada: Story = {
+  name: "Nota de voz · se cortó el micrófono",
+  args: conNota({ state: "stopped", reason: "interrupted", seconds: 73 }),
+};
+
+export const VozTranscribiendo: Story = {
+  name: "Nota de voz · transcribiendo",
+  args: conNota({ state: "transcribing", seconds: 42 }),
+};
+
+/** La grabación sigue ahí: reintentar no pide hablar otra vez. */
+export const VozFallo: Story = {
+  name: "Nota de voz · falló",
+  args: conNota({ state: "failed", message: "No pudimos transcribir tu nota.", canRetry: true }),
+};
+
+export const VozFalloMovil: Story = {
+  ...VozFallo,
+  name: "Nota de voz · falló, móvil",
+  globals: { viewport: { value: "movil" } },
+};
+
+/** Un rechazo de la grabación misma: mandarla otra vez daría lo mismo. */
+export const VozNoSeLee: Story = {
+  name: "Nota de voz · no se pudo leer",
+  args: conNota({
+    state: "failed",
+    message: "No pudimos leer tu grabación. Grábala otra vez.",
+    canRetry: false,
+  }),
+};
+
+export const VozSilencio: Story = {
+  name: "Nota de voz · no se oyó nada",
+  args: conNota({ state: "silent" }),
+};
+
+/** Con texto escrito, Enviar sigue sirviendo y el aviso se va. */
+export const VozBloqueada: Story = {
+  name: "Nota de voz · permiso negado",
+  args: { ...conNota({ state: "blocked", problem: "denied" }), value: PEDIDO },
+};
+
+export const VozBloqueadaMovil: Story = {
+  name: "Nota de voz · permiso negado, móvil",
+  args: conNota({ state: "blocked", problem: "denied" }),
+  globals: { viewport: { value: "movil" } },
+};
+
+export const VozSinMicrofono: Story = {
+  name: "Nota de voz · sin micrófono",
+  args: conNota({ state: "blocked", problem: "no-mic" }),
+};
+
+export const VozMicrofonoOcupado: Story = {
+  name: "Nota de voz · micrófono ocupado",
+  args: conNota({ state: "blocked", problem: "in-use" }),
+};
+
+export const VozNoSoportada: Story = {
+  name: "Nota de voz · el navegador no puede grabar",
+  args: conNota({ state: "blocked", problem: "unsupported" }),
 };

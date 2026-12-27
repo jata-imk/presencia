@@ -310,6 +310,25 @@ En el 11a, la imagen propuesta llegaba a Telegram como texto y se generaba en la
 - La tarifa (`audio_transcription`, 10 unidades por minuto) no cambia: el respaldo ya costaba más que Groq y el negocio absorbe la diferencia. Ahora es ~6.7× en vez de 4.5×.
 - No se probó si `gpt-transcribe` acepta `verbose_json`. Importa solo si algún día entra el filtro de `no_speech_prob` (ver arriba).
 
+## Addendum (2026-12-27): notas de voz también en la web
+
+La web graba con `MediaRecorder` y usa el mismo `TranscriptionService`: cadena, cobro, gate y tope de 10 minutos. El producto está en `presencia-chat.md`, «Las notas de voz».
+
+- **Dos pasos.** `POST /api/voice/transcriptions` recibe el audio como cuerpo crudo y devuelve `{ text, seconds }`. La web manda después ese texto por el stream de siempre, con `metadata.voice`.
+  - El turno entra igual que un mensaje escrito (regla dura #5), y cada falla se reintenta por su lado: la de transcribir, con la grabación; la del turno, con el texto.
+  - En un chat nuevo se transcribe antes de crearlo: si falla, no queda un chat vacío.
+- **La duración la mide el servidor** (`transcription/audio-duration.ts`), porque de ella sale el cobro. Telegram la da en el update; al navegador no se le cree.
+  - Se recorren los paquetes con `mediabunny` (TypeScript puro, MPL-2.0). No basta el encabezado: el webm de Chrome no trae la duración.
+  - Medido: 3.44–3.48 s en grabaciones de 3.5 s de Chrome, en menos de 10 ms. Lee webm, mp4 (con fragmentos, como el de Safari) y ogg.
+  - Se descartó `ffprobe`, que obliga a meter ffmpeg en la imagen, y grabar en WAV, que se mide solo pero pesa 2 MB por minuto en la subida de un teléfono.
+  - `metadata.voice.seconds` sí viene de la web, y solo pinta la etiqueta: el cobro ya se hizo.
+- **La referencia del cobro es la huella del audio,** calculada en el servidor: reintentar la misma nota no la cobra dos veces, y otro audio siempre se cobra (ADR-012).
+- **Descartar corta la llamada:** al cerrarse la conexión se aborta la cadena, y lo que ningún proveedor contestó no se cobra.
+- **El silencio se detecta en el navegador,** por el nivel del micrófono. Whisper inventa texto sin voz («Thank you.»), y en la web nadie revisa antes de mandar. Una nota con ruido y sin voz sigue pasando, como en Telegram.
+- **El audio no se guarda.** Si falla, vive en la memoria de la pantalla (decisión de Jose): recargar la tira.
+- **Telegram no cambió.** Lo común ya estaba en el servicio; lo demás de `runVoice` (drafts, eco, detener) es de su canal.
+- **Queda fuera:** decirle al modelo que un mensaje de la web viene de voz. En Telegram lo dice el apéndice del canal; aquí cambiaría el prompt y hay que medirlo con la suite cultural.
+
 ## Riesgo anotado: otros canales no tienen estas capacidades
 
 Pedido de Jose (2026-11-01). Los temas, los drafts con detener y el rich son de Telegram:

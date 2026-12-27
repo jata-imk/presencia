@@ -130,8 +130,8 @@ export interface TurnOptions {
    */
   channel?: MessageChannel;
   /**
-   * F11: el mensaje llegó como nota de voz y su texto es la transcripción;
-   * cuánto duraba (`messages.voice_seconds`). Sin él, se escribió.
+   * F11: el mensaje llegó como nota de voz (de Telegram, o grabada en la web) y
+   * su texto es la transcripción; cuánto duraba (`messages.voice_seconds`). Sin él, se escribió.
    */
   voiceSeconds?: number;
 }

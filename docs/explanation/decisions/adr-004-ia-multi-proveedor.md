@@ -136,7 +136,7 @@ El enum `ai_task_kind` (`chat`, `chat_title`, `history_compaction`, `post_adapt`
 - **Cadena con default propio** en `AI_MODEL_TRANSCRIBE`: `DEFAULT_TRANSCRIPTION_CHAIN` = `groq:whisper-large-v3-turbo,openai:gpt-4o-mini-transcribe`.
   - Se eligió en el bake-off de ADR-030, decisión de Jose.
   - No hereda `AI_MODEL`, igual que las imágenes: un modelo de texto no transcribe.
-  - `env.ts` la valida **solo con `TELEGRAM_BOT_TOKEN`**: sin bot nadie transcribe, y CI no tiene por qué tener la key de Groq.
+  - `env.ts` la valida **donde se transcribe** (`transcriptionOn`): siempre en producción, y en dev con `TELEGRAM_BOT_TOKEN` o con `AI_MODEL_TRANSCRIBE` puesta. Hasta el 2026-12-27 era solo con el bot; desde entonces la web también graba (addendum de ADR-030). CI no transcribe y no tiene por qué tener la key de Groq.
   - Solo acepta Groq y OpenAI (`TRANSCRIPTION_PROVIDERS`, los del bake-off), sin `@esfuerzo`.
 - **Respaldo con `runFallbackChain`** (`ai/fallback.ts`), el loop de las cadenas de una sola llamada. Lo comparten la transcripción (`transcription/transcription-chain.ts`) y las imágenes, que antes tenían su propia copia (revisión del PR6).
   - `createFallbackChain` envuelve un `LanguageModelV4` con stream y primera salida. Transcribir es una llamada sola, sin stream.
