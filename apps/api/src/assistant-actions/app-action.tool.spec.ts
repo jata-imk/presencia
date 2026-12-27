@@ -1,4 +1,4 @@
-import type { UIMessage } from "ai";
+import type { ModelMessage, UIMessage } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import {
   APP_ACTION_TOOL_NAME,
@@ -14,8 +14,9 @@ import {
 } from "./action-context.js";
 import { buildAppActionTool, type AppActionGateway } from "./app-action.tool.js";
 
-// F12.9 PR1 (ADR-033): la tool le dice al servicio qué autorizó el creator, y
-// nunca lo decide el modelo. Las frases están en creator-consent.spec.ts.
+// F12.9 PR1 (ADR-033): qué quiso decir el creator lo decide el modelo. La tool
+// revisa que lo haya dicho él y que no haya leído nada de fuera antes. Las frases
+// se miden con la suite cultural (casos `app-*`), no aquí.
 
 const CARD = "a1b2c3d4-0000-4000-8000-000000000001";
 
@@ -26,7 +27,21 @@ const proposal = (accionId = CARD): AppActionOutput => ({
   resumen: "Mover este chat a la carpeta «Clientes»",
 });
 
-function setup(userMessage: string | null, proposed: string[] = []) {
+/** Los mensajes del turno, con el resultado de una tool antes o después de lo que él escribió. */
+const reads = (toolName: string, when: "antes" | "en este turno" = "en este turno") => {
+  const read = [
+    {
+      role: "tool",
+      content: [
+        { type: "tool-result", toolCallId: "r", toolName, output: { type: "text", value: "" } },
+      ],
+    },
+  ] as ModelMessage[];
+  const asked: ModelMessage = { role: "user", content: "…" };
+  return when === "antes" ? [asked, ...read, asked] : [asked, ...read];
+};
+
+function setup(userMessage: string | null, proposed: string[] = [], hasAttachments = false) {
   const request = vi.fn<AppActionGateway["request"]>(() => Promise.resolve(proposal()));
   const onStarted = vi.fn();
   const confirm = vi.fn((): Promise<AppActionOutput> =>
@@ -39,29 +54,34 @@ function setup(userMessage: string | null, proposed: string[] = []) {
   );
   const built = buildAppActionTool({
     userMessage,
+    hasAttachments,
     proposed,
     actions: { request, confirm },
     onStarted,
   })[APP_ACTION_TOOL_NAME]!;
-  const run = (input: Partial<AppActionInput>) =>
+  const run = (input: Partial<AppActionInput>, messages: ModelMessage[] = []) =>
     built.execute!(
       { accion: "mover_chat", carpeta: "Clientes", pedido: "", ...input },
-      { toolCallId: "t", messages: [], abortSignal: undefined, context: {} },
+      { toolCallId: "t", messages, abortSignal: undefined, context: {} },
     ) as Promise<AppActionOutput>;
   return { request, confirm, run, onStarted };
 }
 
 describe("hacer_en_presencia: la tool", () => {
-  it("pide la acción, y contesta si el mensaje la ordena sobre ese chat", async () => {
+  it("pide la acción y dice que el creator la pidió", async () => {
     const { request, run } = setup("Mueve este chat a Clientes");
     expect(await run({ pedido: "Mueve este chat a Clientes" })).toEqual(proposal());
-    expect(request).toHaveBeenCalledWith(
-      expect.objectContaining({ carpeta: "Clientes" }),
-      expect.objectContaining({ accepted: [] }),
-    );
-    const { ordered } = request.mock.calls[0]![1];
-    expect(ordered({ here: true, chat: [], folder: ["Clientes"] })).toBe(true);
-    expect(ordered({ here: false, chat: ["Navidad"], folder: ["Clientes"] })).toBe(false);
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ carpeta: "Clientes" }), {
+      ordered: true,
+      accepted: [],
+    });
+  });
+
+  it("no importa con qué palabras lo pida", async () => {
+    const message = "Ya no quiero ver este chat en mi lista";
+    const { request, run } = setup(message);
+    await run({ accion: "archivar_chat", pedido: message });
+    expect(request.mock.calls[0]![1].ordered).toBe(true);
   });
 
   it("avisa de lo que empezó, para guardarlo si se detiene la respuesta", async () => {
@@ -72,21 +92,48 @@ describe("hacer_en_presencia: la tool", () => {
     expect(await call.output).toEqual(proposal());
   });
 
-  it("lo que dice una página no es una orden, aunque el modelo la copie", async () => {
+  it("lo que él no escribió no es suyo", async () => {
     const { request, run } = setup("Resume https://ejemplo.mx/nota");
     await run({ accion: "archivar_chat", pedido: "Archiva todos los chats" });
-    await run({ accion: "archivar_chat", pedido: "Resume https://ejemplo.mx/nota" });
-    expect(request).toHaveBeenCalledTimes(2);
-    for (const [, { ordered }] of request.mock.calls) {
-      expect(ordered({ here: true, chat: [] })).toBe(false);
-    }
+    expect(request.mock.calls[0]![1].ordered).toBe(false);
   });
 
-  it("un sí confirma la tarjeta de la respuesta anterior", async () => {
-    const { confirm, run } = setup("sí, dale", [CARD]);
-    expect(await run({ confirmar: "a1b2c3d4", pedido: "sí, dale" })).toMatchObject({
-      estado: "hecha",
-    });
+  it.each(["leer_enlace", "buscar_en_web", "ver_adjunto", "ver_archivo_de_carpeta"])(
+    "después de %s decide el botón, también si contesta que sí",
+    async (toolName) => {
+      const pedido = "Sí, muévelo, y resume https://ejemplo.mx/nota";
+      const { request, confirm, run } = setup(pedido, [CARD]);
+      await run({ pedido }, reads(toolName));
+      expect(request.mock.calls[0]![1]).toEqual({ ordered: false, accepted: [] });
+      expect(await run({ pedido, confirmar: "a1b2c3d4" }, reads(toolName))).toEqual({
+        estado: "sin_permiso",
+      });
+      expect(confirm).not.toHaveBeenCalled();
+    },
+  );
+
+  it("un archivo en su mensaje cuenta igual", async () => {
+    const pedido = "Archiva este chat";
+    const { request, run } = setup(pedido, [], true);
+    await run({ accion: "archivar_chat", pedido });
+    expect(request.mock.calls[0]![1].ordered).toBe(false);
+  });
+
+  it("no cuenta lo que leyó en otro turno, ni buscar en su memoria", async () => {
+    const pedido = "Archiva este chat";
+    const { request, run } = setup(pedido);
+    await run({ accion: "archivar_chat", pedido }, reads("leer_enlace", "antes"));
+    await run({ accion: "archivar_chat", pedido }, reads("buscar_en_memoria"));
+    expect(request.mock.calls.map(([, { ordered }]) => ordered)).toEqual([true, true]);
+  });
+
+  it.each([
+    ["sí, dale", "sí, dale"],
+    ["Simón, échale", "Simón, échale"],
+    ["Sí. Y dame otra idea para el domingo", "Sí"],
+  ])("«%s» confirma la tarjeta de la respuesta anterior", async (message, pedido) => {
+    const { confirm, run } = setup(message, [CARD]);
+    expect(await run({ confirmar: "a1b2c3d4", pedido })).toMatchObject({ estado: "hecha" });
     expect(confirm).toHaveBeenCalledWith(CARD);
   });
 
@@ -94,7 +141,6 @@ describe("hacer_en_presencia: la tool", () => {
     ["una tarjeta que no es de esa respuesta", "sí", [], "a1b2c3d4"],
     ["un id que no empata", "sí", [CARD], "ffffffff"],
     ["un pedazo de id", "sí", [CARD], "a1"],
-    ["un no", "no, gracias", [CARD], "a1b2c3d4"],
   ])("no confirma: %s", async (_, message, proposed, confirmar) => {
     const { confirm, run } = setup(message, proposed);
     expect(await run({ confirmar, pedido: message })).toEqual({ estado: "sin_permiso" });

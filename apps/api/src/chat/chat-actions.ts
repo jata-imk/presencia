@@ -3,7 +3,6 @@ import { CHAT_TITLE_MAX, createFolderBodySchema, type ChatSummary } from "@prese
 import {
   ActionRegistry,
   type ActionContext,
-  type ActionSubject,
   type PreparedAction,
 } from "../assistant-actions/action-registry.js";
 import { FoldersService } from "../folders/folders.service.js";
@@ -20,8 +19,7 @@ import { ChatService } from "./chat.service.js";
 /** Cuántas opciones se le dicen al modelo cuando un nombre no es claro. */
 const OPTIONS_SHOWN = 5;
 
-/** `ref`: como lo nombró el modelo. */
-type Target = { chat: ChatSummary; here: boolean; ref?: string };
+type Target = { chat: ChatSummary; here: boolean };
 type Unresolved = { kind: "invalid"; reason: string };
 
 const invalid = (reason: string): Unresolved => ({ kind: "invalid", reason });
@@ -47,8 +45,7 @@ const THIS_CHAT =
   /^(?:(?:en )?(?:este|esta)(?: mism[oa])?(?: (?:chat|conversacion))?|(?:el |la )?(?:chat |conversacion )?actual)$/;
 
 /** Cómo se nombra el chat en la tarjeta. */
-const nameOf = ({ chat, here }: Pick<Target, "chat" | "here">) =>
-  here ? "este chat" : `el chat «${chat.title}»`;
+const nameOf = ({ chat, here }: Target) => (here ? "este chat" : `el chat «${chat.title}»`);
 
 interface ChatData {
   chatId: string;
@@ -177,7 +174,6 @@ export class ChatActions implements OnModuleInit {
             target,
             { folderId: null, folderName: null, fromId: current.id },
             `Sacar ${what} de la carpeta «${current.name}»`,
-            [current.name, "carpeta"],
           );
         }
 
@@ -214,7 +210,6 @@ export class ChatActions implements OnModuleInit {
           folder
             ? `Mover ${what} a la carpeta «${folder.name}»`
             : `Crear la carpeta «${name}» y mover ahí ${what}`,
-          [folder?.name ?? name, name],
         );
       },
       run: async ({ userId }, { chatId, here, folderId, folderName, fromId }) => {
@@ -234,13 +229,11 @@ export class ChatActions implements OnModuleInit {
   }
 
   private ready<D extends object>(
-    { chat, here, ref }: Target,
+    { chat, here }: Target,
     data: D,
     title: string,
-    folder?: ActionSubject["folder"],
   ): PreparedAction<ChatData & D> {
-    const subject = { here, chat: ref ? [chat.title, ref] : [chat.title], folder };
-    return { kind: "ready", data: { chatId: chat.id, here, ...data }, title, subject };
+    return { kind: "ready", data: { chatId: chat.id, here, ...data }, title };
   }
 
   /** El chat que dijo el modelo: el de la conversación, o uno por su título o su id corto. */
@@ -253,11 +246,7 @@ export class ChatActions implements OnModuleInit {
       this.chats.listArchivedChats(userId),
     ]);
     const all = [...open, ...archived].map((chat) => ({ chat, id: chat.id, name: chat.title }));
-    const found = (chat: ChatSummary): Target => ({
-      chat,
-      here: chat.id === chatId,
-      ref,
-    });
+    const found = (chat: ChatSummary): Target => ({ chat, here: chat.id === chatId });
 
     if (!ref || THIS_CHAT.test(normalizeQuote(ref))) {
       const own = all.find((item) => item.id === chatId);

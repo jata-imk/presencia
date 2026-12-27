@@ -70,7 +70,7 @@ import {
   representativeOf,
   type ImageForContext,
 } from "./image-context.js";
-import { attachmentIdsToDescribe } from "./attachment-context.js";
+import { attachmentIdsIn, attachmentIdsToDescribe } from "./attachment-context.js";
 import {
   assembleContext,
   attachmentIdsForContext,
@@ -880,6 +880,7 @@ export class ChatService {
     const appActionCalls: LateCall[] = [];
     const appActionTool = buildAppActionTool({
       userMessage: asked?.text ?? null,
+      hasAttachments: attachmentIdsIn(history.filter(({ id }) => id === asked?.id)).length > 0,
       proposed: proposedInLastReply(history),
       actions: {
         request: (input, words) =>

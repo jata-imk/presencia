@@ -1865,10 +1865,11 @@ una tarjeta de hace una semana se puede confirmar hoy.
 
 **«No volver a preguntar».** Una casilla en la tarjeta, por
 acción: marcarla en «mover chats de carpeta» no da permiso de
-archivar. Desde entonces lo hace en cuanto se lo piden, y la
-tarjeta sale ya resuelta. Solo si se lo piden: si el cambio
-sale de otra parte (una página que leyó, una ocurrencia suya),
-la tarjeta vuelve a preguntar.
+archivar. Desde entonces lo hace en cuanto se lo piden, con las
+palabras que sean, y la tarjeta sale ya resuelta. Vuelve a
+preguntar solo si en esa respuesta leyó algo que el creator no
+escribió (una página, una búsqueda, un archivo): ahí alguien
+más pudo dejar escrita una orden.
 
 | Cómo va       | Qué se ve                                                         |
 | ------------- | ----------------------------------------------------------------- |

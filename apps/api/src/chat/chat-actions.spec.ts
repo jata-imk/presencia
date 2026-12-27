@@ -72,7 +72,7 @@ async function account() {
         userId,
         chatId,
         { accion: "mover_chat", pedido: "Mueve este chat", ...input },
-        { messageId, ordered: () => ordered, accepted },
+        { messageId, ordered, accepted },
       ),
   };
 }

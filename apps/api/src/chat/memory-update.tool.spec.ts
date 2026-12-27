@@ -74,7 +74,6 @@ describe("actualizar_memoria", () => {
       { pedido: "Dame otra idea", pregunta: PREGUNTA },
     ],
     ["no lo cambies", "Ok, pero no lo cambies", AVISO, { pedido: "Ok", pregunta: PREGUNTA }],
-    ["se echó para atrás", "Ok, mejor no", AVISO, { pedido: "Ok", pregunta: PREGUNTA }],
     [
       "negar la orden",
       "No lo guardes en tu memoria, pero hoy abro a las 9",
@@ -97,8 +96,6 @@ describe("actualizar_memoria", () => {
   it.each([
     ["Sí. Y dame otra idea para el domingo", "Sí"],
     ["Sí, no hay problema", "Sí, no hay problema"],
-    ["Sí, ya no", "Sí, ya no"],
-    ["Sí, ya no fijo precios por mensaje", "Sí, ya no fijo precios por mensaje"],
     ["Déjalo a las 9", "Déjalo a las 9"],
   ])("cambia con un sí corto o con otras palabras: %s", async (message, pedido) => {
     const { run } = tool(message, AVISO);

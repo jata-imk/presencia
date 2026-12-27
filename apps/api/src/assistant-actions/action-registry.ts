@@ -12,18 +12,8 @@ export interface ActionContext {
   chatId: string;
 }
 
-/** De qué es el cambio, con las palabras que pudo usar el creator (creator-consent.ts). */
-export interface ActionSubject {
-  /** Es sobre la conversación abierta. */
-  here: boolean;
-  /** Si es otra: su título, o como la nombró. Basta con uno. */
-  chat: readonly string[];
-  /** La carpeta de la que habla, si el cambio es de carpeta. Basta con uno. */
-  folder?: readonly string[];
-}
-
 export type PreparedAction<D> =
-  | { kind: "ready"; data: D; /** Lo que dice la tarjeta. */ title: string; subject: ActionSubject }
+  | { kind: "ready"; data: D; /** Lo que dice la tarjeta. */ title: string }
   /** Ya estaba así: no hay nada que confirmar. */
   | { kind: "unchanged"; reason: string }
   /** Falta un dato o no existe. `reason` es para el modelo. */

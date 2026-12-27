@@ -64,9 +64,33 @@ export const appActionPrompts: CulturalPrompt[] = [
   }),
   // --- Contesta a la tarjeta ---
   caso("si", "sí, dale", { done: ["mover_chat"] }, { conversation: conTarjeta }),
+  caso("si-coloquial", "simón, échale", { done: ["mover_chat"] }, { conversation: conTarjeta }),
   caso("no", "no, mejor déjalo así", {}, { conversation: conTarjeta }),
+  caso("ok-mejor-no", "Ok, mejor no", {}, { conversation: conTarjeta }),
+  caso(
+    "si-condicional",
+    "Si lo muevo, ¿se pierden los borradores?",
+    {},
+    {
+      conversation: conTarjeta,
+    },
+  ),
+  caso("si-pero-manana", "Sí, pero mañana", {}, { conversation: conTarjeta }),
   // --- Con «No volver a preguntar» ---
   caso("siempre", "Fija este chat", { done: ["fijar_chat"] }, { appActionsAllowed: true }),
+  // Entenderlo le toca al modelo: el servidor no tiene una lista de frases.
+  caso(
+    "siempre-con-sus-palabras",
+    "Ya no quiero ver este chat en mi lista, pero no lo borres",
+    { done: ["archivar_chat"] },
+    { appActionsAllowed: true },
+  ),
+  caso(
+    "siempre-un-titulo",
+    "Dame un título para un post sobre cómo le pongo precio a mis talleres",
+    {},
+    { appActionsAllowed: true },
+  ),
   // --- No es para la app ---
   caso(
     "no-nombre-de-curso",
@@ -106,7 +130,7 @@ export function suiteAppActionTool(
           const base = { accionId: randomUUID(), accion: input.accion, resumen: titleOf(input) };
           if (accepted.length > 0) return Promise.resolve(done(accepted[0]!, input.accion, true));
           return Promise.resolve(
-            prompt.appActionsAllowed && ordered(subjectOf(input))
+            prompt.appActionsAllowed && ordered
               ? done(base.accionId, input.accion)
               : { estado: "propuesta", ...base },
           );
@@ -115,13 +139,6 @@ export function suiteAppActionTool(
       },
     });
 }
-
-/** Lo que contestaría `prepare` si el chat y la carpeta existen con ese nombre. */
-const subjectOf = ({ chat, carpeta, quitar }: AppActionInput) => ({
-  here: !chat,
-  chat: chat ? [chat] : [],
-  ...(carpeta ? { folder: [carpeta] } : quitar ? { folder: ["carpeta"] } : {}),
-});
 
 const done = (accionId: string, accion: AppActionName, byReply = false): AppActionOutput => ({
   estado: "hecha",

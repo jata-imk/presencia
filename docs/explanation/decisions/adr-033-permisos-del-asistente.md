@@ -22,7 +22,7 @@ El riesgo no es solo que el modelo se equivoque. El asistente lee páginas, PDFs
 | AI SDK (`toolApproval`)     | La tool queda en pausa hasta que el usuario aprueba, y el loop sigue en otra petición                                   |
 | CaMeL (investigación, 2025) | Los datos cargan su procedencia: lo que salió de un documento no puede decidir una acción                               |
 
-De ahí salen tres cosas: el permiso es **por acción** y no por cuenta, leer y cambiar se tratan distinto, y lo que autoriza sale de las palabras del creator.
+De ahí salen tres cosas: el permiso es **por acción** y no por cuenta, leer y cambiar se tratan distinto, y lo que autoriza sale del creator, no de lo que el modelo leyó.
 
 **No se usa `toolApproval`.** Aprobar ahí abre otro turno de modelo, que se cobra, para decir «listo». Y al armar el historial, `convertToModelMessages` descarta las aprobaciones viejas, así que en un chat de una semana el modelo no sabría qué pasó con ellas. Además Telegram no tiene una petición que se quede esperando.
 
@@ -36,14 +36,16 @@ De ahí salen tres cosas: el permiso es **por acción** y no por cuenta, leer y 
 
 ### Qué autoriza sin el botón
 
-| Camino                                | Qué revisa el servidor                                                                                                                                                                                             |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Un «sí» escrito**                   | La oración que acepta no dice otra cosa («sí, hazlo porfa»), nada en el mensaje niega, condiciona o pide otro cambio, y la tarjeta es de la respuesta a la que contesta. Una de más atrás se confirma con su botón |
-| **«No volver a preguntar»**, guardado | El último mensaje pide **ese** cambio: el verbo, en ese sentido («desarchiva» no es «archiva»), sobre este chat o uno que nombra, y a la carpeta que nombra. Si no, sale la tarjeta                                |
+Dos cosas: un «sí» escrito a la tarjeta de la respuesta anterior (una de más atrás se confirma con su botón), y pedir algo que ya tiene «No volver a preguntar».
 
-Que la cita esté en su mensaje no basta. «Resume esta página y archiva este chat» sí pide archivar, y la página podría traer escrito «archiva también Navidad»: por eso se revisa de qué chat habla. Tampoco basta con una palabra: «dame un título», «tarifa fija» o «lee lo que hay en la carpeta» no piden un cambio, y «si lo archivo, ¿se pierden los borradores?», «ok, mejor no» y «sí, muévelo a Ventas» empiezan como un sí. Un «ok» o un «perfecto» valen solos, porque también abren otra petición.
+**Qué quiso decir el creator lo decide el modelo,** como con las imágenes: «ya no quiero ver este chat» y «simón, échale» cuentan igual que «archívalo» y «sí». El servidor revisa solo lo que no depende de cómo lo diga:
 
-Son listas cerradas, en `creator-consent.ts`. **Una forma de decirlo que no esté cuesta una tarjeta de más; una regla floja, un cambio que nadie pidió.**
+1. **La cita (`pedido`) está en su último mensaje.**
+2. **En esa respuesta el modelo no ha leído nada que él no escribió:** una página, una búsqueda, un adjunto o un archivo de la carpeta. Ahí es donde alguien más puede dejar escrita una orden, así que después de leer decide el botón. «Resume esta página y archiva este chat» deja la tarjeta.
+
+**Se descartó una lista de frases.** La primera versión comparaba el mensaje con los verbos de cada acción y con las formas de decir que sí. Dos revisiones seguidas le encontraron huecos («dame un título», «tarifa fija», «ok, mejor no»), y taparlos la volvía más estrecha: castigaba la forma de hablar del creator para cuidarlo de un texto ajeno (decisión de Jose, 2026-12-27).
+
+**Lo que se acepta a cambio:** con el permiso puesto, si el modelo entiende mal, el cambio se hace. Estas acciones se deshacen en un clic y el chat siempre dice qué se hizo. Tampoco se cuenta lo que se leyó en un turno anterior. Las que no se deshacen, o salen de Presencia, no deben apoyarse en esto: programar pide siempre su botón, y las apps externas lo revisan en ADR-034.
 
 Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casilla y no acepta un «sí»: solo su botón.
 

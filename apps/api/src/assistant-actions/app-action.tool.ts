@@ -1,26 +1,35 @@
-import { tool, type ToolSet } from "ai";
+import { tool, type ModelMessage, type ToolSet } from "ai";
 import {
   APP_ACTION_TOOL_NAME,
   APP_ACTIONS_PER_TURN,
+  READ_LINK_TOOL_NAME,
+  VIEW_ATTACHMENT_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
+  WEB_SEARCH_TOOL_NAME,
   appActionInputSchema,
   type AppActionInput,
   type AppActionOutput,
 } from "@presencia/shared";
+import { normalizeQuote, quoteAppearsIn } from "../images/direct-quote.js";
 import { appActionForModel, type AppActionModelOutput } from "./action-context.js";
-import type { ActionSubject } from "./action-registry.js";
-import { acceptedCard, askedFor } from "./creator-consent.js";
 
 // F12.9 PR1 (ADR-033): la tool `hacer_en_presencia`. Pide un cambio en la app;
 // el servicio (assistant-actions.service.ts) decide si queda como tarjeta o se
-// hace. Lo que autoriza a hacerlo sin el botón sale del mensaje del creator, y
-// lo revisa creator-consent.ts.
+// hace. Qué quiso decir el creator lo decide el modelo, como con las imágenes
+// (direct-quote.ts): nada de listas de frases (decisión de Jose, 2026-12-27).
+// Para hacerlo sin el botón, el servidor revisa dos cosas que no dependen de cómo
+// lo diga:
+// - la cita (`pedido`) está en su último mensaje;
+// - en esta respuesta el modelo no ha leído nada que él no escribió. Una página o
+//   un archivo pueden traer órdenes, y entonces decide el botón (la procedencia
+//   de CaMeL, arXiv 2503.18813).
 //
 // Sin Nest ni `env`: la suite cultural la importa tal cual, con un servicio falso.
 
 export interface AppActionGateway {
   request(
     input: AppActionInput,
-    asked: { ordered: (subject: ActionSubject) => boolean; accepted: readonly string[] },
+    asked: { ordered: boolean; accepted: readonly string[] },
   ): Promise<AppActionOutput>;
   confirm(actionId: string): Promise<AppActionOutput>;
 }
@@ -28,6 +37,8 @@ export interface AppActionGateway {
 export interface AppActionToolOptions {
   /** El texto del mensaje que contesta este turno. */
   userMessage: string | null;
+  /** Su mensaje trae archivos: es lo mismo que leerlos en este turno. */
+  hasAttachments?: boolean;
   /** Las tarjetas de la respuesta anterior (action-context.ts, `proposedInLastReply`). */
   proposed: readonly string[];
   actions: AppActionGateway;
@@ -43,8 +54,40 @@ export interface AppActionToolOptions {
   }) => void;
 }
 
+/** Las tools que le traen al modelo texto que el creator no escribió. */
+const READS_OUTSIDE: ReadonlySet<string> = new Set([
+  READ_LINK_TOOL_NAME,
+  WEB_SEARCH_TOOL_NAME,
+  VIEW_ATTACHMENT_TOOL_NAME,
+  VIEW_FOLDER_FILE_TOOL_NAME,
+]);
+
+/** Si en este turno ya leyó algo de fuera: hay un resultado después del mensaje del creator. */
+function readOutside(messages: readonly ModelMessage[]): boolean {
+  const asked = messages.map((message) => message.role).lastIndexOf("user");
+  return messages
+    .slice(asked + 1)
+    .some(
+      (message) =>
+        message.role === "tool" &&
+        message.content.some(
+          (part) => part.type === "tool-result" && READS_OUTSIDE.has(part.toolName),
+        ),
+    );
+}
+
+/** Si la cita es de su mensaje. «Sí. Y dame otra idea»: «Sí» es más corta que lo que pide `quoteAppearsIn`. */
+function saidIn(quote: string, message: string): boolean {
+  const said = normalizeQuote(quote);
+  return (
+    quoteAppearsIn(quote, message) ||
+    (said !== "" && `${normalizeQuote(message)} `.startsWith(`${said} `))
+  );
+}
+
 export function buildAppActionTool({
   userMessage,
+  hasAttachments = false,
   proposed,
   actions,
   onStarted,
@@ -54,8 +97,16 @@ export function buildAppActionTool({
   // ver lo que dejó el primero (dos chats a la misma carpeta nueva).
   let last: Promise<unknown> = Promise.resolve();
 
-  const perform = async (input: AppActionInput): Promise<AppActionOutput> => {
-    const accepted = acceptedCard(input.pedido, userMessage) ? proposed : [];
+  const perform = async (
+    input: AppActionInput,
+    messages: readonly ModelMessage[],
+  ): Promise<AppActionOutput> => {
+    const his =
+      userMessage !== null &&
+      saidIn(input.pedido, userMessage) &&
+      !hasAttachments &&
+      !readOutside(messages);
+    const accepted = his ? proposed : [];
     if (input.confirmar) {
       const ref = input.confirmar.replace(/^\[|\]$/g, "").toLowerCase();
       const card = ref.length >= 8 ? accepted.find((id) => id.startsWith(ref)) : undefined;
@@ -63,7 +114,7 @@ export function buildAppActionTool({
     }
     if (registered >= APP_ACTIONS_PER_TURN) return { estado: "limite" };
     const output = await actions.request(input, {
-      ordered: (subject) => askedFor(input, subject, userMessage),
+      ordered: his,
       accepted,
     });
     if ("accionId" in output) registered += 1;
@@ -81,13 +132,14 @@ export function buildAppActionTool({
         "contrario (quitar de fijados, desarchivar, sacar de su carpeta), pon quitar. Sin chat, " +
         "es esta conversación; para otra, pasa su título en chat. Un cambio por llamada. En " +
         "pedido copia, letra por letra, las palabras de su último mensaje. Si te contesta que sí " +
-        "a una tarjeta de tu respuesta anterior, pasa su id en confirmar. No puedes borrar chats " +
+        "a una tarjeta de tu respuesta anterior, pasa su id en confirmar; si duda, pregunta algo " +
+        "o pone una condición, todavía no es un sí. No puedes borrar chats " +
         "ni carpetas: dile que lo haga él en el menú del chat o de la carpeta.",
       inputSchema: appActionInputSchema,
-      execute: async (input, { abortSignal, toolCallId }): Promise<AppActionOutput> => {
+      execute: async (input, { abortSignal, toolCallId, messages }): Promise<AppActionOutput> => {
         const result = last.then(() => {
           abortSignal?.throwIfAborted();
-          return perform(input);
+          return perform(input, messages);
         });
         // Una que falla no detiene a las que siguen.
         last = result.catch(() => undefined);

@@ -8,7 +8,6 @@ import {
   type UpdateMemoryOutput,
 } from "@presencia/shared";
 import { normalizeQuote, quoteAppearsIn } from "../images/direct-quote.js";
-import { clausesOf, isAnswerIn } from "./creator-words.js";
 import { textOf } from "./history-compaction.js";
 
 // F12.7 PR7b (ADR-006 y ADR-026, addenda F12.7 PR7b): la tool
@@ -32,16 +31,19 @@ import { textOf } from "./history-compaction.js";
 const NAMES_MEMORY =
   /\b(?:memoria|(?:recuerda|anota|apunta|guarda) que|(?:recuerda|anota|apunta)l[oa]|acuerdate)\b/;
 
+/** Un mensaje por partes, normalizadas: «Ya no abro a las 8, cámbialo» son dos. */
+const clausesOf = (text: string): string[] =>
+  text
+    .split(/[.,;:!?¡¿\n]+/)
+    .map(normalizeQuote)
+    .filter(Boolean);
+
 /** «No lo guardes en tu memoria» la nombra, y pide lo contrario. */
 const ordersChange = (message: string): boolean =>
   clausesOf(message).some((clause) => {
     const at = clause.search(NAMES_MEMORY);
     return at >= 0 && !/\b(?:no|ni|nunca|tampoco)\b/.test(clause.slice(0, at));
   });
-
-/** Empezó aceptando y se echó para atrás: «Ok, mejor no». «Sí, ya no» contesta que sí. */
-const BACKS_OUT =
-  /^(?:(?:pero|mejor|aun|todavia|ahorita|ahora|hoy|por ahora|creo que|siempre|y|o) )*(?:no|nel|nop|nah)$/;
 
 /**
  * Si le contestó que no a la pregunta. Se lee su mensaje y no la cita, que la
@@ -57,9 +59,7 @@ function refuses(message: string): boolean {
   ) {
     return true;
   }
-  if (/^(?:si|sip|simon|va|dale|ok|okay|sale|orale)\b/.test(text)) {
-    return clauses.some((clause) => BACKS_OUT.test(clause));
-  }
+  if (/^(?:si|sip|simon|va|dale|ok|okay|sale|orale)\b/.test(text)) return false;
   return (
     /^(?:no|nel|nop|nah)\b/.test(clauses[0] ?? "") ||
     clauses.some((clause) => /^(?:\S+ ){0,3}(?:no|nel|nop|nah)$/.test(clause))
@@ -90,16 +90,17 @@ export function askedForChange(
 ): boolean {
   if (!userMessage) return false;
   const quoted = quoteAppearsIn(pedido, userMessage);
-  if (quoted && NAMES_MEMORY.test(normalizeQuote(pedido)) && ordersChange(userMessage)) {
-    return true;
-  }
+  if (quoted && NAMES_MEMORY.test(normalizeQuote(pedido)) && ordersChange(userMessage)) return true;
 
   const answersQuestion =
     pregunta &&
     previousReply &&
     quoteAppearsIn(pregunta, previousReply) &&
     /\bmemoria\b/.test(normalizeQuote(previousReply));
-  return Boolean(answersQuestion) && !refuses(userMessage) && isAnswerIn(pedido, userMessage);
+  if (!answersQuestion || refuses(userMessage)) return false;
+  // «Sí. Y dame otra idea»: la cita es solo «Sí», más corta que lo que pide `quoteAppearsIn`.
+  const answer = normalizeQuote(pedido);
+  return quoted || (answer !== "" && `${normalizeQuote(userMessage)} `.startsWith(`${answer} `));
 }
 
 /**

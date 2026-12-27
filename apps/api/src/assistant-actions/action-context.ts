@@ -144,8 +144,9 @@ export function appActionForModel(output: AppActionModelOutput): string {
       return `No se hizo nada ni quedó tarjeta: ${output.motivo}`;
     case "sin_permiso":
       return (
-        "No se confirmó: lo que copiaste en pedido no es un sí del creator a esa tarjeta, o la " +
-        "tarjeta no es de tu respuesta anterior. Si la quiere, que le dé «Hacerlo» en la tarjeta."
+        "No se confirmó: lo que copiaste en pedido no está en su último mensaje, la tarjeta no " +
+        "es de tu respuesta anterior, o en este mensaje leíste algo que él no escribió. Si la " +
+        "quiere, que le dé «Hacerlo» en la tarjeta."
       );
     case "apagada":
       return "No se puede: el creator apagó esta acción para ti. Díselo y no insistas.";
