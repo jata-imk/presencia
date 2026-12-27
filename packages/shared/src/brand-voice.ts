@@ -375,6 +375,11 @@ export interface BrandVoiceDto {
   lastVoiceExample: BrandVoiceExampleDto | null;
   /** F10.6: el estilo visual elegido, o `null` si nunca eligió (= Fotográfico natural). */
   imageStyle: ImageStyle | null;
+  /**
+   * Si el que eligió salió del catálogo, su nombre; `imageStyle` ya trae el que
+   * lo reemplaza. Para avisarlo donde se elige el estilo; al elegir otro, null.
+   */
+  retiredImageStyle: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -411,6 +416,7 @@ export type BrandVoiceForPrompt = Omit<
   | "modo"
   | "modoDerivado"
   | "imageStyle"
+  | "retiredImageStyle"
   | "lastVoiceExample"
 >;
 

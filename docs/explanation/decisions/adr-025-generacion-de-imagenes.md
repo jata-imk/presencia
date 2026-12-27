@@ -2,10 +2,12 @@
 
 **Decisión:** las imágenes se generan detrás de una interfaz propia, `ImageProvider` (`apps/api/src/images/image-provider.ts`), implementada sobre `generateImage` del Vercel AI SDK (`AiSdkImageProvider`). Hay dos generadores configurados por entorno:
 
-- **`AI_MODEL_IMAGE`**, el de siempre. Default: `google:gemini-3.1-flash-image`.
+- **`AI_MODEL_IMAGE`**, el de siempre. Default: `google:gemini-nano-banana-3` (hasta el 2026-12-26, `google:gemini-3.1-flash-image`).
 - **`AI_MODEL_IMAGE_ALT`**, el de "Probar con otro generador", opcional y sin default. En este despliegue es `openai:gpt-image-1.5`.
 
 > **Desde F10.7** `AI_MODEL_IMAGE` es una lista: el primero es el principal, los demás son su cadena de respaldo y también las opciones de "Probar con otro generador". `AI_MODEL_IMAGE_ALT` quedó obsoleta (addendum F10.7 PR6, al final).
+>
+> **Los generadores de hoy** son GPT Image 2.6 Sunburst y Nano Banana 3 (addendum del 2026-12-26, al final).
 
 Además, `IMAGE_PROVIDER=fake` cambia los dos por `FakeImageProvider`, que dibuja un PNG liso sin red y es lo que usan los tests y conviene en dev.
 
@@ -93,7 +95,7 @@ Es opcional y sin default a propósito: exigir la key de un segundo proveedor pa
 
 El QA de F10 dejó ver que el estilo lo decidía el chat: el `.describe` de `imagePrompt` pedía "qué se ve, dónde y con qué luz", y el modelo rellenaba con paletas y técnicas que nadie pidió ("acentos neón"). Ahora el estilo es del creator.
 
-- **Catálogo único** en `packages/shared/src/image-styles.ts` (`IMAGE_STYLES`): 7 estilos (Fotográfico natural, Ilustración, Minimalista, Neobrutalismo, Bento grid, Glassmorfismo, Material) con nombre, descripción y "funciona bien para" (lo que ve el creator, del diseño de Claude Design) y el texto que se le pide al generador. Configuración, el chip del panel y la API leen del mismo arreglo.
+- **Catálogo único** en `packages/shared/src/image-styles.ts` (`IMAGE_STYLES`; desde el 2026-12-26 son 12, ver el addendum al final): 7 estilos (Fotográfico natural, Ilustración, Minimalista, Neobrutalismo, Bento grid, Glassmorfismo, Material) con nombre, descripción y "funciona bien para" (lo que ve el creator, del diseño de Claude Design) y el texto que se le pide al generador. Configuración, el chip del panel y la API leen del mismo arreglo.
 - **Dónde vive:** `brand_voices.image_style` (null = Fotográfico natural). Se guarda con el PATCH de la Voz de marca que ya existía. No entra al prompt del chat.
 - **El chat describe el qué.** Los `.describe` de `imagePrompt` piden sujeto, escena y composición, sin estilo, técnica, paleta ni luz. `composeImagePrompt(description, voice, style?)` agrega el estilo **condicionado**, como antes: "salvo que la descripción pida otro". Si el creator escribe "estilo acuarela", manda lo que escribió.
 - **El estilo abre el prompt** y la descripción va después, marcada como "qué se ve". Con el estilo al final, Gemini lo perdía contra la escena: "un café en el centro de Mérida" salía foto aunque se pidiera minimalista o 3D. Lo mostraron las imágenes de ejemplo, no un test.
@@ -127,7 +129,7 @@ La vista previa acomoda las imágenes como cada red (`PreviewMedia`): Instagram 
 
 ## Addendum (2026-09-30) — lo que de verdad cuesta una imagen, y el panorama
 
-- **Una imagen 4:5 de Gemini 3.1 Flash Image cuesta ~$0.095, no $0.067.** Google cobra por tokens de salida ($60/M), y la 4:5 (928×1152) sale en ~1,580 tokens contra los 1,120 del 1K cuadrado de su tabla. Lo midió `pnpm --filter @presencia/api gasto` sobre `ai_usage_events` (ver `docs/how-to/ver-el-gasto-en-modelos.md`). Los precios viven en `apps/api/src/ai/model-prices.ts`.
+- **Una imagen 4:5 de Gemini 3.1 Flash Image cuesta ~$0.095, no $0.067.** _Era falso: cuesta ~$0.068 (addendum del 2026-12-26)._ Google cobra por tokens de salida ($60/M), y la 4:5 (928×1152) sale en ~1,580 tokens contra los 1,120 del 1K cuadrado de su tabla. Lo midió `pnpm --filter @presencia/api gasto` sobre `ai_usage_events` (ver `docs/how-to/ver-el-gasto-en-modelos.md`). Los precios viven en `apps/api/src/ai/model-prices.ts`.
 - **Panorama de modelos al 2026-09-30:** `docs/reference/modelos-de-imagen-2026-09.md`. Nano Banana 2 ya no está en la frontera calidad/precio. Grok Imagine Image 2.0, MAI-Image-2.6 y Muse Image entran al próximo bake-off (backlog "Modelo principal + fallbacks").
 
 ## Addendum (2026-10-04, F10.6.1 PR3) — versiones por slide
@@ -228,7 +230,7 @@ La evidencia está en `docs/reference/bakeoff-imagenes/2026-10-07-040055-reporte
 - **MAI-Image 2.6 queda descalificado para el sureste.** El filtro de Azure (`DallEBlockList`) rechaza la palabra "Mérida": el mismo prompt con "Yucatán" sí generó. Con el beachhead en Mérida, más de la mitad de los posts saldrían bloqueados.
 - **Muse** no bloqueó nada y cuesta $0.01, pero el 30% de sus imágenes salió mala (2 o menos).
 - **Nano Banana 2 y gpt-image-2 empatan en calidad** (4.15 y 4.10 en 20 imágenes cada uno). Se desempata por lo demás:
-  - **Costo:** gpt-image-2 cuesta la mitad ($0.047 contra $0.095).
+  - **Costo:** gpt-image-2 cuesta la mitad ($0.047 contra $0.095). _El de Nano Banana 2 era ~$0.068 (addendum del 2026-12-26): seguía siendo más caro, no el doble._
   - **Logotipos:** Nano Banana 2 metió marcas de terceros en las tres imágenes con producto, y gpt-image-2 en ninguna. Para un creator que publica con su nombre, una marca ajena es un riesgo, no un detalle.
   - **Velocidad:** gpt-image-2 tarda 33 s contra 9 s. Pesa menos que lo anterior: en la decisión de 2026-09-30, Jose priorizó calidad y precio sobre velocidad.
   - **El reparto de fuertes:** Nano Banana 2 es mejor con personas y gpt-image-2 con texto en español y producto. Por eso Nano Banana 2 es el segundo de la lista: respaldo si OpenAI se cae, y la mirada complementaria de "Probar con otro generador".
@@ -472,3 +474,36 @@ El drawer de programación genera de un clic lo que le falta a una o varias card
 
 - El worker dibuja 4 cards a la vez. En un lote de más de 8, las últimas pueden pasar del corte de 5 minutos: salen como fallidas, sin cobro, y se reintentan.
 - Un trabajo a medias no guarda si cada slide falló o fue rechazado, así que el avance dice «no se pudo generar» para los dos. Rechazo se dice solo si no salió ninguno.
+
+## Addendum (2026-12-26): GPT Image 2.6 Sunburst y Nano Banana 3, y ocho estilos nuevos
+
+```
+AI_MODEL_IMAGE=openai:gpt-image-2.6-sunburst,google:gemini-nano-banana-3
+```
+
+OpenAI apaga `gpt-image-2` el **2027-02-10**. La evidencia, con lo que la prueba no alcanza a decir, está en `docs/reference/bakeoff-imagenes/2026-12-26-reemplazo-gpt-image-2.md`: 53 imágenes, $2.22, calificadas a ciegas por Jose.
+
+- **Sunburst principal, Nano Banana 3 de respaldo** (decisión de Jose). Nano Banana 3 ganó 4 de los 5 casos de siempre; Sunburst ganó en los estilos (4.4 contra 4.1) y en las imágenes que Jose se haría (5.0 contra 4.0). Son de proveedores distintos, así que uno cubre la caída del otro. Nano Banana 2 sale de la cadena: no ganó ningún caso y es el más caro de los cuatro.
+- **`gpt-image-2.6-flare` no entra.** Era el rescate si Sunburst tardaba demasiado, y tarda menos que `gpt-image-2` (14–30 s contra 33).
+- **Los fuertes** (`GENERATOR_STRENGTHS`): Sunburst, «Dibujo y colores vivos»; Nano Banana 3, «Fotos y ediciones». Los de `gpt-image-2` y Nano Banana 2 se quedan mientras un `.env` los use.
+- **Costo real por imagen, sin cambiar el precio del creator:** Sunburst $0.039, y hasta $0.061 con tres imágenes de referencia; Nano Banana 3, $0.040–0.051. Es un dato para la tarea «Precio de las imágenes y cuotas por plan».
+- **`model-prices.ts` separa imagen y texto en la salida** (`imageOutput`). Google cobra la imagen (1,120 tokens fijos a 1K, en cualquier proporción) y el razonamiento a tarifas distintas; con una sola, Nano Banana 2 salía en $0.095 en vez de ~$0.068. Como el gasto se calcula al leer, corrige también las filas viejas.
+- **No hubo que subir el AI SDK.** La versión instalada no lista estos modelos, pero manda bien los dos pedidos (generar, y editar con varias imágenes): lo fijan pruebas con `fetch` falso en `ai-sdk-image.provider.spec.ts`.
+
+**Estilos**
+
+- **Entran ocho:** Voxel, Pixel art, Isométrico, Cómic, Caricatura, Low poly, Pop art y Acuarela. «Ilustración» pasa a llamarse **«Dibujo a mano»**, porque con Acuarela y Cómic al lado ya no decía cuál era; su id (`ilus`) y su prompt no cambian.
+- **Salen tres:** Minimalista, Bento grid y Glassmorfismo. Los tres se leen como **Material**, el más parecido de los que quedan.
+- **Sin migración.** El id viejo se queda en `brand_voices`, en los trabajos de las cards y en `image_generations`, y se traduce al leer (`RETIRED_IMAGE_STYLES`, en `imageStyleSchema` y en `imageStyleDef`). Hacía falta: «Regenerar» manda el estilo del último trabajo, y uno que el esquema no conociera daría 400.
+- **Una excepción:** `CardsRepository.assetStyles` no traduce. Dice cómo se ve una imagen que ya existe, y una hecha en Bento no enseña cómo se ve Material: no sirve de referencia.
+- **El aviso** es una línea en la galería, con el nombre del que tenía (`BrandVoiceDto.retiredImageStyle`), hasta que elija otro o confirme Material.
+- **Los ejemplos de los nuevos** son de Sunburst, tres por estilo: la escena base ya es comida, y la galería la usa también para «Comida». Los de los cuatro que ya estaban siguen siendo de Nano Banana 2.
+
+**Etiquetas genéricas.** Los dos candidatos llenaron de marcas conocidas el refrigerador de una tiendita, aunque el prompt decía «no agregues logotipos». `ONLY_REQUESTED_TEXT` ahora pide etiquetas de marcas que no existen, salvo que la descripción nombre una. En la app, con Sunburst, la misma escena salió sin ninguna.
+
+**Límites conocidos**
+
+- Pasar un slide a otro estilo no se midió con los modelos nuevos sobre una escena de verdad: la prueba partió de un color liso.
+- Una imagen por caso detecta fallas graves, no diferencias finas.
+
+**Despliegue:** app y worker juntos, y después `AI_MODEL_IMAGE` en el `.env`, antes del 2027-02-10. Sin migración. En el orden inverso también funciona: el código viejo pide bien los modelos nuevos, solo que sin precio en el reporte de gasto y sin su fuerte en la interfaz.

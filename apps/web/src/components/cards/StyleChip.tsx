@@ -54,7 +54,7 @@ export function StyleChip({
       <Menu.Content className="w-80 rounded-xl border border-line bg-card p-2.5 shadow-lg outline-none">
         <div className="grid grid-cols-4 gap-2">
           {IMAGE_STYLES.map((estilo) => {
-            const elegido = !image && estilo.id === value;
+            const elegido = !image && estilo.id === actual.id;
             return (
               <Menu.Item
                 key={estilo.id}

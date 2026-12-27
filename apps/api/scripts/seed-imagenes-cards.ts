@@ -26,8 +26,8 @@ import { prepararFoto } from "./seed-imagen-chat.js";
 //
 // - un carrusel de Facebook de 3 slides, sin ninguna imagen;
 // - un carrusel de Instagram de 4: la portada en Fotográfico, el 2 en
-//   Ilustración y dos sin imagen. Es el de «Con el estilo de:»: con el chip en
-//   Fotográfico, la referencia es la portada; en Ilustración, el 2; en otro,
+//   Dibujo a mano y dos sin imagen. Es el de «Con el estilo de:»: con el chip en
+//   Fotográfico, la referencia es la portada; en Dibujo a mano, el 2; en otro,
 //   ninguna;
 // - una imagen suelta de Facebook con su prompt, sin generar;
 // - un post de LinkedIn con prompt de imagen, sin generar;

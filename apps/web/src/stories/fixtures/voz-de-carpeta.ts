@@ -42,6 +42,7 @@ export const VOZ_RECIEN_CREADA: BrandVoiceDto = {
   businessFacts: null,
   lastVoiceExample: null,
   imageStyle: null,
+  retiredImageStyle: null,
   createdAt: "2026-12-18T17:00:00.000Z",
   updatedAt: "2026-12-18T17:00:00.000Z",
 };

@@ -532,14 +532,14 @@ Con qué estilo se generan las imágenes cuando el creator no pide otro.
 Vive bajo CONTENIDO, después de Tendencias, y se guarda en la misma Voz de
 marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
 
-- **Galería de 7 estilos**, cada uno con la misma escena de ejemplo para
+- **Galería de 12 estilos** (2026-12-26; antes 7), cada uno con la misma escena de ejemplo para
   que se comparen estilos y no escenas. Van en **una línea** (pulido
   post-F12.7), que aguanta más estilos sin crecer hacia abajo: tarjetas de
   180 px con solo el nombre sobre la imagen, en un degradado oscuro (la
   descripción tapaba la imagen; está en el detalle). Caben cuatro en el
   ancho de la página. Se desliza, y las flechas van arriba a la derecha,
   junto al título: no tapan ninguna tarjeta. Avanzan de una en una y
-  dicen cuáles se ven ("1–4 de 7" … "4–7 de 7"; en móvil, "3 de 7"). Las orillas no se desvanecen: el corte a media tarjeta y el
+  dicen cuáles se ven ("1–4 de 12" … "9–12 de 12"; en móvil, "3 de 12"). Las orillas no se desvanecen: el corte a media tarjeta y el
   contador ya dicen que hay más. Abre con el elegido a la vista. Tocar el círculo lo elige; el resto de la tarjeta abre el
   detalle, que dice para qué funciona y tiene "Usar este estilo". Ver no
   elige: elegir cambia todas las imágenes que vienen, y se guarda solo.
@@ -552,7 +552,12 @@ marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
 - **La misma galería** elige el estilo en la voz propia de una carpeta
   (sección 15), donde la insignia dice "Elegido".
 - **Detalle:** tres ejemplos más (comida, persona, producto), en modal en
-  escritorio y en hoja inferior en móvil, con "Usar este estilo".
+  escritorio y en hoja inferior en móvil, con "Usar este estilo". En los
+  ocho que entraron el 2026-12-26, la de comida es la misma de la tarjeta.
+- **Si tu estilo salió del catálogo** (Minimalista, Bento grid y
+  Glassmorfismo, 2026-12-26), la galería abre en Material, el más
+  parecido, con una línea que lo dice. Se va al elegir cualquiera,
+  Material incluido.
 - **El estilo es el default, no una jaula:** en cada imagen, el chip
   "Estilo: X" del panel elige otro (arranca en el de la última imagen de
   esa card, o en este si no hay), y si la descripción pide un estilo, manda

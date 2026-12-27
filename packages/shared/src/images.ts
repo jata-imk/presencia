@@ -599,7 +599,8 @@ export type RestyleCarouselBody = z.input<typeof restyleCarouselBodySchema>;
  * Cuántas imágenes de un «Aplicar a todo» se dibujan a la vez: el mismo tope
  * que las del chat (`MAX_CHAT_IN_FLIGHT` en la API). Un carrusel de 10 no
  * manda 10 pedidos de golpe al generador; de 3 en 3 tarda ~1 min con 4
- * imágenes y ~2 min con 10 (medido con gpt-image-2, 2026-12-20).
+ * imágenes y ~2 min con 10 (medido con gpt-image-2, 2026-12-20; el de
+ * hoy tarda un poco menos).
  */
 export const RESTYLE_CONCURRENCY = 3;
 
@@ -616,8 +617,8 @@ export const IMAGE_EDIT_SUGGESTIONS = [
   {
     label: "Ilustración",
     instruction: "Conviértela en una ilustración, conservando la escena.",
-    // Lo que sale es una ilustración cualquiera, no el estilo «Ilustración» del
-    // catálogo ni el que tenía la imagen: no sirve de referencia de ninguno.
+    // Lo que sale es una ilustración cualquiera, no un estilo del catálogo ni
+    // el que tenía la imagen: no sirve de referencia de ninguno.
     changesStyle: true,
   },
 ] as const;

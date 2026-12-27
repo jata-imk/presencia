@@ -7,7 +7,7 @@ describe("imageGeneratorIds", () => {
       "xai:grok-imagine-image-2.0",
       "openai:gpt-image-2",
     ]);
-    expect(imageGeneratorIds(undefined, undefined)).toEqual(["google:gemini-3.1-flash-image"]);
+    expect(imageGeneratorIds(undefined, undefined)).toEqual(["google:gemini-nano-banana-3"]);
   });
 
   it("el AI_MODEL_IMAGE_ALT viejo entra segundo (donde lo busca 'alternate'), con aviso y sin duplicarse", () => {
@@ -48,6 +48,7 @@ describe("imageCallOptions", () => {
       providerOptions: { openai: { quality: "medium" } },
     });
     expect(imageCallOptions("openai", "gpt-image-2", "4:5").size).toBe("1024x1280");
+    expect(imageCallOptions("openai", "gpt-image-2.6-sunburst", "4:5").size).toBe("1024x1280");
   });
 
   it("Google: la proporción y 1K en imageConfig (el SDK los junta)", () => {
@@ -82,14 +83,16 @@ describe("imageCallOptions", () => {
 
 describe("generatorStrength", () => {
   it("el fuerte medido en el bake-off; un modelo sin medir no tiene", () => {
-    expect(generatorStrength("google:gemini-3.1-flash-image")).toBe("Personas y realismo");
+    expect(generatorStrength("openai:gpt-image-2.6-sunburst")).toBe("Dibujo y colores vivos");
+    expect(generatorStrength("google:gemini-nano-banana-3")).toBe("Fotos y ediciones");
+    // gpt-image-2, mientras un .env lo use.
     expect(generatorStrength("openai:gpt-image-2")).toBe("Uso general");
     // Otro de la familia de OpenAI que no pasó por el bake-off no hereda el fuerte.
     expect(generatorStrength("openai:gpt-image-1.5")).toBeNull();
     // Ni un hermano o la versión siguiente: el fuerte se mide, no se hereda.
     expect(generatorStrength("openai:gpt-image-2-mini")).toBeNull();
-    expect(generatorStrength("openai:gpt-image-2.5")).toBeNull();
-    expect(generatorStrength("google:gemini-3.1-flash-lite-image")).toBeNull();
+    expect(generatorStrength("openai:gpt-image-2.6-flare")).toBeNull();
+    expect(generatorStrength("google:gemini-nano-banana-2.1")).toBeNull();
     // El snapshot fechado del mismo modelo sí lo conserva.
     expect(generatorStrength("openai:gpt-image-2-2026-04-21")).toBe("Uso general");
     expect(generatorStrength("openrouter:meta/muse-image")).toBeNull();

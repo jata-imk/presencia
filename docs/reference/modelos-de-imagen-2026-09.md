@@ -8,7 +8,7 @@ Investigación para decidir el generador principal y los de respaldo (backlog "M
 
 | Proveedor         | Modelo (id)                                        | Precio                                           | Calidad (Elo AA, T2I) | Notas                                                                                                                                                                    |
 | ----------------- | -------------------------------------------------- | ------------------------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Google            | Nano Banana 2 · `gemini-3.1-flash-image`           | **$0.067** (0.5K $0.045 · 2K $0.101 · 4K $0.151) | 1125                  | **El principal hoy.** GA. Batch: $0.034. **Medido por nosotros: ~$0.095 una 4:5** (cobra por tokens, y la 4:5 tiene más píxeles que el 1K cuadrado).                     |
+| Google            | Nano Banana 2 · `gemini-3.1-flash-image`           | **$0.067** (0.5K $0.045 · 2K $0.101 · 4K $0.151) | 1125                  | **El principal hoy.** GA. Batch: $0.034. Los ~$0.095 que medimos en octubre estaban mal: son ~$0.068 (ver la actualización del 2026-12-26).                              |
 | Google            | Nano Banana 2 Lite · `gemini-3.1-flash-lite-image` | $0.0336                                          | 1096                  | GA, ~4 s. Lo descartamos en el bake-off de F10 porque metió marcas de terceros (Nutella). Más débil con texto chico.                                                     |
 | Google            | Nano Banana Pro · `gemini-3-pro-image`             | $0.134                                           | 1101                  | El doble que NB2 y por debajo en el ranking: sin razón para usarlo.                                                                                                      |
 | Google            | Nano Banana · `gemini-2.5-flash-image`             | $0.039                                           | —                     | **Se apaga el 2026-10-02.**                                                                                                                                              |
@@ -79,7 +79,7 @@ Fuentes: [OpenRouter OpenAPI](https://openrouter.ai/openapi.json) (`createImages
 
 | Modelo               | Promedio a ciegas                   | Bloqueos | Costo por imagen (medido) | Latencia mediana |
 | -------------------- | ----------------------------------- | -------- | ------------------------- | ---------------- |
-| Nano Banana 2        | 4.15 (20 imágenes)                  | 0        | $0.095                    | 9 s              |
+| Nano Banana 2        | 4.15 (20 imágenes)                  | 0        | ~$0.068 (corregido)       | 9 s              |
 | gpt-image-2 (medium) | 4.10 (20 imágenes)                  | 0        | $0.047                    | 33 s             |
 | Muse                 | 3.15 (20 imágenes)                  | 0        | $0.010                    | 19 s             |
 | Grok Imagine 2.0     | 2.92 (12, contando bloqueos como 1) | 3 de 22  | $0.040                    | 17 s             |
@@ -87,3 +87,9 @@ Fuentes: [OpenRouter OpenAPI](https://openrouter.ai/openapi.json) (`createImages
 
 - **Elegido:** `openai:gpt-image-2` primero y Nano Banana 2 después. La decisión y sus razones están en el addendum del 2026-10-07 de ADR-025; las calificaciones y las notas, en `bakeoff-imagenes/2026-10-07-*`.
 - **El ranking público no predijo nuestro caso.** Grok y MAI llegaban con buen Elo, pero Grok bloquea personas en el gym y en el agua, y MAI bloquea la palabra "Mérida" (filtro `DallEBlockList` de Azure).
+
+## Actualización 2026-12-26: el reemplazo de gpt-image-2
+
+- **`gpt-image-2` se apaga el 2027-02-10.** Lo reemplaza `openai:gpt-image-2.6-sunburst`, con `google:gemini-nano-banana-3` de respaldo. La medición está en `bakeoff-imagenes/2026-12-26-reemplazo-gpt-image-2.md`, y la decisión, en ADR-025.
+- **Tarifas** (por millón de tokens): Sunburst y Flare, $5 de entrada de texto, $8 de entrada de imagen y $30 de salida; Nano Banana 3, $1.50 de entrada, $30 la imagen y $7.50 el texto de salida, razonamiento incluido.
+- **El costo de Nano Banana 2 era ~$0.068, no $0.095.** Google cobra 1,120 tokens de imagen a 1K en cualquier proporción, y lo demás de la salida es razonamiento, a tarifa de texto. No tiene que ver con los píxeles de la 4:5.

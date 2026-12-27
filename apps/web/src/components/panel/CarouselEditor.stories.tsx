@@ -122,9 +122,9 @@ export const FalloTotal: Story = {
   name: "No salió ninguna",
   args: {
     carousel: carousel({
-      style: "bento",
+      style: "pop",
       restyle: restyle({
-        failed: { count: 4, total: 4, style: "bento", percent: 9.3, retry: fn() },
+        failed: { count: 4, total: 4, style: "pop", percent: 9.3, retry: fn() },
       }),
     }),
   },

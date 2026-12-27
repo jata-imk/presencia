@@ -1,32 +1,4 @@
 {
-  "bento-base": {
-    "estilo": "bento",
-    "escena": "base",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:42:29.347Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición tipo bento grid: la escena dividida en bloques rectangulares de distintos tamaños con esquinas redondeadas, cada bloque con un elemento distinto, colores pastel y separaciones limpias.\n\nQué se ve (la escena, no el estilo): Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "bento-comida": {
-    "estilo": "bento",
-    "escena": "comida",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:42:39.178Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición tipo bento grid: la escena dividida en bloques rectangulares de distintos tamaños con esquinas redondeadas, cada bloque con un elemento distinto, colores pastel y separaciones limpias.\n\nQué se ve (la escena, no el estilo): Tres tacos de cochinita pibil con cebolla morada y habanero en un plato, sobre una mesa.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "bento-persona": {
-    "estilo": "bento",
-    "escena": "persona",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:42:48.822Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición tipo bento grid: la escena dividida en bloques rectangulares de distintos tamaños con esquinas redondeadas, cada bloque con un elemento distinto, colores pastel y separaciones limpias.\n\nQué se ve (la escena, no el estilo): Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "bento-producto": {
-    "estilo": "bento",
-    "escena": "producto",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:42:57.686Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición tipo bento grid: la escena dividida en bloques rectangulares de distintos tamaños con esquinas redondeadas, cada bloque con un elemento distinto, colores pastel y separaciones limpias.\n\nQué se ve (la escena, no el estilo): Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
   "foto-base": {
     "estilo": "foto",
     "escena": "base",
@@ -54,34 +26,6 @@
     "modelo": "google:gemini-3.1-flash-image",
     "generadaEl": "2026-09-30T16:41:06.931Z",
     "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Fotografía natural y realista, con luz cálida y texturas reales, ambientada en México. Que parezca tomada con cámara, no generada.\n\nQué se ve (la escena, no el estilo): Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "glass-base": {
-    "estilo": "glass",
-    "escena": "base",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:43:08.199Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Estilo glassmorfismo: paneles translúcidos de vidrio esmerilado con desenfoque, bordes con brillo sutil, sobre un fondo de degradados de color vivos.\n\nQué se ve (la escena, no el estilo): Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "glass-comida": {
-    "estilo": "glass",
-    "escena": "comida",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:43:18.185Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Estilo glassmorfismo: paneles translúcidos de vidrio esmerilado con desenfoque, bordes con brillo sutil, sobre un fondo de degradados de color vivos.\n\nQué se ve (la escena, no el estilo): Tres tacos de cochinita pibil con cebolla morada y habanero en un plato, sobre una mesa.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "glass-persona": {
-    "estilo": "glass",
-    "escena": "persona",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:43:27.482Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Estilo glassmorfismo: paneles translúcidos de vidrio esmerilado con desenfoque, bordes con brillo sutil, sobre un fondo de degradados de color vivos.\n\nQué se ve (la escena, no el estilo): Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "glass-producto": {
-    "estilo": "glass",
-    "escena": "producto",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T16:43:37.369Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Estilo glassmorfismo: paneles translúcidos de vidrio esmerilado con desenfoque, bordes con brillo sutil, sobre un fondo de degradados de color vivos.\n\nQué se ve (la escena, no el estilo): Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
   },
   "ilus-base": {
     "estilo": "ilus",
@@ -139,34 +83,6 @@
     "generadaEl": "2026-09-30T16:44:17.167Z",
     "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración vectorial plana estilo Material Design: superficies limpias en capas, sombras suaves de elevación, esquinas redondeadas y colores sólidos con jerarquía clara. Nada fotográfico.\n\nQué se ve (la escena, no el estilo): Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
   },
-  "mini-base": {
-    "estilo": "mini",
-    "escena": "base",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T05:48:55.211Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición minimalista: un solo elemento protagonista al centro, fondo liso de un color suave, mucho espacio vacío y una paleta de dos o tres tonos. Si la escena menciona un lugar, sugiérelo con uno o dos detalles, sin llenar el cuadro.\n\nQué se ve (la escena, no el estilo): Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "mini-comida": {
-    "estilo": "mini",
-    "escena": "comida",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T05:49:05.737Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición minimalista: un solo elemento protagonista al centro, fondo liso de un color suave, mucho espacio vacío y una paleta de dos o tres tonos. Si la escena menciona un lugar, sugiérelo con uno o dos detalles, sin llenar el cuadro.\n\nQué se ve (la escena, no el estilo): Tres tacos de cochinita pibil con cebolla morada y habanero en un plato, sobre una mesa.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "mini-persona": {
-    "estilo": "mini",
-    "escena": "persona",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T05:49:17.041Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición minimalista: un solo elemento protagonista al centro, fondo liso de un color suave, mucho espacio vacío y una paleta de dos o tres tonos. Si la escena menciona un lugar, sugiérelo con uno o dos detalles, sin llenar el cuadro.\n\nQué se ve (la escena, no el estilo): Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
-  "mini-producto": {
-    "estilo": "mini",
-    "escena": "producto",
-    "modelo": "google:gemini-3.1-flash-image",
-    "generadaEl": "2026-09-30T05:49:26.163Z",
-    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Composición minimalista: un solo elemento protagonista al centro, fondo liso de un color suave, mucho espacio vacío y una paleta de dos o tres tonos. Si la escena menciona un lugar, sugiérelo con uno o dos detalles, sin llenar el cuadro.\n\nQué se ve (la escena, no el estilo): Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
-  },
   "neo-base": {
     "estilo": "neo",
     "escena": "base",
@@ -194,5 +110,173 @@
     "modelo": "google:gemini-3.1-flash-image",
     "generadaEl": "2026-09-30T16:42:20.719Z",
     "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Estilo neobrutalista: formas con contorno negro grueso, colores planos saturados (amarillo, rosa, azul), sombras duras desplazadas sin difuminar y fondo liso.\n\nQué se ve (la escena, no el estilo): Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nEncuadre completo: nada importante tocando o saliendo por los bordes; deja margen alrededor del sujeto y de cualquier texto, con lo importante al centro.\n\nSin texto, letras, marcas de agua ni logotipos dentro de la imagen."
+  },
+  "voxel-base": {
+    "estilo": "voxel",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T00:21:09.362Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Arte voxel en 3D: todo está construido con cubos pequeños del mismo tamaño, como en un videojuego de bloques, con aristas visibles, colores vivos y sombras suaves. También la comida, las personas y el fondo son de cubos. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "pixel-base": {
+    "estilo": "pixel",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T00:21:30.750Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Pixel art de videojuego de 16 bits: píxeles cuadrados grandes y bien visibles, paleta limitada, contornos definidos y sombreado por bloques de color, sin degradados suaves ni desenfoque. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "comic-base": {
+    "estilo": "comic",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T00:22:18.885Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración de cómic: contornos de tinta negra de grosor variable, sombras en negro pleno, achurado, colores intensos y composición dramática. Una sola escena, sin viñetas, sin globos de diálogo y sin onomatopeyas. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "cartoon-base": {
+    "estilo": "cartoon",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T00:22:41.091Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Caricatura de serie animada: formas redondas y exageradas, contornos gruesos y limpios, colores alegres y planos con una sombra simple, y personajes y objetos expresivos. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "lowpoly-base": {
+    "estilo": "lowpoly",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T00:23:01.845Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Escena 3D low poly: todo está hecho de pocos polígonos triangulares grandes, con caras planas y aristas marcadas, un color sólido por cara, sin texturas y con luz suave. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "pop-base": {
+    "estilo": "pop",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T00:23:22.011Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Pop art de los años sesenta: colores planos muy saturados y contrastados, trama de puntos de semitono, contornos negros y fondo de un color sólido. Una sola escena, sin repetirla en cuadros y sin onomatopeyas. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "acuarela-base": {
+    "estilo": "acuarela",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T00:23:43.758Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Acuarela pintada a mano: manchas transparentes de color con bordes irregulares, textura de papel visible, luces hechas con el blanco del papel y un trazo mínimo de lápiz. La pintura cubre todo el cuadro. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "iso-base": {
+    "estilo": "iso",
+    "escena": "base",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:22:27.726Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración isométrica en proyección paralela, sin perspectiva ni puntos de fuga: la escena es una maqueta en miniatura recortada, vista desde arriba en ángulo, que flota sobre un fondo liso de un solo color, sin cielo ni horizonte. Volúmenes geométricos limpios, colores planos y una cara más clara que la otra en cada objeto. Nada fotográfico.\n\nQué se ve: Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "pixel-persona": {
+    "estilo": "pixel",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:22:52.577Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Pixel art de videojuego de 16 bits: píxeles cuadrados grandes y bien visibles, paleta limitada, contornos definidos y sombreado por bloques de color, sin degradados suaves ni desenfoque. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "voxel-producto": {
+    "estilo": "voxel",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:22:53.002Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Arte voxel en 3D: todo está construido con cubos pequeños del mismo tamaño, como en un videojuego de bloques, con aristas visibles, colores vivos y sombras suaves. También la comida, las personas y el fondo son de cubos. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "voxel-persona": {
+    "estilo": "voxel",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:22:56.019Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Arte voxel en 3D: todo está construido con cubos pequeños del mismo tamaño, como en un videojuego de bloques, con aristas visibles, colores vivos y sombras suaves. También la comida, las personas y el fondo son de cubos. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "pixel-producto": {
+    "estilo": "pixel",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:11.120Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Pixel art de videojuego de 16 bits: píxeles cuadrados grandes y bien visibles, paleta limitada, contornos definidos y sombreado por bloques de color, sin degradados suaves ni desenfoque. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "comic-persona": {
+    "estilo": "comic",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:14.453Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración de cómic: contornos de tinta negra de grosor variable, sombras en negro pleno, achurado, colores intensos y composición dramática. Una sola escena, sin viñetas, sin globos de diálogo y sin onomatopeyas. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "comic-producto": {
+    "estilo": "comic",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:18.058Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración de cómic: contornos de tinta negra de grosor variable, sombras en negro pleno, achurado, colores intensos y composición dramática. Una sola escena, sin viñetas, sin globos de diálogo y sin onomatopeyas. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "cartoon-persona": {
+    "estilo": "cartoon",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:30.946Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Caricatura de serie animada: formas redondas y exageradas, contornos gruesos y limpios, colores alegres y planos con una sombra simple, y personajes y objetos expresivos. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "cartoon-producto": {
+    "estilo": "cartoon",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:32.616Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Caricatura de serie animada: formas redondas y exageradas, contornos gruesos y limpios, colores alegres y planos con una sombra simple, y personajes y objetos expresivos. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "lowpoly-persona": {
+    "estilo": "lowpoly",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:40.334Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Escena 3D low poly: todo está hecho de pocos polígonos triangulares grandes, con caras planas y aristas marcadas, un color sólido por cara, sin texturas y con luz suave. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "lowpoly-producto": {
+    "estilo": "lowpoly",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:51.109Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Escena 3D low poly: todo está hecho de pocos polígonos triangulares grandes, con caras planas y aristas marcadas, un color sólido por cara, sin texturas y con luz suave. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "pop-persona": {
+    "estilo": "pop",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:53.261Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Pop art de los años sesenta: colores planos muy saturados y contrastados, trama de puntos de semitono, contornos negros y fondo de un color sólido. Una sola escena, sin repetirla en cuadros y sin onomatopeyas. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "pop-producto": {
+    "estilo": "pop",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:23:59.149Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Pop art de los años sesenta: colores planos muy saturados y contrastados, trama de puntos de semitono, contornos negros y fondo de un color sólido. Una sola escena, sin repetirla en cuadros y sin onomatopeyas. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "acuarela-persona": {
+    "estilo": "acuarela",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:24:11.677Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Acuarela pintada a mano: manchas transparentes de color con bordes irregulares, textura de papel visible, luces hechas con el blanco del papel y un trazo mínimo de lápiz. La pintura cubre todo el cuadro. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "acuarela-producto": {
+    "estilo": "acuarela",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:24:13.726Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Acuarela pintada a mano: manchas transparentes de color con bordes irregulares, textura de papel visible, luces hechas con el blanco del papel y un trazo mínimo de lápiz. La pintura cubre todo el cuadro. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "iso-producto": {
+    "estilo": "iso",
+    "escena": "producto",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:24:54.807Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración isométrica en proyección paralela, sin perspectiva ni puntos de fuga: la escena es una maqueta en miniatura recortada, vista desde arriba en ángulo, que flota sobre un fondo liso de un solo color, sin cielo ni horizonte. Volúmenes geométricos limpios, colores planos y una cara más clara que la otra en cada objeto. Nada fotográfico.\n\nQué se ve: Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
+  },
+  "iso-persona": {
+    "estilo": "iso",
+    "escena": "persona",
+    "modelo": "openai:gpt-image-2.6-sunburst",
+    "generadaEl": "2026-12-27T01:24:55.638Z",
+    "prompt": "Estilo de la imagen (salvo que la descripción de abajo pida otro): Ilustración isométrica en proyección paralela, sin perspectiva ni puntos de fuga: la escena es una maqueta en miniatura recortada, vista desde arriba en ángulo, que flota sobre un fondo liso de un solo color, sin cielo ni horizonte. Volúmenes geométricos limpios, colores planos y una cara más clara que la otra en cada objeto. Nada fotográfico.\n\nQué se ve: Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.\n\nLa imagen llena el cuadro de orilla a orilla: sin marcos, bordes, paspartú ni márgenes de color que no se pidan; el fondo de la escena llega hasta las orillas.\n\nLo importante se ve completo y hacia el centro: ningún objeto importante queda cortado por las orillas; alrededor sigue la escena, no un marco.\n\nNo agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía."
   }
 }

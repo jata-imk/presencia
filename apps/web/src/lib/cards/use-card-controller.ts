@@ -6,6 +6,7 @@ import {
   FIRST_SLIDE_ID,
   IMAGE_ASPECT_OPTIONS,
   IMAGE_JOB_STALE_MS,
+  imageStyleDef,
   NETWORK_LABELS,
   NETWORK_MAX_IMAGES,
   styleReferenceOf,
@@ -530,7 +531,10 @@ export function useCardController(
     content && content.archetype !== "video_script" && content.slides ? content.slides : null;
   const canImage = Boolean(card && editable && content && content.archetype !== "video_script");
   const max = card ? NETWORK_MAX_IMAGES[card.network] : 0;
-  const lastStyle = carouselStyle ?? imageJob?.style ?? imagesConfig?.defaultStyle;
+  const storedStyle = carouselStyle ?? imageJob?.style ?? imagesConfig?.defaultStyle;
+  // El del último trabajo puede ser uno que salió del catálogo: la API dibuja con
+  // su reemplazo y busca las referencias de ese, así que aquí también.
+  const lastStyle = storedStyle && imageStyleDef(storedStyle).id;
   const running = imageJob?.status === "generating" ? imageJob : null;
   const generatingIds = running ? (running.slideIds ?? [FIRST_SLIDE_ID]) : [];
 

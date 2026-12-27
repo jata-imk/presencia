@@ -72,7 +72,7 @@ const SLIDES: {
   },
 ];
 
-const ESTILOS_DEFAULT: ImageStyle[] = ["ilus", "neo", "bento"];
+const ESTILOS_DEFAULT: ImageStyle[] = ["ilus", "neo", "material"];
 const CONCURRENCIA = 3;
 
 interface Medida {
@@ -109,7 +109,7 @@ async function enPool<T>(tareas: (() => Promise<T>)[], n: number): Promise<T[]> 
 async function main() {
   const modelId =
     process.env.IMAGE_CONVERTIR_MODEL ??
-    parseModelChain(process.env.AI_MODEL_IMAGE ?? "openai:gpt-image-2")[0]!.id;
+    parseModelChain(process.env.AI_MODEL_IMAGE ?? "openai:gpt-image-2.6-sunburst")[0]!.id;
   const estilos = (process.env.IMAGE_CONVERTIR_ESTILOS?.split(",").map((s) => s.trim()) ??
     ESTILOS_DEFAULT) as ImageStyle[];
   const fresh = process.env.IMAGE_BAKEOFF_FRESH === "1";

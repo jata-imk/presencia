@@ -17,7 +17,7 @@ import {
 import {
   IMAGE_JOB_STALE_MS,
   editChangesStyle,
-  imageStyleSchema,
+  catalogImageStyleSchema,
   sameStyleReference,
   styleReferenceOf,
   type CardContent,
@@ -284,7 +284,9 @@ export class CardsRepository {
    * El estilo con que se hizo cada una de estas imágenes, de la generación que
    * la dibujó. Un recorte del carrusel no tiene la suya: cuenta la de la imagen
    * de la que salió. No aparecen las subidas, las que no guardaron estilo ni
-   * las de un estilo que ya no está en el catálogo.
+   * las de un estilo que ya no está en el catálogo: aquí no se traduce al que lo
+   * reemplazó, porque esto dice cómo se ve la imagen. Una hecha en Bento no
+   * enseña cómo se ve Material.
    */
   async assetStyles(tx: Tx, assetIds: readonly string[]): Promise<Record<string, ImageStyle>> {
     if (assetIds.length === 0) return {};
@@ -296,7 +298,7 @@ export class CardsRepository {
       .where(and(inArray(assets.id, [...new Set(assetIds)]), isNotNull(imageGenerations.style)));
     return Object.fromEntries(
       rows.flatMap((row) => {
-        const style = imageStyleSchema.safeParse(row.style);
+        const style = catalogImageStyleSchema.safeParse(row.style);
         return style.success ? [[row.id, style.data]] : [];
       }),
     );

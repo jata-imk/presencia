@@ -40,8 +40,8 @@ import { registrarGasto, splitModelId } from "../gasto-local.js";
 // Los candidatos de F10.7 (docs/reference/modelos-de-imagen-2026-09.md):
 // Grok Imagine 2.0 (principal propuesto), Muse y MAI-Image por OpenRouter,
 // Nano Banana 2 (el de hoy, control) y gpt-image-2 (el alternativo de hoy).
-// Los dos conocidos van con una variante: están de referencia, ya se sabe
-// cómo dibujan, y Nano Banana 2 es el más caro de todos (~$0.095 en 4:5).
+// Los dos conocidos van con una variante: están de referencia y ya se sabe
+// cómo dibujan. Los de 2026-12-26 se midieron aparte, en reemplazo.ts.
 const DEFAULT_MODELS: { id: string; variants: number }[] = [
   { id: "xai:grok-imagine-image-2.0", variants: 2 },
   { id: "openrouter:meta/muse-image", variants: 2 },

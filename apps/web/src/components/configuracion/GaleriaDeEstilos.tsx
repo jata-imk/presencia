@@ -6,6 +6,7 @@ import {
   type BrandVoiceDto,
   type ImageStyle,
   type ImageStyleDef,
+  STYLES_WITH_FOOD_EXAMPLE,
 } from "@presencia/shared";
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { forgetImagesConfig } from "../../lib/use-images-config.js";
@@ -39,7 +40,8 @@ const EJEMPLOS = [
 ] as const;
 
 function srcDe(id: ImageStyle, escena: string): string {
-  return `/assets/estilos/${id}-${escena}.webp`;
+  const archivo = escena === "comida" && !STYLES_WITH_FOOD_EXAMPLE.has(id) ? "base" : escena;
+  return `/assets/estilos/${id}-${archivo}.webp`;
 }
 
 interface GaleriaDeEstilosProps {
@@ -62,6 +64,8 @@ export function GaleriaDeEstilos({
   onElegido,
 }: GaleriaDeEstilosProps) {
   const [guardado, setGuardado] = useState<ImageStyle | null | undefined>(undefined);
+  // El nombre del que tenía, si salió del catálogo: se avisa hasta que elija.
+  const [retirado, setRetirado] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<ImageStyle | null>(null);
   // Los PATCH salen en fila, uno detrás de otro: si dos viajaran a la vez,
@@ -71,14 +75,18 @@ export function GaleriaDeEstilos({
   // al valor anterior en pantalla, que pudo no haberse guardado nunca.
   const cola = useRef<Promise<void>>(Promise.resolve());
   const ultimo = useRef(0);
-  const confirmado = useRef<ImageStyle | null>(null);
+  const confirmado = useRef<{ estilo: ImageStyle | null; retirado: string | null }>({
+    estilo: null,
+    retirado: null,
+  });
 
   useEffect(() => {
     const abort = new AbortController();
     apiFetch<BrandVoiceDto>(ruta, { signal: abort.signal })
       .then((voz) => {
-        confirmado.current = voz.imageStyle;
+        confirmado.current = { estilo: voz.imageStyle, retirado: voz.retiredImageStyle };
         setGuardado(voz.imageStyle);
+        setRetirado(voz.retiredImageStyle);
       })
       .catch((e: unknown) => {
         if (abort.signal.aborted) return;
@@ -95,16 +103,20 @@ export function GaleriaDeEstilos({
 
   function elegir(estilo: ImageStyleDef) {
     const id = estilo.id;
-    if (id === actual && guardado !== null) return;
+    // Con el suyo retirado, elegir el reemplazo sí se guarda: es confirmarlo.
+    if (id === actual && guardado !== null && !retirado) return;
     const turno = ++ultimo.current;
     setGuardado(id);
+    // Al elegir y no al guardar: el aviso nombra al que está puesto, y ya no
+    // sería el que lo reemplazó.
+    setRetirado(null);
     cola.current = cola.current.then(async () => {
       try {
         await apiFetch<BrandVoiceDto>(ruta, {
           method: "PATCH",
           body: { imageStyle: id },
         });
-        confirmado.current = id;
+        confirmado.current = { estilo: id, retirado: null };
         onElegido?.(id);
         forgetImagesConfig();
         if (turno === ultimo.current) {
@@ -116,7 +128,8 @@ export function GaleriaDeEstilos({
         }
       } catch (e) {
         if (turno !== ultimo.current) return;
-        setGuardado(confirmado.current);
+        setGuardado(confirmado.current.estilo);
+        setRetirado(confirmado.current.retirado);
         showToast({
           title: "No se guardó el estilo",
           description:
@@ -137,6 +150,12 @@ export function GaleriaDeEstilos({
         onElegir={elegir}
         onAbrir={(estilo) => setDetalle(estilo.id)}
       />
+      {retirado && (
+        <p className="mt-1 text-sm text-fg-secondary">
+          Quitamos {retirado} del catálogo. Las imágenes nuevas salen en{" "}
+          {imageStyleDef(actual).name}, el más parecido; elige otro si prefieres.
+        </p>
+      )}
 
       {abierto && (
         <DetalleDeEstilo

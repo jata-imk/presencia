@@ -31,6 +31,39 @@ describe("costOf", () => {
     expect(usd).toBeCloseTo(0.0672, 4);
   });
 
+  it("el razonamiento de un generador de Google va a la tarifa de texto, no a la de imagen", () => {
+    // Una 4:5 real del 2026-10-07: 1,120 de imagen y 440 de razonamiento.
+    const usage = { provider: "google", inputTokens: 0, outputTokens: 1560, imagesCount: 1 };
+    // 1,120 × $60/M + 440 × $3/M; con todo a $60 daba $0.0936.
+    expect(costOf({ ...usage, model: "gemini-3.1-flash-image" })).toBeCloseTo(0.0672 + 0.00132, 6);
+    // 1,120 × $30/M + 440 × $7.50/M
+    expect(costOf({ ...usage, model: "gemini-nano-banana-3" })).toBeCloseTo(0.0336 + 0.0033, 6);
+  });
+
+  it("un bloqueo de Google no trae imagen: su salida es solo texto", () => {
+    expect(
+      costOf({
+        provider: "google",
+        model: "gemini-nano-banana-3",
+        inputTokens: 0,
+        outputTokens: 400,
+        imagesCount: 0,
+      }),
+    ).toBeCloseTo(0.003, 6);
+  });
+
+  it("si la salida trae menos tokens que una imagen, no se cobra texto negativo", () => {
+    expect(
+      costOf({
+        provider: "google",
+        model: "gemini-nano-banana-3",
+        inputTokens: 0,
+        outputTokens: 1000,
+        imagesCount: 1,
+      }),
+    ).toBeCloseTo(0.03, 6);
+  });
+
   it("la entrada en caché se cobra a su tarifa, no a la completa", () => {
     const usd = costOf({
       provider: "google",

@@ -1025,7 +1025,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const service = make({ generators: [new HalfFailingProvider()] });
       const { cardId, R, parents } = await restyleFixture(service);
       vi.spyOn(console, "error").mockImplementation(() => {});
-      const dto = await service.requestRestyle(userId, cardId, { style: "bento", generator: 1 });
+      const dto = await service.requestRestyle(userId, cardId, { style: "pop", generator: 1 });
       await service.run({ userId, cardId, batchId: dto.imageJob!.id });
       vi.mocked(console.error).mockRestore();
 
@@ -1046,7 +1046,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
 
       // «Reintentar las que no salieron»: solo esos slides.
       const retry = await service.requestRestyle(userId, cardId, {
-        style: "bento",
+        style: "pop",
         generator: 1,
         slideIds: job.failedSlideIds,
       });
@@ -2962,8 +2962,8 @@ describe("composeImagePrompt", () => {
   it("F10.6: usa el estilo de la voz, y el de la imagen gana sobre el de la voz", () => {
     const voz = { niche: [], vertical: null, imageStyle: "neo" };
     expect(composeImagePrompt("Taza", voz)).toContain(imageStyleDef("neo").prompt);
-    const conOverride = composeImagePrompt("Taza", voz, "mini");
-    expect(conOverride).toContain(imageStyleDef("mini").prompt);
+    const conOverride = composeImagePrompt("Taza", voz, "pop");
+    expect(conOverride).toContain(imageStyleDef("pop").prompt);
     expect(conOverride).not.toContain(imageStyleDef("neo").prompt);
   });
 
@@ -2989,6 +2989,11 @@ describe("composeImagePrompt", () => {
       imageStyle: "retirado",
     });
     expect(prompt).toContain(imageStyleDef("foto").prompt);
+  });
+
+  it("un estilo que salió del catálogo se dibuja con el que lo reemplazó", () => {
+    const prompt = composeImagePrompt("Taza", { niche: [], vertical: null, imageStyle: "bento" });
+    expect(prompt).toContain(imageStyleDef("material").prompt);
   });
 
   it("sin voz de marca no inventa un nicho", () => {
