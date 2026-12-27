@@ -297,14 +297,13 @@ export function buildCreateImageTool(
         // el de antes queda como estaba.
         const named =
           wantsNow && propuestaAnterior ? findEarlier(earlier, propuestaAnterior) : null;
-        // Con el chip, una que ya tiene imagen también es nueva: contestar "ya
-        // estaba lista" dejaría sin imagen a quien pidió otra (quizá con otro
-        // generador).
-        const repeats = Boolean(chip && named?.image);
-        const previous =
-          named && !repeats && isSameImage(named, descripcion, proporcion, found, askedUse)
-            ? named
-            : null;
+        const same =
+          named && isSameImage(named, descripcion, proporcion, found, askedUse) ? named : null;
+        // Con el chip, una que ya tiene imagen se repite como nueva: contestar
+        // "ya estaba lista" dejaría sin imagen a quien pidió otra (quizá con
+        // otro generador).
+        const repeated = chip && same?.image ? same : null;
+        const previous = repeated ? null : same;
         if (previous) {
           const reason = await blockedBy(pedido, previous.proposalId);
           if (reason)
@@ -332,13 +331,19 @@ export function buildCreateImageTool(
           };
         }
 
+        // La que se repite parte de la misma imagen, lo diga o no el modelo
+        // (`isSameImage` ya revisó que no diga otra): sin ella, «quítale el
+        // fondo» se dibujaba de cero.
+        const kept = repeated?.reference ?? null;
         // Dijo cómo usar una imagen y no cuál: es el mismo hueco.
-        if (askedUse && !found) return { proposalId: null, sinReferencia: "no-encontrada" };
+        if (askedUse && !found && !kept) {
+          return { proposalId: null, sinReferencia: "no-encontrada" };
+        }
         // Dijo cuál y no cómo. No se supone: editar e inspirar mandan al
         // generador dos cosas distintas, y la equivocada se cobra igual.
-        if (found && !askedUse) return { proposalId: null, sinReferencia: "sin-uso" };
+        if (found && !askedUse && !kept) return { proposalId: null, sinReferencia: "sin-uso" };
         const reference: ImageReference | null =
-          found && askedUse ? { use: askedUse, ...found.target } : null;
+          kept ?? (found && askedUse ? { use: askedUse, ...found.target } : null);
         // De una generada el modelo sí sabe la proporción: si pasa otra, o el
         // creator la pidió («hazla en 16:9») o se equivocó. Que lo aclare antes
         // de cobrar una que no era.

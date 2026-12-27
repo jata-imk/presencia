@@ -519,6 +519,24 @@ describe("buildCreateImageTool con generación directa", () => {
       expect(calls).toEqual([expect.objectContaining({ keepRequested: false })]);
     });
 
+    it("al repetirla parte de la misma foto, aunque el modelo no la nombre (review de #284)", async () => {
+      const reference = { use: "edit" as const, attachmentId: "foto" };
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        image: { assetId: "a", aspectRatio: "4:5", versions: ["a"] },
+        reference,
+      });
+      const out = await call({ ...ESA, propuestaAnterior: "abcdef12" });
+      expect(calls).toEqual([expect.objectContaining({ reference, keepRequested: false })]);
+      expect(out).toMatchObject({ directa: true, reference });
+      // Con otra descripción es otra imagen, y la foto la tiene que nombrar.
+      const otra = setup("started", "generating", undefined, CHIP, {
+        image: { assetId: "a", aspectRatio: "4:5", versions: ["a"] },
+        reference,
+      });
+      await otra.call({ ...ESA, descripcion: "Un cenote", propuestaAnterior: "abcdef12" });
+      expect(otra.calls).toEqual([expect.objectContaining({ reference: null })]);
+    });
+
     it("un id que no es de ninguna propuesta no la detiene", async () => {
       const { call } = setup("started", "generating", undefined, CHIP);
       expect(await call({ propuestaAnterior: "99999999" })).toMatchObject({ directa: true });
