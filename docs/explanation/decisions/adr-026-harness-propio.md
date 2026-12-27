@@ -194,3 +194,37 @@ Las tools de borrador visual y de texto suman `referenciaEstilo` (ADR-005): el i
 | Copiar el estilo en un borrador que ya existe: no crea otro   | 13 de 13 (4 de 6 antes de decirlo en el prompt) |
 
 La suite cultural (`borrador-estilo-*`, 6 casos por 3 corridas, con la memoria de la cuenta de dev) queda en `docs/reference/suite-cultural/2026-12-24-reporte-estilo-del-borrador.md`: 18 de 18. Los `imagen-*` corrieron en el mismo reporte como regresión y partieron de la imagen correcta 18 de 18 veces; los dos fallos que marca son preguntas razonables del modelo (de cuál de sus cafeterías hablar, y cuál de dos imágenes generar primero). Los respaldos de la cadena se midieron aparte, con 2 corridas por caso: Gemini 3.8 Flash, 12 de 12; Sonnet 5.5, 12 de 12.
+
+## Addendum (2026-12-26): el chip como permiso
+
+La generación directa (addendum del 2026-12-03) depende de que el modelo entienda que le están ordenando una imagen, y no deja escoger generador. «Crear una imagen», en el menú ＋, quita las dos cosas: el creator lo prende, ve el chip con su generador, escribe, y al enviar se genera.
+
+- **El permiso es el clic, no unas palabras.** Con `createImage` en el body, `crear_imagen` ya no exige `generarAhora` ni la cita. Lo demás sigue igual: una directa por mensaje (la segunda queda como propuesta), la cuota y el tope de 3 en vuelo. Una página o un archivo no pueden prender el chip, así que la defensa contra una orden ajena no se pierde.
+- **Primero puede leer, después está obligado** (`images/force-image.ts`). En los dos primeros pasos el modelo tiene que llamar una tool, pero solo ve `crear_imagen` y las que leen: un archivo de la carpeta, un adjunto, un enlace y la memoria. Después solo queda `crear_imagen`. Las de borrador no están (con `required`, el modelo cumplía con una), ni la búsqueda web, que se cobra aparte y tiene su propio chip.
+- **En cuanto la pide, se suelta.** Si no, volvería a llamarla hasta gastar los 7 pasos. Con un input inválido se insiste, hasta 4 pasos. El AI SDK conserva las instrucciones del paso anterior, así que soltarla también las cambia: la nota nueva dice que la imagen ya está pedida y que no haga un borrador que nadie pidió (salió 1 de 3 veces sin decirlo). Si la imagen de partida no se encontró, la tool no dejó nada: también se suelta, pero sin esa nota, para que el modelo la corrija o lo explique en vez de hacer otra desde cero.
+- **Con el chip siempre sale una imagen nueva.** Si el modelo nombra una propuesta que ya tiene imagen o que se está dibujando, se genera otra, con su descripción completa y la misma imagen de partida: contestar «ya estaba lista» dejaría sin nada a quien pidió otra, quizá con otro generador. Una propuesta sin generar sí se genera en su bloque.
+- **El part guarda el generador del chip**, también si no se pudo generar por cuota o por el tope. Con él arranca el selector del bloque, y con él se genera si el creator dice «¿me la das?» después. Uno que ya no está en la lista del servidor es el predeterminado, no un 400: aquí no hay quien elija otro.
+- **El chip vale para un mensaje.** Reintentar, editar y «Continúa» no lo usan, igual que «Buscar en la web». Son excluyentes: cada uno obliga una tool distinta.
+- **La tool forzada ya no viaja en el `toolChoice` del AI SDK**, sino en `providerOptions`, y la pone la cadena en cada eslabón (`forceTool`, `ai/fallback.ts`). El SDK revisa la respuesta contra su `toolChoice` y falla el turno si no trae la llamada; no sabe que a Haiku 5.5@high se la bajamos a `auto`, donde contestar con texto es válido. Lo encontró la suite, y le pasaba igual a «Buscar en la web» (ADR-028).
+
+**Arte previo leído (2026-12-26):**
+
+- **OpenAI `image_generation`** ([guía](https://developers.openai.com/api/docs/guides/tools-image-generation)): «To force the image generation tool call, you can set the parameter `tool_choice`». Se toma que el modo imagen obligue la tool. No se toma forzarla desde el primer paso: aquí el dato puede estar en un archivo.
+- **AI SDK, control del loop** ([Loop control](https://ai-sdk.dev/docs/agents/loop-control)): `prepareStep` con fases, cada una con sus `activeTools` y su `toolChoice`. Es la forma que se usa.
+- **OpenAI Agents SDK** ([PR #263](https://github.com/openai/openai-agents-python/pull/263)): regresa `tool_choice` a `auto` después de ejecutar una tool, porque forzarla «could cause models to get stuck in an infinite tool call loop». Es por qué se suelta.
+
+**Medido (2026-12-26)**, con el generador de mentira y sin generar imágenes. Una corrida está bien si pide una sola imagen, sin preguntar antes ni hacer un borrador.
+
+| Qué                                                               | Bien     |
+| ----------------------------------------------------------------- | -------- |
+| Luna, suite `chip-*` (7 casos por 3)                              | 21 de 21 |
+| Gemini Helium, el segundo de la cadena                            | 21 de 21 |
+| Haiku 5.5@high, el tercero                                        | 20 de 21 |
+| Luna en la app real, cuenta de dev: 5 frases sueltas por 3        | 14 de 15 |
+| Lo mismo, con el precio que solo está en un archivo de la carpeta | 12 de 12 |
+
+- **La que falta en la app real** pidió la imagen y además hizo un borrador. De ahí salió la nota de después de pedirla; con ella, la frase que suena a publicación salió bien 8 de 8 en la suite. En la app no se volvió a medir.
+- **El archivo de la carpeta fue lo difícil.** Con la regla dicha de paso, Luna abría el menú 5 de 12 veces; con más detalle, 9 de 12; las demás buscaba en la memoria o dejaba el espacio del precio en blanco (nunca lo inventó). Con una nota aparte, al final y solo si la carpeta tiene archivos (`FOLDER_FILES_NOTE`), 12 de 12. Ofrecer la memoria hasta el segundo paso no ayudó (8 de 12) y se quitó.
+- **Se comparó con forzar la imagen desde el primer paso.** En los 6 casos sin archivo empatan, 18 de 18 cada una. Con archivo esa variante no se midió: no puede abrirlo.
+- **Lo que falla en Haiku** es que a veces contesta con texto, porque recibe la tool en `auto`. El turno sale, sin imagen.
+- El reporte de Luna queda en `docs/reference/suite-cultural/2026-12-26-reporte-crear-imagen.md`. Los casos `imagen-*`, sin chip, corrieron como regresión: 19 de 19.

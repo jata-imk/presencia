@@ -1,15 +1,36 @@
-import { Check, Globe, Mic, Paperclip, Palette, Plus, Send, Square, X } from "lucide-react";
-import { useEffect, useRef, type ChangeEvent, type ClipboardEvent, type Ref } from "react";
+import {
+  Check,
+  Globe,
+  ImagePlus,
+  Mic,
+  Paperclip,
+  Palette,
+  Plus,
+  Send,
+  Square,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   ATTACHMENTS_PER_MESSAGE,
   ATTACHMENT_IMAGE_MIME_TYPES,
   ATTACHMENT_TEXT_EXTENSIONS,
   MAX_MESSAGE_CHARS,
+  quotaPercentLabel,
 } from "@presencia/shared";
 import { pastedName, type PendingAttachment } from "../../lib/attachments/attachments.js";
 import { attachmentsState } from "../../lib/attachments/use-attachments.js";
 import { IS_MAC } from "../../lib/is-mac.js";
 import { measureMessage } from "../../lib/use-message-input.js";
+import { GeneratorPicker, type GeneratorControl } from "../images/GeneratorPicker.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { AttachmentChip } from "./AttachmentChip.js";
@@ -32,6 +53,25 @@ export interface ComposerAttachments {
   onAdd: (files: File[]) => void;
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
+}
+
+/**
+ * Lo que se prende en el menú ＋ para el próximo mensaje, uno a la vez. Se ve
+ * como chip junto al ＋, y quien lo usa lo apaga al enviar
+ * (lib/use-message-extras.ts). El que no llega, no aparece.
+ */
+export interface ComposerExtras {
+  /** F10.10: obliga a buscar. */
+  webSearch?: { on: boolean; onChange: (on: boolean) => void };
+  /** 2026-12-26: el mensaje genera una imagen, sin otro clic. */
+  createImage?: {
+    on: boolean;
+    onChange: (on: boolean) => void;
+    /** Lo que cuesta una imagen; null si todavía no se sabe. */
+    percent: number | null;
+    /** Sin él, o con un solo generador, no hay selector: va el predeterminado. */
+    generator?: GeneratorControl;
+  };
 }
 
 /** Desde aquí se ve el contador de caracteres (F10.8.2). */
@@ -61,7 +101,8 @@ export function Composer({
   inputRef,
   attachments,
   webSearch,
-}: {
+  createImage,
+}: ComposerExtras & {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
@@ -77,12 +118,6 @@ export function Composer({
   inputRef?: Ref<MessageInputHandle>;
   /** Sin esto, Adjuntar se queda deshabilitado (Storybook, pantallas sin chat). */
   attachments?: ComposerAttachments;
-  /**
-   * F10.10: "Buscar en la web" del menú ＋. Prendido, el próximo mensaje obliga
-   * a buscar (se ve como chip junto al ＋); quien lo usa lo apaga al enviar.
-   * Sin esto, el ítem no aparece.
-   */
-  webSearch?: { on: boolean; onChange: (on: boolean) => void };
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -94,8 +129,11 @@ export function Composer({
   const blocked = withErrors || tooHeavy;
   const full = items.length >= ATTACHMENTS_PER_MESSAGE;
   // Se puede mandar solo con adjuntos, pero no mientras suben o con uno en
-  // error: el envío saldría sin él y el creator creería que lo mandó.
-  const canSend = (hasText || parts.length > 0) && !tooLong && !uploading && !blocked;
+  // error: el envío saldría sin él y el creator creería que lo mandó. Con «Crear
+  // una imagen» hace falta decir cuál: una foto sola no es un pedido, y esto cobra.
+  const needsText = createImage?.on === true;
+  const canSend =
+    (hasText || (parts.length > 0 && !needsText)) && !tooLong && !uploading && !blocked;
   const hint = withErrors
     ? "Quita los archivos con error para enviar"
     : tooHeavy
@@ -103,7 +141,9 @@ export function Composer({
       : uploading
         ? "Esperando a que terminen de subir…"
         : !hasText && parts.length > 0
-          ? "Puedes enviar solo los archivos"
+          ? needsText
+            ? "Escribe qué imagen quieres"
+            : "Puedes enviar solo los archivos"
           : null;
 
   function addFiles(files: File[]) {
@@ -204,11 +244,13 @@ export function Composer({
               if (canSend && !busy) onSubmit();
             }}
             placeholder={
-              webSearch?.on
-                ? "Escribe qué quieres que busque…"
-                : items.length > 0 && !hasText
-                  ? "Agrega un mensaje (opcional)…"
-                  : placeholder
+              createImage?.on
+                ? "Describe la imagen que quieres…"
+                : webSearch?.on
+                  ? "Escribe qué quieres que busque…"
+                  : items.length > 0 && !hasText
+                    ? "Agrega un mensaje (opcional)…"
+                    : placeholder
             }
             className={
               large ? "min-h-7 text-[15px] leading-[1.5]" : "min-h-6 text-[14px] leading-[1.5]"
@@ -216,7 +258,9 @@ export function Composer({
           />
         </div>
         <div className="flex items-center gap-0.5 border-t border-line-subtle px-2.5 py-1.5">
-          <div className="flex items-center gap-0.5">
+          {/* `flex-wrap`: en un teléfono angosto el selector baja de línea antes
+              que empujar el botón de enviar fuera de la caja. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-0.5">
             {/* El ＋ abre un menú y no el selector directo: hoy trae los
                 archivos y lo que viene "Pronto", y es donde F10.10 pone
                 "Buscar en la web" (QA de Jose, 2026-10-20). */}
@@ -251,23 +295,17 @@ export function Composer({
                     {UPLOAD_SHORTCUT}
                   </kbd>
                 </Menu.Item>
+                {createImage && (
+                  <ExtraItem icon={ImagePlus} label="Crear una imagen" extra={createImage}>
+                    {createImage.percent === null
+                      ? "Se genera al enviar"
+                      : `Se genera al enviar · ${quotaPercentLabel(createImage.percent)}`}
+                  </ExtraItem>
+                )}
                 {webSearch && (
-                  // Cierra el menú al elegirlo: lo que queda a la vista es el chip.
-                  <Menu.Item
-                    className={`${MENU_ITEM_CLASS} items-start`}
-                    onClick={() => webSearch.onChange(!webSearch.on)}
-                  >
-                    <Globe size={14} className="mt-0.5" aria-hidden />
-                    <span className="flex flex-1 flex-col">
-                      Buscar en la web
-                      <span className="text-[11.5px] text-fg-muted">
-                        {webSearch.on
-                          ? "Activado para este mensaje: tócalo para quitarlo"
-                          : "Para algo reciente: precios, horarios, noticias"}
-                      </span>
-                    </span>
-                    {webSearch.on && <Check size={14} className="mt-0.5 text-accent" aria-hidden />}
-                  </Menu.Item>
+                  <ExtraItem icon={Globe} label="Buscar en la web" extra={webSearch}>
+                    Para algo reciente: precios, horarios, noticias
+                  </ExtraItem>
                 )}
                 <div className="mx-1 my-1 border-t border-line-subtle" role="separator" />
                 <Menu.Item className={MENU_ITEM_CLASS} disabled>
@@ -279,33 +317,36 @@ export function Composer({
                 </Menu.Item>
               </Menu.Content>
             </Menu>
-            {webSearch?.on && (
-              <span className="ml-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-ai-border bg-ai-bg pr-1 pl-2.5 font-display text-[12.5px] font-semibold whitespace-nowrap text-ai">
-                <Globe size={13} strokeWidth={2} aria-hidden />
-                Buscar en la web
-                <button
-                  type="button"
-                  aria-label="Quitar Buscar en la web"
-                  onClick={() => webSearch.onChange(false)}
-                  className="flex size-5 items-center justify-center rounded-full transition-colors hover:text-fg"
-                >
-                  <X size={12} strokeWidth={2} />
-                </button>
-              </span>
+            {webSearch?.on && <ExtraChip icon={Globe} label="Buscar en la web" extra={webSearch} />}
+            {createImage?.on && (
+              <>
+                <ExtraChip
+                  icon={ImagePlus}
+                  label="Crear una imagen"
+                  short="Imagen"
+                  extra={createImage}
+                />
+                <span className="ml-1 inline-flex">
+                  <GeneratorPicker control={createImage.generator} />
+                </span>
+              </>
             )}
             {/* Dictar se queda a la vista, junto al ＋ (como el micrófono de
                 Claude y ChatGPT): no es "algo que se agrega", es otra forma de
-                escribir (Jose, 2026-10-20). */}
-            <Tooltip label="Transcribir audio — próximamente">
-              <button
-                type="button"
-                disabled
-                aria-label="Transcribir audio"
-                className="flex size-7 items-center justify-center rounded-md text-fg-muted opacity-50"
-              >
-                <Mic size={14} strokeWidth={1.5} />
-              </button>
-            </Tooltip>
+                escribir (Jose, 2026-10-20). En móvil le cede el lugar al
+                selector de generador: todavía no hace nada. */}
+            <span className={createImage?.on ? "hidden sm:inline-flex" : "inline-flex"}>
+              <Tooltip label="Transcribir audio — próximamente">
+                <button
+                  type="button"
+                  disabled
+                  aria-label="Transcribir audio"
+                  className="flex size-7 items-center justify-center rounded-md text-fg-muted opacity-50"
+                >
+                  <Mic size={14} strokeWidth={1.5} />
+                </button>
+              </Tooltip>
+            </span>
             {attachments && (
               <input
                 ref={fileInputRef}
@@ -320,10 +361,12 @@ export function Composer({
             )}
           </div>
           {items.length > 0 && (
+            // Con el chip y el selector no cabe en móvil: ahí solo sale al llegar
+            // al límite, y los archivos se ven arriba.
             <span
               className={`ml-1.5 font-display text-[11.5px] font-semibold whitespace-nowrap ${
                 full ? "text-warning-fg" : "text-fg-muted"
-              }`}
+              } ${createImage?.on && !full ? "hidden sm:inline" : ""}`}
             >
               {items.length}/{ATTACHMENTS_PER_MESSAGE}
               <span className="hidden sm:inline">{full ? " · límite por mensaje" : ""}</span>
@@ -354,7 +397,7 @@ export function Composer({
               type="button"
               aria-label="Detener generación"
               onClick={onStop}
-              className="flex size-[30px] items-center justify-center rounded-md bg-error"
+              className="flex size-[30px] shrink-0 items-center justify-center rounded-md bg-error"
             >
               <Square size={11} strokeWidth={2} className="fill-white text-white" />
             </button>
@@ -364,7 +407,7 @@ export function Composer({
               aria-label="Enviar mensaje"
               disabled={!canSend}
               onClick={onSubmit}
-              className={`flex size-[30px] items-center justify-center rounded-md transition-all ${
+              className={`flex size-[30px] shrink-0 items-center justify-center rounded-md transition-all ${
                 canSend ? "scale-100 bg-primary opacity-100" : "scale-95 bg-secondary opacity-50"
               }`}
             >
@@ -385,6 +428,81 @@ export function Composer({
         )}
       </div>
     </div>
+  );
+}
+
+type Extra = { on: boolean; onChange: (on: boolean) => void };
+
+/** Su ítem del menú ＋. Al elegirlo se cierra el menú: lo que queda a la vista es el chip. */
+function ExtraItem({
+  icon: Icon,
+  label,
+  extra,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  extra: Extra;
+  /** Para qué sirve, mientras está apagado. */
+  children: ReactNode;
+}) {
+  return (
+    <Menu.Item
+      className={`${MENU_ITEM_CLASS} items-start`}
+      onClick={() => extra.onChange(!extra.on)}
+    >
+      <Icon size={14} className="mt-0.5" aria-hidden />
+      <span className="flex flex-1 flex-col">
+        {label}
+        <span className="text-[11.5px] text-fg-muted">
+          {extra.on ? "Activado para este mensaje: tócalo para quitarlo" : children}
+        </span>
+      </span>
+      {extra.on && <Check size={14} className="mt-0.5 text-accent" aria-hidden />}
+    </Menu.Item>
+  );
+}
+
+/**
+ * Prendido para este mensaje. `short`: el nombre en móvil, sin ícono, para el que
+ * comparte la línea con su selector (caben los dos desde 360 px).
+ */
+function ExtraChip({
+  icon: Icon,
+  label,
+  short,
+  extra,
+}: {
+  icon: LucideIcon;
+  label: string;
+  short?: string;
+  extra: Extra;
+}) {
+  return (
+    <span className="ml-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-ai-border bg-ai-bg pr-1 pl-2.5 font-display text-[12.5px] font-semibold whitespace-nowrap text-fg">
+      <Icon
+        size={13}
+        strokeWidth={2}
+        className={`text-ai ${short ? "hidden sm:block" : ""}`}
+        aria-hidden
+      />
+      {short ? (
+        <>
+          <span className="sm:hidden">{short}</span>
+          <span className="hidden sm:inline">{label}</span>
+        </>
+      ) : (
+        label
+      )}
+      <button
+        type="button"
+        aria-label={`Quitar ${label}`}
+        onClick={() => extra.onChange(false)}
+        className="flex size-5 items-center justify-center rounded-full text-fg-muted transition-colors hover:text-fg"
+      >
+        <X size={12} strokeWidth={2} />
+      </button>
+    </span>
   );
 }
 

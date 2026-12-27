@@ -138,6 +138,7 @@ export class ChatController {
     const sink = new WebTurnSink(res);
     const options = {
       webSearch: trigger.data.webSearch,
+      createImage: trigger.data.createImage,
       timezone: user.timezone,
       channel: "web" as const,
     };

@@ -145,7 +145,9 @@ A medida que escribe, varias cosas pasan:
      (selector tipo Claude: Conciso, Explicativo, Creativo,
      etc.). Desde F10.10 también "Buscar en la web", que pone
      un chip quitable en la caja y obliga a buscar en ese
-     mensaje (ver "Leer enlaces y buscar en la web").
+     mensaje (ver "Leer enlaces y buscar en la web"). Y desde el
+     2026-12-26, "Crear una imagen", que genera una al enviar
+     (ver "La imagen que propone el asistente").
    - 🎤 Transcribir audio (si prefiere dictar en lugar de
      tipear), a la vista junto al ＋: no es algo que se agrega,
      es otra forma de escribir.
@@ -1744,6 +1746,31 @@ texto con un botón "Generar · X% de tu cuota", y la foto llega
 al tema cuando termina (solo lo pedido desde Telegram: lo
 generado con clic en la web se queda en la web). Estados,
 tope y por qué, en `presencia-biblioteca.md` §4.
+
+**«Crear una imagen», en el menú ＋ (2026-12-26).** Para quien
+ya sabe que quiere una imagen, sin depender de cómo lo diga. Al
+prenderlo sale un chip quitable con el generador al lado (el
+mismo selector de las demás imágenes, con "Usar siempre X"); el
+menú dice antes lo que cuesta: "Se genera al enviar · X% de tu
+cuota". Lo que se escriba se genera al enviar, sin segundo clic,
+aunque sea un tema suelto, una pregunta o algo que suene a
+publicación.
+
+- **Pide texto.** Una foto adjunta sola no dice qué se quiere:
+  no se envía, y dice "Escribe qué imagen quieres".
+- **Es para un mensaje.** Se quita al enviar, y reintentar,
+  editar o "Continúa" no lo usan. Prenderlo apaga "Buscar en la
+  web", y al revés.
+- **Si la imagen necesita un dato** que está en un archivo de la
+  carpeta, un adjunto, un enlace o la memoria, el asistente lo
+  lee antes: "un anuncio de la marquesita con su precio" sale
+  con el precio del menú.
+- **Una por mensaje**, con la misma cuota y el tope de 3. Lo que
+  no se pudo generar queda como propuesta, con el generador que
+  se eligió.
+- **En móvil** todo cabe en una línea: el chip dice "Imagen" y el
+  micrófono, que todavía no hace nada, se esconde.
+- En Telegram no existe: ahí se pide con palabras.
 
 La imagen puede **partir de otra** (pulido post-F12.7): una
 foto que el creator adjuntó en el chat, o una que ya se

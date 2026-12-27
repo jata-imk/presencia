@@ -29,6 +29,7 @@ import {
   type ChatUIMessage,
 } from "../lib/chat-types.js";
 import { turnNotices, type TurnNotice, type TurnStatus } from "../lib/turn-status.js";
+import { useMessageExtras, type MessageExtras } from "../lib/use-message-extras.js";
 import { useQuota } from "../lib/use-quota.js";
 import { uuid } from "../lib/uuid.js";
 import { useCardsStore } from "../stores/cards-store.js";
@@ -82,8 +83,8 @@ function ChatView({
   initialMessages: ChatUIMessage[];
 }) {
   const [input, setInput] = useState("");
-  // F10.10: "Buscar en la web" del menú ＋, solo para el próximo mensaje.
-  const [webSearch, setWebSearch] = useState(false);
+  // «Buscar en la web» o «Crear una imagen» del menú ＋, solo para el próximo mensaje.
+  const { composer: composerExtras, extras, clear: clearExtras } = useMessageExtras(chatId);
   // F10.8.2: los turnos que se quedaron sin respuesta completa. `localStatus`
   // es lo que pasó en esta sesión (la respuesta en pantalla de un turno en
   // vivo no trae metadata); al recargar manda lo que guardó el servidor.
@@ -202,8 +203,8 @@ function ChatView({
   const initial = location.state as {
     initialPrompt?: string;
     initialFiles?: FileUIPart[];
-    /** F10.10: el chip "Buscar en la web" de la pantalla de chat nuevo. */
-    initialWebSearch?: boolean;
+    /** El chip del menú ＋ en la pantalla de chat nuevo. */
+    initialExtras?: MessageExtras;
     borrador?: string;
   } | null;
   const initialPrompt = initial?.initialPrompt ?? "";
@@ -225,7 +226,7 @@ function ChatView({
     enviar(
       sendMessage(
         messageOf(initialPrompt, initialFiles),
-        initial?.initialWebSearch ? { body: { webSearch: true } } : undefined,
+        initial?.initialExtras ? { body: initial.initialExtras } : undefined,
       ),
     );
   }, []);
@@ -577,8 +578,8 @@ function ChatView({
       // F10.9: editar cambia el texto, no los adjuntos: viajan los mismos.
       const original = messages.find((m) => m.id === userId);
       const files = original ? messageFiles(original) : [];
-      // F10.10: el chip de "Buscar en la web" es del borrador del composer,
-      // no de una edición: editar no lo usa ni lo apaga.
+      // El chip del menú ＋ es del borrador del composer, no de una edición:
+      // editar no lo usa ni lo apaga.
       enviar(sendMessage({ ...messageOf(text, files), messageId: userId }));
     }).finally(() => {
       replacing.current = false;
@@ -659,13 +660,13 @@ function ChatView({
     if (busy) return;
     // El chip es para lo que el creator escriba, no para el "Continúa"
     // automático: se queda puesto para su siguiente mensaje.
-    send("Continúa", [], { keepWebSearch: true });
+    send("Continúa", [], { keepExtras: true });
   }
 
   function send(
     text: string,
     files: FileUIPart[] = [],
-    { keepWebSearch = false }: { keepWebSearch?: boolean } = {},
+    { keepExtras = false }: { keepExtras?: boolean } = {},
   ) {
     // Un mensaje nuevo no es el regenerar o editar de antes: su rechazo no
     // repone nada.
@@ -676,12 +677,10 @@ function ChatView({
     setEditingId(null);
     // Lo que tú mandas siempre se ve, aunque estuvieras leyendo arriba.
     scrollToEnd(false);
-    // F10.10: el chip vale para este mensaje y se va al enviar.
-    const forceSearch = webSearch && !keepWebSearch;
-    enviar(
-      sendMessage(messageOf(text, files), forceSearch ? { body: { webSearch: true } } : undefined),
-    );
-    if (forceSearch) setWebSearch(false);
+    // El chip vale para este mensaje y se va al enviar.
+    const body = keepExtras ? undefined : extras;
+    enviar(sendMessage(messageOf(text, files), body ? { body } : undefined));
+    if (body) clearExtras();
   }
 
   const lastMessage = messages.at(-1);
@@ -816,7 +815,7 @@ function ChatView({
                 onRemove: attachments.remove,
                 onRetry: attachments.retry,
               }}
-              webSearch={{ on: webSearch, onChange: setWebSearch }}
+              {...composerExtras}
             />
           </div>
         </div>

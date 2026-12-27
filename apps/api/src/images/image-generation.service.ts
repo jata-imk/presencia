@@ -685,7 +685,8 @@ export class ImageGenerationService {
    * `keepRequested` (una propuesta anterior: el creator pudo editarla en la
    * web antes del clic, o elegir otro generador), o con `body` si no (la
    * directa de un mensaje que se rehace: reenviar el texto que el filtro ya
-   * rechazó no sirve).
+   * rechazó no sirve). El `generator` de `body` manda en los dos casos: es el
+   * del chip «Crear una imagen».
    *
    * `reference`: la imagen de la que parte una directa nueva. Una propuesta
    * anterior (`keepRequested`) usa la suya, que ya está guardada.
@@ -704,6 +705,10 @@ export class ImageGenerationService {
       // pudo nombrar otra, o ninguna, y el bloque no puede decir que salió de ahí.
       if (found && reuse.includes(found.generation.status)) return { kind: "reused", ...found };
       const current = found?.generation;
+      // Uno que ya no está en la lista (o no se sabe cuál fue) es el
+      // predeterminado, no un 400: aquí no hay quien elija otro, y el mensaje
+      // del creator se quedaría sin su imagen.
+      const asked = this.findGenerator(body.generator ?? null)?.id;
       const generation = await this.requestFromChat(
         userId,
         chatId,
@@ -712,11 +717,9 @@ export class ImageGenerationService {
               requestId: body.requestId,
               description: current.description,
               aspectRatio: current.aspectRatio,
-              // Si ya no está en la lista (o no se sabe cuál fue), el
-              // predeterminado: si no, la propuesta no se podría volver a pedir.
-              generator: this.findGenerator(current.generator)?.id,
+              generator: asked ?? this.findGenerator(current.generator)?.id,
             }
-          : body,
+          : { ...body, generator: asked },
         keepRequested ? undefined : reference,
       );
       return { kind: "started", generation };

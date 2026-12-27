@@ -106,6 +106,8 @@ export interface CulturalPrompt {
   expectsCardReference?: string | null;
   /** F12 PR11b: lo que contesta el generador falso de la directa (sin campo: arranca). */
   directFake?: "quota" | "full";
+  /** 2026-12-26: el mensaje va con «Crear una imagen» prendido (images/force-image.ts). */
+  chip?: true;
   /**
    * F12.7: la carpeta del chat del caso. El sistema lleva su capa
    * (`folderLayer`), como en producción (folder-prompts.ts).

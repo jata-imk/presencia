@@ -3,6 +3,7 @@ import {
   CREATE_IMAGE_TOOL_NAME,
   IMAGE_PROPOSALS_PER_TURN,
   type CreateImageOutput,
+  type CreateImageRequest,
   type LibraryGenerationStatus,
 } from "@presencia/shared";
 import { directRequestId } from "./direct-quote.js";
@@ -102,6 +103,9 @@ describe("buildCreateImageTool con generación directa", () => {
     status: LibraryGenerationStatus = "generating",
     /** Lo que ya salió de este mensaje (una respuesta rehecha). */
     started?: string[],
+    /** «Crear una imagen» del menú ＋, y lo que cambia de la propuesta anterior. */
+    chip: CreateImageRequest | null = null,
+    earlier: Partial<EarlierProposal> = {},
   ) {
     const calls: Parameters<DirectImageRequester["request"]>[0][] = [];
     const direct: DirectImageRequester = {
@@ -118,8 +122,9 @@ describe("buildCreateImageTool con generación directa", () => {
     const crear = buildCreateImageTool({
       chatId: CHAT,
       userMessage: MSG,
-      earlier: [ANTERIOR],
+      earlier: [{ ...ANTERIOR, ...earlier }],
       direct,
+      chip,
     })[CREATE_IMAGE_TOOL_NAME]!;
     const call = (input: Record<string, unknown>) =>
       crear.execute!(
@@ -452,6 +457,128 @@ describe("buildCreateImageTool con generación directa", () => {
         await conAnterior({ ...ANTERIOR, description: larga }).call(larga.slice(0, 60), "4:5"),
       ).toMatchObject({ directa: true });
     });
+  });
+
+  // 2026-12-26: el permiso es haber prendido el chip, no unas palabras.
+  describe("con el chip «Crear una imagen»", () => {
+    const CHIP = { generator: "google:gemini-nano-banana-3" };
+
+    it("genera sin generarAhora ni cita, con el generador del chip, y el part lo guarda", async () => {
+      const { calls, call } = setup("started", "generating", undefined, CHIP);
+      const out = await call({});
+      expect(calls).toEqual([
+        expect.objectContaining({ requestId: directRequestId(CHAT, MSG.id), ...CHIP }),
+      ]);
+      expect(out).toMatchObject({ directa: true, ...CHIP });
+    });
+
+    it("sin generador en el chip no manda ninguno: va el predeterminado", async () => {
+      const { calls, call } = setup("started", "generating", undefined, {});
+      const out = await call({});
+      expect(out).toMatchObject({ directa: true });
+      expect(calls[0]).not.toHaveProperty("generator");
+      expect(out).not.toHaveProperty("generator");
+    });
+
+    it("la segunda del mensaje queda como propuesta, también si van en el mismo paso", async () => {
+      const { calls, call } = setup("started", "generating", undefined, CHIP);
+      const [a, b] = await Promise.all([call({}), call({ descripcion: "La selva" })]);
+      expect(calls).toHaveLength(1);
+      expect(a).toMatchObject({ directa: true });
+      expect(b).toMatchObject({ sinGenerar: "una-por-mensaje", ...CHIP });
+    });
+
+    it.each([
+      ["quota", "cuota"],
+      ["full", "tope"],
+    ] as const)(
+      "si el motor contesta %s, la propuesta recuerda el generador",
+      async (kind, por) => {
+        const { call } = setup(kind, "generating", undefined, CHIP);
+        expect(await call({})).toMatchObject({ sinGenerar: por, ...CHIP });
+      },
+    );
+
+    it("una propuesta sin generar se genera en su bloque, con el generador del chip", async () => {
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        generator: "openai:gpt-image-2.6-sunburst",
+      });
+      const out = await call({ ...ESA, propuestaAnterior: "abcdef12" });
+      expect(out).toMatchObject({ generaPropuesta: ANTERIOR.proposalId, estado: "generando" });
+      expect(calls).toEqual([
+        expect.objectContaining({ requestId: ANTERIOR.proposalId, keepRequested: true, ...CHIP }),
+      ]);
+    });
+
+    it("una que ya tiene imagen es otra: no contesta que ya estaba lista", async () => {
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        image: { assetId: "a", aspectRatio: "4:5", versions: ["a"] },
+      });
+      const out = await call({ ...ESA, propuestaAnterior: "abcdef12" });
+      expect(out).toMatchObject({ directa: true, proposalId: directRequestId(CHAT, MSG.id) });
+      expect(calls).toEqual([expect.objectContaining({ keepRequested: false })]);
+    });
+
+    it("una que se está dibujando también es otra (review de #284)", async () => {
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        imageUnavailable: "generando",
+        generator: "openai:gpt-image-2.6-sunburst",
+      });
+      const out = await call({ ...ESA, propuestaAnterior: "abcdef12" });
+      expect(out).toMatchObject({ directa: true, proposalId: directRequestId(CHAT, MSG.id) });
+      expect(calls).toEqual([expect.objectContaining({ keepRequested: false, ...CHIP })]);
+    });
+
+    it("al repetirla va la descripción completa, no el pedazo que ve el modelo (review de #284)", async () => {
+      const description = `${"Una marquesita recién hecha en el parque ".repeat(8)}con luces rojas`;
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        image: { assetId: "a", aspectRatio: "4:5", versions: ["a"] },
+        generated: { description, aspectRatio: "4:5" },
+      });
+      const out = await call({
+        descripcion: description.slice(0, 300),
+        proporcion: "4:5",
+        propuestaAnterior: "abcdef12",
+      });
+      expect(calls).toEqual([expect.objectContaining({ description })]);
+      expect(out).toMatchObject({ directa: true, description });
+    });
+
+    it("al repetirla parte de la misma foto, aunque el modelo no la nombre (review de #284)", async () => {
+      const reference = { use: "edit" as const, attachmentId: "foto" };
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        image: { assetId: "a", aspectRatio: "4:5", versions: ["a"] },
+        reference,
+      });
+      const out = await call({ ...ESA, propuestaAnterior: "abcdef12" });
+      expect(calls).toEqual([expect.objectContaining({ reference, keepRequested: false })]);
+      expect(out).toMatchObject({ directa: true, reference });
+      // Con otra descripción es otra imagen, y la foto la tiene que nombrar.
+      const otra = setup("started", "generating", undefined, CHIP, {
+        image: { assetId: "a", aspectRatio: "4:5", versions: ["a"] },
+        reference,
+      });
+      await otra.call({ ...ESA, descripcion: "Un cenote", propuestaAnterior: "abcdef12" });
+      expect(otra.calls).toEqual([expect.objectContaining({ reference: null })]);
+    });
+
+    it("un id que no es de ninguna propuesta no la detiene", async () => {
+      const { call } = setup("started", "generating", undefined, CHIP);
+      expect(await call({ propuestaAnterior: "99999999" })).toMatchObject({ directa: true });
+    });
+  });
+
+  it("sin chip, la propuesta anterior lleva el generador con que nació", async () => {
+    const { calls, call } = setup("started", "generating", undefined, null, {
+      generator: "google:gemini-nano-banana-3",
+    });
+    await call({
+      ...ESA,
+      propuestaAnterior: "abcdef12",
+      generarAhora: true,
+      pedido: "genérame una imagen",
+    });
+    expect(calls[0]).toMatchObject({ generator: "google:gemini-nano-banana-3" });
   });
 
   it("una palabra suelta como cita no genera", async () => {

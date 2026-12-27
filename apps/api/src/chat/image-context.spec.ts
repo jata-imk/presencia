@@ -362,6 +362,16 @@ describe("generación directa en la dieta", () => {
     ]);
   });
 
+  it("la del chip «Crear una imagen» trae su generador, y el modelo no lo lee", () => {
+    const part = propuesta(PROPUESTA) as { output: CreateImageModelOutput };
+    const output = { ...part.output, generator: "google:gemini-nano-banana-3" };
+    const mensajes = [asistente("a", { ...part, output } as UIMessage["parts"][number])];
+    expect(earlierProposalsIn(mensajes)).toEqual([
+      expect.objectContaining({ generator: "google:gemini-nano-banana-3" }),
+    ]);
+    expect(imageProposalForModel(output)).not.toContain("nano-banana");
+  });
+
   it("en turnos siguientes, la directa lleva su estado como cualquier propuesta", () => {
     const out = withLiveImages(
       [asistente("a", directa(PROPUESTA))],

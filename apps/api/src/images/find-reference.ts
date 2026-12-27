@@ -28,6 +28,8 @@ export interface EarlierProposal {
   generated?: { description: string; aspectRatio: ImageAspectRatio };
   /** La imagen de la que parte, si alguna. */
   reference?: ImageReference;
+  /** El último generador con que se pidió, o el del chip con que nació. */
+  generator?: string;
   /**
    * Su imagen de hoy (la versión elegida), si tiene: de ella puede partir otra.
    * `versions`: los ids de todas sus versiones vivas, la elegida incluida.

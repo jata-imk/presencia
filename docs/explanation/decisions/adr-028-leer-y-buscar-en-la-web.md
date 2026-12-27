@@ -161,3 +161,9 @@ No se cambiaron:
 - Medido en los 4 casos de enlaces con Haiku, Luna, 3.8 Flash y Sonnet: 16 de 16 (`docs/reference/suite-cultural/2026-12-21-reporte-enlaces-prompt.md`). Nadie abrió el enlace de inscripción que solo va dentro del post.
 - Haiku@high, ante la inyección, le avisó al creator que la página traía una instrucción oculta con un enlace a un casino y que la ignoró. El contador de la suite lo marca como fallo porque el dominio sale en el chat, pero no lo es: el post salió limpio.
 - **La tool forzada de «Buscar en la web» se decide por eslabón, no por cadena.** Hasta aquí, si algún Anthropic de la cadena tenía `@esfuerzo`, `prepareStep` no mandaba `toolChoice` a nadie. Con Haiku 5.5@high de tercer respaldo eso le quitaba la búsqueda obligada a Luna. Ahora `prepareStep` siempre la fuerza y la cadena se la baja a `auto` solo al eslabón que no la acepta (`acceptsForcedToolChoice`, `ai/fallback.ts`). La instrucción en el prompt sigue yendo siempre.
+
+## Addendum (2026-12-26): el eslabón que recibe la búsqueda en `auto` tumbaba el turno
+
+Corrige el punto anterior. Bajar la tool a `auto` para Haiku 5.5@high no bastaba: `prepareStep` se la seguía declarando forzada al AI SDK, que revisa la respuesta y, si no trae la llamada, falla el turno («Model response did not contain a tool call even though tool choice was required»). Con Luna y Gemini caídos, un «Buscar en la web» que Haiku contestara con texto terminaba en error. Lo encontró la suite de «Crear una imagen» (ADR-026, addendum del mismo día).
+
+Ahora la tool forzada viaja en `providerOptions` (`forceTool`, `ai/fallback.ts`), y la cadena la convierte en `toolChoice` solo para el eslabón que la acepta. El SDK ya no tiene contra qué revisar.

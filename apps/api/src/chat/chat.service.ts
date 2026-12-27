@@ -5,12 +5,20 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { convertToModelMessages, stepCountIs, streamText, tool, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  stepCountIs,
+  streamText,
+  tool,
+  type ToolSet,
+  type UIMessage,
+} from "ai";
 import {
   MEMORY_TOOL_NAME,
   memorySearchInputSchema,
   type CardContent,
   type ChatSummary,
+  type CreateImageRequest,
   type ImageAspectRatio,
   type MemorySearchOutput,
   type MessageStatus,
@@ -36,6 +44,7 @@ import { buildViewFolderFileTool } from "../folder-files/view-folder-file.tool.j
 import { FoldersService } from "../folders/folders.service.js";
 import { ImageGenerationService } from "../images/image-generation.service.js";
 import { referenceFinder, type ReferenceSources } from "../images/find-reference.js";
+import { forcedImageStep } from "../images/force-image.js";
 import { buildCreateImageTool } from "../images/image.tool.js";
 import { ChatEvents } from "./chat-events.js";
 import { ChatTitleService } from "./chat-title.service.js";
@@ -108,6 +117,8 @@ const TURN_WAIT_MS = 10_000;
 export interface TurnOptions {
   /** "Buscar en la web" del menú ＋. */
   webSearch?: boolean;
+  /** «Crear una imagen» del menú ＋: el mensaje genera una, con ese generador. */
+  createImage?: CreateImageRequest;
   /**
    * `users.timezone`: en la web ya viene en la sesión (sin otra consulta por
    * turno); un canal sin sesión (Telegram, F11) la lee de la base.
@@ -497,6 +508,7 @@ export class ChatService {
         options.webSearch === true,
         options.timezone ?? DEFAULT_TIMEZONE,
         channel,
+        options.createImage ?? null,
       );
     } catch (error) {
       turn.release();
@@ -607,9 +619,9 @@ export class ChatService {
     /** F11: quién recibe el turno (ver streamChat). */
     sink: TurnSink,
     /**
-     * F10.10: si el body trae `webSearch`, se respeta. La UI no lo manda al
-     * reintentar: el chip no se guarda con el mensaje, y el modelo decide de
-     * nuevo (presencia-chat.md, ADR-028 addendum PR6).
+     * F10.10: si el body trae `webSearch` o `createImage`, se respeta. La UI
+     * no los manda al reintentar: el chip no se guarda con el mensaje, y el
+     * modelo decide de nuevo (presencia-chat.md, ADR-028 addendum PR6).
      */
     options: TurnOptions = {},
   ): Promise<void> {
@@ -658,6 +670,7 @@ export class ChatService {
         options.timezone ?? DEFAULT_TIMEZONE,
         // La respuesta nueva sale por donde se pidió el reintento.
         options.channel ?? "web",
+        options.createImage ?? null,
       );
     } catch (error) {
       turn.release();
@@ -686,6 +699,8 @@ export class ChatService {
     timezone = DEFAULT_TIMEZONE,
     /** F11: con el que se guarda la respuesta (`messages.channel`). */
     channel: MessageChannel = "web",
+    /** «Crear una imagen» del menú ＋: este mensaje genera una (images/force-image.ts). */
+    createImage: CreateImageRequest | null = null,
   ): Promise<void> {
     const { abortController, release } = turn;
     // F12.5: «Recordar entre chats». En paralelo con lo que sigue; se espera
@@ -843,6 +858,7 @@ export class ChatService {
         }
         return {
           ...proposal,
+          ...(generation.generator ? { generator: generation.generator } : {}),
           generated: {
             description: generation.description,
             aspectRatio: generation.aspectRatio,
@@ -865,7 +881,7 @@ export class ChatService {
       // Solo los enviados en este chat: un id de otro chat no se encuentra.
       findAttachment: (ref) => this.attachments.findForReference(userId, chatId, ref),
     };
-    const tools = {
+    const tools: ToolSet = {
       ...buildPublicationCardTools({
         userId,
         chatId,
@@ -917,12 +933,21 @@ export class ChatService {
         chatId,
         userMessage: lastUserMessage(history),
         ...references,
+        chip: createImage,
         direct: {
-          request: ({ requestId, description, aspectRatio, reuse, keepRequested, reference }) =>
+          request: ({
+            requestId,
+            description,
+            aspectRatio,
+            reuse,
+            keepRequested,
+            reference,
+            generator,
+          }) =>
             this.images.requestDirect(
               userId,
               chatId,
-              { requestId, description, aspectRatio },
+              { requestId, description, aspectRatio, ...(generator ? { generator } : {}) },
               reuse,
               keepRequested,
               reference,
@@ -1035,11 +1060,15 @@ export class ChatService {
       // F10.10: "Buscar en la web" del menú ＋ obliga a buscar en el primer
       // paso; después el modelo sigue libre (leer, crear la card, contestar).
       // Siempre con una instrucción en el prompt (Sonnet 5.5 rechaza una tool
-      // forzada) y, si la cadena lo aguanta, también con toolChoice
-      // (web/force-search.ts).
-      prepareStep: forceWebSearch
-        ? ({ stepNumber }) => (stepNumber === 0 ? forcedSearchStep(system) : undefined)
-        : undefined,
+      // forzada) y, en el eslabón que lo acepta, también forzada
+      // (web/force-search.ts). «Crear una imagen» obliga igual, y deja leer
+      // antes lo que la imagen necesite (images/force-image.ts). La web no
+      // manda los dos; si llegaran, manda la imagen.
+      prepareStep: createImage
+        ? ({ steps }) => forcedImageStep({ system, steps, available: Object.keys(tools) })
+        : forceWebSearch
+          ? ({ stepNumber }) => (stepNumber === 0 ? forcedSearchStep(system) : undefined)
+          : undefined,
       abortSignal: abortController.signal,
       onStepStart: (event) => trace.stepStarted(event),
       onStepFinish: (step) => trace.stepFinished(step),

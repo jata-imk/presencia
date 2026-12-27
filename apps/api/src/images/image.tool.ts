@@ -5,6 +5,7 @@ import {
   IMAGE_PROPOSALS_PER_TURN,
   createImageInputSchema,
   type CreateImageOutput,
+  type CreateImageRequest,
   type ImageAspectRatio,
   type ImageNotGeneratedReason,
   type ImageReference,
@@ -44,6 +45,12 @@ import {
 //   directa sale del id del mensaje);
 // - la cuota y el tope de 3 en vuelo los revisa el motor (`direct`).
 // Lo que no pasa queda como propuesta, con `sinGenerar`, y el modelo lo dice.
+//
+// 2026-12-26 (ADR-026, addendum "el chip como permiso"): con «Crear una imagen»
+// del menú ＋ (`chip`), el permiso es ese clic y no unas palabras, así que la
+// primera imagen del mensaje se genera sin revisar la cita, con el generador del
+// chip. Lo demás sigue: una por mensaje (la segunda queda como propuesta), la
+// cuota y el tope de 3. Que el modelo la llame lo asegura force-image.ts.
 //
 // Pulido post-F12.7 (ADR-026, addendum "la imagen de la que parte"): `referencia`.
 // El creator adjunta una foto y pide «quítale el fondo», o «algo de este
@@ -94,6 +101,11 @@ export interface DirectImageRequester {
      * que ya guardó la propuesta.
      */
     reference: ImageReference | null;
+    /**
+     * El generador: el del chip, o el que ya traía la propuesta anterior. Sin él,
+     * el predeterminado del creator.
+     */
+    generator?: string;
   }): Promise<DirectImageResult>;
   /**
    * Las propuestas del chat que ya se mandaron a generar (van o salieron)
@@ -110,6 +122,8 @@ export interface CreateImageToolOptions extends ReferenceSources {
   userMessage: { id: string; text: string } | null;
   /** Sin él, la tool solo propone. */
   direct: DirectImageRequester | null;
+  /** «Crear una imagen» del menú ＋, si el creator lo prendió para este mensaje. */
+  chip?: CreateImageRequest | null;
 }
 
 /**
@@ -152,23 +166,26 @@ const MIN_TRUNCATED = 180;
  * debe ver o la proporción, es otra imagen (QA de F12 en prod: "quítale los
  * personajes" con `propuestaAnterior` volvía a mandar la descripción vieja, la
  * rechazaban otra vez y el asistente decía que generaba la nueva).
+ *
+ * Devuelve la descripción guardada, completa: la del modelo puede venir recortada.
  */
-function isSameImage(
+function sameImage(
   previous: EarlierProposal,
   descripcion: string,
   proporcion: ImageAspectRatio,
   found: FoundReference | null,
   use: ImageReference["use"] | null,
-): boolean {
+): { description: string } | null {
   // Partir de otra imagen que la suya es otra imagen. Sin decirlo, vale la
   // suya: "¿me la das?" no tiene por qué repetir de qué foto salía.
-  if (found && !sameSource(previous.reference, found)) return false;
-  if (use && previous.reference && use !== previous.reference.use) return false;
+  if (found && !sameSource(previous.reference, found)) return null;
+  if (use && previous.reference && use !== previous.reference.use) return null;
   const asked = comparable(descripcion);
   // La que propuso y, si se editó en la web, la que se generó: el modelo pudo
-  // copiar cualquiera de las dos (review del PR).
-  const versions = [previous, ...(previous.generated ? [previous.generated] : [])];
-  return versions.some(({ description, aspectRatio }) => {
+  // copiar cualquiera de las dos (review del PR). Primero la generada: si un
+  // pedazo les queda a las dos, es la imagen que el creator ve.
+  const versions = [...(previous.generated ? [previous.generated] : []), previous];
+  const match = versions.find(({ description, aspectRatio }) => {
     if (aspectRatio !== proporcion) return false;
     const stored = comparable(description);
     // En el resumen la ve recortada (a 200 o 300 caracteres): copiar ese
@@ -176,6 +193,7 @@ function isSameImage(
     // es un cambio.
     return stored === asked || (asked.length >= MIN_TRUNCATED && stored.startsWith(asked));
   });
+  return match ? { description: match.description } : null;
 }
 
 /**
@@ -192,12 +210,14 @@ function sameSource(stored: ImageReference | undefined, { target, versions }: Fo
   );
 }
 
+const withGenerator = (generator: string | undefined) => (generator ? { generator } : {});
+
 const USES = { editar: "edit", inspirar: "inspire" } as const;
 
 export function buildCreateImageTool(
   options: CreateImageToolOptions = { chatId: "", userMessage: null, earlier: [], direct: null },
 ): ToolSet {
-  const { chatId, userMessage, earlier, direct, findAttachment } = options;
+  const { chatId, userMessage, earlier, direct, chip, findAttachment } = options;
   let proposals = 0;
   let directs = 0;
 
@@ -213,7 +233,9 @@ export function buildCreateImageTool(
     pedido: string | undefined,
     target: string,
   ): Promise<ImageNotGeneratedReason | null> => {
-    if (!pedido || !userMessage || !quoteAppearsIn(pedido, userMessage.text)) return "cita";
+    if (!chip && (!pedido || !userMessage || !quoteAppearsIn(pedido, userMessage.text))) {
+      return "cita";
+    }
     if (directs >= 1) return "una-por-mensaje";
     directs += 1;
     // Rehecha: otra imagen ya salió de este mensaje. La misma no cuenta (se reusa).
@@ -265,7 +287,7 @@ export function buildCreateImageTool(
         { abortSignal },
       ): Promise<CreateImageOutput> => {
         abortSignal?.throwIfAborted();
-        const wantsNow = generarAhora === true && direct !== null;
+        const wantsNow = (generarAhora === true || Boolean(chip)) && direct !== null;
 
         // La imagen de partida, antes que nada: si no está, no hay propuesta.
         // No gasta el tope del mensaje, así el modelo puede corregir el id.
@@ -279,8 +301,13 @@ export function buildCreateImageTool(
         // el de antes queda como estaba.
         const named =
           wantsNow && propuestaAnterior ? findEarlier(earlier, propuestaAnterior) : null;
-        const previous =
-          named && isSameImage(named, descripcion, proporcion, found, askedUse) ? named : null;
+        const same = named && sameImage(named, descripcion, proporcion, found, askedUse);
+        // Con el chip, una que ya tiene imagen o se está dibujando se repite
+        // como nueva: contestar "ya estaba lista" dejaría sin imagen a quien
+        // pidió otra (quizá con otro generador).
+        const repeats =
+          same && chip && (named?.image || named?.imageUnavailable === "generando") ? same : null;
+        const previous = same && !repeats ? named : null;
         if (previous) {
           const reason = await blockedBy(pedido, previous.proposalId);
           if (reason)
@@ -292,6 +319,7 @@ export function buildCreateImageTool(
             reuse: REUSE_EARLIER,
             keepRequested: true,
             reference: previous.reference ?? null,
+            ...withGenerator(chip?.generator ?? previous.generator),
           });
           if (result.kind === "started" || result.kind === "reused") {
             return {
@@ -307,13 +335,19 @@ export function buildCreateImageTool(
           };
         }
 
+        // La que se repite parte de la misma imagen, lo diga o no el modelo
+        // (`sameImage` ya revisó que no diga otra): sin ella, «quítale el
+        // fondo» se dibujaba de cero.
+        const kept = (repeats && named?.reference) ?? null;
         // Dijo cómo usar una imagen y no cuál: es el mismo hueco.
-        if (askedUse && !found) return { proposalId: null, sinReferencia: "no-encontrada" };
+        if (askedUse && !found && !kept) {
+          return { proposalId: null, sinReferencia: "no-encontrada" };
+        }
         // Dijo cuál y no cómo. No se supone: editar e inspirar mandan al
         // generador dos cosas distintas, y la equivocada se cobra igual.
-        if (found && !askedUse) return { proposalId: null, sinReferencia: "sin-uso" };
+        if (found && !askedUse && !kept) return { proposalId: null, sinReferencia: "sin-uso" };
         const reference: ImageReference | null =
-          found && askedUse ? { use: askedUse, ...found.target } : null;
+          kept ?? (found && askedUse ? { use: askedUse, ...found.target } : null);
         // De una generada el modelo sí sabe la proporción: si pasa otra, o el
         // creator la pidió («hazla en 16:9») o se equivocó. Que lo aclare antes
         // de cobrar una que no era.
@@ -321,7 +355,8 @@ export function buildCreateImageTool(
           reference?.use === "edit" &&
           found?.versions &&
           found.aspectRatio !== proporcion &&
-          !cambiarProporcion
+          !cambiarProporcion &&
+          !repeats
         ) {
           return { proposalId: null, sinReferencia: "proporcion" };
         }
@@ -329,22 +364,27 @@ export function buildCreateImageTool(
         if (proposals >= IMAGE_PROPOSALS_PER_TURN) return { proposalId: null, limite: true };
         proposals += 1;
         // Al editar, la proporción de la imagen: el modelo no sabe sus medidas,
-        // y una foto que solo se quería retocar salía reencuadrada.
+        // y una foto que solo se quería retocar salía reencuadrada. La que se
+        // repite va en la suya, que es la que pasó.
         const aspectRatio =
-          (reference?.use === "edit" && !cambiarProporcion ? found?.aspectRatio : null) ??
-          proporcion;
+          (reference?.use === "edit" && !cambiarProporcion && !repeats
+            ? found?.aspectRatio
+            : null) ?? proporcion;
+        const description = repeats?.description ?? descripcion;
         const proposal = (proposalId: string, from = reference) => ({
           proposalId,
-          description: descripcion,
+          description,
           aspectRatio,
           proposedAt: new Date().toISOString(),
           ...(from ? { reference: from } : {}),
+          ...withGenerator(chip?.generator),
         });
         if (!wantsNow) return proposal(randomUUID());
         // Nombró una propuesta que no existe (o no se distingue): no se
         // adivina; queda como propuesta nueva y el modelo se entera. Si existe
-        // pero pidió otra cosa, sigue como nueva (arriba).
-        if (propuestaAnterior && !named) {
+        // pero pidió otra cosa, sigue como nueva (arriba). Con el chip también:
+        // ya dijo que quiere una imagen, y trae su descripción completa.
+        if (propuestaAnterior && !named && !chip) {
           return { ...proposal(randomUUID()), sinGenerar: "no-encontrada" as const };
         }
 
@@ -353,11 +393,12 @@ export function buildCreateImageTool(
         if (reason) return { ...proposal(randomUUID()), sinGenerar: reason };
         const result = await direct.request({
           requestId,
-          description: descripcion,
+          description,
           aspectRatio,
           reuse: REUSE_NEW,
           keepRequested: false,
           reference,
+          ...withGenerator(chip?.generator),
         });
         if (result.kind === "started" || result.kind === "reused") {
           // Rehecha: la de este mensaje ya terminó. Si no, decir "generando"

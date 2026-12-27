@@ -45,11 +45,11 @@ export type ImageForContext = ChatProposalImages;
 /**
  * La generación que representa a la propuesta: la elegida si hay versiones
  * (es la imagen que el creator tiene), si no el último intento. De aquí salen
- * la descripción y la proporción con que "se generó".
+ * la descripción y la proporción con que "se generó", y el generador pedido.
  */
 export function representativeOf(
   images: ImageForContext,
-): Pick<LibraryGenerationDto, "description" | "aspectRatio"> {
+): Pick<LibraryGenerationDto, "description" | "aspectRatio" | "generator"> {
   return images.chosen ?? images.latest;
 }
 
@@ -177,15 +177,20 @@ export function earlierProposalsIn(messages: UIMessage[]): {
   aspectRatio: ImageAspectRatio;
   /** La imagen de la que parte, si alguna (pulido post-F12.7). */
   reference?: ImageReference;
+  /** El generador del chip «Crear una imagen» con que nació, si alguno. */
+  generator?: string;
 }[] {
   const byId = new Map<string, Proposal>();
   for (const p of proposalsIn(messages)) if (!byId.has(p.proposalId)) byId.set(p.proposalId, p);
-  return [...byId.values()].map(({ proposalId, description, aspectRatio, reference }) => ({
-    proposalId,
-    description,
-    aspectRatio,
-    ...(reference ? { reference } : {}),
-  }));
+  return [...byId.values()].map(
+    ({ proposalId, description, aspectRatio, reference, generator }) => ({
+      proposalId,
+      description,
+      aspectRatio,
+      ...(reference ? { reference } : {}),
+      ...(generator ? { generator } : {}),
+    }),
+  );
 }
 
 /** Las propuestas que citan los mensajes (su `proposalId`), sin repetir. */

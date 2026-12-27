@@ -266,6 +266,10 @@ como propuesta y el asistente te dice por qué. Si te propuso una y contestas
 "¿me la das?", genera **esa**, no una nueva. Si solo la mencionas ("estaría
 padre una imagen…") o le pides ideas, propone.
 
+Desde el 2026-12-26 también se puede sin depender de cómo lo digas: con «Crear
+una imagen» prendido en el menú ＋ del chat, ese clic es el permiso y el mensaje
+siempre genera una.
+
 En Telegram, la foto llega al tema donde la pediste (con "Generar" o
 directo), con "Tu imagen está lista y ya está en tu Biblioteca." Si falla o el
 filtro la rechaza, llega el aviso, sin cobro. Lo que generas con clic en la
@@ -324,7 +328,7 @@ El mismo selector de la card (ADR-025), en el modal de Biblioteca y en el bloque
 - **«Usar siempre Nano Banana 3»**, al pie de la lista, lo vuelve el predeterminado de toda la cuenta sin salir de ahí.
 - **Quién la hizo:** la imagen lista dice el nombre de su generador (en el modal; en el bloque, en la tira de versiones). Si el que se pidió estaba caído y dibujó otro, se dice bajo la imagen: «La hizo Nano Banana 3: Sunburst no respondió». En Telegram va en el texto de la foto.
 - **Mismo precio**: una imagen cuesta lo mismo con cualquier generador.
-- **La directa del chat y "Generar" en Telegram** también van con el predeterminado. Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
+- **La directa del chat y "Generar" en Telegram** también van con el predeterminado; con «Crear una imagen» del menú ＋, la del chat va con el que diga su chip ([presencia-chat.md](presencia-chat.md)). Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
 
 ### A partir de tu imagen (pulido post-F12.7)
 
