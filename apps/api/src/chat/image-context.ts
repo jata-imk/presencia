@@ -32,12 +32,12 @@ import type { HistorySummary } from "./history-window.js";
 // (`sinGenerar`); después, la dieta le pega el estado de hoy como a cualquier
 // propuesta.
 //
-// Post-F12 PR3: una propuesta puede tener varias versiones («Otra versión»,
-// «Con otro generador»). Decisión de Jose: el modelo la lee "lista" si alguna
-// salió y sigue en Biblioteca, sabe cuántas hay, y si el último intento va,
-// falló o lo rechazaron después de la elegida, también lo sabe (el bloque del
-// chat sí muestra ese estado; el modelo no debe decir "falló" de una imagen
-// que el creator tiene).
+// Post-F12 PR3: una propuesta puede tener varias versiones («Otra versión»).
+// Decisión de Jose: el modelo la lee "lista" si alguna salió y sigue en
+// Biblioteca, sabe cuántas hay, y si el último intento va, falló o lo
+// rechazaron después de la elegida, también lo sabe (el bloque del chat sí
+// muestra ese estado; el modelo no debe decir "falló" de una imagen que el
+// creator tiene).
 
 /** Lo que la dieta sabe de una propuesta: su último intento y sus versiones (shared `proposalImages`). */
 export type ImageForContext = ChatProposalImages;

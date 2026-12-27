@@ -35,6 +35,8 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
   aspectRatio: "4:5",
   style: "foto",
   generator: "fake:uno",
+  drawnBy: null,
+  insteadOf: null,
   assetId: null,
   createdAt: "2026-12-02T12:00:00.000Z",
   settledAt: null,
@@ -72,7 +74,7 @@ describe("generate", () => {
     expect(store().sending).toEqual({});
   });
 
-  it("«Con otro generador» manda el elegido", async () => {
+  it("manda el generador del selector", async () => {
     apiFetch.mockResolvedValueOnce(gen());
     await store().generate(CHAT, "p1", VALUES, "fake:dos");
     expect(apiFetch).toHaveBeenCalledWith(PATH, {

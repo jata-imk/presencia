@@ -27,6 +27,7 @@ import {
   type CardImageVersionDto,
   type DropEmptySlidesBody,
   type ImageAspectRatio,
+  type ImageAuthorDto,
   type CarouselSlide,
   type PublicationCardDto,
   type StyleReference,
@@ -35,6 +36,7 @@ import type { Tx } from "../db/db.service.js";
 import type { AssetMetadata, AssetRow } from "../assets/assets.repository.js";
 import type { StoredAsset } from "../assets/assets.service.js";
 import { fitToAspect, matchesAspect, nearestAspect } from "../images/image-fit.js";
+import { whoDrew, type DrawnRow } from "../images/library-generation.js";
 import { AssetsService } from "../assets/assets.service.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import { InvalidImageError, inspectImage } from "../assets/image-inspect.js";
@@ -51,6 +53,9 @@ import { toDto } from "./cards.service.js";
 function acceptsImage(content: CardContent): boolean {
   return content.archetype === "visual_first" || content.archetype === "text_first";
 }
+
+const authorOf = (generation: DrawnRow | null | undefined): ImageAuthorDto =>
+  generation ? whoDrew(generation) : { drawnBy: null, insteadOf: null };
 
 const GONE_FROM_LIBRARY = "Esa imagen ya no está en tu Biblioteca.";
 
@@ -401,7 +406,9 @@ export class CardMediaService {
       const card = await this.repo.findById(tx, cardId);
       if (!card) throw new NotFoundException("No encontramos esa publicación.");
       const rows = await this.assets.listByCard(tx, cardId);
-      return rows.map(({ asset, kind, instruction, parentAssetId }) => ({
+      // Un recorte no tiene fila de generación: la dibujó quien hizo su original.
+      const generationOf = new Map(rows.map((row) => [row.asset.id, row.generation]));
+      return rows.map(({ asset, kind, instruction, parentAssetId, generation }) => ({
         assetId: asset.id,
         source: asset.source,
         kind,
@@ -413,6 +420,9 @@ export class CardMediaService {
         width: (asset.metadata as AssetMetadata).width,
         height: (asset.metadata as AssetMetadata).height,
         createdAt: asset.createdAt.toISOString(),
+        ...authorOf(
+          generation ?? generationOf.get((asset.metadata as AssetMetadata).croppedFrom ?? ""),
+        ),
       }));
     });
   }

@@ -1,17 +1,16 @@
 import { WandSparkles } from "lucide-react";
 import { useRef, useState } from "react";
-import type { ImageGeneratorDto, SetImageGeneratorBody } from "@presencia/shared";
-import { ApiError, apiFetch } from "../../lib/api.js";
-import { strengthNote } from "../../lib/image-generators.js";
-import { forgetImagesConfig, useImagesConfig } from "../../lib/use-images-config.js";
-import { showToast } from "../../stores/toast-store.js";
+import type { ImageGeneratorDto } from "@presencia/shared";
+import { saveDefaultGenerator, strengthNote } from "../../lib/image-generators.js";
+import { useImagesConfig } from "../../lib/use-images-config.js";
 import { Seccion } from "./primitivas.js";
 
 // Configuración › Estilo visual › Generador de imágenes (2026-12-26): con cuál
 // se hacen las imágenes cuando no se pide otro. Es del creator y no de la voz:
 // una carpeta con voz propia usa el mismo.
 //
-// Se guarda al elegir, como el estilo de arriba.
+// Se guarda al elegir, como el estilo de arriba. «Usar siempre X», en el selector
+// de cada imagen, guarda lo mismo.
 
 export function GeneradorDeImagenes() {
   const config = useImagesConfig();
@@ -32,36 +31,18 @@ export function GeneradorDeImagenes() {
 
   const yaEligio = elegido !== null || config.generatorChosen;
 
-  function elegir({ id, name }: ImageGeneratorDto) {
+  function elegir(generador: ImageGeneratorDto) {
+    const { id } = generador;
     // Si nunca eligió, o el suyo salió de la lista, el marcado es el principal:
     // tocarlo sí se guarda, y ya no cambia si el orden de la lista cambia.
     if (id === actual && yaEligio) return;
     const turno = ++ultimo.current;
     setElegido(id);
     cola.current = cola.current.then(async () => {
-      try {
-        await apiFetch<SetImageGeneratorBody>("/api/images/generator", {
-          method: "PUT",
-          body: { generator: id } satisfies SetImageGeneratorBody,
-        });
-        confirmado.current = id;
-        forgetImagesConfig();
-        if (turno === ultimo.current) {
-          showToast({
-            title: `Guardado. Haremos tus imágenes con ${name}.`,
-            tone: "success",
-            durationMs: 2600,
-          });
-        }
-      } catch (e) {
-        if (turno !== ultimo.current) return;
-        setElegido(confirmado.current);
-        showToast({
-          title: "No se guardó el generador",
-          description:
-            e instanceof ApiError ? e.message : "Revisa tu conexión e inténtalo de nuevo.",
-        });
-      }
+      const esElUltimo = () => turno === ultimo.current;
+      const guardado = await saveDefaultGenerator(generador, esElUltimo);
+      if (guardado) confirmado.current = id;
+      else if (esElUltimo()) setElegido(confirmado.current);
     });
   }
 

@@ -23,6 +23,8 @@ function version(
     width,
     height,
     createdAt: "2026-10-04T00:00:00.000Z",
+    drawnBy: null,
+    insteadOf: null,
   };
 }
 

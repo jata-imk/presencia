@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  fallbackNotice,
   generateCardImageBodySchema,
   IMAGE_JOB_STALE_MS,
   jobGenerator,
   repeatableGenerator,
+  startingGenerator,
   type CardImageJob,
 } from "@presencia/shared";
 import type { ImageGenerationRow } from "./image-generations.repository.js";
-import { isStale, toLibraryGeneration } from "./library-generation.js";
+import { isStale, toLibraryGeneration, whoDrew } from "./library-generation.js";
 
 // F12 PR10: la imagen suelta vista por el navegador. Sin card, el estado sale
 // de la fila; estas son sus reglas, sin base de datos.
@@ -60,6 +62,8 @@ describe("toLibraryGeneration", () => {
       aspectRatio: "4:5",
       style: "ilus",
       generator: "fake:uno",
+      drawnBy: null,
+      insteadOf: null,
       assetId: null,
       createdAt: new Date(NOW - 30_000).toISOString(),
       settledAt: null,
@@ -122,6 +126,63 @@ describe("toLibraryGeneration", () => {
   });
 });
 
+describe("quién la dibujó", () => {
+  const SUNBURST = "openai:gpt-image-2.6-sunburst";
+  const drawn = (over: Partial<ImageGenerationRow>) =>
+    whoDrew(row({ status: "succeeded", providerSlot: SUNBURST, ...over }));
+
+  it("el que se pidió: su nombre, sin aviso", () => {
+    const suya = drawn({ provider: "openai", model: "gpt-image-2.6-sunburst" });
+    expect(suya).toEqual({ drawnBy: "Sunburst", insteadOf: null });
+    expect(fallbackNotice(suya)).toBeNull();
+  });
+
+  it("un respaldo: quién la hizo y en lugar de quién", () => {
+    const otra = drawn({ provider: "google", model: "gemini-nano-banana-3" });
+    expect(otra).toEqual({ drawnBy: "Nano Banana 3", insteadOf: "Sunburst" });
+    expect(fallbackNotice(otra)).toBe("La hizo Nano Banana 3: Sunburst no respondió");
+  });
+
+  it("el alias y su snapshot fechado son el mismo: no es un respaldo", () => {
+    expect(drawn({ provider: "openai", model: "gpt-image-2.6-sunburst-2026-12-01" })).toEqual({
+      drawnBy: "Sunburst",
+      insteadOf: null,
+    });
+  });
+
+  it("una fila que guardó una posición dice quién la hizo, nunca en lugar de quién", () => {
+    for (const providerSlot of ["1", "2", "primary", "alternate"]) {
+      expect(drawn({ providerSlot, provider: "google", model: "gemini-nano-banana-3" })).toEqual({
+        drawnBy: "Nano Banana 3",
+        insteadOf: null,
+      });
+    }
+  });
+
+  it("el generador de mentira se presenta como el que se pidió", () => {
+    expect(drawn({ provider: "fake", model: "solid-png" })).toEqual({
+      drawnBy: "Sunburst",
+      insteadOf: null,
+    });
+    expect(drawn({ providerSlot: "fake:uno", provider: "fake" }).drawnBy).toBeNull();
+  });
+
+  it("mientras no sale no lo dice nadie: la fila nace con el que se pidió", () => {
+    for (const status of ["pending", "failed", "blocked"] as const) {
+      expect(drawn({ status, provider: "openai", model: "gpt-image-2.6-sunburst" })).toEqual({
+        drawnBy: null,
+        insteadOf: null,
+      });
+    }
+  });
+
+  it("un modelo sin nombre conocido no arma un aviso a medias", () => {
+    const otra = drawn({ provider: "openrouter", model: "microsoft/mai-image-2.6" });
+    expect(otra).toEqual({ drawnBy: null, insteadOf: "Sunburst" });
+    expect(fallbackNotice(otra)).toBeNull();
+  });
+});
+
 describe("el generador de un pedido guardado", () => {
   const generators = [
     { id: "fake:uno", name: "Uno", strength: null },
@@ -133,6 +194,16 @@ describe("el generador de un pedido guardado", () => {
     expect(repeatableGenerator("fake:dos", generators.slice(0, 1))).toBeUndefined();
     expect(repeatableGenerator(null, generators)).toBeUndefined();
     expect(repeatableGenerator(undefined, generators)).toBeUndefined();
+  });
+
+  it("el selector arranca en lo elegido, luego en el último, luego en el predeterminado", () => {
+    const config = { generators, defaultGenerator: "fake:uno" };
+    expect(startingGenerator({ chosen: "fake:uno", last: "fake:dos" }, config)).toBe("fake:uno");
+    expect(startingGenerator({ last: "fake:dos" }, config)).toBe("fake:dos");
+    expect(startingGenerator({}, config)).toBe("fake:uno");
+    // Uno que ya salió de la lista sería un 400: se salta.
+    expect(startingGenerator({ chosen: "fake:tres", last: "fake:dos" }, config)).toBe("fake:dos");
+    expect(startingGenerator({ last: "fake:tres" }, config)).toBe("fake:uno");
   });
 
   it("un trabajo de antes del cambio guardó un número: no se sabe cuál fue", () => {

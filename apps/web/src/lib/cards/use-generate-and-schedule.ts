@@ -3,6 +3,7 @@ import type { PublicationCardDto, QuotaStatusDto } from "@presencia/shared";
 import { ApiError } from "../api.js";
 import { dropEmptyCardSlides, generateCardImage, setCardStyleReference } from "../cards-api.js";
 import { cuotaAgotadaDe } from "../cuota-agotada.js";
+import { loadImagesConfig, useImagesConfig } from "../use-images-config.js";
 import { useCardsStore } from "../../stores/cards-store.js";
 import { imageDraftOf, useImageDraftStore } from "../../stores/image-draft-store.js";
 import { showToast } from "../../stores/toast-store.js";
@@ -96,7 +97,9 @@ export function useGenerateAndSchedule({
 
   const drafts = useImageDraftStore((s) => s.byCard);
   const draftOf = (card: PublicationCardDto) => imageDraftOf(drafts, card);
-  const plan = planMissing(cards, now, draftOf);
+  // Con qué generador va cada una. Es de la cuenta: sirve el de cualquier chat.
+  const imagesConfig = useImagesConfig(null, { enabled: cards.length > 0 });
+  const plan = planMissing(cards, now, draftOf, imagesConfig);
   const batch = run
     ? batchPhase(run.cardIds, Object.fromEntries(cards.map((card) => [card.id, card])), {
         now,
@@ -184,11 +187,19 @@ export function useGenerateAndSchedule({
 
   async function generate(): Promise<void> {
     if (price.status !== "ready") return;
+    // Casi siempre ya llegó. Sin ella, una que se hizo con otro generador saldría
+    // con el predeterminado, y no con el que enseña su card.
+    const config = imagesConfig ?? (await loadImagesConfig(null));
     // Lo de ahora, no lo del último render.
     const { byId } = useCardsStore.getState();
     const current = cards.map((card) => byId[card.id] ?? card);
     const latestDrafts = useImageDraftStore.getState().byCard;
-    const fresh = planMissing(current, Date.now(), (card) => imageDraftOf(latestDrafts, card));
+    const fresh = planMissing(
+      current,
+      Date.now(),
+      (card) => imageDraftOf(latestDrafts, card),
+      config,
+    );
     if (!fresh?.canGenerate || fresh.toRequest !== price.count) return;
     if (price.quota) {
       setCuota(price.quota);

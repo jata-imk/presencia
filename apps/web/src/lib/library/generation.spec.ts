@@ -17,6 +17,8 @@ const gen = (batchId: string, over: Partial<LibraryGenerationDto> = {}): Library
   aspectRatio: "4:5",
   style: "foto",
   generator: "openai:gpt-image-2.6-sunburst",
+  drawnBy: null,
+  insteadOf: null,
   assetId: null,
   createdAt: "2026-11-30T12:00:00.000Z",
   settledAt: null,

@@ -262,7 +262,7 @@ Dos decisiones de Jose tomadas con el bake-off a la vista.
     - En el composer, el botón "Con otro generador" lleva el mismo texto en el tooltip.
     - "Regenerar" siempre usa el principal, así que el principal no lleva etiqueta.
     - Es el mismo `Menu` con una línea secundaria en tokens, sin patrón visual nuevo.
-  - **El fuerte es del generador pedido.** Si ese está caído y dibuja un respaldo de la cadena, la etiqueta no cambia. Es la misma regla de "el respaldo es invisible".
+  - **El fuerte es del generador pedido.** Si ese está caído y dibuja un respaldo de la cadena, la etiqueta no cambia. Era la misma regla de "el respaldo es invisible"; desde el 2026-12-26 la imagen sí dice quién la hizo (último addendum).
 
 ## Addendum (F12 PR5, 2026-11-18) — la tira y la edición con imágenes de Biblioteca
 
@@ -523,3 +523,19 @@ Hasta aquí todo iba con el primero de `AI_MODEL_IMAGE`, y el navegador sabía c
 - **`ImagesConfigDto`** trae `generators` (`{ id, name, strength }`, en el orden de la lista), `defaultGenerator` y `generatorChosen` (si lo eligió o es el principal: tocar el marcado sin haber elegido sí lo guarda), en vez de `generatorCount` y `generatorStrengths`.
 
 **Despliegue:** la 0085 solo agrega una columna que el código viejo ignora: primero la migración y después app y worker juntos.
+
+## Addendum (2026-12-26, PR2): el selector en cada imagen y quién la hizo
+
+«Con otro generador» generaba al tocarlo y no decía con cuál se iba a hacer la siguiente. Además, un respaldo dibujaba sin que nadie se enterara: con un predeterminado elegido, eso ya es recibir algo distinto de lo que se pidió.
+
+- **Un selector en vez de un botón** (`GeneratorPicker`), junto al estilo en la card y el carrusel, y junto a «Generar» en el bloque del chat y en Biblioteca. Elegir no genera ni cobra: lo que se ve es con lo que va el siguiente clic. Se fueron «Con otro generador» y las opciones del menú ⋯. Con un solo generador no aparece.
+- **Con cuál empieza** lo decide `startingGenerator` (shared), en un solo lugar: lo que eligió sin generar todavía; si no, el último que se pidió para esa card o imagen, si sigue en la lista; si no, su predeterminado. Por eso una imagen que falló, la rechazaron o se borró arranca en el suyo.
+- **Lo mandan todos los botones de la card:** «Generar», «Regenerar», «Ajustar», «Aplicar a las N», las que faltan y «Generar y programar» del drawer, que lee la misma elección de `image-draft-store`. La excepción es «Reintentar las que faltan»: termina el pedido anterior, así que repite el generador de ese trabajo aunque el selector diga otro.
+- **En el carrusel es uno para todos los slides**, como el estilo.
+- **«Usar siempre X»**, al pie del menú, guarda el predeterminado sin salir de la imagen.
+- **Quién la hizo** (`drawnBy` e `insteadOf` en `CardImageVersionDto` y `LibraryGenerationDto`) sale de comparar lo que ya se guardaba: `provider_slot` es el que se pidió, y `provider` / `model`, el que dibujó. Sin migración. La tira de versiones y el modal dicen el nombre.
+- **El respaldo ya no es invisible:** «La hizo Nano Banana 3: Sunburst no respondió», bajo la imagen en la web y en el texto de la foto en Telegram (`fallbackNotice`, shared). Solo sale cuando se sabe quién se pidió y quién dibujó, y los dos tienen nombre. Un alias y su snapshot fechado son el mismo. Las filas viejas, con posición, nunca avisan. Un recorte dice lo de su original.
+- **El generador de mentira** suma `[respaldo]` (`FAKE_FALLBACK_MARKER`): firma como el siguiente de la lista. Sin el marcador, sus filas se enseñan como del que se pidió.
+- **`Modal` pasa las props de floating-ui a su panel.** Sin ellas, elegir en un menú abierto dentro de un diálogo contaba como clic afuera y lo cerraba: el selector de Biblioteca fue el primero en necesitarlo.
+
+**Despliegue:** app y worker juntos. Sin migración nueva.

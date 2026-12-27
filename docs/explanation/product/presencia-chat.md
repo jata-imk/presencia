@@ -410,10 +410,12 @@ El tratamiento depende del arquetipo de la card:
 >   LinkedIn, etc.) y el botón dice el precio antes del click:
 >   "Generar imagen · 2.3% de tu mes". Nunca se genera sola. Cada click
 >   da **una imagen** (F10.7; antes eran dos variantes): si no gusta,
->   "Regenerar" saca otra con tu generador predeterminado (se elige en
->   Configuración › Estilo visual) y el menú ⋯ ofrece el otro por su
->   nombre: "Probar con Nano Banana 3 · Mejor para fotos y ediciones"
->   (ADR-025). Todas se guardan en Biblioteca y en las versiones de la card. Mientras genera (10 a 60 s) la card muestra
+>   "Regenerar" saca otra. Junto al estilo, un selector dice con qué
+>   generador va y para qué es mejor ("Nano Banana 3 · Mejor para fotos
+>   y ediciones"): empieza en el último que usó esa card o en tu
+>   predeterminado (Configuración › Estilo visual), y elegir otro no
+>   genera nada (2026-12-26, ADR-025). Si el que pediste no responde y
+>   la hace otro, la imagen lo dice. Todas se guardan en Biblioteca y en las versiones de la card. Mientras genera (10 a 60 s) la card muestra
 >   el hueco con la proporción pedida y se puede seguir en el chat: el
 >   resultado llega solo. Si el generador se niega (personas reales,
 >   marcas) o falla, la card lo dice y **no se cobra**.
@@ -425,7 +427,7 @@ El tratamiento depende del arquetipo de la card:
 >   vista. La nueva queda elegida y la de antes se queda en la tira de
 >   **versiones**: todas las imágenes que tuvo la card (variantes,
 >   ajustes, subidas), de la más vieja a la más nueva; tocar una la
->   vuelve la elegida.
+>   vuelve la elegida. Cada una dice con qué generador se hizo.
 > - **Texto alternativo** editable bajo la imagen. Las generadas nacen
 >   con la descripción que se pidió (un ajuste hereda el de su imagen
 >   de partida); las subidas, vacías hasta que el usuario lo escriba.
@@ -781,6 +783,11 @@ imagen grande arriba (en aspect ratio real de la red: 4:5 o
   Biblioteca la nueva sale como versión de la anterior, no como
   otra imagen. Si alguna no sale, conserva la suya, no se cobra,
   y la barra ofrece «Reintentar las que faltan».
+- **Un generador para todo el carrusel (2026-12-26),** en el
+  selector junto al estilo. Con él van todos los slides, también
+  «Aplicar a las N imágenes» y las que falten al programar.
+  «Reintentar las que faltan» repite el de esa pasada, aunque
+  después hayas elegido otro.
 - **Los slides nuevos toman el estilo de los que ya están.** Al
   generar un slide, el generador ve hasta 3 imágenes de los otros
   slides hechas en el estilo del chip, la portada primero, para que

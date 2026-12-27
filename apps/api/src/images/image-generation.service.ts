@@ -577,10 +577,9 @@ export class ImageGenerationService {
    * Biblioteca) puede ir a la vez.
    *
    * Pulido post-F12.7: si la propuesta parte de otra imagen, cada camino que
-   * la genera («Generar», «Reintentar», «Otra versión», «Con otro generador»,
-   * el botón de Telegram) la repite, y la busca este servicio
-   * (`storedReference`), no quien llama. Solo la directa nueva la pasa en
-   * `reference` (null = de cero): su mensaje todavía no se guarda.
+   * la genera («Generar», «Reintentar», «Otra versión», el botón de Telegram)
+   * la repite, y la busca este servicio (`storedReference`), no quien llama.
+   * Solo la directa nueva la pasa en `reference` (null = de cero): su mensaje todavía no se guarda.
    */
   async requestFromChat(
     userId: string,
@@ -869,8 +868,8 @@ export class ImageGenerationService {
     // en el chat, también la propuesta que ya salió (una pestaña vieja o sin
     // stream todavía muestra "Generar": sin esto se dibujaba y cobraba otra
     // vez la misma propuesta). Borrada, falló o rechazada sí piden otra.
-    // Post-F12 PR3: «Otra versión» y «Con otro generador» con la imagen lista
-    // (`newVersion`) sí quieren otra: solo se contesta la que va en vuelo.
+    // Post-F12 PR3: «Otra versión» con la imagen lista (`newVersion`) sí quiere
+    // otra: solo se contesta la que va en vuelo.
     const answerable = async (tx: Tx): Promise<ImageGenerationRow | null> => {
       if (origin.kind === CHAT_ORIGIN && !newVersion) {
         const latest = await this.generations.latestForRequest(tx, origin.chatId, origin.requestId);

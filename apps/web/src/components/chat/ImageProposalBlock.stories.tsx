@@ -2,7 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import type { ImageBlockValues } from "../../lib/chat-image/block.js";
-import { IMAGES_CONFIG, TRES_GENERADORES } from "../../stories/fixtures/cards.js";
+import {
+  generatorControl,
+  IMAGES_CONFIG,
+  RESPALDO,
+  TRES_GENERADORES,
+} from "../../stories/fixtures/cards.js";
 import { DESCRIPCION_CITA, VERSION_ITEMS } from "../../stories/fixtures/chat-image.js";
 import { LIBRARY_GENERATED_ASSET_ID, QUOTA_EXHAUSTED } from "../../stories/fixtures/library.js";
 import { ImageProposalView, type ImageProposalViewProps } from "./ImageProposalBlock.js";
@@ -12,19 +17,23 @@ import { ImageProposalView, type ImageProposalViewProps } from "./ImageProposalB
 // viven conectadas (dos propuestas, una vieja) están en "Chat/Respuesta con
 // imagen". Para ver los dos temas, "Lado a lado" en la barra.
 
+const NANO_BANANA = "google:gemini-nano-banana-3";
+const UN_GENERADOR = generatorControl(undefined, {
+  generators: IMAGES_CONFIG.generators.slice(0, 1),
+});
+
 function BlockStory(props: Partial<ImageProposalViewProps> & { initial?: ImageBlockValues }) {
   const [values, setValues] = useState<ImageBlockValues>(
     props.initial ?? { description: DESCRIPCION_CITA, aspectRatio: "4:5" },
   );
   const [editing, setEditing] = useState(props.editing ?? false);
+  const control = props.generator ?? generatorControl();
+  const [picked, setPicked] = useState(control.value);
   return (
     <MemoryRouter>
       <ImageProposalView
         stage="propuesta"
         percent={2}
-        generators={IMAGES_CONFIG.generators}
-        defaultGenerator={IMAGES_CONFIG.defaultGenerator}
-        retryGenerator={IMAGES_CONFIG.defaultGenerator}
         busy={false}
         outcome={null}
         dateLabel={null}
@@ -35,6 +44,7 @@ function BlockStory(props: Partial<ImageProposalViewProps> & { initial?: ImageBl
         onChoose={() => undefined}
         onNewVersion={() => undefined}
         {...props}
+        generator={{ ...control, value: picked, onChange: setPicked }}
         values={values}
         onValues={setValues}
         editing={editing}
@@ -109,10 +119,10 @@ export const ListaHorizontal: Story = {
 
 export const Fallo: Story = { name: "Falló", args: { stage: "fallo" } };
 
-/** "Reintentar" repite el 2; "Con otro generador" ofrece el principal. */
+/** El selector arranca en el de la que falló: "Reintentar" repite ese. */
 export const FalloConOtro: Story = {
   name: "Falló · con Nano Banana 3",
-  args: { stage: "fallo", retryGenerator: "google:gemini-nano-banana-3" },
+  args: { stage: "fallo", generator: generatorControl(NANO_BANANA) },
 };
 
 export const Rechazada: Story = { args: { stage: "rechazada" } };
@@ -186,23 +196,13 @@ export const ReferenciaBorrada: Story = {
 };
 
 export const UnGenerador: Story = {
-  name: "Propuesta · un solo generador (sin «Con otro generador»)",
-  args: { generators: IMAGES_CONFIG.generators.slice(0, 1) },
+  name: "Propuesta · un solo generador (sin selector)",
+  args: { generator: UN_GENERADOR },
 };
 
 export const TresGeneradores: Story = {
-  name: "Propuesta · tres generadores (lista)",
-  args: {
-    generators: TRES_GENERADORES,
-  },
-};
-
-export const RechazadaTres: Story = {
-  name: "Rechazada · tres generadores",
-  args: {
-    stage: "rechazada",
-    generators: TRES_GENERADORES,
-  },
+  name: "Propuesta · tres generadores",
+  args: { generator: generatorControl(undefined, { generators: TRES_GENERADORES }) },
 };
 
 export const PropuestaVieja: Story = {
@@ -212,7 +212,7 @@ export const PropuestaVieja: Story = {
 
 // ── Post-F12 PR3: versiones ───────────────────────────────────────────────
 
-/** «Otra versión» y «Con otro generador» con la imagen lista; sin tira (una sola). */
+/** El selector y «Otra versión» con la imagen lista; sin tira (una sola). */
 export const ListaUnaVersion: Story = {
   name: "Lista · otra versión (una sola)",
   args: {
@@ -223,7 +223,13 @@ export const ListaUnaVersion: Story = {
   },
 };
 
-/** Tres versiones, la elegida es la 2.ª (hecha con el generador 2). */
+/** Se pidió Sunburst, no respondió y la dibujó el otro: se dice bajo la imagen. */
+export const ListaConRespaldo: Story = {
+  name: "Lista · la hizo un respaldo",
+  args: { stage: "lista", assetId: LIBRARY_GENERATED_ASSET_ID, author: RESPALDO },
+};
+
+/** Tres versiones, la elegida es la 2.ª, de Nano Banana 3: el selector arranca en él. */
 export const ListaConVersiones: Story = {
   name: "Lista · tres versiones, elegida la 2.ª",
   args: {
@@ -231,7 +237,7 @@ export const ListaConVersiones: Story = {
     assetId: VERSION_ITEMS[1]!.assetId,
     versions: VERSION_ITEMS,
     chosenId: VERSION_ITEMS[1]!.id,
-    retryGenerator: "google:gemini-nano-banana-3",
+    generator: generatorControl(NANO_BANANA),
   },
 };
 
@@ -242,7 +248,7 @@ export const ListaVersionesUnGenerador: Story = {
     assetId: VERSION_ITEMS[1]!.assetId,
     versions: VERSION_ITEMS.slice(0, 2),
     chosenId: VERSION_ITEMS[1]!.id,
-    generators: IMAGES_CONFIG.generators.slice(0, 1),
+    generator: UN_GENERADOR,
   },
 };
 

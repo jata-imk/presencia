@@ -14,15 +14,16 @@ import {
   IMAGE_STYLES,
   assetContentUrl,
   imageStyleDef,
-  repeatableGenerator,
+  startingGenerator,
   type ImageAspectRatio,
-  type ImageGeneratorDto,
+  type ImageAuthorDto,
   type ImageStyle,
   type LibraryGenerationDto,
   type QuotaStatusDto,
 } from "@presencia/shared";
 import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
-import { OtherGeneratorButton } from "../images/OtherGenerator.js";
+import { FallbackNotice } from "../images/FallbackNotice.js";
+import { GeneratorPicker, type GeneratorControl } from "../images/GeneratorPicker.js";
 import { Modal } from "../ui/Modal.js";
 import { ApiError } from "../../lib/api.js";
 import { cuotaAgotadaDe } from "../../lib/cuota-agotada.js";
@@ -83,12 +84,6 @@ const BUTTON =
   "flex h-11 items-center justify-center gap-2 rounded-md px-4 font-display text-sm font-semibold transition-colors sm:h-[38px]";
 const PRIMARY = `${BUTTON} bg-primary text-primary-fg hover:bg-primary-hover`;
 const SECONDARY = `${BUTTON} border border-line bg-card text-brand hover:bg-secondary`;
-/**
- * "Con otro generador": sin borde y más chico, en su fila bajo "Generar"
- * (el mismo trato que en el bloque del chat).
- */
-const GHOST =
-  "flex h-10 items-center justify-center gap-1.5 rounded-md px-2 font-display text-xs font-semibold whitespace-nowrap text-fg-secondary transition-colors hover:bg-secondary hover:text-brand sm:h-8";
 /** En móvil los dos botones del pie se reparten el ancho; el principal, más. */
 const SECONDARY_SLOT = "flex-1 sm:flex-none";
 const PRIMARY_SLOT = "flex-[1.7] sm:flex-none";
@@ -128,11 +123,10 @@ export function GenerateImagePanel({
   onValues,
   defaultStyle,
   percent,
-  generators = [],
-  defaultGenerator = "",
-  retryGenerator,
+  generator,
   busy = false,
   assetId,
+  author,
   textareaRef,
   onGenerate,
   onAnother,
@@ -146,19 +140,16 @@ export function GenerateImagePanel({
   defaultStyle: ImageStyle;
   /** Lo que cuesta, en % del mes; null mientras llega la configuración. */
   percent: number | null;
-  /** Los generadores que hay (con dos o más se ofrece otro). */
-  generators?: readonly ImageGeneratorDto[];
-  /** El que usa "Generar". */
-  defaultGenerator?: string;
-  /** El generador de la que falló: "Reintentar" repite ese. Sin él, el predeterminado. */
-  retryGenerator?: string | undefined;
+  /** El selector de generador: con el que se ve van "Generar" y "Reintentar". */
+  generator?: GeneratorControl | undefined;
   /** El pedido va en camino. */
   busy?: boolean;
   /** La imagen, en "lista". */
   assetId: string | null;
+  /** Quién la dibujó, en "lista". */
+  author?: ImageAuthorDto | null;
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
-  /** "Generar" no dice cuál (va el predeterminado); "Reintentar" repite `retryGenerator`. */
-  onGenerate: (generator?: string) => void;
+  onGenerate: () => void;
   onAnother: () => void;
   onClose: () => void;
 }) {
@@ -219,15 +210,18 @@ export function GenerateImagePanel({
                 {values.description}
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {[values.aspectRatio, styleName].map((pill) => (
-                  <span
-                    key={pill}
-                    className="flex h-6 items-center rounded-full bg-tint-plum px-2.5 text-xs font-medium text-brand"
-                  >
-                    {pill}
-                  </span>
-                ))}
+                {[values.aspectRatio, styleName, ...(author?.drawnBy ? [author.drawnBy] : [])].map(
+                  (pill) => (
+                    <span
+                      key={pill}
+                      className="flex h-6 items-center rounded-full bg-tint-plum px-2.5 text-xs font-medium text-brand"
+                    >
+                      {pill}
+                    </span>
+                  ),
+                )}
               </div>
+              <FallbackNotice author={author} />
             </div>
           </>
         ) : (
@@ -370,14 +364,17 @@ export function GenerateImagePanel({
           </p>
         </div>
       ) : (
-        <div className="flex shrink-0 flex-col gap-1 border-t border-line px-4 pt-3 pb-4 sm:px-6 sm:py-4">
-          <div className="flex justify-end gap-2">
+        // El selector va en el pie y no en el formulario: queda a la vista, junto
+        // al botón que lo usa. En móvil, en su línea: los botones llenan la suya.
+        <div className="flex shrink-0 flex-col items-start gap-2.5 border-t border-line px-4 pt-3 pb-4 sm:flex-row sm:items-center sm:gap-2 sm:px-6 sm:py-4">
+          <GeneratorPicker control={generator} disabled={locked} />
+          <div className="flex w-full justify-end gap-2 sm:ml-auto sm:w-auto">
             <button type="button" onClick={onClose} className={`${SECONDARY} ${SECONDARY_SLOT}`}>
               Cancelar
             </button>
             <button
               type="button"
-              onClick={() => onGenerate(stage === "failed" ? retryGenerator : undefined)}
+              onClick={onGenerate}
               disabled={!ready}
               aria-busy={busy}
               className={`${BUTTON} ${PRIMARY_SLOT} whitespace-nowrap ${
@@ -396,20 +393,6 @@ export function GenerateImagePanel({
               {stage === "failed" ? "Reintentar" : generateButtonLabel(percent)}
             </button>
           </div>
-          {/* En su fila y discreto, como en el bloque del chat: en los 512 px
-              del pie no caben los tres en una línea. */}
-          {generators.length > 1 && (
-            <div className="flex justify-center sm:justify-end">
-              <OtherGeneratorButton
-                generators={generators}
-                current={(stage === "failed" ? retryGenerator : undefined) ?? defaultGenerator}
-                disabled={!ready}
-                onPick={onGenerate}
-                className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
-                iconSize={14}
-              />
-            </div>
-          )}
         </div>
       )}
     </>
@@ -443,8 +426,19 @@ export function GenerateImageModal({
   );
   const [busy, setBusy] = useState(false);
   const stage = stageOf(current, shown);
+  // La que muestra el modal, si ya pidió alguna.
+  const mine = current?.batchId === shown ? current : null;
+  // El generador que eligió aquí sin generar todavía; null = con el que arranca.
+  const [picked, setPicked] = useState<string | null>(null);
+  const generator: GeneratorControl | undefined = config
+    ? {
+        value: startingGenerator({ chosen: picked, last: mine?.generator }, config),
+        onChange: setPicked,
+        config,
+      }
+    : undefined;
 
-  async function generate(generator?: string) {
+  async function generate() {
     if (busy) return;
     setBusy(true);
     const description = values.description.trim();
@@ -453,9 +447,10 @@ export function GenerateImageModal({
         description,
         aspectRatio: values.aspectRatio,
         ...(values.style ? { style: values.style } : {}),
-        ...(generator ? { generator } : {}),
+        ...(generator ? { generator: generator.value } : {}),
       });
       setShown(dto.batchId);
+      setPicked(null);
       // Ya iba otra (de otra pestaña): se muestra esa, con lo que pidió. Sin
       // estilo elegido, el que resolvió el servidor es el de la voz.
       const same =
@@ -494,18 +489,15 @@ export function GenerateImageModal({
         onValues={setValues}
         defaultStyle={config?.defaultStyle ?? DEFAULT_IMAGE_STYLE_ID}
         percent={config?.generatePercent ?? null}
-        generators={config?.generators ?? []}
-        defaultGenerator={config?.defaultGenerator ?? ""}
-        retryGenerator={repeatableGenerator(
-          current?.batchId === shown ? current.generator : undefined,
-          config?.generators ?? [],
-        )}
+        generator={generator}
         busy={busy}
         assetId={stage === "done" ? (current?.assetId ?? null) : null}
+        author={stage === "done" ? current : null}
         textareaRef={textarea}
-        onGenerate={(generator) => void generate(generator)}
+        onGenerate={() => void generate()}
         onAnother={() => {
           setShown(null);
+          setPicked(null);
           setValues((prev) => ({ ...prev, description: "" }));
         }}
         onClose={onClose}

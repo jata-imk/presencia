@@ -2,7 +2,7 @@ import type { LibraryGenerationDto } from "./images.js";
 
 // Post-F12 PR3: las versiones de una imagen que propuso el asistente en el
 // chat. Una propuesta puede tener varias generaciones (reintentar, «Otra
-// versión», «Con otro generador»); esto decide, igual en la API (lo que lee el
+// versión»); esto decide, igual en la API (lo que lee el
 // modelo) y en la web (lo que pinta el bloque), cuál es "la imagen" y qué
 // estado manda. Decisiones de Jose (2026-12-15):
 //

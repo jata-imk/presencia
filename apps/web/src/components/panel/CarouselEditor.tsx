@@ -28,7 +28,7 @@ import {
 import { slideLabel } from "../../lib/cards/slide-label.js";
 import type { CarouselActions, CarouselRestyle } from "../../lib/cards/use-card-controller.js";
 import { EmptyImageState, SelectedImage } from "../cards/CardMedia.js";
-import { StyleChip } from "../cards/StyleChip.js";
+import { ImageChoices } from "../cards/ImageChoices.js";
 import { StyleReferenceRow } from "../cards/StyleReferenceRow.js";
 import { StyleReferences } from "../cards/StyleReferences.js";
 import { ImageViewer, type ViewerItem } from "../ui/ImageViewer.js";
@@ -221,10 +221,11 @@ export function CarouselEditor({ carousel }: { carousel: CarouselActions }) {
       {/* La barra del carrusel: lo que aplica a TODOS los slides. */}
       <div className="flex flex-col gap-2.5 rounded-lg bg-surface px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <StyleChip
-            value={carousel.style}
+          <ImageChoices
+            style={carousel.style}
             image={carousel.reference?.current}
-            onChange={carousel.setStyle}
+            onStyleChange={carousel.setStyle}
+            generator={carousel.generator}
             disabled={busy || generating || savingReference}
           />
           {carousel.aspectOptions.length > 1 && (

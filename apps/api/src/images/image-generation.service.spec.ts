@@ -34,7 +34,12 @@ import {
 } from "../db/schema.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { BossService } from "../jobs/boss.service.js";
-import { FAKE_BLOCK_MARKER, FakeImageProvider, solidPng } from "./fake-image.provider.js";
+import {
+  FAKE_BLOCK_MARKER,
+  FAKE_FALLBACK_MARKER,
+  FakeImageProvider,
+  solidPng,
+} from "./fake-image.provider.js";
 import { fitToAspect, nearestAspect, shrinkReference } from "./image-fit.js";
 import {
   composeEditPrompt,
@@ -49,6 +54,7 @@ import {
   withStyleReferences,
 } from "./image-prompt.js";
 import { describeGenerators } from "./image-models.js";
+import { toLibraryGeneration } from "./library-generation.js";
 import type { ImageProvider, ImageRequest, ImageResult } from "./image-provider.js";
 import type {
   ImageGenerationJob,
@@ -545,6 +551,31 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const pidiendo = await service.requestLoose(userId, { ...suelta, generator: G1 });
       expect(pidiendo.generator).toBe(G1);
       await fail(pidiendo.id);
+    });
+
+    it("si responde un respaldo, la imagen dice quién la hizo y se repite el que se pidió", async () => {
+      const sunburst = "openai:gpt-image-2.6-sunburst";
+      const nano = "google:gemini-nano-banana-3";
+      const ids = [sunburst, nano];
+      const service = make({
+        generators: ids.map(
+          (asked, i) => new FakeImageProvider(0, { asked, drew: ids[(i + 1) % 2]! }),
+        ),
+        ids,
+      });
+      const pedir = async (description: string) => {
+        const { batchId } = await service.requestLoose(userId, { description, aspectRatio: "1:1" });
+        await service.run({ userId, cardId: null, batchId });
+        const [row] = await batchRows(batchId);
+        return toLibraryGeneration(row!);
+      };
+      expect(await pedir(`Una taza ${FAKE_FALLBACK_MARKER}`)).toMatchObject({
+        status: "done",
+        generator: sunburst,
+        drawnBy: "Nano Banana 3",
+        insteadOf: "Sunburst",
+      });
+      expect(await pedir("Una taza")).toMatchObject({ drawnBy: "Sunburst", insteadOf: null });
     });
 
     it("reordenar la lista no cambia el elegido; si sale, va el principal y se dice; si vuelve, vuelve", async () => {

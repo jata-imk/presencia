@@ -20,6 +20,7 @@ import {
 import {
   assets,
   chats,
+  imageGenerations,
   messageAttachments,
   messages,
   publicationCards,
@@ -735,6 +736,45 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
     await expect(media.setSlidesAspect(userA, cardId, "16:9")).rejects.toThrow(/no se usa/);
     const single = await createCard(VISUAL);
     await expect(media.setSlidesAspect(userA, single, "1:1")).rejects.toThrow(/no es un carrusel/);
+  });
+
+  it("cada versión dice quién la dibujó; un recorte, quien hizo su original, y una subida, nadie", async () => {
+    const cardId = await createCard(VISUAL);
+    const dibujada = (await media.attachUpload(userA, cardId, PNG)).content.assetIds[0]!;
+    await dbService.runWithTenant(userA, (tx) =>
+      tx.insert(imageGenerations).values({
+        userId: userA,
+        cardId,
+        batchId: randomUUID(),
+        kind: "generate",
+        providerSlot: "openai:gpt-image-2.6-sunburst",
+        provider: "google",
+        model: "gemini-nano-banana-3",
+        prompt: "Una taza",
+        origin: "card",
+        aspectRatio: "4:5",
+        slideId: FIRST_SLIDE_ID,
+        status: "succeeded",
+        assetId: dibujada,
+        settledAt: new Date(),
+      }),
+    );
+    await media.addSlide(userA, cardId, {});
+    const recorte = (await media.setSlidesAspect(userA, cardId, "1:1")).content.assetIds[0]!;
+    expect(recorte).not.toBe(dibujada);
+    const subida = (await media.attachUpload(userA, cardId, solidPng(20, 20, [1, 2, 3]))).content
+      .assetIds[0]!;
+
+    const autores = new Map(
+      (await media.versions(userA, cardId)).map(({ assetId, drawnBy, insteadOf }) => [
+        assetId,
+        { drawnBy, insteadOf },
+      ]),
+    );
+    const respaldo = { drawnBy: "Nano Banana 3", insteadOf: "Sunburst" };
+    expect(autores.get(dibujada)).toEqual(respaldo);
+    expect(autores.get(recorte)).toEqual(respaldo);
+    expect(autores.get(subida)).toEqual({ drawnBy: null, insteadOf: null });
   });
 
   it("cada imagen queda anotada con su slide: subir, recortar y reordenar no mezclan historiales", async () => {

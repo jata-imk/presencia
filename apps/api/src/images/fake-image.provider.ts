@@ -5,6 +5,7 @@ import type {
   ImageProvider,
   ImageRequest,
   ImageResult,
+  ImageRun,
 } from "./image-provider.js";
 
 // Generador de mentira para tests y dev (`IMAGE_PROVIDER=fake`): un PNG de un
@@ -15,6 +16,9 @@ import type {
 // Un prompt con "[bloquear]" simula la negativa del proveedor, para poder
 // probar ese estado de la card sin tener que provocarla de verdad. Uno con
 // "[fallar]" lanza, como un proveedor caído (F12 PR11b: el aviso de Telegram).
+// Uno con "[respaldo]" dice que la dibujó otro generador de la lista, como la
+// cadena cuando el que se pidió está caído (2026-12-26: el aviso de quién la
+// hizo). Es la única imagen de mentira que firma un modelo de verdad.
 
 const DIMENSIONS: Record<ImageAspectRatio, [number, number]> = {
   "1:1": [64, 64],
@@ -24,6 +28,7 @@ const DIMENSIONS: Record<ImageAspectRatio, [number, number]> = {
 
 export const FAKE_BLOCK_MARKER = "[bloquear]";
 export const FAKE_FAIL_MARKER = "[fallar]";
+export const FAKE_FALLBACK_MARKER = "[respaldo]";
 
 export class FakeImageProvider implements ImageProvider {
   readonly provider = "fake";
@@ -34,8 +39,14 @@ export class FakeImageProvider implements ImageProvider {
    * `delayMs` imita lo que tarda un generador de verdad (IMAGE_FAKE_DELAY_MS
    * en dev): sin él, el estado "generando" de la card dura un parpadeo y no
    * hay cómo verlo ni medirlo en el navegador.
+   *
+   * `standIn`: por quiénes se hace pasar con "[respaldo]", los ids del que se
+   * pidió y del que responde en su lugar. Sin él, el marcador no hace nada.
    */
-  constructor(private readonly delayMs = 0) {}
+  constructor(
+    private readonly delayMs = 0,
+    private readonly standIn?: { asked: string; drew: string },
+  ) {}
 
   async generate(request: ImageRequest): Promise<ImageResult> {
     this.requests.push(request);
@@ -58,8 +69,22 @@ export class FakeImageProvider implements ImageProvider {
       mediaType: "image/png",
       usage: { inputTokens: undefined, outputTokens: undefined, totalTokens: undefined },
       providerRaw: { fake: true, references: request.references?.length ?? 0 },
+      ...(this.standIn && request.prompt.includes(FAKE_FALLBACK_MARKER)
+        ? { ran: ranInstead(this.standIn) }
+        : {}),
     });
   }
+}
+
+/** Lo que devolvería la cadena si el pedido no respondió y dibujó el otro. */
+function ranInstead({ asked, drew }: { asked: string; drew: string }): ImageRun {
+  const at = drew.indexOf(":");
+  return {
+    provider: drew.slice(0, at),
+    modelName: drew.slice(at + 1),
+    fallbackFrom: asked,
+    attempts: [],
+  };
 }
 
 /** PNG RGB de un color, armado a mano para no sumar una dependencia por un test. */

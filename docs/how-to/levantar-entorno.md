@@ -126,6 +126,16 @@ La cola es pg-boss sobre el mismo Postgres, en el schema `pgboss` (lo crea la mi
 - Suite de regresión cultural: `pnpm --filter @presencia/api suite:cultural` corre los prompts de `apps/api/scripts/cultural-suite/` contra los modelos de `AI_SUITE_MODELS` (o el trío default) y deja el reporte en `docs/reference/suite-cultural/`.
 - **Routing por tarea (F4.5):** `AI_MODEL_CHAT`, `AI_MODEL_UTILITY`, `AI_MODEL_ADAPT`, `AI_MODEL_SUMMARY` son opcionales — cada una sobreescribe `AI_MODEL` para su tier (chat / titulares y compactar historial / adaptar posts, destilar voz y anotar la memoria / redactar el resumen de memoria). Sin setear, esa tarea usa `AI_MODEL` igual que antes de F4.5. Mismo fail-fast: si la seteas, su proveedor necesita la API key correspondiente al boot. `AiService.resolveForTask(task)` es el único punto donde esto se lee — el call site declara su tarea, nunca se infiere. Desde F11, `AI_MODEL_TRANSCRIBE` es la cadena de las notas de voz (default: Groq con respaldo de OpenAI).
 
+## Imágenes sin gastar
+
+Con `IMAGE_PROVIDER=fake` las imágenes son un PNG de un solo color, sin red y sin costo. `IMAGE_FAKE_DELAY_MS` es lo que tarda en "dibujar", para alcanzar a ver el estado generando. Lo que se escriba en la descripción provoca cada caso:
+
+| En la descripción | Qué pasa                                                                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `[bloquear]`      | El generador se niega: sale el aviso de rechazo y no se cobra                                                                          |
+| `[fallar]`        | Lanza, como un proveedor caído                                                                                                         |
+| `[respaldo]`      | Dibuja, pero firma como el siguiente de `AI_MODEL_IMAGE`: sale «La hizo X: Y no respondió». Necesita dos generadores o más en la lista |
+
 ## Telegram (desde F11, ADR-030)
 
 Sin `TELEGRAM_BOT_TOKEN` el canal está apagado: la API arranca igual y Configuración no muestra Telegram. Para trabajar con el bot:

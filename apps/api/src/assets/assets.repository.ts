@@ -39,6 +39,11 @@ export interface AssetWithOrigin {
   kind: "generate" | "edit" | null;
   instruction: string | null;
   parentAssetId: string | null;
+  /** Su generación, para decir quién la dibujó; null si no la dibujó nadie (una subida, un recorte). */
+  generation: Pick<
+    typeof imageGenerations.$inferSelect,
+    "status" | "providerSlot" | "provider" | "model"
+  > | null;
 }
 
 @Injectable()
@@ -140,6 +145,13 @@ export class AssetsRepository {
       kind: imageGenerations.kind,
       instruction: imageGenerations.instruction,
       parentAssetId: imageGenerations.parentAssetId,
+      // Un join a la izquierda sin fila deja el objeto entero en null.
+      generation: {
+        status: imageGenerations.status,
+        providerSlot: imageGenerations.providerSlot,
+        provider: imageGenerations.provider,
+        model: imageGenerations.model,
+      },
     };
     const born = await tx
       .select(origin)

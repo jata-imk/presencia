@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { fn } from "storybook/test";
 import type { CarouselActions, CarouselRestyle } from "../../lib/cards/use-card-controller.js";
 import type { StyleReferenceControl } from "../cards/StyleReferenceRow.js";
+import { generatorControl } from "../../stories/fixtures/cards.js";
 import { CarouselEditor } from "./CarouselEditor.js";
 
 // El carrusel en el modo Editar del panel (F10.6), con «Aplicar a las N
@@ -55,6 +56,7 @@ const carousel = (over: Partial<CarouselActions> = {}): CarouselActions => ({
   requesting: false,
   style: "foto",
   setStyle: fn(),
+  generator: generatorControl(),
   mediaFor: () => undefined,
   add: fn(() => Promise.resolve(true)),
   remove: fn(),
@@ -88,6 +90,12 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Normal: Story = { name: "Sin cambio de estilo" };
+
+/** El nombre de estilo más largo con el del generador más largo: los dos en su línea. */
+export const OtroGenerador: Story = {
+  name: "Otro generador para todo el carrusel",
+  args: { carousel: carousel({ generator: generatorControl("google:gemini-nano-banana-3") }) },
+};
 
 /** Eligió otro estilo en el chip: se ofrece aplicarlo a las imágenes que ya hay. */
 export const EstiloElegido: Story = {

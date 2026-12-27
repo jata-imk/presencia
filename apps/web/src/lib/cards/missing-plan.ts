@@ -16,7 +16,12 @@ import {
   type MissingImages,
 } from "./card-image.js";
 import type { ImageDraft } from "../../stores/image-draft-store.js";
-import { missingImageRequest, requestedImages, undescribedSlides } from "./generate-request.js";
+import {
+  missingImageRequest,
+  requestedImages,
+  undescribedSlides,
+  type GeneratorsConfig,
+} from "./generate-request.js";
 
 // Programar con imágenes pendientes (2026-12-24): qué le falta a cada card del
 // lote, qué se puede hacer con ella y cómo va. Puro: lo pintan el diálogo
@@ -75,12 +80,14 @@ export interface MissingPlan {
  * Lo que falta en las cards que se van a programar, o null si no falta nada.
  * `cards` son solo las que se programan: una que se queda en borrador no
  * estorba al resto. `draftOf`: lo que el creator eligió en el editor de cada una
- * sin generar todavía (image-draft-store.ts).
+ * sin generar todavía (image-draft-store.ts). `config`: para pedirlas con el
+ * generador que enseña cada card (`missingImageRequest`).
  */
 export function planMissing(
   cards: readonly PublicationCardDto[],
   now: number,
   draftOf: (card: PublicationCardDto) => ImageDraft = () => ({}),
+  config: GeneratorsConfig | null = null,
 ): MissingPlan | null {
   const items = cards.flatMap((card): MissingItem[] => {
     const draft = draftOf(card);
@@ -88,7 +95,7 @@ export function planMissing(
     if (!missing) return [];
     const job = effectiveImageJob(card.imageJob, now);
     const generating = job?.status === "generating";
-    const request = missingImageRequest(card, draft);
+    const request = missingImageRequest(card, draft, config);
     const obstacle = generating ? leftOut(card, job) : obstacleOf(card, request);
     const slides = slidesOf(card.content);
     return [

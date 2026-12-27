@@ -3,11 +3,13 @@ import {
   NETWORKS_BY_ARCHETYPE,
   type CardContent,
   type CardStatus,
+  type ImageAuthorDto,
   type ImagesConfigDto,
   type PublicationArchetype,
   type PublicationCardDto,
   type SocialNetwork,
 } from "@presencia/shared";
+import type { GeneratorControl } from "../../components/images/GeneratorPicker.js";
 import type { CardToolPart } from "../../lib/chat-types.js";
 
 // Cards de ejemplo para las historias (F10.8.3). La card viva va al store
@@ -205,6 +207,19 @@ export const IMAGES_CONFIG: ImagesConfigDto = {
   retiredGenerator: null,
   defaultStyle: "foto",
 };
+
+/** La dibujó un respaldo: el que se pidió no respondió. */
+export const RESPALDO: ImageAuthorDto = { drawnBy: "Nano Banana 3", insteadOf: "Sunburst" };
+
+/** El selector de generador de las historias; con `over`, otra lista u otro predeterminado. */
+export const generatorControl = (
+  value: string = IMAGES_CONFIG.defaultGenerator,
+  over: Partial<GeneratorControl["config"]> = {},
+): GeneratorControl => ({
+  value,
+  onChange: () => undefined,
+  config: { ...IMAGES_CONFIG, ...over },
+});
 
 /** Con un tercero sin nombre ni fuerte medido. */
 export const TRES_GENERADORES: ImagesConfigDto["generators"] = [

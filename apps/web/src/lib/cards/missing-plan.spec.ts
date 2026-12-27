@@ -103,6 +103,30 @@ describe("missingImageRequest", () => {
     expect(missingImageRequest(li, { style: "foto" })?.style).toBe("foto");
   });
 
+  it("va con el generador que enseña la card: el elegido, el último o el predeterminado", () => {
+    const generators = ["fake:uno", "fake:dos"].map((id) => ({ id, name: id, strength: null }));
+    const config = { generators, defaultGenerator: "fake:uno" };
+    const conUltimo = card("instagram", carousel(true, "La fila"), {
+      imageJob: job({ status: "done", generator: "fake:dos" }),
+    });
+    const pide = (...args: Parameters<typeof missingImageRequest>) =>
+      missingImageRequest(...args)?.generator;
+    expect(pide(conUltimo, { generator: "fake:uno" }, config)).toBe("fake:uno");
+    expect(pide(conUltimo, {}, config)).toBe("fake:dos");
+    expect(pide(card("instagram", carousel(true, "La fila")), {}, config)).toBe("fake:uno");
+    // El último salió de la lista: pedirlo sería un 400.
+    const retirado = card("facebook", text("Una taza"), {
+      imageJob: job({ generator: "fake:tres" }),
+    });
+    expect(pide(retirado, {}, config)).toBe("fake:uno");
+    // Sin la lista no se sabe si sigue: solo va el que eligió en esta visita.
+    expect(pide(conUltimo, {})).toBeUndefined();
+    expect(pide(conUltimo, { generator: "fake:dos" })).toBe("fake:dos");
+    // El drawer pide lo mismo que la card.
+    const plan = planMissing([conUltimo], NOW, () => ({}), config)!;
+    expect(plan.items[0]!.request).toMatchObject({ generator: "fake:dos" });
+  });
+
   it("no hay nada que pedir si no le falta, o si no dice qué lleva", () => {
     expect(missingImageRequest(card("instagram", carousel(true, true)))).toBeNull();
     expect(missingImageRequest(card("instagram", carousel(true, null)))).toBeNull();

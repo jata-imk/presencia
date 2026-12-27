@@ -47,10 +47,15 @@ function fakeGeneratorIds(): string[] {
 
 export function buildImageProviders(): ImageProviders {
   if (env.IMAGE_PROVIDER === "fake") {
+    const ids = fakeGeneratorIds();
     return {
-      generators: describeGenerators(fakeGeneratorIds()).map((generator) => ({
+      generators: describeGenerators(ids).map((generator, index) => ({
         ...generator,
-        provider: new FakeImageProvider(env.IMAGE_FAKE_DELAY_MS),
+        // Con "[respaldo]" responde el siguiente de la lista (siempre hay dos).
+        provider: new FakeImageProvider(env.IMAGE_FAKE_DELAY_MS, {
+          asked: generator.id,
+          drew: ids[(index + 1) % ids.length]!,
+        }),
       })),
     };
   }

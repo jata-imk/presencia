@@ -2,11 +2,13 @@ import {
   IMAGE_JOB_STALE_MS,
   imageStyleDef,
   type ImageAspectRatio,
+  type ImageAuthorDto,
   type ImageStyle,
   type LibraryGenerationDto,
   type LibraryGenerationStatus,
 } from "@presencia/shared";
 import type { ImageGenerationRow } from "./image-generations.repository.js";
+import { knownGenerator, sameGenerator } from "./image-models.js";
 import { CHAT_ORIGIN } from "./origins.js";
 
 // F12 PR10: la imagen suelta vista por el navegador. Una sola ruta arma el
@@ -58,6 +60,7 @@ export function toLibraryGeneration(
     aspectRatio: row.aspectRatio as ImageAspectRatio,
     style: imageStyleDef(row.style as ImageStyle | null).id,
     generator: generatorOfSlot(row.providerSlot),
+    ...whoDrew(row),
     assetId: status === "done" ? row.assetId : null,
     createdAt: row.createdAt.toISOString(),
     settledAt: row.settledAt?.toISOString() ?? null,
@@ -73,4 +76,27 @@ export function toLibraryGeneration(
  */
 export function generatorOfSlot(slot: string): string | null {
   return slot.includes(":") ? slot : null;
+}
+
+/** Lo que hace falta de una fila para saber quién dibujó. */
+export type DrawnRow = Pick<ImageGenerationRow, "status" | "providerSlot" | "provider" | "model">;
+
+/**
+ * Quién dibujó una imagen, y en lugar de quién si fue un respaldo de la cadena.
+ *
+ * Solo una que salió lo dice: la fila nace con el proveedor del que se pidió y
+ * se corrige al liquidar. El generador de mentira firma "fake", que no es nadie:
+ * se presenta como el que se pidió. Y una fila que guardó una posición en vez de
+ * un id sabe quién la hizo, pero no en lugar de quién.
+ */
+export function whoDrew(row: DrawnRow): ImageAuthorDto {
+  if (row.status !== "succeeded") return { drawnBy: null, insteadOf: null };
+  const asked = generatorOfSlot(row.providerSlot);
+  const nameOf = (id: string | null) => (id ? (knownGenerator(id)?.name ?? null) : null);
+  if (row.provider === "fake") return { drawnBy: nameOf(asked), insteadOf: null };
+  const drew = `${row.provider}:${row.model}`;
+  return {
+    drawnBy: nameOf(drew),
+    insteadOf: asked && !sameGenerator(asked, drew) ? nameOf(asked) : null,
+  };
 }
