@@ -3,7 +3,8 @@ import { BufferSource, Input, MP4, OGG, WEBM } from "mediabunny";
 // Cuánto dura una nota grabada en la web. De aquí sale el cobro, así que no se
 // le cree al navegador: se recorren los paquetes del audio y cuenta hasta
 // dónde llega el último. No basta con leer el encabezado: MediaRecorder graba
-// en vivo, y el webm de Chrome no trae la duración escrita.
+// en vivo, y el webm de Chrome no trae la duración escrita. Lo que no cubre: un
+// archivo fabricado con los tiempos de sus paquetes alterados (ADR-030).
 //
 // Lo que graban los navegadores: webm con opus (Chrome, Firefox, Safari desde
 // 18.4), mp4 (Safari anterior) y ogg (Firefox viejo).

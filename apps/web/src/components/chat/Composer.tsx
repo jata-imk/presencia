@@ -148,6 +148,7 @@ export function Composer({
   const holdsNote = note === "recording" || note === "stopped";
   // Un aviso no estorba para escribir: se puede mandar texto, y el aviso se va.
   const onlyNotice = note === "blocked" || note === "silent";
+  // Con una que falló, también: la nota se queda, por si se reintenta después.
   // Lo dicho es el texto: con una nota, «Crear una imagen» ya tiene su pedido.
   const canSendVoice = holdsNote && !busy && !tooLong && !uploading && !blocked;
   const canSend =
@@ -282,7 +283,14 @@ export function Composer({
             </div>
           </div>
         )}
-        <div ref={boxRef} onPaste={handlePaste} className={large ? "px-4 py-3.5" : "px-3.5 py-3"}>
+        {/* Quieta mientras se transcribe: la nota se va con lo que haya aquí, y
+            saldría a medias lo que se estuviera escribiendo. */}
+        <div
+          ref={boxRef}
+          onPaste={handlePaste}
+          inert={note === "transcribing"}
+          className={`${large ? "px-4 py-3.5" : "px-3.5 py-3"} ${note === "transcribing" ? "opacity-60" : ""}`}
+        >
           <MessageInput
             ref={inputRef}
             label="Mensaje"
@@ -442,7 +450,7 @@ export function Composer({
             >
               <Square size={11} strokeWidth={2} className="fill-white text-white" />
             </button>
-          ) : holdsNote || !voiceActive || onlyNotice ? (
+          ) : holdsNote || !voiceActive || onlyNotice || (note === "failed" && canSend) ? (
             <button
               ref={sendRef}
               type="button"

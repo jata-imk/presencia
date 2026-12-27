@@ -444,6 +444,13 @@ export const VozFalloMovil: Story = {
   globals: { viewport: { value: "movil" } },
 };
 
+/** Con algo escrito, Enviar vuelve: se manda sin la nota, que se queda. */
+export const VozFalloConTexto: Story = {
+  ...VozFalloMovil,
+  name: "Nota de voz · falló, con texto, móvil",
+  args: { ...VozFallo.args, value: PEDIDO },
+};
+
 /** Un rechazo de la grabación misma: mandarla otra vez daría lo mismo. */
 export const VozNoSeLee: Story = {
   name: "Nota de voz · no se pudo leer",

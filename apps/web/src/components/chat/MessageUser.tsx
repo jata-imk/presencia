@@ -34,8 +34,8 @@ import { UserMarkdown } from "./UserMarkdown.js";
 //
 // El texto se ve con formato (UserMarkdown). Copiar y Editar usan `text`: lo
 // que se escribió, con sus símbolos. Lo que llegó por otro canal va tal cual:
-// en Telegram el formato es de Telegram (aquí solo llega el texto), y las
-// marcas de una transcripción no las puso nadie.
+// en Telegram el formato es de Telegram (aquí solo llega el texto). Una nota
+// grabada en la web sí lleva formato: arriba de lo dicho va lo que se escribió.
 export function MessageUser({
   text,
   files = [],
@@ -98,7 +98,7 @@ export function MessageUser({
           {hasFiles && <MessageAttachments files={files} />}
           {text && (
             <div className={hasFiles ? "px-[11px] pt-1.5 pb-[7px]" : undefined}>
-              {voice || channel ? (
+              {channel ? (
                 <p className="text-[14px] leading-[1.55] whitespace-pre-wrap text-primary-fg">
                   {text}
                 </p>

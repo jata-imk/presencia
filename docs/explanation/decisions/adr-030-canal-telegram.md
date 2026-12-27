@@ -321,12 +321,13 @@ La web graba con `MediaRecorder` y usa el mismo `TranscriptionService`: cadena, 
   - Se recorren los paquetes con `mediabunny` (TypeScript puro, MPL-2.0). No basta el encabezado: el webm de Chrome no trae la duración.
   - Medido: 3.44–3.48 s en grabaciones de 3.5 s de Chrome, en menos de 10 ms. Lee webm, mp4 (con fragmentos, como el de Safari) y ogg.
   - Se descartó `ffprobe`, que obliga a meter ffmpeg en la imagen, y grabar en WAV, que se mide solo pero pesa 2 MB por minuto en la subida de un teléfono.
+  - No cubre un archivo fabricado a mano con los tiempos de sus paquetes alterados: se cobraría de menos. Se acepta mientras no haya usuarios que no conocemos; antes de abrir la app se compara con los segundos que facturó el proveedor.
   - `metadata.voice.seconds` sí viene de la web, y solo pinta la etiqueta: el cobro ya se hizo.
 - **La referencia del cobro es la huella del audio,** calculada en el servidor: reintentar la misma nota no la cobra dos veces, y otro audio siempre se cobra (ADR-012).
 - **Descartar corta la llamada:** al cerrarse la conexión se aborta la cadena, y lo que ningún proveedor contestó no se cobra.
 - **El silencio se detecta en el navegador,** por el nivel del micrófono. Whisper inventa texto sin voz («Thank you.»), y en la web nadie revisa antes de mandar. Una nota con ruido y sin voz sigue pasando, como en Telegram.
 - **El audio no se guarda.** Si falla, vive en la memoria de la pantalla (decisión de Jose): recargar la tira.
-- **Telegram no cambió.** Lo común ya estaba en el servicio; lo demás de `runVoice` (drafts, eco, detener) es de su canal.
+- **En Telegram solo cambió una cosa:** una nota donde el proveedor no oye nada ya contesta «No alcancé a oír nada». El AI SDK lanza un error con el texto vacío y salía como falla. Lo común ya estaba en el servicio; lo demás de `runVoice` (drafts, eco, detener) es de su canal.
 - **Queda fuera:** decirle al modelo que un mensaje de la web viene de voz. En Telegram lo dice el apéndice del canal; aquí cambiaría el prompt y hay que medirlo con la suite cultural.
 
 ## Riesgo anotado: otros canales no tienen estas capacidades

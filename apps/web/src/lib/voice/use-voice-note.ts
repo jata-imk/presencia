@@ -116,7 +116,16 @@ export function useVoiceNote({
         const rejected = error instanceof ApiError ? error : null;
         const quota = (rejected?.body as { quota?: QuotaStatusDto } | null | undefined)?.quota;
         if (rejected?.status === 402 && quota) {
-          setNote({ state: "failed", message: "Usaste tu cuota de este mes.", canRetry: true });
+          // Una nota larga puede no caber aunque quede cuota (como en
+          // QuotaExhaustedContent).
+          const usedUp = quota.state === "exhausted" || quota.publicationsRemaining === 0;
+          setNote({
+            state: "failed",
+            message: usedUp
+              ? "Usaste tu cuota de este mes."
+              : "No te alcanza la cuota de este mes para esta nota.",
+            canRetry: true,
+          });
           latest.current.onQuota(quota);
           return;
         }
