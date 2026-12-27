@@ -1,7 +1,7 @@
 import type { ImageGeneratorDto, SetImageGeneratorBody } from "@presencia/shared";
 import { showToast } from "../stores/toast-store.js";
 import { ApiError, apiFetch } from "./api.js";
-import { forgetImagesConfig } from "./use-images-config.js";
+import { forgetImagesConfig, withGeneratorList } from "./use-images-config.js";
 
 /**
  * Para qué es mejor un generador, para ir dentro de una frase ("mejor para
@@ -27,10 +27,12 @@ export async function saveDefaultGenerator(
   isLatest: () => boolean = () => true,
 ): Promise<boolean> {
   try {
-    await apiFetch<SetImageGeneratorBody>("/api/images/generator", {
-      method: "PUT",
-      body: { generator: id } satisfies SetImageGeneratorBody,
-    });
+    await withGeneratorList(
+      apiFetch<SetImageGeneratorBody>("/api/images/generator", {
+        method: "PUT",
+        body: { generator: id } satisfies SetImageGeneratorBody,
+      }),
+    );
     forgetImagesConfig();
     if (isLatest()) {
       showToast({
