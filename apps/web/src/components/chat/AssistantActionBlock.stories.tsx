@@ -1,0 +1,61 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { fn } from "storybook/test";
+import { ACTION_RESULT, ACTION_TITLE } from "../../stories/fixtures/assistant-actions.js";
+import { AssistantActionView } from "./AssistantActionBlock.js";
+
+// La tarjeta de permiso (F12.9 PR1, ADR-033), un estado por historia. La vista
+// no toca el store: en la app los llena el GET del chat.
+
+const meta = {
+  title: "Chat/Cambio en Presencia",
+  component: AssistantActionView,
+  args: {
+    title: ACTION_TITLE,
+    status: "pending",
+    result: null,
+    alwaysLabel: "mover chats de carpeta",
+    busy: false,
+    ready: true,
+    onConfirm: fn(),
+    onDecline: fn(),
+  },
+} satisfies Meta<typeof AssistantActionView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const PorConfirmar: Story = { name: "Por confirmar" };
+
+/** Las que siempre preguntan no ofrecen dejar de hacerlo. */
+export const SiemprePregunta: Story = {
+  name: "Por confirmar (siempre pregunta)",
+  args: { alwaysLabel: undefined },
+};
+
+export const TituloLargo: Story = {
+  name: "Por confirmar, con nombres largos",
+  args: {
+    title:
+      "Cambiar el nombre del chat «Ideas para la campaña de Día de Muertos con las recetas de la abuela» a «Campaña de octubre: pan de muerto, hanal pixán y altares de clientes»",
+    alwaysLabel: "cambiar el nombre de un chat",
+  },
+};
+
+export const Enviando: Story = { name: "Con el clic en camino", args: { busy: true } };
+
+/** Al recargar, antes de saber cómo va: sin botones que ya no sirvan. */
+export const Cargando: Story = { name: "Antes de saber cómo va", args: { ready: false } };
+
+/** Se confirmó en otra pestaña. */
+export const Haciendose: Story = { name: "Haciéndose", args: { status: "running" } };
+
+export const Hecho: Story = { args: { status: "done", result: ACTION_RESULT } };
+
+export const Fallo: Story = {
+  name: "Falló",
+  args: { status: "failed", result: "No se pudo hacer el cambio. Inténtalo de nuevo." },
+};
+
+export const EnDuda: Story = { name: "Se cortó a la mitad", args: { status: "unknown" } };
+
+export const Descartado: Story = { name: "El creator dijo que no", args: { status: "declined" } };

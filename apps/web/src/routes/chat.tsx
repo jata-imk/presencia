@@ -24,6 +24,8 @@ import { fetchCardVersions } from "../lib/cards-api.js";
 import { parseApiErrorMessage, parseQuotaExhaustedError } from "../lib/chat-error.js";
 import { fetchChatMessages } from "../lib/chat-messages.js";
 import {
+  appActionCardOf,
+  isAppActionPart,
   isCardToolPart,
   messageFiles,
   messageText,
@@ -36,6 +38,7 @@ import { uuid } from "../lib/uuid.js";
 import { useVoiceNote } from "../lib/voice/use-voice-note.js";
 import { withSpoken, type VoiceMark } from "../lib/voice/voice-note.js";
 import { useCardsStore } from "../stores/cards-store.js";
+import { useAssistantActionsStore } from "../stores/assistant-actions-store.js";
 import { useChatImageStore } from "../stores/chat-image-store.js";
 import { useChatsStore } from "../stores/chats-store.js";
 import { useToastStore } from "../stores/toast-store.js";
@@ -270,6 +273,18 @@ function ChatView({
   useEffect(() => {
     if (!chats) void refreshChats();
   }, [refreshChats, chats]);
+  // F12.9: cómo van los cambios que el asistente propuso aquí. Un chat sin
+  // ninguno, que es casi cualquiera, no los pide.
+  const hasActions = messages.some((m) =>
+    m.parts.some((p) => isAppActionPart(p) && appActionCardOf(p) !== null),
+  );
+  useEffect(() => {
+    if (!hasActions) return;
+    void useAssistantActionsStore.getState().load(chatId);
+    return () => {
+      useAssistantActionsStore.getState().unload(chatId);
+    };
+  }, [chatId, hasActions]);
   // Las imágenes, solo al terminar un turno: al abrir el chat `status` ya es
   // "ready" y el efecto de arriba ya las pidió (eran dos GET, review del PR 14).
   const prevStatus = useRef(status);
@@ -279,7 +294,10 @@ function ChatView({
     if (status === "ready") {
       refreshQuota();
       void loadChatCards(chatId);
-      if (was !== "ready") void useChatImageStore.getState().load(chatId);
+      if (was !== "ready") {
+        void useChatImageStore.getState().load(chatId);
+        void useAssistantActionsStore.getState().revalidate(chatId);
+      }
     }
   }, [status, chatId, refreshQuota, loadChatCards]);
   // El contenido crece por muchos lados (texto en streaming, cards que

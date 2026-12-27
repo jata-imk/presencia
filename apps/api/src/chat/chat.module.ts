@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AiModule } from "../ai/ai.module.js";
+import { AssistantActionsModule } from "../assistant-actions/assistant-actions.module.js";
 import { AttachmentsModule } from "../attachments/attachments.module.js";
 import { BrandVoiceModule } from "../brand-voice/brand-voice.module.js";
 import { CardsModule } from "../cards/cards.module.js";
@@ -11,6 +12,7 @@ import { JobsModule } from "../jobs/jobs.module.js";
 import { WebModule } from "../web/web.module.js";
 import { CardRewriteController } from "./card-rewrite.controller.js";
 import { CardRewriteService } from "./card-rewrite.service.js";
+import { ChatActions } from "./chat-actions.js";
 import { ChatController } from "./chat.controller.js";
 import { ChatEvents } from "./chat-events.js";
 import { ChatRepository } from "./chat.repository.js";
@@ -26,6 +28,9 @@ import { MemoryService } from "./memory.service.js";
 @Module({
   imports: [
     AiModule,
+    // F12.9 (ADR-033): los permisos del asistente. No importa a ChatModule: sus
+    // acciones las registra ChatActions al arrancar.
+    AssistantActionsModule,
     AttachmentsModule,
     CardsModule,
     BrandVoiceModule,
@@ -42,6 +47,7 @@ import { MemoryService } from "./memory.service.js";
   controllers: [ChatController, CardRewriteController, MemoryController],
   providers: [
     ChatService,
+    ChatActions,
     ChatRepository,
     ChatEvents,
     CardRewriteService,

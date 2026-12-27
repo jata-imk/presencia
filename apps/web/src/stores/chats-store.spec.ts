@@ -84,6 +84,20 @@ describe("chats-store · applyRemote y el último mensaje", () => {
     expect(useChatsStore.getState().chats?.map((c) => c.id)).toEqual(["a"]);
   });
 
+  // F12.9: el asistente (u otra pestaña) puede mover el chat a una carpeta que
+  // acaba de crear: sin esto, el sidebar no la enseñaba hasta recargar.
+  it("las carpetas se piden de nuevo solo si el chat cambió de lugar", () => {
+    const apply = (extra: Partial<ChatSummary>) => {
+      refreshFolders.mockClear();
+      useChatsStore.getState().applyRemote(chat("a", extra));
+      return refreshFolders.mock.calls.length;
+    };
+    expect(apply({ title: "Otro" })).toBe(0);
+    expect(apply({ folderId: "f1" })).toBe(1);
+    expect(apply({ folderId: "f1", title: "Otro más" })).toBe(0);
+    expect(apply({ folderId: "f1", archivedAt: "2026-12-27T10:00:00.000Z" })).toBe(1);
+  });
+
   it("con Recientes sin cargar no inventa la lista", () => {
     useChatsStore.setState({ chats: null });
     useChatsStore.getState().applyRemote(chat("t"));

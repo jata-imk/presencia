@@ -1,6 +1,11 @@
-import type { LibraryGenerationDto, PublicationCardDto } from "@presencia/shared";
+import type {
+  AssistantActionDto,
+  LibraryGenerationDto,
+  PublicationCardDto,
+} from "@presencia/shared";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { forgetImagesConfig } from "../src/lib/use-images-config.js";
+import { useAssistantActionsStore } from "../src/stores/assistant-actions-store.js";
 import { useCardSelectionStore } from "../src/stores/card-selection-store.js";
 import { useCardsStore } from "../src/stores/cards-store.js";
 import { resetChatImageStore, useChatImageStore } from "../src/stores/chat-image-store.js";
@@ -100,6 +105,17 @@ const preview: Preview = {
       byRequest: Object.fromEntries(chatImages.map((g) => [g.requestId ?? g.id, g])),
       byBatch,
     });
+    // F12.9: cómo va cada cambio propuesto (`parameters.assistantActions`). Ya
+    // cargados, para que la tarjeta enseñe sus botones.
+    const actions = (parameters.assistantActions ?? []) as AssistantActionDto[];
+    useAssistantActionsStore.setState(
+      {
+        ...useAssistantActionsStore.getInitialState(),
+        loadedChat: "chat-demo",
+        byId: Object.fromEntries(actions.map((a) => [a.id, a])),
+      },
+      true,
+    );
     const cards = (parameters.cards ?? []) as PublicationCardDto[];
     const chatIds: Record<string, string[]> = {};
     for (const c of cards) if (c.chatId) (chatIds[c.chatId] ??= []).push(c.id);

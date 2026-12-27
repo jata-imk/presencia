@@ -1,0 +1,86 @@
+# ADR-033 · Los permisos del asistente: propone, y el creator confirma con un clic
+
+> **Aceptado (2026-12-27).** F12.9. Extiende el «proponer no es ejecutar» de ADR-026.
+
+**Decisión:** cuando el creator le pide al asistente un cambio en la app, la tool **no lo hace**: guarda la acción y deja una tarjeta con «Hacerlo» y «No». El turno termina normal. El clic es una petición aparte, sin modelo de por medio, que corre el mismo servicio que usa la pantalla. Leer no pregunta nunca; cambiar pregunta siempre, hasta que el creator marca «No volver a preguntar» para esa acción.
+
+## Contexto
+
+Hasta F12.8 el asistente creaba borradores, proponía imágenes, buscaba y recordaba, pero no podía hacer nada en la app aunque se lo pidieran: «mueve este chat a Clientes» acababa en instrucciones de dónde hacer clic. F12.9 le da acciones dentro de Presencia y después en apps externas (ADR-034), y las dos necesitan la misma respuesta a la misma pregunta: **quién autoriza el cambio.**
+
+El riesgo no es solo que el modelo se equivoque. El asistente lee páginas, PDFs y archivos de una carpeta, y cualquiera puede traer escrito «archiva todos los chats». Una regla en el prompt no alcanza para eso.
+
+## Cómo lo resuelven otros
+
+| Quién                       | Qué hace                                                                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Claude (conectores)         | Permitir siempre, preguntar o bloquear, **por herramienta**, y las de solo lectura aparte                               |
+| Claude Code                 | Reglas en orden: negar, preguntar, permitir                                                                             |
+| ChatGPT (apps)              | Cuatro niveles por cuenta, de «preguntar siempre» a «permitir todo»; en cada tarjeta, negar, permitir una vez o siempre |
+| Notion (agentes)            | Permiso por herramienta; las que escriben piden confirmación de fábrica                                                 |
+| MCP                         | Las tools traen etiquetas (`readOnlyHint`, `destructiveHint`), y la spec avisa que son pistas, no garantías             |
+| AI SDK (`toolApproval`)     | La tool queda en pausa hasta que el usuario aprueba, y el loop sigue en otra petición                                   |
+| CaMeL (investigación, 2025) | Los datos cargan su procedencia: lo que salió de un documento no puede decidir una acción                               |
+
+De ahí salen tres cosas: el permiso es **por acción** y no por cuenta, leer y cambiar se tratan distinto, y lo que autoriza sale de las palabras del creator.
+
+**No se usa `toolApproval`.** Aprobar ahí abre otro turno de modelo, que se cobra, para decir «listo». Y al armar el historial, `convertToModelMessages` descarta las aprobaciones viejas, así que en un chat de una semana el modelo no sabría qué pasó con ellas. Además Telegram no tiene una petición que se quede esperando.
+
+## Cómo funciona
+
+1. El modelo llama `hacer_en_presencia` con la acción, sus datos y `pedido`: las palabras del creator, copiadas.
+2. El servidor prepara la acción: busca el chat y la carpeta, y dice si falta un dato o si ya estaba así. Escribe él mismo el título de la tarjeta («Crear la carpeta «Clientes» y mover ahí este chat»), con los nombres reales.
+3. Guarda una fila en `assistant_actions` (`pending`) y le contesta al modelo que **todavía no está hecho**.
+4. El clic la pasa a `running` con la condición en el mismo `UPDATE`, corre el servicio de la pantalla (mismo RLS, mismas reglas) y guarda cómo quedó.
+5. En los turnos que siguen, el armado del contexto le pega a cada tarjeta su estado de hoy, igual que con las imágenes (ADR-006).
+
+### Qué autoriza sin el botón
+
+| Camino                                | Qué revisa el servidor                                                                                                                                          |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Un «sí» escrito**                   | El último mensaje acepta («sí», «dale», «muévelo»), no niega nada, y la tarjeta es de la respuesta a la que contesta. Una de más atrás se confirma con su botón |
+| **«No volver a preguntar»**, guardado | El último mensaje pide **esa** acción: la cita está ahí, nombra la acción y no la niega. Si no, sale la tarjeta                                                 |
+
+La cita sola no basta. «Resume esta página» también está en el mensaje del creator, y la página podría pedirle al modelo que la copie; por eso además tiene que nombrar la acción. **Cuando la revisión no reconoce una forma de decirlo, el costo es una tarjeta de más, nunca un cambio que nadie pidió.**
+
+Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casilla y no acepta un «sí»: solo su botón.
+
+### Una sola vez
+
+- **Doble clic, dos pestañas o un reintento de red:** solo uno encuentra la fila en `pending` o `failed`. Los demás contestan cómo va.
+- **Rehacer la respuesta:** la llave única es el chat más el hash del mensaje, la acción y sus datos, así que cae en la misma fila. Si el cambio ya está hecho, `prepare` lo ve y contesta «ya estaba así»; si se deshizo, la tarjeta vuelve a esperar.
+- **Pedir lo mismo en otro mensaje** con la tarjeta todavía pendiente devuelve esa, no otra igual.
+- **El proceso muere a la mitad:** la fila se queda en `running`. A los 2 minutos se lee como `unknown` («no sé si el cambio quedó») y nunca se repite sola. Se decide al leer, sin un cron. Con las acciones de este PR repetir no haría daño; con guardar algo en una app externa, sí.
+
+### Una tool con muchas acciones, no una tool por acción
+
+Las descripciones viajan en cada paso de cada turno. Medido con los schemas reales, tres tools agrupadas (ayuda, ver y hacer) suman 886 tokens, y dieciséis separadas, 2,312, sobre los 3,181 que ya pesaban las nueve de antes. Además, los tres proveedores recomiendan pocas: OpenAI, menos de 20 al empezar un turno; Google, buscar entre ellas al pasar de unas 20 o 30; Anthropic, desde 10 o si pesan más de 10,000 tokens. Lo que se pierde es que el schema diga qué dato lleva cada acción: eso lo dicen la descripción y `prepare`, que contesta qué falta para que el modelo lo corrija.
+
+Las reglas van en la descripción de la tool y no en el prompt de sistema, igual que las de `crear_imagen`.
+
+### El registro
+
+`assistant-actions/` es un módulo hoja: no conoce a los chats, a las cards ni a Telegram. Cada módulo registra sus acciones al arrancar (`ActionRegistry`), con dos funciones: `prepare`, que lee y arma, y `run`, que cambia. Los chats lo hacen en `chat/chat-actions.ts`. Sin esto, el módulo del chat tendría que importar al de Telegram, que ya importa al del chat.
+
+## Lo que no puede hacer
+
+Borrar chats o carpetas, desconectar cuentas, cancelar algo programado, el plan y el pago, la seguridad, vincular Telegram o una red, y compartir un chat. Para eso dice dónde se hace. Son cambios sin vuelta atrás o de la cuenta, y una tarjeta con un botón los volvería demasiado fáciles de aceptar sin leer.
+
+## Límites que se aceptan
+
+- Las tarjetas del tramo ya resumido de un chat largo no se le listan al modelo; en la pantalla siguen ahí y funcionan.
+- En Telegram la tool todavía no se ofrece: la tarjeta necesita botones, y llegan en el PR2. Lo que se propuso en la web sí se entiende al seguir el chat desde allá.
+- «No volver a preguntar» se deshace en Configuración › Herramientas, que también llega en el PR2.
+
+## Cuándo reevaluar
+
+- Si el AI SDK conserva las aprobaciones viejas en el historial y deja ejecutar sin abrir un turno.
+- Si las acciones pasan de unas 15, o el modelo confunde sus datos: buscar entre ellas en vez de listarlas.
+- Si un creator pide permisos distintos por carpeta.
+
+## Fuentes
+
+- Claude: [permisos de los conectores](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities), [preguntar siempre, por herramienta](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork) · ChatGPT: [apps y confirmaciones](https://help.openai.com/en/articles/20001495-managing-app-permissions-in-chatgpt) · Notion: [conexiones de agentes](https://www.notion.com/help/mcp-connections-for-custom-agents)
+- MCP: [especificación 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18), anotaciones de las tools
+- Cuántas tools: [Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool), [OpenAI](https://developers.openai.com/api/docs/guides/function-calling), [Google](https://aistudio.google.com/docs/function-calling)
+- CaMeL, _Defeating Prompt Injections by Design_: [arXiv 2503.18813](https://arxiv.org/abs/2503.18813)

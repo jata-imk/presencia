@@ -132,11 +132,13 @@ export function Steps({ parts, streaming }: { parts: StepPart[]; streaming: bool
 }
 
 /**
- * Un paso va en una línea. El de la memoria no se corta (F12.7 PR7b): dice qué
- * quedó guardado, y en un teléfono no cabía.
+ * Un paso va en una línea. El de la memoria (F12.7 PR7b) y el de un cambio en la
+ * app (F12.9) no se cortan: dicen qué quedó, y en un teléfono no cabían.
  */
 function stepWidth(step: TurnStep | undefined): string {
-  return step?.kind === "memory" ? "min-w-0 break-words" : "min-w-0 truncate";
+  return step?.kind === "memory" || step?.kind === "action"
+    ? "min-w-0 break-words"
+    : "min-w-0 truncate";
 }
 
 function StepIcon({ step }: { step: TurnStep }) {

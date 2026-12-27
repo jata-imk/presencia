@@ -1665,3 +1665,70 @@ export const opsAlerts = pgTable("ops_alerts", {
   detail: text("detail").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// --- Lo que el asistente hace (F12.9, ADR-033) ---
+//
+// Una fila por cambio que el asistente propuso o hizo. Nace `pending` (la
+// tarjeta del chat) y quien la mueve es el clic del creator, su «sí» o el
+// permiso «siempre», nunca el modelo. Es además el historial de lo que hizo.
+// Sirve igual para la propia app y, desde el PR8, para las apps conectadas.
+export const assistantActions = pgTable(
+  "assistant_actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // El chat donde se pidió, no el que se cambia (ese va en `data`).
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    // El mensaje, la acción y sus datos, en un hash: «Rehacer» la respuesta
+    // encuentra la misma fila en vez de dejar otra (requestKeyOf).
+    requestKey: text("request_key").notNull(),
+    // La app conectada; null es Presencia.
+    app: text("app"),
+    action: text("action").notNull(),
+    // Con qué se ejecuta. Lo arma el servidor, no el modelo.
+    data: jsonb("data").notNull(),
+    title: text("title").notNull(),
+    // ASSISTANT_ACTION_STATUSES (shared). Texto con check y no enum: ampliarlo
+    // es cambiar el check, no ALTER TYPE.
+    status: text("status").notNull().default("pending"),
+    result: text("result"),
+    authorizedBy: text("authorized_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    // También el índice por chat, para leer las de una conversación.
+    uniqueIndex("assistant_actions_request").on(t.chatId, t.requestKey),
+    check(
+      "assistant_actions_status",
+      sql`${t.status} IN ('pending', 'running', 'done', 'failed', 'unknown', 'declined')`,
+    ),
+    check(
+      "assistant_actions_authorized_by",
+      sql`${t.authorizedBy} IN ('button', 'reply', 'always')`,
+    ),
+  ],
+);
+
+// El permiso de cada acción. Sin fila, se pregunta: solo se guarda lo que el
+// creator decidió.
+export const toolPermissions = pgTable(
+  "tool_permissions",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    toolKey: text("tool_key").notNull(),
+    mode: text("mode").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.toolKey] }),
+    check("tool_permissions_mode", sql`${t.mode} IN ('always', 'ask', 'never')`),
+  ],
+);

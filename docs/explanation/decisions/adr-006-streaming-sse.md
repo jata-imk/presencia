@@ -586,3 +586,11 @@ El addendum F10.6.2 resolvió el markdown de las respuestas. Los mensajes del cr
 - **Los colores** de `.markdown` pasaron a variables (`--md-*`): la burbuja las cambia por los tokens de `--interactive-primary-fg`, y las tablas y los bloques de código conservan su propia superficie.
 - **Costo:** 4 kB gzip. Un mensaje de 500 caracteres tarda 1 ms en volverse HTML, y uno de 50,000 (el tope), unos 40 ms. Va con `memo`: cada token de una respuesta repinta la conversación entera.
 - **Topes:** diez listas o citas una dentro de otra, y 50 marcas abiertas a la vez en un renglón. Pasados estos, es texto. Un renglón de miles de `- - - -` o de `*a *a … a* a*` dejaba a la página sin pila, y el chat con ese mensaje ya no abría.
+
+## Addendum (F12.9 PR1, 2026-12-27): los cambios propuestos en la app, en la dieta
+
+Cada tarjeta de `hacer_en_presencia` (ADR-033) viaja con su estado de hoy: `withLiveActions` (`assistant-actions/action-context.ts`) lo pega antes del techo, con el mismo patrón que `withLiveImages`. La línea dice qué se propuso y si sigue esperando, se hizo, falló, quedó en duda o el creator dijo que no. Si la lectura falla, lo dice; el turno sigue.
+
+- Un chat sin ninguna no hace la consulta.
+- Las del tramo resumido no se listan (las imágenes sí): una tarjeta vieja se confirma en la pantalla, y el resultado de un cambio se ve en la app.
+- Los títulos de chats y carpetas son texto del creator: pasan por `safeName`, como los nombres de archivo.

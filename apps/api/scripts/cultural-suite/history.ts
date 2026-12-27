@@ -15,7 +15,13 @@ import {
 import { loadSuiteAttachment } from "./attachments.js";
 import { suiteViewAttachmentTools, type ViewableFile } from "./view-attachment.js";
 import { assembleContext } from "../../src/chat/context-builder.js";
-import { CREATE_IMAGE_TOOL_NAME, type ImageAspectRatio } from "@presencia/shared";
+import {
+  APP_ACTION_TOOL_NAME,
+  CREATE_IMAGE_TOOL_NAME,
+  type AppActionName,
+  type ImageAspectRatio,
+} from "@presencia/shared";
+import type { LiveAction } from "../../src/assistant-actions/action-context.js";
 import { proposalWith } from "../../src/test-support/proposal-images.js";
 import type { ReferenceAttachment } from "../../src/images/find-reference.js";
 import type { HistorySummary } from "../../src/chat/history-window.js";
@@ -46,6 +52,8 @@ export interface SuiteTurn {
     /** Pulido post-F12.7: ya se generó y está lista; de ella puede partir otra. */
     generated?: boolean;
   };
+  /** F12.9: una respuesta que dejó la tarjeta de un cambio en la app, sin confirmar. */
+  appAction?: { id: string; accion: AppActionName; resumen: string };
 }
 
 /** Un archivo como lo busca crear_imagen. */
@@ -95,6 +103,7 @@ export async function messagesWithHistory(
   const viewable: ViewableFile[] = [];
   const files: SuiteReferenceFile[] = [];
   const images = new Map<string, ReturnType<typeof proposalWith>>();
+  const actions = new Map<string, LiveAction>();
 
   const partsOf = async (turn: SuiteTurn): Promise<UIMessage["parts"]> => {
     const parts: UIMessage["parts"] = [];
@@ -127,6 +136,17 @@ export async function messagesWithHistory(
           aspectRatio,
           proposedAt: "2026-12-02T18:00:00.000Z",
         },
+      });
+    }
+    if (turn.appAction) {
+      const { id, accion, resumen } = turn.appAction;
+      actions.set(id, { status: "pending", result: null });
+      parts.unshift({
+        type: `tool-${APP_ACTION_TOOL_NAME}`,
+        toolCallId: `call-${id.slice(0, 8)}`,
+        state: "output-available",
+        input: { accion, pedido: "" },
+        output: { estado: "propuesta", accionId: id, accion, resumen },
       });
     }
     return parts;
@@ -162,6 +182,7 @@ export async function messagesWithHistory(
     rows,
     new Map(),
     images,
+    actions,
   );
   // Cómo viajó cada uno: un texto completo ya no es una parte `file` (la
   // dieta lo vuelve <adjunto>), así que lo que se busca es su línea.

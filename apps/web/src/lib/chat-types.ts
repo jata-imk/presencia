@@ -1,5 +1,8 @@
 import { isStaticToolUIPart, type FileUIPart, type ToolUIPart, type UIMessage } from "ai";
 import {
+  APP_ACTION_TOOL_NAME,
+  type AppActionInput,
+  type AppActionOutput,
   CARD_ARCHETYPE_TOOLS,
   type ChatMessageMetadata,
   CREATE_IMAGE_TOOL_NAME,
@@ -76,6 +79,14 @@ export type ImageUITools = {
   [CREATE_IMAGE_TOOL_NAME]: { input: CreateImageInput; output: CreateImageOutput };
 };
 
+/**
+ * F12.9: un cambio en la app que el creator pidió. Su output es la tarjeta como
+ * nació; cómo va hoy vive en assistant-actions-store.
+ */
+export type AppActionUITools = {
+  [APP_ACTION_TOOL_NAME]: { input: AppActionInput; output: AppActionOutput };
+};
+
 // F10.8.2: `metadata.status` marca una respuesta que se cortó o falló.
 export type ChatUIMessage = UIMessage<
   ChatMessageMetadata,
@@ -86,7 +97,8 @@ export type ChatUIMessage = UIMessage<
     WebUITools &
     AttachmentUITools &
     FolderFileUITools &
-    ImageUITools
+    ImageUITools &
+    AppActionUITools
 >;
 export type CardToolPart = ToolUIPart<CardArchetypeUITools>;
 export type MemoryToolPart = ToolUIPart<MemoryUITools>;
@@ -94,6 +106,7 @@ export type MemoryUpdateToolPart = ToolUIPart<MemoryUpdateUITools>;
 export type WebToolPart = ToolUIPart<WebUITools>;
 export type ViewToolPart = ToolUIPart<AttachmentUITools & FolderFileUITools>;
 export type ImageToolPart = ToolUIPart<ImageUITools>;
+export type AppActionToolPart = ToolUIPart<AppActionUITools>;
 
 type ChatPart = ChatUIMessage["parts"][number];
 
@@ -187,4 +200,28 @@ export function imageProposalOf(
 ): Extract<CreateImageOutput, { proposalId: string }> | null {
   if (part.state !== "output-available" || part.output.proposalId === null) return null;
   return part.output;
+}
+
+export function isAppActionPart(part: ChatPart): part is AppActionToolPart {
+  return part.type === `tool-${APP_ACTION_TOOL_NAME}`;
+}
+
+/** La tarjeta de un cambio en la app (F12.9), con el estado que tenía al nacer. */
+export type AppActionCard = Extract<AppActionOutput, { accionId: string }>;
+
+/**
+ * La tarjeta que pinta esta parte. `null` si no dejó ninguna, o si confirmó con
+ * un «sí» la de la respuesta anterior: esa ya tiene su tarjeta, y aquí es un paso.
+ */
+export function appActionCardOf(part: AppActionToolPart): AppActionCard | null {
+  if (part.state !== "output-available" || !("accionId" in part.output)) return null;
+  return "confirmada" in part.output ? null : part.output;
+}
+
+/**
+ * Si va a la línea de pasos: corriendo, con error, o confirmada con un «sí». Lo
+ * demás (ya estaba así, falta un dato) lo dice el texto de la respuesta.
+ */
+export function appActionStepVisible(part: AppActionToolPart): boolean {
+  return part.state !== "output-available" || "confirmada" in part.output;
 }

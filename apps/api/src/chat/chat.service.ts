@@ -27,6 +27,9 @@ import { randomUUID } from "node:crypto";
 import { AiUsageService } from "../ai/ai-usage.service.js";
 import { RunTrace } from "../ai/run-trace.js";
 import { AiService } from "../ai/ai.service.js";
+import { actionIdsIn, proposedInLastReply } from "../assistant-actions/action-context.js";
+import { buildAppActionTool } from "../assistant-actions/app-action.tool.js";
+import { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
 import { AttachmentDigestService } from "../attachments/attachment-digest.service.js";
 import { digestDue } from "../attachments/attachment-digest.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
@@ -161,6 +164,7 @@ export class ChatService {
     @Inject(FolderFilesService) private readonly folderFiles: FolderFilesService,
     @Inject(FolderFileDigestService) private readonly folderFileDigests: FolderFileDigestService,
     @Inject(ChatEvents) private readonly events: ChatEvents,
+    @Inject(AssistantActionsService) private readonly actions: AssistantActionsService,
   ) {}
 
   /**
@@ -746,7 +750,7 @@ export class ChatService {
     // del resumen y las de la ventana se leen de una sola vez. `history` no
     // se toca: la UI y lo que se persiste siguen siendo la conversación
     // completa.
-    const [liveCards, attachmentRows, webReadRows, imageGenerations, folderFiles] =
+    const [liveCards, attachmentRows, webReadRows, imageGenerations, folderFiles, liveActions] =
       await Promise.all([
         this.loadLiveCardsByIds(userId, cardIdsForContext(history, summary)),
         // F10.9: las filas de los adjuntos de la ventana (sin bytes todavía).
@@ -761,6 +765,8 @@ export class ChatService {
           : Promise.resolve(new Map<string, ImageForContext>()),
         // F12.7: el índice de los archivos de la carpeta del chat, si está en una.
         this.folderFiles.indexForChat(userId, chatId),
+        // F12.9: cómo van los cambios que propuso en la app. Sin ninguno, no lee.
+        this.actions.forContext(userId, actionIdsIn(history)),
       ]);
     const context = assembleContext(
       history,
@@ -770,6 +776,7 @@ export class ChatService {
       attachmentRows,
       webReadRows,
       imageGenerations,
+      liveActions,
     );
     // F10.9: la descripción de los adjuntos de la ventana que no la tienen, en
     // segundo plano (el mensaje ya está guardado). Para cuando un adjunto deje
@@ -841,6 +848,18 @@ export class ChatService {
       userMessage: lastUserMessage(history)?.text ?? null,
       previousReply: previousReplyText(history),
       apply: (entrada, texto) => this.memorySummary.editFromChat(userId, chatId, entrada, texto),
+    });
+    // F12.9 (ADR-033): hacer un cambio en la app. La tool revisa las palabras del
+    // creator; el servicio, el permiso, y casi siempre deja una tarjeta.
+    const asked = lastUserMessage(history);
+    const appActionTool = buildAppActionTool({
+      userMessage: asked?.text ?? null,
+      proposed: proposedInLastReply(history),
+      actions: {
+        request: (input, words) =>
+          this.actions.request(userId, chatId, input, { ...words, messageId: asked?.id ?? "" }),
+        confirm: (actionId) => this.actions.confirmByReply(userId, actionId),
+      },
     });
     // Las imágenes de este chat de las que puede partir otra, o de las que un
     // borrador puede tomar el estilo: las que propuso y ya se generaron, y los
@@ -976,6 +995,8 @@ export class ChatService {
       // F12.7: abrir un archivo de la carpeta. Solo si tiene alguno.
       ...(folderFiles.length > 0 ? folderFileTool : {}),
       ...(offersMemoryUpdate({ memory, folder: layers.folder }) ? updateMemoryTool : {}),
+      // Solo en la web: en Telegram la tarjeta todavía no tiene botones (PR2).
+      ...(channel === "web" ? appActionTool : {}),
     };
 
     // F10.10: la fecha de hoy va al final (today.ts dice por qué). F11: el
@@ -993,10 +1014,11 @@ export class ChatService {
     // de los archivos de la carpeta va siempre aquí, aunque este turno no la
     // ofrezca: un chat que salió de la carpeta conserva lo que abrió antes, y
     // sin su `toModelOutput` el modelo leería el JSON crudo de la referencia. La
-    // de la memoria, igual, por si se apagó después de cambiar algo.
+    // de la memoria, igual, por si se apagó después de cambiar algo; y la de los
+    // cambios en la app, por un chat que se sigue desde Telegram.
     const modelMessages = await convertToModelMessages(
       await this.attachments.materialize(modelHistory, attachmentRows),
-      { tools: { ...tools, ...folderFileTool, ...updateMemoryTool } },
+      { tools: { ...tools, ...folderFileTool, ...updateMemoryTool, ...appActionTool } },
     );
 
     // Cortado mientras se armaba el turno (F10.8.2): no hay a quién responder.

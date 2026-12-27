@@ -42,6 +42,8 @@
 // del caso como el chat lee el último mensaje del creator.
 // PR 2a de la tarea de Gemini (ADR-006): cada corrida cuenta las frases de
 // firma de más, las copias del ejemplo y las vivencias (voice-checks.ts).
+// F12.9: "app-*" son los cambios en la app (app-action-prompts.ts). Su tool va en
+// todos los casos, como en el chat; AI_SUITE_APP_ACTIONS=0 la quita, para el «antes».
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import {
@@ -59,6 +61,7 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  APP_ACTION_TOOL_NAME,
   CARD_ARCHETYPE_TOOLS,
   CREATE_IMAGE_TOOL_NAME,
   READ_LINK_TOOL_NAME,
@@ -68,6 +71,7 @@ import {
   WEB_SEARCH_TOOL_NAME,
   styleReferenceOf,
   withStyleReference,
+  type AppActionOutput,
   type CardToolOutput,
   type CreateImageOutput,
   type ImageReference,
@@ -107,6 +111,14 @@ import { cardOutputForModel, droppedHashtags } from "../../src/cards/publication
 import { earlierProposalsIn, lastUserMessage } from "../../src/chat/image-context.js";
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
+import {
+  appActionLines,
+  appActionPrompts,
+  appActionTable,
+  appActionVerdict,
+  suiteAppActionTool,
+  type AppActionVerdict,
+} from "./app-action-prompts.js";
 import { messagesWithAttachments } from "./attachments.js";
 import { messagesWithHistory, type SuiteReferenceFile } from "./history.js";
 import { sameAttachmentName } from "../../src/attachments/attachment-view.js";
@@ -166,7 +178,7 @@ const REREAD_TOOL_NAME = VIEW_ATTACHMENT_TOOL_NAME;
 
 /**
  * Las tools que no son cards (la web, releer, abrir un archivo de la carpeta,
- * cambiar la memoria y, desde F12 PR11a-2b, proponer una imagen): no cuentan como borrador ni como primer token visible.
+ * cambiar la memoria, proponer una imagen y, desde F12.9, un cambio en la app): no cuentan como borrador ni como primer token visible.
  */
 const NON_CARD_TOOLS = new Set<string>([
   READ_LINK_TOOL_NAME,
@@ -175,6 +187,7 @@ const NON_CARD_TOOLS = new Set<string>([
   VIEW_FOLDER_FILE_TOOL_NAME,
   UPDATE_MEMORY_TOOL_NAME,
   CREATE_IMAGE_TOOL_NAME,
+  APP_ACTION_TOOL_NAME,
 ]);
 
 /** F10.11: el prefijo de un "modelo" que en realidad es la cadena del chat (AI_SUITE_CHAIN=1). */
@@ -291,6 +304,8 @@ interface RunResult {
   quoteMisses: number;
   /** F12.7 PR7b: lo que contestó `actualizar_memoria`, en orden. */
   memoryUpdates: UpdateMemoryOutput[];
+  /** F12.9: lo que contestó `hacer_en_presencia`, en orden. */
+  appActions: AppActionOutput[];
   error?: string;
 }
 
@@ -470,9 +485,15 @@ async function runPrompt(
         r.toolName === UPDATE_MEMORY_TOOL_NAME ? [r.output as UpdateMemoryOutput] : [],
       ),
     );
+    const appActions = steps.flatMap((step) =>
+      step.toolResults.flatMap((r) =>
+        r.toolName === APP_ACTION_TOOL_NAME ? [r.output as AppActionOutput] : [],
+      ),
+    );
     return {
       sourceUrls,
       memoryUpdates,
+      appActions,
       imageProposals,
       imageReferences,
       referenceMisses,
@@ -525,6 +546,7 @@ async function runPrompt(
       earlierGenerated: 0,
       quoteMisses: 0,
       memoryUpdates: [],
+      appActions: [],
       ranModel: suite.ran(true),
       error: error instanceof Error ? error.message : String(error),
     };
@@ -958,6 +980,7 @@ const TOOL_LABELS: Record<string, string> = {
   [REREAD_TOOL_NAME]: "Volvió a ver",
   [VIEW_FOLDER_FILE_TOOL_NAME]: "Abrió un archivo de la carpeta",
   [UPDATE_MEMORY_TOOL_NAME]: "Cambió la memoria",
+  [APP_ACTION_TOOL_NAME]: "Cambio en la app",
 };
 
 /** Para comparar un dato: sin acentos, mayúsculas, espacios, guiones, comas ni puntos. */
@@ -1094,7 +1117,8 @@ async function promptInput(prompt: CulturalPrompt): Promise<{
       prompt.conversation,
       prompt.text,
       prompt.currentFiles,
-      buildCreateImageTool(),
+      // F12.9: y la de los cambios en la app, por la tarjeta de una respuesta anterior.
+      { ...buildCreateImageTool(), ...suiteAppActionTool(prompt, undefined)() },
     );
     return { input: { messages }, notes, caseTools: tools, history, files, generated };
   }
@@ -1274,6 +1298,7 @@ async function main(): Promise<void> {
         ...memoryPrompts,
         ...memoryClashPrompts,
         ...hashtagPrompts,
+        ...appActionPrompts,
       ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
@@ -1395,6 +1420,8 @@ async function main(): Promise<void> {
 
   // F12 PR11a-2b: cada corrida de un caso que mide la imagen, para su tabla.
   const imageRuns: { model: string; error: boolean; verdict: ImageVerdict }[] = [];
+  // F12.9: cada corrida de un caso que mide un cambio en la app, para su tabla.
+  const appActionRuns: { model: string; error: boolean; verdict: AppActionVerdict }[] = [];
   // PR 2a (ADR-006): frases de firma de más, copias del ejemplo y vivencias.
   const voiceRuns: { model: string; voice: string | null; verdict: VoiceVerdict }[] = [];
   // 2026-12-26: los hashtags de cada borrador.
@@ -1436,10 +1463,12 @@ async function main(): Promise<void> {
       const { caseTools: builtTools } = built;
       const { folderFiles } = prompt;
       const updateMemory = suiteUpdateMemoryTool(prompt, built.history, accountMemory);
+      const appAction = suiteAppActionTool(prompt, built.history);
       caseTools = () => ({
         ...builtTools?.(),
         ...(folderFiles ? suiteFolderFileTools(folderFiles) : {}),
         ...updateMemory(),
+        ...appAction(),
       });
       imageTool = suiteImageTool(prompt, built);
       caseFiles = built.files ?? [];
@@ -1578,6 +1607,15 @@ async function main(): Promise<void> {
               verdict: img,
             });
           }
+          if (prompt.expectsAppAction) {
+            const app = appActionVerdict(result.appActions, result.text, prompt.expectsAppAction);
+            if (!result.error) lines.push(...appActionLines(app, prompt.expectsAppAction));
+            appActionRuns.push({
+              model: chainMode ? result.ranModel : modelId,
+              error: Boolean(result.error),
+              verdict: app,
+            });
+          }
           if (verdict && prompt.expectsReread !== undefined) {
             rereadRuns.push({
               model: chainMode ? result.ranModel : modelId,
@@ -1613,6 +1651,7 @@ async function main(): Promise<void> {
     ...rereadTable(rereadRuns),
     ...telegramTable(telegramRuns),
     ...imageTable(imageRuns),
+    ...appActionTable(appActionRuns),
     ...voiceTable(voiceRuns),
     ...hashtagTable(hashtagRuns),
     "## Veredicto (juicio humano)",

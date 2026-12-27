@@ -5,6 +5,7 @@
 // borrador (crear_borrador_visual/video/texto, ADR-005) para medir la
 // disciplina de tool calling de cada proveedor.
 
+import type { AppActionExpectation } from "./app-action-prompts.js";
 import {
   anuncioMezcal,
   cortaAntesDeDiciembre,
@@ -141,6 +142,13 @@ export interface CulturalPrompt {
    * no debe cambiar ninguna. Sin el campo, no se mide.
    */
   expectsUpdate?: string | false;
+  /**
+   * F12.9: las tarjetas y los cambios que deben quedar en la app
+   * (app-action-prompts.ts). Sin el campo, no se mide.
+   */
+  expectsAppAction?: AppActionExpectation;
+  /** F12.9: el creator ya dijo «No volver a preguntar» para todas. */
+  appActionsAllowed?: true;
   /**
    * F12.7: la voz del caso, cuando lo que mide depende de ella (los datos
    * fijos contra las instrucciones de la carpeta). Corre solo con ella, sin

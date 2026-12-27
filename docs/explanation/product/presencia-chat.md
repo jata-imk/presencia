@@ -1846,6 +1846,48 @@ llega, el chat lo sigue a él y no al final, para que una
 imagen alta no lo tape. En Telegram no existe: ahí la foto
 que llega ya es el aviso.
 
+### Los cambios en la app (F12.9)
+
+El creator le puede pedir al asistente que haga cosas en
+Presencia: «ponle Campaña de enero a este chat», «muévelo a
+Clientes», «archiva el de Navidad». Hoy son cuatro, sobre
+este chat o sobre otro que nombre: cambiar el nombre, fijar,
+archivar y mover de carpeta (si la carpeta no existe, la
+crea). También lo contrario: quitar de fijados, desarchivar y
+sacar de la carpeta.
+
+**Casi nunca lo hace en el momento.** Deja una tarjeta debajo
+de su respuesta, con lo que va a pasar, escrito con los
+nombres reales («Crear la carpeta «Clientes» y mover ahí este
+chat»), y dos botones: «Hacerlo» y «No». También sirve
+contestarle «sí» o «dale» en el siguiente mensaje. Nada caduca:
+una tarjeta de hace una semana se puede confirmar hoy.
+
+**«No volver a preguntar».** Una casilla en la tarjeta, por
+acción: marcarla en «mover chats de carpeta» no da permiso de
+archivar. Desde entonces lo hace en cuanto se lo piden, y la
+tarjeta sale ya resuelta. Solo si se lo piden: si el cambio
+sale de otra parte (una página que leyó, una ocurrencia suya),
+la tarjeta vuelve a preguntar.
+
+| Cómo va       | Qué se ve                                                         |
+| ------------- | ----------------------------------------------------------------- |
+| Por confirmar | El cambio, la casilla y los dos botones                           |
+| Hecho         | Una línea con palomita: «Moví este chat a la carpeta «Clientes».» |
+| Dijo que no   | Una línea tenue: «No se hizo: …»                                  |
+| Falló         | El motivo, «Reintentar» y «No»                                    |
+| Se cortó      | «No sé si el cambio quedó. Revísalo antes de pedirlo otra vez.»   |
+
+- **No borra nada.** Ni chats ni carpetas: dice que se hace en
+  el menú. La lista de lo que no puede hacer está en ADR-033.
+- **Si hay duda, pregunta.** Con dos chats que se llaman
+  parecido, o una carpeta casi igual a la que nombró, pregunta
+  cuál antes de dejar la tarjeta.
+- **Hasta 5 cambios por mensaje.** Cada uno es su tarjeta.
+- **En Telegram todavía no**: llega con botones en el PR2 de
+  F12.9, junto con la pantalla donde se quita un «No volver a
+  preguntar».
+
 ### El indicador de canales en chats recientes
 
 **Qué es:** Un ícono pequeño al lado del título de los chats
@@ -2297,7 +2339,9 @@ sigue accesible desde la vista "Archivados".
   colaboración pero no core. V2.
 - **Tools explícitas como botones.** La IA invoca tools
   internamente y muestra steps. No exponemos tools como
-  features que el usuario selecciona.
+  features que el usuario selecciona. Lo que sí tiene botón
+  es la confirmación de un cambio en la app (sección 3, «Los
+  cambios en la app»).
 - **Elegir qué temas se recuerdan.** El Resumen de memoria
   (F12.7) anota solo, y se corrige o se quita entrada por
   entrada (PR7). Reglas como "nunca anotes nada de mi

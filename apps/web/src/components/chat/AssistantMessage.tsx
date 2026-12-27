@@ -1,8 +1,11 @@
 import { Copy, History, Layers, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  appActionCardOf,
+  appActionStepVisible,
   imageProposalOf,
   imageStepVisible,
+  isAppActionPart,
   isCardToolPart,
   isImageToolPart,
   isMemoryToolPart,
@@ -10,6 +13,7 @@ import {
   isViewToolPart,
   isWebToolPart,
   memoryUpdateVisible,
+  type AppActionCard,
   type CardToolPart,
   type ChatUIMessage,
   type MemoryToolPart,
@@ -26,6 +30,7 @@ import type { ImageProposal } from "../../lib/chat-image/block.js";
 import { usePublicationPanelStore } from "../../stores/publication-panel-store.js";
 import { CompactCard } from "../cards/CompactCard.js";
 import { GlowFrame } from "../cards/GlowFrame.js";
+import { AssistantActionBlock } from "./AssistantActionBlock.js";
 import { ImageProposalBlock, ImagesClosing } from "./ImageProposalBlock.js";
 import { MessageAI } from "./MessageAI.js";
 import { Steps } from "./Steps.js";
@@ -33,8 +38,8 @@ import { WebSources } from "./WebSources.js";
 
 // Una respuesta completa de Presencia (F10.5, Chat Rediseño.html → AIMsg):
 // arriba la línea de pasos, luego el texto y las cards en el orden en que
-// llegaron, al final las imágenes propuestas, y al pie las acciones en hover. Las cards que llegan seguidas se
-// juntan bajo un encabezado ("3 borradores · Instagram, LinkedIn, X"): es la
+// llegaron, al final las imágenes propuestas y los cambios en la app (F12.9), y al
+// pie las acciones en hover. Las cards que llegan seguidas se juntan bajo un encabezado ("3 borradores · Instagram, LinkedIn, X"): es la
 // unidad que el usuario pidió en un solo mensaje.
 //
 // Sin pulgares arriba/abajo: el diseño los muestra, pero no hay dónde
@@ -43,7 +48,8 @@ import { WebSources } from "./WebSources.js";
 type Block =
   | { kind: "text"; index: number; text: string; streaming: boolean }
   | { kind: "cards"; index: number; parts: CardToolPart[] }
-  | { kind: "image"; index: number; proposal: ImageProposal };
+  | { kind: "image"; index: number; proposal: ImageProposal }
+  | { kind: "action"; index: number; card: AppActionCard };
 
 export function AssistantMessage({
   message,
@@ -109,6 +115,18 @@ export function AssistantMessage({
       else if (imageStepVisible(part)) stepParts.push(part);
       return;
     }
+    // F12.9: el cambio en la app es su tarjeta, una sola aunque el modelo lo haya
+    // pedido dos veces; confirmado con un «sí», es un paso.
+    if (isAppActionPart(part)) {
+      const card = appActionCardOf(part);
+      if (card) {
+        const repeated = blocks.some(
+          (b) => b.kind === "action" && b.card.accionId === card.accionId,
+        );
+        if (!repeated) blocks.push({ kind: "action", index: i, card });
+      } else if (appActionStepVisible(part)) stepParts.push(part);
+      return;
+    }
     if (isCardToolPart(part)) {
       // Un intento fallido que el modelo corrigió después en el turno no se
       // pinta: ni paso con error ni fila roja (lib/card-attempts.ts). Pero
@@ -128,14 +146,15 @@ export function AssistantMessage({
 
   // Pulido post-F12.7: el modelo llama la tool y luego escribe, así que en el
   // orden de llegada la imagen salía antes del texto que la presenta. Las
-  // imágenes van al final; las cards se quedan donde llegaron. Una sola lista,
+  // imágenes van al final, y los cambios en la app (F12.9) también: así el botón
+  // queda debajo de la frase que lo explica. Las cards, donde llegaron. Una sola lista,
   // con la `key` de siempre: el texto que sigue llegando entra ARRIBA de un
   // bloque ya pintado, y así ese bloque no se vuelve a montar.
   const proposals: ImageProposal[] = [];
   for (const b of blocks) if (b.kind === "image") proposals.push(b.proposal);
   const ordered = [
-    ...blocks.filter((b) => b.kind !== "image"),
-    ...blocks.filter((b) => b.kind === "image"),
+    ...blocks.filter((b) => b.kind !== "image" && b.kind !== "action"),
+    ...blocks.filter((b) => b.kind === "image" || b.kind === "action"),
   ];
 
   const fullText = blocks
@@ -171,6 +190,8 @@ export function AssistantMessage({
           <MessageAI key={block.index} text={block.text} streaming={block.streaming} />
         ) : block.kind === "image" ? (
           <ImageProposalBlock key={block.index} chatId={chatId} proposal={block.proposal} />
+        ) : block.kind === "action" ? (
+          <AssistantActionBlock key={block.index} chatId={chatId} card={block.card} />
         ) : (
           <CardBlock
             key={block.index}

@@ -82,8 +82,8 @@ interface ChatsState {
    * F10.8: un chat cuyo título cambió en el servidor (el automático, o un
    * renombre en otra pestaña) y llegó por el stream de eventos. Es la fila
    * completa, así que se acomoda según `archivedAt`: si se archivó en otra
-   * pestaña, sale de Recientes. No agrega chats que la lista no tenía: eso
-   * lo arma GET /chats.
+   * pestaña, sale de Recientes. F12.9: si cambió de carpeta o de archivado, las
+   * carpetas se vuelven a pedir (su conteo, o la que acaba de nacer).
    */
   applyRemote: (chat: ChatSummary) => void;
   /**
@@ -104,6 +104,15 @@ export const useChatsStore = create<ChatsState>()(
       lastMessageIdByChat: {},
       applyRemote: (chat) => {
         forgetStyleIfMoved([...(get().chats ?? []), ...(get().archivedChats ?? [])], [chat]);
+        const before = [...(get().chats ?? []), ...(get().archivedChats ?? [])].find(
+          (c) => c.id === chat.id,
+        );
+        const moved = before
+          ? before.folderId !== chat.folderId ||
+            (chat.folderId !== null && (before.archivedAt === null) !== (chat.archivedAt === null))
+          : // Uno que la lista todavía no tiene, o uno archivado que no conoce.
+            get().chats !== null && chat.folderId !== null && !deletedHere.has(chat.id);
+        if (moved) refreshFolderCounts();
         const lastMessageId = chat.lastMessageId;
         if (lastMessageId) {
           set(

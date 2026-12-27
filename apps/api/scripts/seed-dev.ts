@@ -36,6 +36,7 @@ import {
   users,
 } from "../src/db/schema.js";
 import type { CardContent, SocialNetwork } from "@presencia/shared";
+import { seedAcciones } from "./seed-acciones.js";
 import { seedAnaliticas } from "./seed-analiticas.js";
 import { seedBiblioteca, type BibliotecaSembrada } from "./seed-biblioteca.js";
 import { seedImagenesCards, type ImagenesCardsSembradas } from "./seed-imagenes-cards.js";
@@ -123,6 +124,8 @@ async function seed(): Promise<void> {
         seedImagenesCards(tx, yaExiste.id, buildAssetStorage()),
       ),
     );
+    // F12.9: las tarjetas de «cambio en Presencia» vuelven a su estado.
+    logAcciones(await dbService.runWithTenant(yaExiste.id, (tx) => seedAcciones(tx, yaExiste.id)));
     printCredentials();
     return;
   }
@@ -221,6 +224,7 @@ async function seed(): Promise<void> {
     const analiticas = await seedAnaliticas(tx, user.id);
     const carpetas = await seedCarpetas(tx, user.id, buildAssetStorage());
     const imagenesCards = await seedImagenesCards(tx, user.id, buildAssetStorage());
+    const acciones = await seedAcciones(tx, user.id);
 
     return {
       rows,
@@ -232,6 +236,7 @@ async function seed(): Promise<void> {
       analiticas,
       carpetas,
       imagenesCards,
+      acciones,
     };
   });
   logTurnStates(creados.estados);
@@ -241,6 +246,7 @@ async function seed(): Promise<void> {
   logAnaliticas(creados.analiticas);
   logCarpetas(creados.carpetas);
   logImagenesCards(creados.imagenesCards);
+  logAcciones(creados.acciones);
 
   console.log(
     `· Usuario creado con ${String(creados.rows.length)} chats, 1 carpeta y 1 voz de marca.`,
@@ -568,6 +574,13 @@ function logImagenesCards(sembradas: ImagenesCardsSembradas): void {
       "y sin generar (un carrusel de Facebook vacío, uno de Instagram con la portada en Fotográfico y el 2 en Dibujo a mano, sueltas de " +
       "Facebook y LinkedIn, y una de Facebook solo texto), más dos con el estilo de una foto adjunta: " +
       "un carrusel de Instagram con la portada y el 2 hechos con ella, y uno de LinkedIn cuya foto ya no está.",
+  );
+}
+
+function logAcciones(count: number): void {
+  console.log(
+    `· Cambios en la app: ${String(count)} tarjetas en "Cambios en Presencia: ejemplos" (hecha, ` +
+      "descartada, falló, en duda y dos por confirmar que sí hacen el cambio).",
   );
 }
 

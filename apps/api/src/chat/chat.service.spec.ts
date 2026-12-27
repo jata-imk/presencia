@@ -240,6 +240,8 @@ describe("ChatService · el turno por un TurnSink", () => {
         folderFiles as never,
         { enqueue: noop } as never,
         new ChatEvents(),
+        // F12.9: los cambios propuestos en la app.
+        { forContext: () => Promise.resolve(new Map()) } as never,
       );
     };
   }, 30_000);

@@ -7,6 +7,7 @@ import type {
   WebSearchOutput,
 } from "@presencia/shared";
 import type {
+  AppActionToolPart,
   CardToolPart,
   MemoryUpdateToolPart,
   ViewToolPart,
@@ -569,5 +570,50 @@ describe("F12.7 PR7b: cambiar la memoria", () => {
         label: "No pude actualizar tu memoria",
       });
     }
+  });
+});
+
+describe("F12.9: un cambio en la app", () => {
+  const action = (output: unknown, state = "output-available") =>
+    ({
+      type: "tool-hacer_en_presencia",
+      toolCallId: "h1",
+      state,
+      input: { accion: "fijar_chat", pedido: "sí" },
+      output,
+    }) as unknown as AppActionToolPart;
+  const confirmed = (estado: string, resultado: string) =>
+    action({
+      estado,
+      accionId: "x",
+      accion: "fijar_chat",
+      resumen: "Fijar este chat",
+      resultado,
+      confirmada: true,
+    });
+  const done = confirmed("hecha", "Fijé este chat.");
+
+  it("el que se confirmó con un sí dice qué quedó", () => {
+    expect(stepsHeader(turnSteps([done], false))).toEqual({
+      state: "done",
+      label: "Fijé este chat",
+    });
+    expect(stepsHeader(turnSteps([done, card()], false))?.label).toBe(
+      "Creé 1 borrador e hice 1 cambio",
+    );
+  });
+
+  it("el que falló, el que quedó en duda y el que se cortó", () => {
+    expect(stepsHeader(turnSteps([confirmed("fallo", "Ese chat no existe.")], false))).toEqual({
+      state: "fail",
+      label: "Ese chat no existe",
+    });
+    expect(turnSteps([confirmed("en_duda", "")], false)[0]?.text).toBe("No sé si el cambio quedó");
+    expect(turnSteps([action(undefined, "input-available")], true)[0]).toMatchObject({
+      state: "live",
+      text: "Preparando el cambio…",
+    });
+    expect(turnSteps([action(undefined, "input-available")], false)[0]?.state).toBe("stop");
+    expect(turnSteps([action(undefined, "output-error")], false)[0]?.state).toBe("fail");
   });
 });

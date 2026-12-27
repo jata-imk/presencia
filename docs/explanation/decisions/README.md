@@ -38,5 +38,6 @@ Formato: **Decisión** → **Razón** → **Descartado**.
 | [030](./adr-030-canal-telegram.md)               | Canal Telegram: un tema = un chat, por el mismo turno         |
 | [031](./adr-031-alertas-de-operacion.md)         | Alertas de operación: Telegram directo, vigilante externo     |
 | [032](./adr-032-caja-con-formato.md)             | La caja del chat: texto plano con formato (CodeMirror 6)      |
+| [033](./adr-033-permisos-del-asistente.md)       | Permisos del asistente: propone, y el creator confirma        |
 
 Ya no hay decisiones pendientes en este índice: el modelo por acción se cerró en F10.7 con la suite cultural (addendum de ADR-004 y `docs/reference/modelos-2026-10.md`).
