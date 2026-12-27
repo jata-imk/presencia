@@ -22,8 +22,9 @@ const TOOLS = [
   "ver_archivo_de_carpeta",
   "actualizar_memoria",
 ];
-const call = (toolName: string, invalid?: boolean) => ({
+const call = (toolName: string, invalid?: boolean, output: unknown = { proposalId: "p" }) => ({
   toolCalls: [{ toolName, ...(invalid ? { invalid } : {}) }],
+  toolResults: invalid || output === null ? [] : [{ toolName, output }],
 });
 const step = (steps: ReturnType<typeof call>[], available = TOOLS) =>
   forcedImageStep({ system: "SISTEMA", steps, available });
@@ -62,6 +63,15 @@ describe("forcedImageStep", () => {
     expect(step([call("crear_imagen")])).toEqual(ASKED);
     expect(step([call("ver_archivo_de_carpeta"), call("crear_imagen")])).toEqual(ASKED);
     expect(step([call("crear_imagen"), call("crear_borrador_visual")])).toEqual(ASKED);
+  });
+
+  it("si no quedó nada, la suelta sin decir que ya está pedida", () => {
+    const missing = { proposalId: null, sinReferencia: "no-encontrada" };
+    expect(step([call("crear_imagen", false, missing)])).toEqual({ instructions: "SISTEMA" });
+    // Una falla de la tool no trae resultado.
+    expect(step([call("crear_imagen", false, null)])).toEqual({ instructions: "SISTEMA" });
+    // Corregida, ya quedó.
+    expect(step([call("crear_imagen", false, missing), call("crear_imagen")])).toEqual(ASKED);
   });
 
   it("con el input inválido insiste, pero no hasta gastar el turno", () => {

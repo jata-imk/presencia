@@ -70,6 +70,16 @@ export const IMAGE_ASKED_NOTE =
 /** Lo que se mira de los pasos anteriores del turno. */
 interface PastStep {
   toolCalls: readonly { toolName: string; invalid?: boolean }[];
+  toolResults: readonly { toolName: string; output: unknown }[];
+}
+
+/**
+ * Si la tool dejó una imagen o una propuesta. Con la imagen de partida que no
+ * está (`sinReferencia`) no deja nada, y con una falla no hay resultado.
+ */
+function leftImage({ toolName, output }: PastStep["toolResults"][number]): boolean {
+  const { sinReferencia } = (output ?? {}) as { sinReferencia?: unknown };
+  return toolName === CREATE_IMAGE_TOOL_NAME && sinReferencia === undefined;
 }
 
 /**
@@ -87,11 +97,15 @@ export function forcedImageStep({
   /** Las tools de este turno: solo se ofrecen las que existen. */
   available: readonly string[];
 }) {
-  const asked = steps.some((step) =>
+  if (steps.some((step) => step.toolResults.some(leftImage))) {
+    return { instructions: `${system}\n\n${IMAGE_ASKED_NOTE}` };
+  }
+  // La llamó y no quedó nada: lo que sigue lo dice la tool (corregir la imagen de
+  // partida, o explicarle al creator que no está). Obligarla haría otra desde cero.
+  const tried = steps.some((step) =>
     step.toolCalls.some((call) => call.toolName === CREATE_IMAGE_TOOL_NAME && !call.invalid),
   );
-  if (asked) return { instructions: `${system}\n\n${IMAGE_ASKED_NOTE}` };
-  if (steps.length >= FORCED_STEPS) return { instructions: system };
+  if (tried || steps.length >= FORCED_STEPS) return { instructions: system };
   const instructions = [
     system,
     FORCE_IMAGE_NOTE,
