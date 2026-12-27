@@ -14,6 +14,7 @@ import {
   PROVIDERS,
   SEARCH_PROVIDER,
   TRANSCRIPTION_PROVIDERS,
+  transcriptionOn,
 } from "./ai/provider-registry.js";
 
 // Validación fail-fast del entorno (se invoca en main.ts antes de crear la app).
@@ -72,9 +73,9 @@ const envSchema = z
     // F10.8: el modelo de embeddings de la memoria entre chats. Sin setear,
     // DEFAULT_EMBEDDING_MODEL_ID. Cambiarlo obliga a re-indexar la memoria.
     AI_MODEL_EMBEDDING: z.string().optional(),
-    // F11: la cadena que transcribe las notas de voz de Telegram. Sin setear,
-    // DEFAULT_TRANSCRIPTION_CHAIN (Groq y OpenAI de respaldo). Solo se valida
-    // con TELEGRAM_BOT_TOKEN: sin bot, nadie transcribe.
+    // F11: la cadena que transcribe las notas de voz, de Telegram y de la web.
+    // Sin setear, DEFAULT_TRANSCRIPTION_CHAIN (Groq y OpenAI de respaldo).
+    // Cuándo se exige: `transcriptionOn`, abajo.
     AI_MODEL_TRANSCRIBE: z.string().optional(),
     // Solo dev (F10.7): proveedores que la cadena de respaldo finge caídos
     // (503), para ver el respaldo en el navegador sin romper nada. Separados
@@ -396,15 +397,17 @@ const envSchema = z
           'WEB_SEARCH_PROVIDER="fake" no se permite en producción: usa "brave" con BRAVE_SEARCH_API_KEY',
       });
     }
+    if (transcriptionOn(value)) {
+      // La cadena efectiva, como las imágenes: sin setear cae a Groq, y sin su
+      // key la primera nota de voz fallaría en vez de tronar el boot.
+      const transcribe = value.AI_MODEL_TRANSCRIBE ?? DEFAULT_TRANSCRIPTION_CHAIN;
+      validateModelEnv("AI_MODEL_TRANSCRIBE", transcribe, { transcription: true });
+    }
     // F11: con el bot prendido en modo webhook, el secret es obligatorio: sin
     // él, cualquiera que adivine la URL mandaría updates a nombre de Telegram.
     // Y en producción el modo es webhook (ADR-010): un polling en prod competiría
     // con el bot de dev si alguien copiara el token.
     if (value.TELEGRAM_BOT_TOKEN) {
-      // La cadena efectiva, como las imágenes: sin setear cae a Groq, y sin su
-      // key la primera nota de voz fallaría en vez de tronar el boot.
-      const transcribe = value.AI_MODEL_TRANSCRIBE ?? DEFAULT_TRANSCRIPTION_CHAIN;
-      validateModelEnv("AI_MODEL_TRANSCRIBE", transcribe, { transcription: true });
       if (value.TELEGRAM_MODE === "webhook" && !value.TELEGRAM_WEBHOOK_SECRET) {
         ctx.addIssue({
           code: "custom",

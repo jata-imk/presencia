@@ -372,7 +372,7 @@ Con la imagen lista, el bloque ofrece sacar otra de la misma propuesta, como el 
 
 - **Video con IA** sigue fuera (overview §8): caro, lento y de calidad dudosa.
 - **Audio** no tiene dónde usarse: ninguna red de Presencia publica audio
-  suelto, y las notas de voz de Telegram se transcriben y no se guardan.
+  suelto, y las notas de voz se transcriben y no se guardan.
 
 ---
 

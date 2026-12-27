@@ -123,6 +123,20 @@ export interface ChatMessageMetadata {
  */
 export const MAX_MESSAGE_CHARS = 50_000;
 
+/**
+ * Lo más larga que se transcribe una nota de voz, por Telegram (F11) o grabada
+ * en la web. Una más larga no se transcribe ni se cobra.
+ */
+export const MAX_VOICE_SECONDS = 600;
+
+/** Lo que devuelve `POST /api/voice/transcriptions`. */
+export interface VoiceTranscriptionDto {
+  /** Vacío: en la nota no se oyó nada. */
+  text: string;
+  /** Cuánto dura, medido por el servidor: de ahí salió el cobro. */
+  seconds: number;
+}
+
 export const renameChatBodySchema = z.object({
   title: z.string().trim().min(1).max(CHAT_TITLE_MAX),
 });

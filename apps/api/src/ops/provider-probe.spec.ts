@@ -69,6 +69,14 @@ describe("sondasDelEntorno", () => {
     ]);
   });
 
+  it("en producción prueba la transcripción aunque no haya bot: la web graba", () => {
+    const sondas = sondasDelEntorno({ ...ENV, NODE_ENV: "production" }, { imagenes: false });
+    expect(sondas.filter((s) => s.tipo === "transcripción").map((s) => s.id)).toEqual([
+      "groq:whisper-large-v3-turbo",
+      "openai:gpt-transcribe",
+    ]);
+  });
+
   it("con el generador de mentira no prueba imágenes", () => {
     const sondas = sondasDelEntorno({ ...ENV, IMAGE_PROVIDER: "fake" }, { imagenes: true });
     expect(sondas.some((s) => s.tipo === "imagen")).toBe(false);

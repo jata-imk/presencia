@@ -8,7 +8,12 @@ import {
 } from "@nestjs/common";
 import type { FileUIPart, UIMessage } from "ai";
 import { GrammyError, type Api } from "grammy";
-import { ATTACHMENTS_PER_MESSAGE, CHAT_TITLE_MAX, MAX_MESSAGE_CHARS } from "@presencia/shared";
+import {
+  ATTACHMENTS_PER_MESSAGE,
+  CHAT_TITLE_MAX,
+  MAX_MESSAGE_CHARS,
+  MAX_VOICE_SECONDS,
+} from "@presencia/shared";
 import { randomUUID } from "node:crypto";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import type { ChatTitled } from "../chat/chat-events.js";
@@ -18,7 +23,6 @@ import { DbService, type Tx } from "../db/db.service.js";
 import { env } from "../env.js";
 import { ProfileRepository } from "../profile/profile.repository.js";
 import { TranscriptionService } from "../transcription/transcription.service.js";
-import { MAX_VOICE_SECONDS } from "../transcription/voice.js";
 import { copy } from "./telegram.copy.js";
 import {
   TELEGRAM_DOWNLOAD_MAX_BYTES,
@@ -417,7 +421,7 @@ export class TelegramConversationService {
         });
         text = await this.transcription.transcribe({
           userId,
-          messageId,
+          charge: { type: "message", id: messageId },
           audio,
           seconds: voice.seconds,
           signal: listening.signal,

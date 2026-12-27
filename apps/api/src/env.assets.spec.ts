@@ -13,6 +13,9 @@ const BASE_ENV = {
   ZEPTOMAIL_TOKEN: "test-token",
   MAIL_FROM: "test@example.com",
   GOOGLE_GENERATIVE_AI_API_KEY: "google-key",
+  // En producción la web transcribe notas de voz: pide las keys de esa cadena.
+  GROQ_API_KEY: "groq-key",
+  OPENAI_API_KEY: "openai-key",
 };
 
 const TOUCHED = [

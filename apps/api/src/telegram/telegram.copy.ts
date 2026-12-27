@@ -2,8 +2,11 @@
 // Los comandos van en inglés por convención (decisión de Jose, 2026-11-02);
 // lo que el creator lee, siempre en español.
 
-import { ATTACHMENT_TEXT_EXTENSIONS, TELEGRAM_LINK_TTL_MINUTES } from "@presencia/shared";
-import { MAX_VOICE_SECONDS } from "../transcription/voice.js";
+import {
+  ATTACHMENT_TEXT_EXTENSIONS,
+  MAX_VOICE_SECONDS,
+  TELEGRAM_LINK_TTL_MINUTES,
+} from "@presencia/shared";
 
 const MAX_VOICE_MINUTES = MAX_VOICE_SECONDS / 60;
 

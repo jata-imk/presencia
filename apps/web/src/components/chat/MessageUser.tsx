@@ -28,13 +28,14 @@ import { UserMarkdown } from "./UserMarkdown.js";
 // de la misma burbuja (Claude Design "Chat Adjuntos" §4).
 //
 // F11 PR7a: un mensaje que llegó como nota de voz lleva arriba "Nota de voz ·
-// 0:42" y el canal (Claude Design "Chat Telegram" §2.3). Sin botón para
+// 0:42" y, si no es de la web, el canal (Claude Design "Chat Telegram" §2.3).
+// Desde 2026-12-27 también las que se graban en la caja del chat. Sin botón para
 // escucharla: el audio no se guarda, el texto es la transcripción.
 //
 // El texto se ve con formato (UserMarkdown). Copiar y Editar usan `text`: lo
 // que se escribió, con sus símbolos. Lo que llegó por otro canal va tal cual:
-// en Telegram el formato es de Telegram (aquí solo llega el texto), y las
-// marcas de una transcripción no las puso nadie.
+// en Telegram el formato es de Telegram (aquí solo llega el texto). Una nota
+// grabada en la web sí lleva formato: arriba de lo dicho va lo que se escribió.
 export function MessageUser({
   text,
   files = [],
@@ -97,7 +98,7 @@ export function MessageUser({
           {hasFiles && <MessageAttachments files={files} />}
           {text && (
             <div className={hasFiles ? "px-[11px] pt-1.5 pb-[7px]" : undefined}>
-              {voice || channel ? (
+              {channel ? (
                 <p className="text-[14px] leading-[1.55] whitespace-pre-wrap text-primary-fg">
                   {text}
                 </p>

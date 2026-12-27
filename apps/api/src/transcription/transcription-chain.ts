@@ -1,4 +1,4 @@
-import { transcribe } from "ai";
+import { NoTranscriptGeneratedError, transcribe } from "ai";
 import { parseSimulateDown, runFallbackChain, type ChainRan } from "../ai/fallback.js";
 import {
   createTranscriptionModelResolver,
@@ -98,7 +98,18 @@ export function buildTranscriptionChain(
       provider,
       modelName: model,
       run: async (audio, abortSignal) => {
-        const result = await transcribe({ model: resolved, audio, maxRetries: 0, abortSignal });
+        const result = await transcribe({
+          model: resolved,
+          audio,
+          maxRetries: 0,
+          abortSignal,
+        }).catch((error: unknown) => {
+          // El proveedor contestó y no oyó nada: el SDK lo vuelve un error, pero
+          // no es una falla. Sale vacío, y quien llama dice que no se oyó.
+          if (NoTranscriptGeneratedError.isInstance(error)) return null;
+          throw error;
+        });
+        if (!result) return { text: "", raw: { empty: true } };
         return {
           text: result.text,
           raw: {

@@ -1,4 +1,5 @@
 import { Chat, useChat } from "@ai-sdk/react";
+import { MAX_MESSAGE_CHARS, type QuotaStatusDto } from "@presencia/shared";
 import type { FileUIPart } from "ai";
 import { ArrowDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
@@ -32,6 +33,8 @@ import { turnNotices, type TurnNotice, type TurnStatus } from "../lib/turn-statu
 import { useMessageExtras, type MessageExtras } from "../lib/use-message-extras.js";
 import { useQuota } from "../lib/use-quota.js";
 import { uuid } from "../lib/uuid.js";
+import { useVoiceNote } from "../lib/voice/use-voice-note.js";
+import { withSpoken, type VoiceMark } from "../lib/voice/voice-note.js";
 import { useCardsStore } from "../stores/cards-store.js";
 import { useChatImageStore } from "../stores/chat-image-store.js";
 import { useChatsStore } from "../stores/chats-store.js";
@@ -205,6 +208,8 @@ function ChatView({
     initialFiles?: FileUIPart[];
     /** El chip del menú ＋ en la pantalla de chat nuevo. */
     initialExtras?: MessageExtras;
+    /** Se grabó en la pantalla de chat nuevo: `initialPrompt` es lo que se dijo. */
+    initialVoice?: VoiceMark;
     borrador?: string;
   } | null;
   const initialPrompt = initial?.initialPrompt ?? "";
@@ -225,7 +230,7 @@ function ChatView({
     void navigate(location.pathname, { replace: true, state: null });
     enviar(
       sendMessage(
-        messageOf(initialPrompt, initialFiles),
+        messageOf(initialPrompt, initialFiles, initial?.initialVoice),
         initial?.initialExtras ? { body: initial.initialExtras } : undefined,
       ),
     );
@@ -383,6 +388,9 @@ function ChatView({
     });
   }
   const toast = useToastStore((s) => s.show);
+  // Sin cuota para la nota de voz, que ni llegó a ser un turno. No es
+  // `quotaExhaustedError`: aquel es el del último mensaje, y apaga sus acciones.
+  const [voiceQuota, setVoiceQuota] = useState<QuotaStatusDto | null>(null);
   const quotaExhaustedError = parseQuotaExhaustedError(error);
   const apiErrorMessage = parseApiErrorMessage(error);
 
@@ -653,6 +661,24 @@ function ChatView({
     attachments.clear();
   }
 
+  // La nota de voz se manda sola en cuanto se transcribe, con lo que haya en la
+  // caja. Si justo no se puede (un archivo que sigue subiendo o que pesa de más,
+  // otro turno, se pasa del tope), lo dicho se queda escrito en ella: no se pierde.
+  const voice = useVoiceNote({
+    onText: (spoken, mark) => {
+      const text = withSpoken(input, spoken);
+      const stuck = pending.uploading || pending.blocked || pending.tooHeavy;
+      if (busy || stuck || text.length > MAX_MESSAGE_CHARS) {
+        prefillComposer(text);
+        return;
+      }
+      setInput("");
+      send(text, pending.parts, { voice: mark });
+      attachments.clear();
+    },
+    onQuota: setVoiceQuota,
+  });
+
   // F10.9: "Continuar" en una respuesta detenida es escribir "Continúa" (como
   // en Claude): un mensaje visible más, con su respuesta. El modelo ve la
   // respuesta detenida marcada como tal (context-builder, F10.8.2) y retoma.
@@ -666,7 +692,7 @@ function ChatView({
   function send(
     text: string,
     files: FileUIPart[] = [],
-    { keepExtras = false }: { keepExtras?: boolean } = {},
+    { keepExtras = false, voice: mark }: { keepExtras?: boolean; voice?: VoiceMark } = {},
   ) {
     // Un mensaje nuevo no es el regenerar o editar de antes: su rechazo no
     // repone nada.
@@ -679,7 +705,7 @@ function ChatView({
     scrollToEnd(false);
     // El chip vale para este mensaje y se va al enviar.
     const body = keepExtras ? undefined : extras;
-    enviar(sendMessage(messageOf(text, files), body ? { body } : undefined));
+    enviar(sendMessage(messageOf(text, files, mark), body ? { body } : undefined));
     if (body) clearExtras();
   }
 
@@ -802,6 +828,9 @@ function ChatView({
                 onDismiss={() => setModalDismissed(true)}
               />
             )}
+            {voiceQuota && (
+              <QuotaExhaustedModal quota={voiceQuota} onDismiss={() => setVoiceQuota(null)} />
+            )}
             <Composer
               value={input}
               onChange={setInput}
@@ -815,6 +844,7 @@ function ChatView({
                 onRemove: attachments.remove,
                 onRetry: attachments.retry,
               }}
+              voice={voice}
               {...composerExtras}
             />
           </div>
@@ -826,7 +856,8 @@ function ChatView({
 }
 
 /** Lo que se manda: texto, adjuntos o los dos (F10.9: un mensaje puede ser solo adjuntos). */
-function messageOf(text: string, files: FileUIPart[]) {
+function messageOf(text: string, files: FileUIPart[], voice?: VoiceMark) {
+  if (voice) return { text, files, metadata: { voice } };
   if (files.length === 0) return { text };
   return text ? { text, files } : { files };
 }

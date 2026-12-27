@@ -1,7 +1,11 @@
 import { APICallError } from "@ai-sdk/provider";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FallbackExhaustedError } from "../ai/fallback.js";
-import { TranscriptionChain, type TranscriptionLink } from "./transcription-chain.js";
+import {
+  buildTranscriptionChain,
+  TranscriptionChain,
+  type TranscriptionLink,
+} from "./transcription-chain.js";
 
 // La cadena de transcripción (F11, ADR-030) sin red: cada modelo es un doble
 // que hace lo que le digamos. Lo que se prueba es la regla de ai/fallback.ts:
@@ -154,5 +158,32 @@ describe("TranscriptionChain", () => {
       new TranscriptionChain([groq, openai], FAST).transcribe(AUDIO, controller.signal),
     ).rejects.toThrow();
     expect(openai.calls()).toBe(0);
+  });
+});
+
+describe("buildTranscriptionChain", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // El AI SDK lanza cuando el texto viene vacío: no es una caída del proveedor.
+  it("si el proveedor no oyó nada, vuelve con el texto vacío y no prueba el respaldo", async () => {
+    const fetch = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ text: "", x_groq: { id: "req" } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const chain = buildTranscriptionChain(
+      "groq:whisper-large-v3-turbo,openai:gpt-transcribe",
+      { GROQ_API_KEY: "q", OPENAI_API_KEY: "o" },
+      undefined,
+    );
+    await expect(chain.transcribe(AUDIO)).resolves.toMatchObject({
+      text: "",
+      ran: { provider: "groq", fallbackFrom: null },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -163,8 +163,8 @@ export const NotaDeVozUltima: Story = {
   args: { text: TRANSCRIPCION, voice: { seconds: 42 }, channel: "telegram", canEdit: true },
 };
 
-/** Robustez: la metadata trae la duración pero no el canal. */
+/** Grabada en la web: sin canal, porque no viene de otro lado. */
 export const NotaDeVozSinCanal: Story = {
-  name: "Nota de voz sin canal",
+  name: "Nota de voz · web",
   args: { text: "Dame tres ideas.", voice: { seconds: 5 } },
 };
