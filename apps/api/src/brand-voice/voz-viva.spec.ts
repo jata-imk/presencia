@@ -131,6 +131,14 @@ describe("proponerAjustesDeVoz", () => {
     });
   });
 
+  it("hashtags: bajar al tope de 5 no es una preferencia; dejar 2 de 10, sí", () => {
+    const diez = Array.from({ length: 10 }, (_, i) => `t${String(i)}`);
+    const con = (n: number) =>
+      Array.from({ length: 4 }, () => edicion("Café", "Café", [diez, diez.slice(0, n)]));
+    expect(proponerAjustesDeVoz(con(5), SIN_NADA)).toEqual([]);
+    expect(proponerAjustesDeVoz(con(2), SIN_NADA)[0]).toMatchObject({ id: "hashtags" });
+  });
+
   it("largo: recortar a 70% o menos un texto de 120+ caracteres", () => {
     const largo = "Hoy te cuento cómo organizo mi semana. ".repeat(5);
     const recortada = () => edicion(largo, largo.slice(0, 80));

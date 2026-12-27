@@ -14,12 +14,14 @@ import {
 } from "ai";
 import { z } from "zod";
 import {
-  GUIA_DE_HASHTAGS,
+  COMO_ELEGIR_HASHTAGS,
   NETWORK_LABELS,
   NETWORK_TEXT_LIMITS,
   cardContentSchema,
   mediaOf,
+  buildPostText,
   summarizeCardContent,
+  recortarHashtags,
   topeDeHashtags,
   type CardContent,
   type CardContentChangeDto,
@@ -69,7 +71,7 @@ const TASK_KIND = "post_adapt" as const;
 const hashtags = z
   .array(z.string())
   .nullable()
-  .describe(`null si la instrucción no habla de hashtags. Si habla de ellos: ${GUIA_DE_HASHTAGS}`);
+  .describe("null si la instrucción no habla de hashtags. Si habla de ellos, la lista completa.");
 
 /** Lo que se le pide al modelo: solo el texto de la card, por arquetipo. */
 const REWRITE_SCHEMAS = {
@@ -254,8 +256,14 @@ export class CardRewriteService {
         archetype: latest.archetype,
         ...mediaOf(latest),
       });
-      // Después de normalizar: "#a #b" en un solo string son dos.
-      next.hashtags = next.hashtags.slice(0, topeDeHashtags(latest.hashtags.length));
+      if (result.object.hashtags) {
+        // Después de normalizar: "#a #b" en un solo string son dos.
+        next.hashtags = recortarHashtags(
+          next.hashtags,
+          buildPostText({ ...next, hashtags: [] }),
+          topeDeHashtags(latest.hashtags.length),
+        );
+      }
       const change = await this.content.write(tx, userId, locked, next, {
         source: "ai",
         instruction,
@@ -306,6 +314,7 @@ export function rewritePrompt(
   instruction: string,
   transcript: string,
 ): string {
+  const tope = topeDeHashtags(content.hashtags.length);
   const parts = [
     `Reescribe este borrador para ${NETWORK_LABELS[network]} siguiendo la instrucción del creator.`,
     `Instrucción: "${instruction}"`,
@@ -313,9 +322,10 @@ export function rewritePrompt(
     "Cambia solo lo que la instrucción pide. Conserva el ángulo, los datos y la voz del creator. " +
       "No inventes datos nuevos.",
     "Los hashtags: si la instrucción no habla de ellos, responde null y se quedan los del " +
-      "borrador, sean cuantos sean. Si pide ponerlos, cambiarlos, agregar o quitar, responde la " +
-      "lista completa: al agregar o quitar uno, los demás no cambian. La guía para elegirlos: " +
-      GUIA_DE_HASHTAGS,
+      "borrador, sean cuantos sean. Si pide agregar o quitar alguno, responde la lista completa: " +
+      `los demás no cambian. Este borrador admite hasta ${String(tope)} en total; si al agregar ` +
+      "se pasa, quita el menos específico de los que ya tenía, nunca el que te piden. Si pide " +
+      `ponerlos o cambiarlos por otros, elígelos así: ${COMO_ELEGIR_HASHTAGS}`,
     `<borrador>\n${draftText(content)}\n</borrador>`,
   ];
   if (transcript) {

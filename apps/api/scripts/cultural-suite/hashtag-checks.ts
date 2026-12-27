@@ -12,6 +12,7 @@ import {
   MAXIMO_HASHTAGS,
   contarHashtags,
   normalizeHashtags,
+  recortarHashtags,
 } from "@presencia/shared";
 
 /** Lo que debe salir si nadie pidió otra cantidad. */
@@ -65,8 +66,8 @@ export interface HashtagCard {
   inText: string[];
   /** Campo más texto. */
   total: number;
-  /** Los que quedan en el campo después del tope. */
-  kept: number;
+  /** Los que quedan en el campo después del tope, sin los que ya van en el texto. */
+  kept: string[];
   generic: string[];
 }
 
@@ -102,16 +103,13 @@ export function hashtagChecks(
       tags,
       inText,
       total: contarHashtags({ texto, hashtags: tags }),
-      kept: Math.min(tags.length, MAXIMO_HASHTAGS),
+      kept: recortarHashtags(tags, texto, MAXIMO_HASHTAGS),
       generic: [...tags, ...inText].filter((tag) => GENERIC.has(plainTag(tag))),
     };
   });
   const missing = (expected.required ?? []).filter((wanted) =>
     cards.some(
-      (card) =>
-        ![...card.tags.slice(0, card.kept), ...card.inText].some(
-          (tag) => plainTag(tag) === plainTag(wanted),
-        ),
+      (card) => ![...card.kept, ...card.inText].some((tag) => plainTag(tag) === plainTag(wanted)),
     ),
   );
   return {
@@ -134,7 +132,9 @@ export function hashtagLines(verdict: HashtagVerdict): string[] {
     const list = card.tags.map((tag) => `#${tag}`).join(" ") || "ninguno";
     const inText = card.inText.length > 0 ? `, y en el texto ${card.inText.join(" ")}` : "";
     const cut =
-      card.kept < card.tags.length ? ` (el tope deja ${String(card.kept)} del campo)` : "";
+      card.kept.length < card.tags.length
+        ? ` (en el campo quedan ${String(card.kept.length)})`
+        : "";
     return (
       `- Hashtags (${card.network}): ${String(card.total)}${cut}, esperaba ${rangeText(verdict.range)} ` +
       `${ok ? "✅" : "❌"} · ${list}${inText}`

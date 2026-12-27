@@ -128,6 +128,9 @@ export function ContentEditor({
     // Solo cuando cambia la card; `estado` no debe disparar un reset.
   }, [remoteKey]);
 
+  // Los hashtags pegados que ya no cupieron: sin decirlo, desaparecían.
+  const [sinLugar, setSinLugar] = useState<string[]>([]);
+
   function change(fields: CardTextFields) {
     unsaved.current = true;
     setDraft((d) => ({ ...d, ...fields }));
@@ -147,7 +150,11 @@ export function ContentEditor({
     >
       <TagInput
         value={draft.hashtags}
-        onChange={(hashtags) => change({ hashtags })}
+        onChange={(hashtags) => {
+          setSinLugar([]);
+          change({ hashtags });
+        }}
+        onOverflow={setSinLugar}
         placeholder="Agrega un hashtag y presiona Enter"
         maxItems={MAXIMO_HASHTAGS}
         // Se guardan sin "#": el texto publicado se lo pone (buildPostText).
@@ -162,6 +169,11 @@ export function ContentEditor({
       {tagCount > MAXIMO_HASHTAGS && (
         <p className="mt-2 text-xs text-fg-muted">
           Tiene {tagCount} y el máximo es {MAXIMO_HASHTAGS}: quita los que sobran.
+        </p>
+      )}
+      {sinLugar.length > 0 && (
+        <p role="status" className="mt-2 text-xs break-words text-fg-muted">
+          El máximo es {MAXIMO_HASHTAGS}. No cupieron: {sinLugar.map((tag) => `#${tag}`).join(" ")}
         </p>
       )}
     </Section>

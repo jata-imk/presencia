@@ -1,5 +1,5 @@
 import { STYLE_NOTES_MAX } from "./brand-voice.js";
-import { normalizeHashtags } from "./publication.js";
+import { HASHTAG_EN_TEXTO, normalizeHashtags } from "./publication.js";
 import { normalizeExpression } from "./text.js";
 
 /**
@@ -78,8 +78,6 @@ export const EMOJI = /[©®™‼⁉]️|(?![©®™‼⁉])\p{Extended_Pictogra
 // `test` con la bandera g guarda estado entre llamadas: para "¿tiene uno?"
 // va una copia sin ella.
 export const EMOJI_UNO = /[©®™‼⁉]️|(?![©®™‼⁉])\p{Extended_Pictographic}/u;
-/** Un hashtag escrito dentro del texto, además de los del campo aparte. */
-export const HASHTAG_EN_TEXTO = /(?:^|\s)#[\p{L}\p{N}_]+/gu;
 
 export const contarEmojis = (t: TextoDePublicacion) => t.texto.match(EMOJI)?.length ?? 0;
 export const contarHashtags = (t: TextoDePublicacion) =>

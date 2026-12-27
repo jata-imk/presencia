@@ -392,6 +392,7 @@ manual y un botón para regenerar sugerencias.
 > 5; el que pidan su voz o la carpeta va siempre. Una card de
 > antes con más de 5 conserva los suyos: el editor dice «Tiene
 > 8 y el máximo es 5: quita los que sobran», y no deja sumar.
+> Si se pegan más de los que caben, dice cuáles se quedaron fuera.
 > La medición, en ADR-005 (addendum del 2026-12-26).
 
 **C) Media — ciudadano de primera clase (no "acompañante")**

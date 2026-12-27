@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { fn, userEvent, within } from "storybook/test";
 import { CONTENIDO, card } from "../../stories/fixtures/cards.js";
 import { ContentEditor } from "./ContentEditor.js";
 
@@ -49,6 +49,17 @@ export const TresHashtags: Story = { name: "3 hashtags" };
 export const EnElTope: Story = {
   name: "5 hashtags, en el tope",
   args: { card: conHashtags(OCHO.slice(0, 5)) },
+};
+
+/** Pegar cinco cuando solo caben dos: entran los primeros y dice cuáles no. */
+export const PegarDeMas: Story = {
+  name: "Pegar más de los que caben",
+  args: { card: conHashtags(OCHO.slice(0, 3)) },
+  play: async ({ canvasElement }) => {
+    const [caja] = canvasElement.querySelectorAll("input");
+    await userEvent.type(caja!, "#Centro #Nieve #Parque #Tarde #Familia{Enter}");
+    await within(canvasElement).findByText(/No cupieron: #Parque #Tarde #Familia/);
+  },
 };
 
 export const PasadaDelTope: Story = {

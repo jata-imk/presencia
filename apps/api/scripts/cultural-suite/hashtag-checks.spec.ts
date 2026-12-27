@@ -7,7 +7,7 @@ describe("hashtagChecks", () => {
   it("dos o tres específicos están en rango", () => {
     const v = hashtagChecks([post({ caption: "Hola", hashtags: ["#CaféDeOlla", "Mérida"] })]);
     expect(v).toMatchObject({ inRange: 1, normal: true, missing: [] });
-    expect(v.cards[0]).toMatchObject({ total: 2, kept: 2, generic: [] });
+    expect(v.cards[0]).toMatchObject({ total: 2, generic: [] });
   });
 
   it("cuenta lo que mandó el modelo, también los del texto y los que el tope quita", () => {
@@ -15,8 +15,9 @@ describe("hashtagChecks", () => {
       post({ caption: "Hoy abrimos #LaCanela", hashtags: ["#a #b #c", "d", "e", "f"] }),
     ]);
     expect(v.inRange).toBe(0);
-    expect(v.cards[0]).toMatchObject({ total: 7, kept: 5, inText: ["#LaCanela"] });
-    expect(hashtagLines(v)[0]).toContain("el tope deja 5");
+    expect(v.cards[0]).toMatchObject({ total: 7, inText: ["#LaCanela"] });
+    expect(v.cards[0]?.kept).toEqual(["a", "b", "c", "d"]);
+    expect(hashtagLines(v)[0]).toContain("en el campo quedan 4");
   });
 
   it("marca los genéricos sin importar acentos ni mayúsculas", () => {

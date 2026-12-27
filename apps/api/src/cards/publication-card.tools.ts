@@ -2,6 +2,7 @@ import { tool, type JSONValue, type ToolSet } from "ai";
 import {
   CARD_ARCHETYPE_TOOLS,
   MAXIMO_HASHTAGS,
+  contarHashtagsQuitados,
   withStyleReference,
   type CardToolInput,
   type CardToolOutput,
@@ -43,10 +44,8 @@ const STYLE_REFERENCE_NOT_FOUND =
   "imagen, o ya se borró)";
 
 /** Lo que la tool deja anotado de los hashtags que no entraron, si hubo. */
-export function droppedHashtags({
-  hashtags,
-}: CardToolInput): Pick<CardToolOutput, "hashtagsQuitados"> {
-  const quitados = hashtags.length - MAXIMO_HASHTAGS;
+export function droppedHashtags(input: CardToolInput): Pick<CardToolOutput, "hashtagsQuitados"> {
+  const quitados = contarHashtagsQuitados(input);
   return quitados > 0 ? { hashtagsQuitados: quitados } : {};
 }
 
@@ -68,9 +67,9 @@ export function cardOutputForModel({ sinReferencia, hashtagsQuitados, ...card }:
   }
   if (hashtagsQuitados) {
     avisos.push(
-      `El borrador sí se creó, con los primeros ${String(MAXIMO_HASHTAGS)} hashtags: es el ` +
-        "máximo por publicación. No lo crees otra vez. Si el creator pidió más, dile que ese " +
-        "es el tope.",
+      `El borrador sí se creó, pero ${String(hashtagsQuitados)} de los hashtags no cupieron: el ` +
+        `máximo por publicación son ${String(MAXIMO_HASHTAGS)}, contando los del texto. No lo ` +
+        "crees otra vez. Si el creator pidió más, dile que ese es el tope.",
     );
   }
   return avisos.length > 0 ? { ...card, aviso: avisos.join(" ") } : card;

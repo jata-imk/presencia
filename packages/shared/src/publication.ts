@@ -72,21 +72,6 @@ const slidesSchema = z.array(carouselSlideSchema).min(2).max(10).optional();
 const slidesAspectSchema = imageAspectRatioSchema.optional();
 
 /**
- * F10.8.4: un hashtag se guarda sin "#" y sin espacios; el "#" lo pone quien
- * lo pinta o lo publica (buildPostText). El modelo casi siempre lo manda con
- * "#", y la card salía con "##tacos". Vive aquí para que todos los caminos
- * (la tool del chat, "Pide un cambio", el editor) guarden lo mismo. La
- * migración 0052 limpió con esta misma regla las cards guardadas antes.
- *
- * - Un "#" o una coma a media cadena separan etiquetas: el modelo a veces
- *   manda varias juntas ("#tacos #merida"), y fundirlas daría "#tacos#merida".
- * - Dentro de cada una se quitan los espacios ("Café Xtabay" → "CaféXtabay").
- *   Son los mismos que `\s` de JS, escritos a mano: la migración los repite
- *   tal cual, porque `[[:space:]]` de Postgres depende del locale.
- * - Las vacías (un "#" suelto) y las repetidas se descartan; el chip del
- *   editor usa la etiqueta como key y la quita por valor.
- */
-/**
  * Cuántos hashtags puede llevar una publicación: lo que se acepta de la tool del
  * chat, del editor y de «Pide un cambio». Es el tope de Instagram desde el
  * 2025-12-19, y vale para todas las redes: ninguna gana nada con más (ADR-005).
@@ -115,12 +100,44 @@ export function topeDeHashtags(actuales: number): number {
 const HASHTAG_SPACES =
   /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
 
+/**
+ * F10.8.4: un hashtag se guarda sin "#" y sin espacios; el "#" lo pone quien
+ * lo pinta o lo publica (buildPostText). El modelo casi siempre lo manda con
+ * "#", y la card salía con "##tacos". Vive aquí para que todos los caminos
+ * (la tool del chat, "Pide un cambio", el editor) guarden lo mismo. La
+ * migración 0052 limpió con esta misma regla las cards guardadas antes.
+ *
+ * - Un "#" o una coma a media cadena separan etiquetas: el modelo a veces
+ *   manda varias juntas ("#tacos #merida"), y fundirlas daría "#tacos#merida".
+ * - Dentro de cada una se quitan los espacios ("Café Xtabay" → "CaféXtabay").
+ *   Son los mismos que `\s` de JS, escritos a mano: la migración los repite
+ *   tal cual, porque `[[:space:]]` de Postgres depende del locale.
+ * - Las vacías (un "#" suelto) y las repetidas se descartan; el chip del
+ *   editor usa la etiqueta como key y la quita por valor.
+ */
 export function normalizeHashtags(tags: readonly string[]): string[] {
   const clean = tags
     .flatMap((tag) => tag.split(/[#,]/))
     .map((tag) => tag.replace(HASHTAG_SPACES, ""))
     .filter((tag) => tag.length > 0);
   return [...new Set(clean)];
+}
+
+/** Un hashtag escrito dentro del texto, además de los del campo aparte. */
+export const HASHTAG_EN_TEXTO = /(?:^|\s)#[\p{L}\p{N}_]+/gu;
+
+/**
+ * Los del campo que caben: sin los que ya van escritos en el texto (se
+ * publicarían dos veces) y contando esos para el tope, que para la red son
+ * hashtags igual.
+ */
+export function recortarHashtags(tags: readonly string[], texto: string, tope: number): string[] {
+  const enTexto = new Set(
+    normalizeHashtags(texto.match(HASHTAG_EN_TEXTO) ?? []).map((tag) => tag.toLowerCase()),
+  );
+  return tags
+    .filter((tag) => !enTexto.has(tag.toLowerCase()))
+    .slice(0, Math.max(0, tope - enTexto.size));
 }
 
 // Un transform dentro de un pipe: el JSON Schema de la tool (zodSchema del AI
@@ -132,17 +149,22 @@ const hashtagsSchema = z
   .default([]);
 
 /**
- * Cuántos hashtags y cuáles (2026-12-26, ADR-005). La misma guía para las tools
- * del chat y para «Pide un cambio» (card-rewrite.service.ts).
+ * Cuántos hashtags y cuáles (2026-12-26, ADR-005). La misma para las tools del
+ * chat y para «Pide un cambio», que suma su propio tope: el de una card vieja
+ * puede ser mayor, y ahí el modelo no tiene cómo hablarle al creator.
  */
-export const GUIA_DE_HASHTAGS =
+export const COMO_ELEGIR_HASHTAGS =
   "Pon 2 o 3 hashtags específicos: del nicho, del tema o de la ciudad. Nunca genéricos " +
   "(#viral, #fyp, #parati). Si el creator, su Voz de marca o las instrucciones de la carpeta " +
   "piden un hashtag, ese va siempre, de los primeros; si piden otra cantidad, respétala, " +
   `hasta ${String(MAXIMO_HASHTAGS)}; si piden que no lleve, deja la lista vacía. ` +
+  'Van sin "#" y solo en este campo, no repetidos en el texto.';
+
+/** La guía completa, para las tools del chat. */
+export const GUIA_DE_HASHTAGS =
+  `${COMO_ELEGIR_HASHTAGS} ` +
   `${String(MAXIMO_HASHTAGS)} es el máximo por publicación: si te piden más, pon ` +
-  `${String(MAXIMO_HASHTAGS)} y dile al creator que es el tope. Van sin "#" y solo en este ` +
-  "campo, no repetidos en el texto.";
+  `${String(MAXIMO_HASHTAGS)} y dile al creator que es el tope.`;
 
 // El de las tools del chat. El tope no va aquí sino en `buildContent`: si el
 // input ya llegara recortado, la tool no sabría que quitó algunos y no podría
@@ -307,11 +329,29 @@ export const CAROUSEL_MAX_BY_NETWORK: Record<SocialNetwork, number> = {
   youtube: 0,
 };
 
+interface InputConHashtags {
+  hashtags: string[];
+  hook?: string;
+  script?: string;
+  caption?: string;
+  body?: string;
+}
+const cabenEnLaCard = (input: InputConHashtags, tope: number) =>
+  recortarHashtags(
+    input.hashtags,
+    [input.hook, input.script, input.caption, input.body].join("\n"),
+    tope,
+  );
+
 /** Recorta y no rechaza: un sexto hashtag no debe tumbar la card. */
-const withHashtagCap = <T extends { hashtags: string[] }>(input: T): T => ({
+const withHashtagCap = <T extends InputConHashtags>(input: T): T => ({
   ...input,
-  hashtags: input.hashtags.slice(0, MAXIMO_HASHTAGS),
+  hashtags: cabenEnLaCard(input, MAXIMO_HASHTAGS),
 });
+
+/** Cuántos se quedaron fuera por el tope. Uno repetido en el texto no cuenta: sí va. */
+export const contarHashtagsQuitados = (input: InputConHashtags): number =>
+  cabenEnLaCard(input, Infinity).length - cabenEnLaCard(input, MAXIMO_HASHTAGS).length;
 
 const visualFirstToolInputSchema = visualFirstContentSchema
   .omit({

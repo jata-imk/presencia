@@ -95,6 +95,22 @@ describe("el tope de hashtags", () => {
     expect(model).toEqual({ ...output });
   });
 
+  it("los escritos en el texto cuentan para el tope y no se repiten", async () => {
+    const { saved, output } = await crear({
+      ...VISUAL,
+      caption: "Ven hoy #T0 y #otro",
+      hashtags: con(5),
+    });
+    expect(saved.hashtags).toEqual(["t1", "t2", "t3"]);
+    expect(output.hashtagsQuitados).toBe(1);
+  });
+
+  it("uno que solo se repetía en el texto no cuenta como quitado", async () => {
+    const { saved, output } = await crear({ ...VISUAL, caption: "Ven #t0", hashtags: con(3) });
+    expect(saved.hashtags).toEqual(["t1", "t2"]);
+    expect(output).not.toHaveProperty("hashtagsQuitados");
+  });
+
   it("si además falta la referencia, van los dos avisos", async () => {
     const { model } = await crear({ ...VISUAL, hashtags: con(6), referenciaEstilo: "zzz" });
     expect(model.aviso).toContain("no hay ninguna imagen");

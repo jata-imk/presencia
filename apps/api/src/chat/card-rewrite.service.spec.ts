@@ -217,12 +217,20 @@ describe("CardRewriteService", () => {
     );
     expect(prompt).toContain("Pon 2 o 3 hashtags específicos");
     expect(prompt).toContain("responde null");
+    expect(prompt).toContain("admite hasta 5 en total");
+    // Aquí el modelo no le habla al creator: solo devuelve los campos.
+    expect(prompt).not.toContain("dile al creator");
     expect(nueva.card.content.hashtags).toEqual(siete.slice(0, 5));
 
     // Una de antes del tope que ya tenía 7 los conserva si no se habla de ellos.
     const vieja = await createCard("draft", { ...VISUAL, hashtags: siete });
     const sinHashtags = JSON.stringify({ caption: "Café rico.", hashtags: null });
-    const corta = await crear(sinHashtags).rewrite(userId, vieja, "Hazlo más corto");
+    const corta = await crear(sinHashtags, (p) => (prompt = p)).rewrite(
+      userId,
+      vieja,
+      "Hazlo más corto",
+    );
+    expect(prompt).toContain("admite hasta 7 en total");
     expect(corta.card.content.hashtags).toEqual(siete);
   });
 
