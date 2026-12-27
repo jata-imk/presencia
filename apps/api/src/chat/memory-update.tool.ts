@@ -8,7 +8,7 @@ import {
   type UpdateMemoryOutput,
 } from "@presencia/shared";
 import { normalizeQuote, quoteAppearsIn } from "../images/direct-quote.js";
-import { isAnswerIn, orders, refuses } from "./creator-words.js";
+import { clausesOf, isAnswerIn } from "./creator-words.js";
 import { textOf } from "./history-compaction.js";
 
 // F12.7 PR7b (ADR-006 y ADR-026, addenda F12.7 PR7b): la tool
@@ -31,6 +31,40 @@ import { textOf } from "./history-compaction.js";
  */
 const NAMES_MEMORY =
   /\b(?:memoria|(?:recuerda|anota|apunta|guarda) que|(?:recuerda|anota|apunta)l[oa]|acuerdate)\b/;
+
+/** «No lo guardes en tu memoria» la nombra, y pide lo contrario. */
+const ordersChange = (message: string): boolean =>
+  clausesOf(message).some((clause) => {
+    const at = clause.search(NAMES_MEMORY);
+    return at >= 0 && !/\b(?:no|ni|nunca|tampoco)\b/.test(clause.slice(0, at));
+  });
+
+/** Empezó aceptando y se echó para atrás: «Ok, mejor no». «Sí, ya no» contesta que sí. */
+const BACKS_OUT =
+  /^(?:(?:pero|mejor|aun|todavia|ahorita|ahora|hoy|por ahora|creo que|siempre|y|o) )*(?:no|nel|nop|nah)$/;
+
+/**
+ * Si le contestó que no a la pregunta. Se lee su mensaje y no la cita, que la
+ * escoge el modelo. No interpreta más: si contestó otra cosa, decide el modelo.
+ */
+function refuses(message: string): boolean {
+  const clauses = clausesOf(message);
+  const text = normalizeQuote(message);
+  if (
+    /\bno (?:(?:me|te|se|lo|la|los|las) )*(?:cambi|toqu|muev|actualic|hag)|\bdeja(?:lo|la) (?:asi|como)\b/.test(
+      text,
+    )
+  ) {
+    return true;
+  }
+  if (/^(?:si|sip|simon|va|dale|ok|okay|sale|orale)\b/.test(text)) {
+    return clauses.some((clause) => BACKS_OUT.test(clause));
+  }
+  return (
+    /^(?:no|nel|nop|nah)\b/.test(clauses[0] ?? "") ||
+    clauses.some((clause) => /^(?:\S+ ){0,3}(?:no|nel|nop|nah)$/.test(clause))
+  );
+}
 
 export interface UpdateMemoryToolOptions {
   /** El texto del mensaje que contesta este turno. */
@@ -56,7 +90,7 @@ export function askedForChange(
 ): boolean {
   if (!userMessage) return false;
   const quoted = quoteAppearsIn(pedido, userMessage);
-  if (quoted && NAMES_MEMORY.test(normalizeQuote(pedido)) && orders(userMessage, NAMES_MEMORY)) {
+  if (quoted && NAMES_MEMORY.test(normalizeQuote(pedido)) && ordersChange(userMessage)) {
     return true;
   }
 

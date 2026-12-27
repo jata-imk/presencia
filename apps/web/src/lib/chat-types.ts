@@ -206,6 +206,16 @@ export function isAppActionPart(part: ChatPart): part is AppActionToolPart {
   return part.type === `tool-${APP_ACTION_TOOL_NAME}`;
 }
 
+/**
+ * Si al detener la respuesta quedó un cambio en la app sin contestar. Aquí ya no
+ * llega cómo terminó, pero el servidor lo espera y lo guarda: hay que releerla.
+ */
+export const hasUnsettledAction = (message: ChatUIMessage): boolean =>
+  message.parts.some(
+    (part) =>
+      isAppActionPart(part) && part.state !== "output-available" && part.state !== "output-error",
+  );
+
 /** La tarjeta de un cambio en la app (F12.9), con el estado que tenía al nacer. */
 export type AppActionCard = Extract<AppActionOutput, { accionId: string }>;
 

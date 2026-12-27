@@ -6,12 +6,14 @@ import type {
   ViewFolderFileOutput,
   WebSearchOutput,
 } from "@presencia/shared";
-import type {
-  AppActionToolPart,
-  CardToolPart,
-  MemoryUpdateToolPart,
-  ViewToolPart,
-  WebToolPart,
+import {
+  hasUnsettledAction,
+  type AppActionToolPart,
+  type CardToolPart,
+  type ChatUIMessage,
+  type MemoryUpdateToolPart,
+  type ViewToolPart,
+  type WebToolPart,
 } from "./chat-types.js";
 import {
   domainOfUrl,
@@ -614,6 +616,11 @@ describe("F12.9: un cambio en la app", () => {
       text: "Preparando el cambio…",
     });
     expect(turnSteps([action(undefined, "input-available")], false)[0]?.state).toBe("stop");
+    // Detenida, esa respuesta se relee: el servidor sí guardó cómo terminó.
+    const message = (part: ReturnType<typeof action>) =>
+      ({ id: "m", role: "assistant", parts: [part] }) as unknown as ChatUIMessage;
+    expect(hasUnsettledAction(message(action(undefined, "input-available")))).toBe(true);
+    expect(hasUnsettledAction(message(action(undefined, "output-error")))).toBe(false);
     expect(turnSteps([action(undefined, "output-error")], false)[0]?.state).toBe("fail");
   });
 });

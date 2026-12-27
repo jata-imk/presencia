@@ -468,7 +468,8 @@ function actionStep(part: AppActionToolPart, streaming: boolean): TurnStep {
   }
   return streaming
     ? { kind: "action", state: "live", text: "Preparando el cambio…" }
-    : { kind: "action", state: "stop", text: "Se detuvo el cambio que preparaba" };
+    : // No dice que no se hizo: al detener, el cambio pudo alcanzar a terminar.
+      { kind: "action", state: "stop", text: "Se detuvo mientras preparaba el cambio" };
 }
 
 /** Los pasos de una respuesta en su orden. Un tool sin output solo sigue en curso mientras el turno llega. */

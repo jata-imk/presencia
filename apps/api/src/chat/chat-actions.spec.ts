@@ -72,7 +72,7 @@ async function account() {
         userId,
         chatId,
         { accion: "mover_chat", pedido: "Mueve este chat", ...input },
-        { messageId, ordered, accepted },
+        { messageId, ordered: () => ordered, accepted },
       ),
   };
 }
@@ -381,6 +381,28 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       expect(await ask({ carpeta: "C#" })).toMatchObject({ estado: "no_se_puede" });
       expect(await ask({ carpeta: "🎉" })).toMatchObject({
         resumen: "Mover este chat a la carpeta «🎉»",
+      });
+    });
+
+    it("«sacar de Clientes» no lo saca de otra a la que ya se movió", async ({ t }) => {
+      const { userId, chatId, service, theChat, addFolder, ask } = t;
+      const clientes = await addFolder("Clientes");
+      const ventas = await addFolder("Ventas");
+      const move = (folderId: string) =>
+        dbService.runWithTenant(userId, (tx) =>
+          tx.update(chats).set({ folderId }).where(eq(chats.id, chatId)),
+        );
+      await move(clientes.id);
+      const id = idOf(await ask({ quitar: true }));
+      await move(ventas.id);
+      expect(await service.confirm(userId, id)).toMatchObject({
+        status: "failed",
+        result: "El chat ya no está en esa carpeta.",
+      });
+      expect((await theChat()).folderId).toBe(ventas.id);
+      // Y pedirlo ahora es otra tarjeta, con la carpeta de hoy.
+      expect(await ask({ quitar: true })).toMatchObject({
+        resumen: "Sacar este chat de la carpeta «Ventas»",
       });
     });
 

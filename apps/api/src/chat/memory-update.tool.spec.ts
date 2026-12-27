@@ -97,6 +97,8 @@ describe("actualizar_memoria", () => {
   it.each([
     ["Sí. Y dame otra idea para el domingo", "Sí"],
     ["Sí, no hay problema", "Sí, no hay problema"],
+    ["Sí, ya no", "Sí, ya no"],
+    ["Sí, ya no fijo precios por mensaje", "Sí, ya no fijo precios por mensaje"],
     ["Déjalo a las 9", "Déjalo a las 9"],
   ])("cambia con un sí corto o con otras palabras: %s", async (message, pedido) => {
     const { run } = tool(message, AVISO);

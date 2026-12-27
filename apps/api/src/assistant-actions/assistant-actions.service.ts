@@ -8,7 +8,7 @@ import {
   type AssistantActionDto,
 } from "@presencia/shared";
 import { DbService } from "../db/db.service.js";
-import { ActionRegistry } from "./action-registry.js";
+import { ActionRegistry, type ActionSubject } from "./action-registry.js";
 import type { LiveAction } from "./action-context.js";
 import { AssistantActionsRepository, type ActionRow } from "./assistant-actions.repository.js";
 import { requestKeyOf } from "./request-key.js";
@@ -18,12 +18,12 @@ import { requestKeyOf } from "./request-key.js";
 // El clic del creator llega por el controller, sin modelo de por medio, y corre
 // el mismo código.
 
-/** Lo que el servidor confirmó de las palabras del creator (app-action.tool.ts). */
+/** Lo que el servidor confirma de las palabras del creator (creator-consent.ts). */
 export interface AskedBy {
   /** El mensaje que contesta el turno. */
   messageId: string;
-  /** Su último mensaje pide esta acción: con permiso «siempre», se hace. */
-  ordered: boolean;
+  /** Si su último mensaje pide esta acción sobre eso: con permiso «siempre», se hace. */
+  ordered: (subject: ActionSubject) => boolean;
   /** Las tarjetas a las que su último mensaje contestó que sí. */
   accepted: readonly string[];
 }
@@ -77,7 +77,7 @@ export class AssistantActionsService {
     if (prepared.kind === "unchanged") return { estado: "igual", motivo: prepared.reason };
     if (prepared.kind === "invalid") return { estado: "no_se_puede", motivo: prepared.reason };
 
-    const { data, title } = prepared;
+    const { data, title, subject } = prepared;
     const wanted = { chatId, action: input.accion, data };
     const row = await this.db.runWithTenant(
       userId,
@@ -92,7 +92,11 @@ export class AssistantActionsService {
     );
     // Contestó que sí a la tarjeta y el modelo volvió a pedir lo mismo en vez de confirmarla.
     if (asked.accepted.includes(row.id)) return this.confirmByReply(userId, row.id);
-    if (permission === "always" && asked.ordered && APP_ACTIONS[input.accion].allowsAlways) {
+    if (
+      permission === "always" &&
+      APP_ACTIONS[input.accion].allowsAlways &&
+      asked.ordered(subject)
+    ) {
       return toOutput(await this.execute(userId, row.id, "always"));
     }
     return toOutput(row);

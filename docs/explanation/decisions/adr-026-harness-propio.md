@@ -231,6 +231,6 @@ La generación directa (addendum del 2026-12-03) depende de que el modelo entien
 
 ## Addendum (F12.9 PR1, 2026-12-27): los cambios en la app
 
-«Proponer no es ejecutar» deja de ser solo de las imágenes: es la regla de todo cambio que el asistente haga en la app, y tiene su propio ADR (ADR-033). Lo que comparten: la tool guarda una propuesta, el clic corre fuera del loop y la cita del creator es lo que autoriza saltarse el botón. Lo que cambia: la cita además tiene que **nombrar la acción**, porque aquí el texto que podría colarse viene de páginas y archivos que ordenan cosas, no de un creator que describe una imagen.
+«Proponer no es ejecutar» deja de ser solo de las imágenes: es la regla de todo cambio que el asistente haga en la app, y tiene su propio ADR (ADR-033). Lo que comparten: la tool guarda una propuesta, el clic corre fuera del loop y la cita del creator es lo que autoriza saltarse el botón. Lo que cambia: el mensaje además tiene que **pedir ese cambio** (el verbo, el chat y la carpeta), porque aquí el texto que podría colarse viene de páginas y archivos que ordenan cosas, no de un creator que describe una imagen.
 
-Las piezas que leen un sí o una orden en el mensaje (`chat/creator-words.ts`) son las de `actualizar_memoria`, ahora compartidas.
+Las reglas están en `assistant-actions/creator-consent.ts`. No son las de `actualizar_memoria`: ahí un «sí, ya no» contesta que sí, y aquí cualquier «no» deja la decisión en el botón.

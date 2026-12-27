@@ -14,6 +14,7 @@ import {
   type UIMessage,
 } from "ai";
 import {
+  APP_ACTION_TOOL_NAME,
   MEMORY_TOOL_NAME,
   memorySearchInputSchema,
   type CardContent,
@@ -78,7 +79,7 @@ import {
 } from "./context-builder.js";
 import { ChatRepository, type ChatSummaryRow, type MessageRow } from "./chat.repository.js";
 import { cardIdsIn, type CompressedCardOutput, type LiveCard } from "./context-diet.js";
-import { sanitizeInterruptedParts } from "./interrupted-turn.js";
+import { sanitizeInterruptedParts, withLateOutputs, type LateCall } from "./interrupted-turn.js";
 import { lastTurnOf, storableMessageId } from "./last-user-message.js";
 import { readPromptLayers, type ChatLayers } from "./prompt-layers.js";
 import { assembleSystemPrompt, offersMemoryUpdate } from "./system-prompt.js";
@@ -332,10 +333,19 @@ export class ChatService {
     });
   }
 
-  moveToFolder(userId: string, chatId: string, folderId: string | null): Promise<ChatSummary> {
+  moveToFolder(
+    userId: string,
+    chatId: string,
+    folderId: string | null,
+    /** Solo si sigue en esta: una tarjeta que decía «sacar de Clientes» no lo saca de otra. */
+    fromId?: string,
+  ): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const chat = await this.repo.getChatWithChannels(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
+      if (fromId && chat.folderId !== fromId) {
+        throw new ConflictException("El chat ya no está en esa carpeta.");
+      }
       // Confirma que folderId es una carpeta del tenant actual, dentro de
       // la MISMA transacción (mismo RLS) — un FK por sí solo no basta,
       // valida existencia física de la fila, no visibilidad por tenant
@@ -867,6 +877,7 @@ export class ChatService {
     // F12.9 (ADR-033): hacer un cambio en la app. La tool revisa las palabras del
     // creator; el servicio, el permiso, y casi siempre deja una tarjeta.
     const asked = lastUserMessage(history);
+    const appActionCalls: LateCall[] = [];
     const appActionTool = buildAppActionTool({
       userMessage: asked?.text ?? null,
       proposed: proposedInLastReply(history),
@@ -875,6 +886,7 @@ export class ChatService {
           this.actions.request(userId, chatId, input, { ...words, messageId: asked?.id ?? "" }),
         confirm: (actionId) => this.actions.confirmByReply(userId, actionId),
       },
+      onStarted: (call) => appActionCalls.push({ ...call, toolName: APP_ACTION_TOOL_NAME }),
     });
     // Las imágenes de este chat de las que puede partir otra, o de las que un
     // borrador puede tomar el estilo: las que propuso y ya se generaron, y los
@@ -1120,7 +1132,12 @@ export class ChatService {
     // puede terminar y crear su card después: el creator nunca la vio (en lo
     // guardado su tool quedó a medias), así que al vencer la misma gracia de
     // la traza se borra en vez de quedar huérfana.
-    const saveInterrupted = async (responseMessage: UIMessage, status: "stopped" | "failed") => {
+    const saveInterrupted = async (reply: UIMessage, status: "stopped" | "failed") => {
+      // F12.9: un cambio en la app que ya corría sí se hizo, y tiene que verse.
+      const responseMessage = {
+        ...reply,
+        parts: await withLateOutputs(reply.parts, appActionCalls, ABORTED_TRACE_GRACE_MS),
+      };
       // Se ligan solo las cards que la respuesta guardada muestra: una cuya
       // tool quedó a medias (el saneado la quita) no se ve en el chat, aunque
       // la card ya exista. Esas, y las que terminen de crearse después, se

@@ -106,7 +106,7 @@ export function suiteAppActionTool(
           const base = { accionId: randomUUID(), accion: input.accion, resumen: titleOf(input) };
           if (accepted.length > 0) return Promise.resolve(done(accepted[0]!, input.accion, true));
           return Promise.resolve(
-            prompt.appActionsAllowed && ordered
+            prompt.appActionsAllowed && ordered(subjectOf(input))
               ? done(base.accionId, input.accion)
               : { estado: "propuesta", ...base },
           );
@@ -115,6 +115,13 @@ export function suiteAppActionTool(
       },
     });
 }
+
+/** Lo que contestaría `prepare` si el chat y la carpeta existen con ese nombre. */
+const subjectOf = ({ chat, carpeta, quitar }: AppActionInput) => ({
+  here: !chat,
+  chat: chat ? [chat] : [],
+  ...(carpeta ? { folder: [carpeta] } : quitar ? { folder: ["carpeta"] } : {}),
+});
 
 const done = (accionId: string, accion: AppActionName, byReply = false): AppActionOutput => ({
   estado: "hecha",
