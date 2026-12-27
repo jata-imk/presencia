@@ -519,6 +519,31 @@ describe("buildCreateImageTool con generación directa", () => {
       expect(calls).toEqual([expect.objectContaining({ keepRequested: false })]);
     });
 
+    it("una que se está dibujando también es otra (review de #284)", async () => {
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        imageUnavailable: "generando",
+        generator: "openai:gpt-image-2.6-sunburst",
+      });
+      const out = await call({ ...ESA, propuestaAnterior: "abcdef12" });
+      expect(out).toMatchObject({ directa: true, proposalId: directRequestId(CHAT, MSG.id) });
+      expect(calls).toEqual([expect.objectContaining({ keepRequested: false, ...CHIP })]);
+    });
+
+    it("al repetirla va la descripción completa, no el pedazo que ve el modelo (review de #284)", async () => {
+      const description = `${"Una marquesita recién hecha en el parque ".repeat(8)}con luces rojas`;
+      const { calls, call } = setup("started", "generating", undefined, CHIP, {
+        image: { assetId: "a", aspectRatio: "4:5", versions: ["a"] },
+        generated: { description, aspectRatio: "4:5" },
+      });
+      const out = await call({
+        descripcion: description.slice(0, 300),
+        proporcion: "4:5",
+        propuestaAnterior: "abcdef12",
+      });
+      expect(calls).toEqual([expect.objectContaining({ description })]);
+      expect(out).toMatchObject({ directa: true, description });
+    });
+
     it("al repetirla parte de la misma foto, aunque el modelo no la nombre (review de #284)", async () => {
       const reference = { use: "edit" as const, attachmentId: "foto" };
       const { calls, call } = setup("started", "generating", undefined, CHIP, {

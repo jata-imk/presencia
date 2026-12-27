@@ -166,23 +166,26 @@ const MIN_TRUNCATED = 180;
  * debe ver o la proporción, es otra imagen (QA de F12 en prod: "quítale los
  * personajes" con `propuestaAnterior` volvía a mandar la descripción vieja, la
  * rechazaban otra vez y el asistente decía que generaba la nueva).
+ *
+ * Devuelve la descripción guardada, completa: la del modelo puede venir recortada.
  */
-function isSameImage(
+function sameImage(
   previous: EarlierProposal,
   descripcion: string,
   proporcion: ImageAspectRatio,
   found: FoundReference | null,
   use: ImageReference["use"] | null,
-): boolean {
+): { description: string } | null {
   // Partir de otra imagen que la suya es otra imagen. Sin decirlo, vale la
   // suya: "¿me la das?" no tiene por qué repetir de qué foto salía.
-  if (found && !sameSource(previous.reference, found)) return false;
-  if (use && previous.reference && use !== previous.reference.use) return false;
+  if (found && !sameSource(previous.reference, found)) return null;
+  if (use && previous.reference && use !== previous.reference.use) return null;
   const asked = comparable(descripcion);
   // La que propuso y, si se editó en la web, la que se generó: el modelo pudo
-  // copiar cualquiera de las dos (review del PR).
-  const versions = [previous, ...(previous.generated ? [previous.generated] : [])];
-  return versions.some(({ description, aspectRatio }) => {
+  // copiar cualquiera de las dos (review del PR). Primero la generada: si un
+  // pedazo les queda a las dos, es la imagen que el creator ve.
+  const versions = [...(previous.generated ? [previous.generated] : []), previous];
+  const match = versions.find(({ description, aspectRatio }) => {
     if (aspectRatio !== proporcion) return false;
     const stored = comparable(description);
     // En el resumen la ve recortada (a 200 o 300 caracteres): copiar ese
@@ -190,6 +193,7 @@ function isSameImage(
     // es un cambio.
     return stored === asked || (asked.length >= MIN_TRUNCATED && stored.startsWith(asked));
   });
+  return match ? { description: match.description } : null;
 }
 
 /**
@@ -297,13 +301,13 @@ export function buildCreateImageTool(
         // el de antes queda como estaba.
         const named =
           wantsNow && propuestaAnterior ? findEarlier(earlier, propuestaAnterior) : null;
-        const same =
-          named && isSameImage(named, descripcion, proporcion, found, askedUse) ? named : null;
-        // Con el chip, una que ya tiene imagen se repite como nueva: contestar
-        // "ya estaba lista" dejaría sin imagen a quien pidió otra (quizá con
-        // otro generador).
-        const repeated = chip && same?.image ? same : null;
-        const previous = repeated ? null : same;
+        const same = named && sameImage(named, descripcion, proporcion, found, askedUse);
+        // Con el chip, una que ya tiene imagen o se está dibujando se repite
+        // como nueva: contestar "ya estaba lista" dejaría sin imagen a quien
+        // pidió otra (quizá con otro generador).
+        const repeats =
+          same && chip && (named?.image || named?.imageUnavailable === "generando") ? same : null;
+        const previous = same && !repeats ? named : null;
         if (previous) {
           const reason = await blockedBy(pedido, previous.proposalId);
           if (reason)
@@ -332,9 +336,9 @@ export function buildCreateImageTool(
         }
 
         // La que se repite parte de la misma imagen, lo diga o no el modelo
-        // (`isSameImage` ya revisó que no diga otra): sin ella, «quítale el
+        // (`sameImage` ya revisó que no diga otra): sin ella, «quítale el
         // fondo» se dibujaba de cero.
-        const kept = repeated?.reference ?? null;
+        const kept = (repeats && named?.reference) ?? null;
         // Dijo cómo usar una imagen y no cuál: es el mismo hueco.
         if (askedUse && !found && !kept) {
           return { proposalId: null, sinReferencia: "no-encontrada" };
@@ -351,7 +355,8 @@ export function buildCreateImageTool(
           reference?.use === "edit" &&
           found?.versions &&
           found.aspectRatio !== proporcion &&
-          !cambiarProporcion
+          !cambiarProporcion &&
+          !repeats
         ) {
           return { proposalId: null, sinReferencia: "proporcion" };
         }
@@ -359,13 +364,16 @@ export function buildCreateImageTool(
         if (proposals >= IMAGE_PROPOSALS_PER_TURN) return { proposalId: null, limite: true };
         proposals += 1;
         // Al editar, la proporción de la imagen: el modelo no sabe sus medidas,
-        // y una foto que solo se quería retocar salía reencuadrada.
+        // y una foto que solo se quería retocar salía reencuadrada. La que se
+        // repite va en la suya, que es la que pasó.
         const aspectRatio =
-          (reference?.use === "edit" && !cambiarProporcion ? found?.aspectRatio : null) ??
-          proporcion;
+          (reference?.use === "edit" && !cambiarProporcion && !repeats
+            ? found?.aspectRatio
+            : null) ?? proporcion;
+        const description = repeats?.description ?? descripcion;
         const proposal = (proposalId: string, from = reference) => ({
           proposalId,
-          description: descripcion,
+          description,
           aspectRatio,
           proposedAt: new Date().toISOString(),
           ...(from ? { reference: from } : {}),
@@ -385,7 +393,7 @@ export function buildCreateImageTool(
         if (reason) return { ...proposal(randomUUID()), sinGenerar: reason };
         const result = await direct.request({
           requestId,
-          description: descripcion,
+          description,
           aspectRatio,
           reuse: REUSE_NEW,
           keepRequested: false,
