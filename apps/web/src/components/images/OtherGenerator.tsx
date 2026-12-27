@@ -1,48 +1,32 @@
 import { ChevronDown, Shuffle } from "lucide-react";
+import type { ImageGeneratorDto } from "@presencia/shared";
+import { strengthNote } from "../../lib/image-generators.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import { Tooltip } from "../ui/Tooltip.js";
 
-// "Con otro generador" (F10.7): nació en el composer de la card y desde
-// post-F12 también va en la imagen suelta (el bloque del chat y el modal de
-// Biblioteca). Una sola pieza para las tres superficies: con dos generadores
-// es un botón con su fuerte en el tooltip; con más, el mismo botón abre la
-// lista. Nunca dice qué modelo es cada uno: solo para qué es mejor.
+// Pedir la imagen con otro generador (F10.7): nació en el composer de la card
+// y desde post-F12 también va en la imagen suelta (el bloque del chat y el
+// modal de Biblioteca). Una sola pieza para las tres superficies: con dos
+// generadores es un botón que nombra al otro ("Con Nano Banana 3"), con su
+// fuerte en el tooltip; con más, abre la lista.
 
-/**
- * Los generadores que ofrece "con otro generador": todos menos el de este
- * botón (`current`), que casi siempre es el principal. Tras un fallo con el 2,
- * "Reintentar" repite el 2 y este botón ofrece los demás, el 1 incluido.
- */
-export function otherGenerators(count: number, current = 1): number[] {
-  return Array.from({ length: Math.max(count, 0) }, (_, i) => i + 1).filter((g) => g !== current);
+/** Todos menos `current`, el que ya ofrece el botón de al lado. */
+export function otherGenerators(
+  generators: readonly ImageGeneratorDto[],
+  current: string,
+): ImageGeneratorDto[] {
+  return generators.filter(({ id }) => id !== current);
 }
 
-/**
- * Con dos generadores, el texto de siempre. Con más, por número: el creator no
- * necesita saber qué modelo es cada uno, solo que son miradas distintas.
- */
-export function otherGeneratorLabel(generator: number, count: number): string {
-  return count === 2 ? "Probar con otro generador" : `Probar con el generador ${String(generator)}`;
-}
-
-/**
- * Para qué es mejor un generador, en minúscula para ir dentro de una frase
- * ("mejor para personas y realismo"). Lo que midió el bake-off, nunca el
- * modelo. Sin fuerte medido, nada.
- */
-export function strengthPhrase(strengths: (string | null)[], generator: number): string | null {
-  const strength = strengths[generator - 1];
-  return strength ? `mejor para ${strength.charAt(0).toLowerCase()}${strength.slice(1)}` : null;
-}
-
-/** La misma frase sola, para el tooltip y la línea del menú: "Mejor para …". */
-export function strengthNote(strengths: (string | null)[], generator: number): string | null {
-  const phrase = strengthPhrase(strengths, generator);
-  return phrase && `M${phrase.slice(1)}`;
-}
-
-/** El texto de un ítem "otro generador": la acción y, debajo, su fuerte. */
-export function OtherGeneratorItemLabel({ label, note }: { label: string; note: string | null }) {
+/** El texto de un ítem de menú: qué generador y, debajo, para qué es mejor. */
+export function OtherGeneratorItemLabel({
+  label,
+  strength,
+}: {
+  label: string;
+  strength: string | null;
+}) {
+  const note = strengthNote(strength);
   return (
     <span className="flex min-w-0 flex-col">
       <span>{label}</span>
@@ -55,47 +39,42 @@ export function OtherGeneratorItemLabel({ label, note }: { label: string; note: 
 const DEFAULT_TRIGGER_CLASS =
   "flex shrink-0 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-fg-secondary disabled:cursor-not-allowed disabled:opacity-50";
 
-/**
- * "Con otro generador". Sin alternos (un solo generador configurado) no
- * pinta nada.
- */
+/** Con un solo generador configurado no pinta nada. */
 export function OtherGeneratorButton({
-  count,
-  strengths,
+  generators,
   disabled,
   onPick,
-  current = 1,
+  current,
   className = DEFAULT_TRIGGER_CLASS,
   wrapperClassName = "inline-flex shrink-0",
   iconSize = 13,
 }: {
-  count: number;
-  strengths: (string | null)[];
+  generators: readonly ImageGeneratorDto[];
   disabled: boolean;
-  onPick: (generator: number) => void;
-  /** El generador que ya ofrece el botón de al lado ("Generar", "Reintentar"). */
-  current?: number;
+  onPick: (generator: string) => void;
+  /** El que ya ofrece el botón de al lado: el predeterminado, o el que repite "Reintentar". */
+  current: string;
   /** Las clases del botón (el mismo con dos generadores y con la lista). */
   className?: string;
   /** Con dos generadores el botón va en un span (el ancla del tooltip): sus clases. */
   wrapperClassName?: string;
   iconSize?: number;
 }) {
-  const others = otherGenerators(count, current);
+  const others = otherGenerators(generators, current);
   if (others.length === 0) return null;
   if (others.length === 1) {
     const only = others[0]!;
     return (
-      <Tooltip label={strengthNote(strengths, only)}>
+      <Tooltip label={strengthNote(only.strength)}>
         <span className={wrapperClassName}>
           <button
             type="button"
             disabled={disabled}
-            onClick={() => onPick(only)}
+            onClick={() => onPick(only.id)}
             className={className}
           >
             <Shuffle size={iconSize} strokeWidth={1.75} aria-hidden />
-            Con otro generador
+            Con {only.name}
           </button>
         </span>
       </Tooltip>
@@ -111,16 +90,13 @@ export function OtherGeneratorButton({
       <Menu.Content className={`${MENU_CONTENT_CLASS} w-52`}>
         {others.map((generator) => (
           <Menu.Item
-            key={generator}
+            key={generator.id}
             className={MENU_ITEM_CLASS}
             disabled={disabled}
-            onClick={() => onPick(generator)}
+            onClick={() => onPick(generator.id)}
           >
             <Shuffle size={14} aria-hidden />
-            <OtherGeneratorItemLabel
-              label={`Generador ${String(generator)}`}
-              note={strengthNote(strengths, generator)}
-            />
+            <OtherGeneratorItemLabel label={generator.name} strength={generator.strength} />
           </Menu.Item>
         ))}
       </Menu.Content>

@@ -19,8 +19,9 @@ import { Link } from "react-router";
 import {
   assetContentUrl,
   attachmentContentUrl,
-  retryableGenerator,
+  repeatableGenerator,
   type ImageAspectRatio,
+  type ImageGeneratorDto,
   type ImageReference,
 } from "@presencia/shared";
 import {
@@ -76,10 +77,10 @@ export interface ImageProposalViewProps {
   onEditing: (editing: boolean) => void;
   /** El precio de una imagen; null mientras llega el config. */
   percent: number | null;
-  /** Cuántos generadores hay (con 2 o más, "Con otro generador"); 1 mientras llega el config. */
-  generatorCount: number;
-  /** Para qué es mejor cada uno (índice = generador − 1). */
-  generatorStrengths: (string | null)[];
+  /** Los generadores que hay (con dos o más se ofrece otro); ninguno mientras llega el config. */
+  generators: readonly ImageGeneratorDto[];
+  /** El que usa "Generar". */
+  defaultGenerator: string;
   /** El POST va en vuelo. */
   busy: boolean;
   outcome: ImageBlockOutcome | null;
@@ -91,11 +92,11 @@ export interface ImageProposalViewProps {
   assetId: string | null;
   /**
    * El generador de la que se muestra: "Reintentar" (la que falló) y «Otra
-   * versión» (la elegida) repiten ese.
+   * versión» (la elegida) repiten ese. Sin él, el predeterminado.
    */
-  retryGenerator: number;
-  /** "Generar" pide el 1; "Reintentar", `retryGenerator`; "Con otro generador", el elegido. */
-  onGenerate: (generator: number) => void;
+  retryGenerator?: string | undefined;
+  /** "Generar" no dice cuál (va el predeterminado); "Reintentar" repite `retryGenerator`. */
+  onGenerate: (generator?: string) => void;
   /**
    * Post-F12 PR3: las versiones que salieron y siguen en Biblioteca (id = la
    * generación), de la más vieja a la más nueva.
@@ -105,8 +106,8 @@ export interface ImageProposalViewProps {
   chosenId: string | undefined;
   /** Tocar una versión en la tira: la vuelve la elegida. */
   onChoose: (generationId: string) => void;
-  /** «Otra versión» o «Con otro generador» con la imagen lista. */
-  onNewVersion: (generator: number) => void;
+  /** «Otra versión», o con otro generador, con la imagen lista. */
+  onNewVersion: (generator?: string) => void;
 }
 
 /** La vista, sin store: las historias la pintan en cada estado. */
@@ -117,8 +118,8 @@ export function ImageProposalView({
   editing,
   onEditing,
   percent,
-  generatorCount,
-  generatorStrengths,
+  generators,
+  defaultGenerator,
   busy,
   outcome,
   dateLabel,
@@ -145,7 +146,7 @@ export function ImageProposalView({
   const generateButton = (
     <button
       type="button"
-      onClick={() => onGenerate(1)}
+      onClick={() => onGenerate()}
       disabled={!ready}
       aria-busy={busy}
       className={`${PRIMARY} ${
@@ -186,11 +187,11 @@ export function ImageProposalView({
       </div>
       {/* En su fila y discreto, bajo "Generar": en los 460 px del bloque no
           caben la proporción y los dos botones en una línea. */}
-      {!stuck && generatorCount > 1 && (
+      {!stuck && generators.length > 1 && (
         <div className="flex justify-center sm:justify-end">
           <OtherGeneratorButton
-            count={generatorCount}
-            strengths={generatorStrengths}
+            generators={generators}
+            current={defaultGenerator}
             disabled={!ready}
             onPick={onGenerate}
             className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -294,9 +295,8 @@ export function ImageProposalView({
               </button>
             </Tooltip>
             <OtherGeneratorButton
-              count={generatorCount}
-              strengths={generatorStrengths}
-              current={retryGenerator}
+              generators={generators}
+              current={retryGenerator ?? defaultGenerator}
               disabled={busy}
               onPick={onNewVersion}
               className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -331,9 +331,8 @@ export function ImageProposalView({
               Reintentar
             </button>
             <OtherGeneratorButton
-              count={generatorCount}
-              strengths={generatorStrengths}
-              current={retryGenerator}
+              generators={generators}
+              current={retryGenerator ?? defaultGenerator}
               disabled={busy}
               onPick={onGenerate}
               className={SECONDARY}
@@ -596,14 +595,14 @@ export function ImageProposalBlock({
       editing={editing}
       onEditing={setEditing}
       percent={config?.generatePercent ?? null}
-      generatorCount={config?.generatorCount ?? 1}
-      generatorStrengths={config?.generatorStrengths ?? []}
+      generators={config?.generators ?? []}
+      defaultGenerator={config?.defaultGenerator ?? ""}
       busy={busy}
       outcome={outcome}
       dateLabel={dateLabel}
       reference={proposal.reference}
       assetId={generation?.assetId ?? null}
-      retryGenerator={retryableGenerator(generation?.generator, config?.generatorCount ?? 1)}
+      retryGenerator={repeatableGenerator(generation?.generator, config?.generators ?? [])}
       onGenerate={(generator) => {
         setEditing(false);
         void generate(

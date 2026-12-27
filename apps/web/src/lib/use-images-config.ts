@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ImagesConfigDto } from "@presencia/shared";
 import { apiFetch } from "./api.js";
 
-// El precio de "Generar imagen" y si hay otro generador (F10). Una sola
+// El precio de "Generar imagen" y con qué generadores (F10). Una sola
 // petición por sesión aunque haya diez cards en pantalla: la promesa se
 // comparte. El precio solo cambia si cambia el plan, y eso recarga la app.
 //
@@ -33,8 +33,8 @@ export function loadImagesConfig(chatId: string | null): Promise<ImagesConfigDto
 }
 
 /**
- * F10.6: el config trae el estilo por defecto, que SÍ cambia sin recargar:
- * al elegir otro en una voz y, desde F12.7, al crear o quitar la voz de una
+ * F10.6: el config trae el estilo y el generador por defecto, que SÍ cambian
+ * sin recargar: el generador, en Configuración; el estilo, al elegir otro en una voz y, desde F12.7, al crear o quitar la voz de una
  * carpeta, al eliminarla o al mover un chat. Quien lo cambia llama esto.
  */
 export function forgetImagesConfig(): void {

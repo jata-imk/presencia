@@ -278,15 +278,10 @@ export function useCardController(
     }
   }
 
-  async function handleEdit(id: string, instruction: string, generator: number, slideId?: string) {
+  async function handleEdit(id: string, instruction: string, slideId?: string) {
     setRequestingImage(true);
     try {
-      applyCards(
-        await editCardImage(
-          id,
-          slideId ? { instruction, generator, slideId } : { instruction, generator },
-        ),
-      );
+      applyCards(await editCardImage(id, slideId ? { instruction, slideId } : { instruction }));
     } catch (err) {
       const agotada = cuotaAgotadaDe(err);
       if (agotada) setCuota(agotada);
@@ -509,12 +504,11 @@ export function useCardController(
                 requesting: requestingImage,
                 job: imageJob,
                 percent: imagesConfig.generatePercent,
-                generatorCount: imagesConfig.generatorCount,
-                // Una pestaña con el config de antes del deploy no lo trae.
-                generatorStrengths: imagesConfig.generatorStrengths ?? [],
+                generators: imagesConfig.generators,
+                defaultGenerator: imagesConfig.defaultGenerator,
                 defaultStyle: imagesConfig.defaultStyle,
                 aspectOptions: IMAGE_ASPECT_OPTIONS[card.network],
-                edit: (instruction, generator) => void handleEdit(card.id, instruction, generator),
+                edit: (instruction) => void handleEdit(card.id, instruction),
                 editPercent: imagesConfig.editPercent,
                 versions,
                 updateAlt: (assetId, alt) => handleUpdateAlt(assetId, alt),
@@ -614,15 +608,14 @@ export function useCardController(
                   if (!saved) return false;
                 }
                 return handleGenerate(card.id, {
-                  generator: input.generator,
+                  ...(input.generator ? { generator: input.generator } : {}),
                   aspectRatio: aspect,
                   style: input.style,
                   slideIds: [slide.id],
                 });
               },
               select: (assetId) => handleSelect(card.id, assetId, slide.id),
-              edit: (instruction, generator) =>
-                void handleEdit(card.id, instruction, generator, slide.id),
+              edit: (instruction) => void handleEdit(card.id, instruction, slide.id),
               ...(lastStyle
                 ? { styleControl: { value: lastStyle, onChange: chooseCarouselStyle } }
                 : {}),
@@ -678,7 +671,7 @@ export function useCardController(
   function handleRestyle(style: ImageStyle, slideIds?: string[]) {
     if (!card) return;
     setRequestingImage(true);
-    restyleCarousel(card.id, { style, generator: 1, ...(slideIds ? { slideIds } : {}) })
+    restyleCarousel(card.id, { style, ...(slideIds ? { slideIds } : {}) })
       .then((dto) => {
         applyCards(dto);
         // El chip ya es el del trabajo: el botón de aplicar se va.

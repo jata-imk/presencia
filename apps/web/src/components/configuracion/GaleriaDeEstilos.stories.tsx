@@ -1,7 +1,8 @@
-import type { BrandVoiceDto } from "@presencia/shared";
+import type { BrandVoiceDto, ImagesConfigDto } from "@presencia/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router";
 import { EstiloVisualPage } from "../../routes/configuracion/estilo-visual.js";
+import { IMAGES_CONFIG, TRES_GENERADORES } from "../../stories/fixtures/cards.js";
 import { VOZ_COMPLETA } from "../../stories/fixtures/voz-de-carpeta.js";
 
 // Configuración › Estilo visual (F10.6; en una línea desde el pulido
@@ -11,6 +12,14 @@ import { VOZ_COMPLETA } from "../../stories/fixtures/voz-de-carpeta.js";
 
 const conEstilo = (imageStyle: BrandVoiceDto["imageStyle"]) => ({
   api: { "/api/brand-voice": { body: { ...VOZ_COMPLETA, imageStyle } } },
+});
+
+const conGeneradores = (config: Partial<ImagesConfigDto>) => ({
+  api: {
+    "/api/brand-voice": { body: VOZ_COMPLETA },
+    "/api/images/config": { body: { ...IMAGES_CONFIG, ...config } },
+    "/api/images/generator": { body: { generator: IMAGES_CONFIG.defaultGenerator } },
+  },
 });
 
 const meta = {
@@ -55,6 +64,29 @@ export const EstiloRetirado: Story = {
       },
     },
   },
+};
+
+/** Eligió el segundo: la tarjeta marcada no es la primera. */
+export const GeneradorElegido: Story = {
+  name: "Generador · eligió Nano Banana 3",
+  parameters: conGeneradores({ defaultGenerator: "google:gemini-nano-banana-3" }),
+};
+
+/** El suyo salió de la lista: el aviso se va al elegir, aunque toque el mismo que lo reemplaza. */
+export const GeneradorRetirado: Story = {
+  name: "Generador · el suyo ya no está",
+  parameters: conGeneradores({ retiredGenerator: "GPT Image 2" }),
+};
+
+export const TresGeneradores: Story = {
+  name: "Generador · tres, uno sin nombre",
+  parameters: conGeneradores({ generators: TRES_GENERADORES }),
+};
+
+/** Con uno solo no hay nada que elegir: la sección no sale. */
+export const UnGenerador: Story = {
+  name: "Generador · uno solo",
+  parameters: conGeneradores({ generators: IMAGES_CONFIG.generators.slice(0, 1) }),
 };
 
 export const Movil: Story = {

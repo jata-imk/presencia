@@ -214,6 +214,11 @@ export const users = pgTable("users", {
   // estaban en cola al borrar (expiran en 2 min) no deben volver a guardar
   // intercambios de antes: el índice ignora lo anterior a este momento.
   memoryForgottenAt: timestamp("memory_forgotten_at", { withTimezone: true }),
+  // El generador de imágenes que eligió en Configuración (2026-12-26): el id
+  // del modelo, como en AI_MODEL_IMAGE. Null = nunca eligió, va el principal.
+  // Si ese modelo sale de la lista no se borra: mientras tanto va el principal,
+  // y si regresa, su elección vuelve a valer.
+  imageGenerator: text("image_generator"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -739,10 +744,11 @@ export const imageGenerations = pgTable(
     cardId: uuid("card_id").references(() => publicationCards.id, { onDelete: "set null" }),
     batchId: uuid("batch_id").notNull(),
     kind: imageGenerationKind("kind").notNull(),
-    // Qué generador se pidió: desde F10.7, su posición en AI_MODEL_IMAGE
-    // ("1", "2"…); las filas de antes dicen "primary" | "alternate" (= 1 y 2).
-    // provider/model: quién dibujó de verdad, que depende del entorno de ese
-    // momento y de la cadena de respaldo.
+    // Qué generador se pidió: el id de su modelo ("openai:…"). Las filas de
+    // antes del 2026-12-26 dicen su posición en AI_MODEL_IMAGE ("1", "2"…) o
+    // "primary" | "alternate"; se leen como que no se sabe (generatorOfSlot).
+    // provider/model: quién dibujó de verdad, que puede ser otro si el pedido
+    // no respondió (la cadena de respaldo).
     providerSlot: text("provider_slot").notNull(),
     provider: text("provider").notNull(),
     model: text("model").notNull(),

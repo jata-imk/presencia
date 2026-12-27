@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import type { LibraryAssetDto } from "@presencia/shared";
+import type { ImagesConfigDto, LibraryAssetDto } from "@presencia/shared";
 import { QuotaExhaustedContent } from "../QuotaExhaustedModal.js";
 import {
   EMPTY_GENERATE_VALUES,
@@ -16,7 +16,7 @@ import { LibraryDeleteDialog, LibrarySelectionBar } from "./LibrarySelection.js"
 import { LibraryNoResults, LibrarySkeleton } from "./LibraryStates.js";
 import { LibraryDropOverlay, UploadPanel } from "./LibraryUpload.js";
 import type { GenerationStage } from "../../lib/library/generation.js";
-import { IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
+import { IMAGES_CONFIG, TRES_GENERADORES } from "../../stories/fixtures/cards.js";
 import { groupByDate, type LibraryUpload } from "../../lib/library/library.js";
 import {
   LIBRARY_ASSETS,
@@ -470,15 +470,15 @@ function GenerateStory({
   initial = EMPTY_GENERATE_VALUES,
   busy = false,
   assetId = null,
-  generatorCount = IMAGES_CONFIG.generatorCount,
-  retryGenerator = 1,
+  generators = IMAGES_CONFIG.generators,
+  retryGenerator,
 }: {
   stage?: GenerationStage;
   initial?: GenerateImageValues;
   busy?: boolean;
   assetId?: string | null;
-  generatorCount?: number;
-  retryGenerator?: number;
+  generators?: ImagesConfigDto["generators"];
+  retryGenerator?: string;
 }) {
   const [values, setValues] = useState(initial);
   return (
@@ -490,8 +490,8 @@ function GenerateStory({
         onValues={setValues}
         defaultStyle="foto"
         percent={4.7}
-        generatorCount={generatorCount}
-        generatorStrengths={[...IMAGES_CONFIG.generatorStrengths, null]}
+        generators={generators}
+        defaultGenerator={IMAGES_CONFIG.defaultGenerator}
         retryGenerator={retryGenerator}
         busy={busy}
         assetId={assetId}
@@ -551,18 +551,22 @@ export const GenerarFallo: Story = {
 };
 
 export const GenerarFalloOtro: Story = {
-  name: "Generar · falló con el generador 2",
-  render: () => <GenerateStory stage="failed" initial={PEDIDA} retryGenerator={2} />,
+  name: "Generar · falló con Nano Banana 3",
+  render: () => (
+    <GenerateStory stage="failed" initial={PEDIDA} retryGenerator="google:gemini-nano-banana-3" />
+  ),
 };
 
 export const GenerarUnGenerador: Story = {
   name: "Generar · un solo generador",
-  render: () => <GenerateStory initial={PEDIDA} generatorCount={1} />,
+  render: () => (
+    <GenerateStory initial={PEDIDA} generators={IMAGES_CONFIG.generators.slice(0, 1)} />
+  ),
 };
 
 export const GenerarTresGeneradores: Story = {
   name: "Generar · tres generadores (lista)",
-  render: () => <GenerateStory initial={PEDIDA} generatorCount={3} />,
+  render: () => <GenerateStory initial={PEDIDA} generators={TRES_GENERADORES} />,
 };
 
 export const GenerarRechazada: Story = {

@@ -94,7 +94,7 @@ const envSchema = z
     // AI_MODEL_TRENDS: default propio (DEFAULT_IMAGE_MODEL_ID), nunca AI_MODEL,
     // porque un modelo de texto no dibuja.
     AI_MODEL_IMAGE: z.string().optional(),
-    // OBSOLETA desde F10.7: "Probar con otro generador" ofrece los demás de
+    // OBSOLETA desde F10.7: los demás generadores salen de
     // AI_MODEL_IMAGE. Se sigue aceptando para no tumbar un despliegue que la
     // tenga puesta: entra segunda en la lista con un aviso en el log
     // (imageGeneratorIds, images/image-models.ts).

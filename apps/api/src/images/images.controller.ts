@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   Post,
+  Put,
   Query,
 } from "@nestjs/common";
 import {
@@ -17,12 +18,14 @@ import {
   generateChatImageBodySchema,
   generateLibraryImageBodySchema,
   imageQuoteQuerySchema,
+  setImageGeneratorBodySchema,
   type ChatImageGenerationsDto,
   type CurrentLibraryGenerationDto,
   type ImageQuoteDto,
   type ImagesConfigDto,
   type LibraryGenerationDto,
   type PublicationCardDto,
+  type SetImageGeneratorBody,
 } from "@presencia/shared";
 import type { SessionUser } from "../auth/auth.js";
 import { CurrentUser } from "../auth/current-user.decorator.js";
@@ -40,7 +43,7 @@ export class ImagesController {
   constructor(@Inject(ImageGenerationService) private readonly service: ImageGenerationService) {}
 
   /**
-   * El precio que anuncia "Generar imagen" (en %) y si hay otro generador. Con
+   * El precio que anuncia "Generar imagen" (en %) y los generadores. Con
    * `?chatId=` (F12.7), el estilo por defecto es el de la voz de ese chat: el
    * chip arranca en él y lo manda al generar.
    */
@@ -53,6 +56,17 @@ export class ImagesController {
     const parsed = chatIdParamSchema.safeParse({ id: chatId });
     if (!parsed.success) throw new BadRequestException("El id del chat no es válido.");
     return this.service.config(user.id, parsed.data.id);
+  }
+
+  /** El generador predeterminado del creator: vale en todos sus chats y en Biblioteca. */
+  @Put("images/generator")
+  async setGenerator(
+    @CurrentUser() user: SessionUser,
+    @Body() body: unknown,
+  ): Promise<SetImageGeneratorBody> {
+    const parsed = setImageGeneratorBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Elige un generador de imágenes.");
+    return { generator: await this.service.setDefaultGenerator(user.id, parsed.data.generator) };
   }
 
   /**

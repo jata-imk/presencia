@@ -416,7 +416,12 @@ describe("versiones (post-F12 PR3)", () => {
   const t = (min: number) =>
     new Date(Date.parse("2026-11-10T15:00:00.000Z") + min * 60_000).toISOString();
   const v1 = { createdAt: t(0), settledAt: t(1), description: "Fondo lila" };
-  const v2 = { createdAt: t(10), settledAt: t(11), description: "Fondo lila", generator: 2 };
+  const v2 = {
+    createdAt: t(10),
+    settledAt: t(11),
+    description: "Fondo lila",
+    generator: "fake:dos",
+  };
 
   it("proposalImages: la nueva que sale queda elegida; elegir una vieja la vuelve la elegida", () => {
     expect(proposalWith(v1, v2).chosen?.id).toBe("g2");

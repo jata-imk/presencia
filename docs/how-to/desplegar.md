@@ -138,8 +138,8 @@ solo, una variable que falte caería en un modelo sin respaldo.
 Sobran en prod: `DEEPSEEK_API_KEY` (DeepSeek quedó fuera de las cadenas en F10.7), `OPENROUTER_BASE_URL`
 (solo para apuntar a otra URL) y las keys de cualquier proveedor que no esté en ninguna variable de modelo.
 `AI_MODEL_IMAGE_ALT` es obsoleta (F10.7): si sigue en el `.env` de prod, entra segunda en
-`AI_MODEL_IMAGE` con un aviso en el log. Hay que quitarla y poner ese modelo en la lista. Ojo: todo lo que esté en `AI_MODEL_IMAGE` es respaldo **y** opción de "Probar con otro
-generador" (Generador 2, 3…): no hay forma de tener un respaldo que el creator no pueda elegir.
+`AI_MODEL_IMAGE` con un aviso en el log. Hay que quitarla y poner ese modelo en la lista. Ojo: todo lo que esté en `AI_MODEL_IMAGE` es respaldo **y** opción que el creator
+puede elegir, por su nombre: no hay forma de tener un respaldo que el creator no pueda elegir.
 
 Cuatro cosas que se olvidan y muerden:
 

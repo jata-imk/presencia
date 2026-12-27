@@ -113,7 +113,6 @@ describe("effectiveImageJob", () => {
   const job = (startedAt: string): CardImageJob => ({
     id: "j",
     status: "generating",
-    provider: "primary",
     kind: "generate",
     aspectRatio: "4:5",
     assetIds: [],

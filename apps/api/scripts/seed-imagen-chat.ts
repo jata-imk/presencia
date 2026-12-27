@@ -21,8 +21,8 @@ import { solidPng } from "../src/images/fake-image.provider.js";
 // - una que falló y una que el proveedor rechazó (no se cobraron);
 // - una que se generó y se borró de Biblioteca (`deleted`);
 // - una propuesta de hace 9 días ("Propuesta del …"), arriba de todo;
-// - post-F12 PR3: una con tres versiones (la elegida es la 2.ª, hecha con el
-//   generador 2) y otra con una versión y un intento de otra que falló
+// - post-F12 PR3: una con tres versiones (la elegida es la 2.ª, hecha con
+//   Nano Banana 3) y otra con una versión y un intento de otra que falló
 //   después (el bloque dice "falló" y la tira deja volver).
 //
 // - pulido post-F12.7: una que parte de una foto que el creator adjuntó («A
@@ -44,13 +44,16 @@ const TITULO = "Imagen en el chat: propuestas de ejemplo";
 const SEED = "imagen-chat";
 const MODELO = "seed-imagen-chat";
 const MINUTO = 60_000;
+/** Lo que guarda `provider_slot`: el id del generador que se pidió. */
+export const SUNBURST = "openai:gpt-image-2.6-sunburst";
+const NANO_BANANA = "google:gemini-nano-banana-3";
 
 type Generacion =
   | {
       estado: "lista";
       color: [number, number, number];
-      /** El generador que se pidió (1 si no se dice). */
-      generador?: number;
+      /** El generador que se pidió (Sunburst si no se dice). */
+      generador?: string;
       /** La eligió el creator en la tira, después de todo lo demás. */
       elegida?: boolean;
     }
@@ -158,7 +161,7 @@ const TURNOS: Turno[] = [
         proporcion: "4:5",
         generacion: [
           { estado: "lista", color: [214, 120, 140] },
-          { estado: "lista", color: [120, 160, 214], generador: 2, elegida: true },
+          { estado: "lista", color: [120, 160, 214], generador: NANO_BANANA, elegida: true },
           { estado: "lista", color: [140, 190, 120] },
         ],
       },
@@ -416,7 +419,7 @@ async function sembrarGeneracion(
     requestId: proposalId,
     batchId: crypto.randomUUID(),
     kind: "generate",
-    providerSlot: String(generacion.estado === "lista" ? (generacion.generador ?? 1) : 1),
+    providerSlot: (generacion.estado === "lista" ? generacion.generador : undefined) ?? SUNBURST,
     provider: "fake",
     model: MODELO,
     prompt: `Qué se ve: ${propuesta.descripcion}`,

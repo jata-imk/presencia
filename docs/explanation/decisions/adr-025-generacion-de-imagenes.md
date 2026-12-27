@@ -507,3 +507,19 @@ OpenAI apaga `gpt-image-2` el **2027-02-10**. La evidencia, con lo que la prueba
 - Una imagen por caso detecta fallas graves, no diferencias finas.
 
 **Despliegue:** app y worker juntos, y después `AI_MODEL_IMAGE` en el `.env`, antes del 2027-02-10. Sin migración. En el orden inverso también funciona: el código viejo pide bien los modelos nuevos, solo que sin precio en el reporte de gasto y sin su fuerte en la interfaz.
+
+## Addendum (2026-12-26): el creator elige su generador
+
+Hasta aquí todo iba con el primero de `AI_MODEL_IMAGE`, y el navegador sabía cuántos generadores había pero nunca cuáles. Jose los calificó, quiso poder escoger, y para escoger hace falta un nombre.
+
+- **Se dice el nombre y el fuerte:** «Sunburst · Mejor para dibujo y colores vivos». Salen de `KNOWN_GENERATORS` (`image-models.ts`, antes `GENERATOR_STRENGTHS`), por id exacto. Un modelo que no está ahí se enseña como «Generador 2», sin fuerte. Esto reemplaza la regla de F10.7 de no nombrar el modelo.
+- **El predeterminado es del creator**, uno para toda la cuenta (`users.image_generator`, migración 0085). No va en la voz de marca: una carpeta con voz propia cambia cómo escribe y su estilo, no con qué se dibuja. Se elige en Configuración › Estilo visual (`PUT /images/generator`).
+- **Lo usa todo lo que no pide otro:** «Generar», «Regenerar», «Ajustar», «Aplicar a las N», las que faltan, Biblioteca, la directa del chat y Telegram. Un pedido sin `generator` significa eso, y lo resuelve un solo lugar del servidor (`requestedGenerator` en `ImageGenerationService`). «Reintentar» y «Otra versión» de una suelta repiten el de esa imagen.
+- **El generador viaja y se guarda por id, no por posición** (`generator` en los pedidos, `CardImageJob` y `LibraryGenerationDto`; `image_generations.provider_slot`). Con la posición, reordenar la lista cambiaba lo que el creator había elegido y lo que decía el historial.
+  - Lo guardado antes (`"1"`, `"2"`, `primary`, `alternate`, números en `image_job`) ya no dice cuál fue: se lee como que no se sabe y va el predeterminado. No se migra.
+  - Una pestaña abierta desde antes manda un número: cuenta como si no trajera generador, en vez de ser un 400.
+- **Si el suyo sale de la lista**, va el principal y Configuración lo dice con su nombre (`ImagesConfigDto.retiredGenerator`). El id no se borra: si el modelo regresa, su elección vuelve. Por eso los retirados se quedan en `KNOWN_GENERATORS`.
+- **La cadena de respaldo no cambia.** Elegir uno es decir con cuál empezar; si está caído dibuja el siguiente, y un rechazo por contenido no pasa a otro.
+- **`ImagesConfigDto`** trae `generators` (`{ id, name, strength }`, en el orden de la lista) y `defaultGenerator`, en vez de `generatorCount` y `generatorStrengths`.
+
+**Despliegue:** la 0085 solo agrega una columna que el código viejo ignora: primero la migración y después app y worker juntos.

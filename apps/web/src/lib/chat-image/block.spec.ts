@@ -29,7 +29,7 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
   description: "Fondo de acuarela, más claro",
   aspectRatio: "1:1",
   style: "foto",
-  generator: 1,
+  generator: "openai:gpt-image-2.6-sunburst",
   assetId: null,
   createdAt: "2026-11-10T15:00:00.000Z",
   settledAt: null,

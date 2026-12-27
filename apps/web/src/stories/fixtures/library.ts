@@ -209,7 +209,7 @@ export const libraryGeneration = (
     "Manos sosteniendo una taza de cerámica artesanal junto a una ventana, luz suave de la tarde, fondo limpio y mucho aire alrededor.",
   aspectRatio: "4:5",
   style: "acuarela",
-  generator: 1,
+  generator: "openai:gpt-image-2.6-sunburst",
   assetId: null,
   createdAt: ago(0.01),
   settledAt: null,

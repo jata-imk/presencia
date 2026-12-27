@@ -46,7 +46,6 @@ import {
   type SameStyle,
   type StyleReference,
   jobGenerator,
-  requestedGenerator,
 } from "@presencia/shared";
 import { AiUsageService } from "../ai/ai-usage.service.js";
 import type { DirectImageResult } from "./image.tool.js";
@@ -69,6 +68,7 @@ import {
 } from "../credits/rate-card.js";
 import { DbService, type Tx } from "../db/db.service.js";
 import { BossService } from "../jobs/boss.service.js";
+import { ProfileRepository } from "../profile/profile.repository.js";
 import { fitToAspect, nearestAspect, shrinkReference } from "./image-fit.js";
 import {
   ImageGenerationsRepository,
@@ -84,6 +84,7 @@ import {
   composeStyleConvertPrompt,
   withStyleReferences,
 } from "./image-prompt.js";
+import { knownGenerator } from "./image-models.js";
 import {
   ImageReferenceGoneException,
   referenceOfOutput,
@@ -91,6 +92,7 @@ import {
 } from "./image-reference.js";
 import {
   IMAGE_PROVIDERS,
+  type ImageGenerator,
   type ImageProvider,
   type ImageProviders,
   type ReferenceImage,
@@ -256,21 +258,28 @@ export class ImageGenerationService {
     @Inject(CreditsService) private readonly credits: CreditsService,
     @Inject(AiUsageService) private readonly aiUsage: AiUsageService,
     @Inject(BrandVoiceRepository) private readonly brandVoice: BrandVoiceRepository,
+    @Inject(ProfileRepository) private readonly profile: ProfileRepository,
     @Inject(BossService) private readonly boss: BossService,
     @Inject(IMAGE_PROVIDERS) private readonly providers: ImageProviders,
   ) {}
 
-  /** El precio que anuncia el botón (siempre en %, nunca en unidades) y si hay otro generador. */
+  /** El precio que anuncia el botón (siempre en %, nunca en unidades) y los generadores. */
   async config(userId: string, chatId: string | null = null): Promise<ImagesConfigDto> {
     const { tier } = await this.credits.getQuotaStatusDto(userId);
     const voice = await this.dbService.runWithTenant(userId, (tx) =>
       this.brandVoice.findForChat(tx, chatId),
     );
+    const { generator, retired } = await this.defaultGenerator(userId);
     return {
       generatePercent: flatActionsPercentOfQuota(REASON, IMAGES_PER_GENERATION, tier),
       editPercent: flatActionPercentOfQuota(REASON, tier),
-      generatorCount: this.providers.generators.length,
-      generatorStrengths: this.providers.strengths,
+      generators: this.providers.generators.map(({ id, name, strength }) => ({
+        id,
+        name,
+        strength,
+      })),
+      defaultGenerator: generator.id,
+      retiredGenerator: retired,
       // "Generar las n que faltan", redondeado una vez sobre el total.
       batchPercents: Array.from({ length: MAX_BATCH_IMAGES }, (_, i) =>
         flatActionsPercentOfQuota(REASON, i + 1, tier),
@@ -279,6 +288,13 @@ export class ImageGenerationService {
       // (F12.7): el de la voz de su carpeta, si tiene una propia.
       defaultStyle: imageStyleDef(voice?.imageStyle as ImageStyle | null).id,
     };
+  }
+
+  /** Configuración: con cuál se hacen las imágenes cuando no se pide otro. */
+  async setDefaultGenerator(userId: string, id: string): Promise<string> {
+    const generator = this.requireGenerator(id);
+    await this.profile.update(userId, { imageGenerator: generator.id });
+    return generator.id;
   }
 
   /**
@@ -307,8 +323,7 @@ export class ImageGenerationService {
     cardId: string,
     body: GenerateCardImageBody,
   ): Promise<PublicationCardDto> {
-    const generator = requestedGenerator(body);
-    const provider = this.requireProvider(generator);
+    const generator = await this.requestedGenerator(userId, body.generator);
     const card = await this.loadEditableCard(userId, cardId);
     if (!IMAGE_ASPECT_OPTIONS[card.network].includes(body.aspectRatio)) {
       throw new BadRequestException("Esa proporción no se usa en esta red.");
@@ -404,7 +419,6 @@ export class ImageGenerationService {
     return this.startJob(userId, cardId, {
       kind: "generate",
       generator,
-      provider,
       aspectRatio,
       style: style ?? undefined,
       drawnStyle: style,
@@ -429,8 +443,7 @@ export class ImageGenerationService {
     cardId: string,
     body: EditCardImageBody,
   ): Promise<PublicationCardDto> {
-    const generator = requestedGenerator(body);
-    const provider = this.requireProvider(generator);
+    const generator = await this.requestedGenerator(userId, body.generator);
     const card = await this.loadEditableCard(userId, cardId);
     const content = card.content as CardContent;
     const slides = slidesIn(content);
@@ -466,7 +479,6 @@ export class ImageGenerationService {
     return this.startJob(userId, cardId, {
       kind: "edit",
       generator,
-      provider,
       aspectRatio,
       // La edición no aplica estilo (conserva el de su imagen), pero hereda el
       // del trabajo anterior: sin esto el chip de la card caía al default de
@@ -505,8 +517,7 @@ export class ImageGenerationService {
     cardId: string,
     body: RestyleCarouselBody,
   ): Promise<PublicationCardDto> {
-    const generator = requestedGenerator(body);
-    const provider = this.requireProvider(generator);
+    const generator = await this.requestedGenerator(userId, body.generator);
     const card = await this.loadEditableCard(userId, cardId);
     const content = card.content as CardContent;
     const slides = slidesIn(content);
@@ -525,7 +536,6 @@ export class ImageGenerationService {
     return this.startJob(userId, cardId, {
       kind: "restyle",
       generator,
-      provider,
       aspectRatio: carouselAspect(content, card.network),
       // El chip del carrusel queda en el estilo nuevo, como tras «Generar».
       style: body.style,
@@ -702,9 +712,9 @@ export class ImageGenerationService {
               requestId: body.requestId,
               description: current.description,
               aspectRatio: current.aspectRatio,
-              // Si ese generador ya no está en la lista (el .env se acortó),
-              // el principal: si no, la propuesta no se podría volver a pedir.
-              generator: this.providerFor(current.generator) ? current.generator : 1,
+              // Si ya no está en la lista (o no se sabe cuál fue), el
+              // predeterminado: si no, la propuesta no se podría volver a pedir.
+              generator: this.findGenerator(current.generator)?.id,
             }
           : body,
         keepRequested ? undefined : reference,
@@ -839,8 +849,7 @@ export class ImageGenerationService {
       reference?: () => Promise<ImageReference | null>;
     } = {},
   ): Promise<LibraryGenerationDto> {
-    const generator = body.generator ?? 1;
-    const provider = this.requireProvider(generator);
+    const generator = await this.requestedGenerator(userId, body.generator);
     // Sin red no hay qué acote la proporción: valen las tres. El schema ya lo
     // valida; esto cubre a quien llame al servicio sin pasar por el schema.
     if (!(IMAGE_ASPECT_RATIOS as readonly string[]).includes(body.aspectRatio)) {
@@ -944,9 +953,9 @@ export class ImageGenerationService {
           // Biblioteca la une al historial de la imagen de la que salió. Una
           // inspirada es otra escena y no es versión de nada (Jose, 2026-12-20).
           kind: isEdit ? "edit" : "generate",
-          providerSlot: String(generator),
-          provider: provider.provider,
-          model: provider.modelName,
+          providerSlot: generator.id,
+          provider: generator.provider.provider,
+          model: generator.provider.modelName,
           prompt,
           // También en una edición: es lo que el bloque del chat muestra y repite.
           description,
@@ -1003,10 +1012,57 @@ export class ImageGenerationService {
     return row && !isStale(row, Date.now()) ? toLibraryGeneration(row) : null;
   }
 
-  private requireProvider(generator: number): ImageProvider {
-    const provider = this.providerFor(generator);
-    if (!provider) throw new BadRequestException("Ese generador no está configurado.");
-    return provider;
+  private findGenerator(id: string | null): ImageGenerator | undefined {
+    return this.providers.generators.find((generator) => generator.id === id);
+  }
+
+  private requireGenerator(id: string): ImageGenerator {
+    const generator = this.findGenerator(id);
+    if (!generator) throw new BadRequestException("Ese generador no está configurado.");
+    return generator;
+  }
+
+  /**
+   * El predeterminado del creator: el que eligió en Configuración, o el
+   * principal si nunca eligió. Si el suyo ya no está en la lista, también el
+   * principal, y `retired` dice cuál era.
+   */
+  private async defaultGenerator(
+    userId: string,
+  ): Promise<{ generator: ImageGenerator; retired: string | null }> {
+    const chosen = (await this.profile.findById(userId))?.imageGenerator ?? null;
+    const generator = this.findGenerator(chosen);
+    if (generator) return { generator, retired: null };
+    return {
+      generator: this.providers.generators[0]!,
+      retired: chosen && (knownGenerator(chosen)?.name ?? "El generador que elegiste"),
+    };
+  }
+
+  /**
+   * El generador de un pedido: el que trae o, sin él, el predeterminado del
+   * creator. El único lugar que lo decide: la card, Biblioteca, el chat y
+   * Telegram pasan por aquí.
+   */
+  private async requestedGenerator(
+    userId: string,
+    asked: string | undefined,
+  ): Promise<ImageGenerator> {
+    return asked === undefined
+      ? (await this.defaultGenerator(userId)).generator
+      : this.requireGenerator(asked);
+  }
+
+  /**
+   * El generador con que el worker dibuja una fila. Si lo que guardó ya no
+   * dice cuál (salió de la lista mientras esperaba en la cola), el
+   * predeterminado: es mejor que perder la imagen.
+   */
+  private async generatorOfRow(row: ImageGenerationRow): Promise<ImageGenerator> {
+    return (
+      this.findGenerator(generatorOfSlot(row.providerSlot)) ??
+      (await this.defaultGenerator(row.userId)).generator
+    );
   }
 
   /** La card, si existe, es suya, lleva imagen y todavía se puede editar. */
@@ -1034,9 +1090,7 @@ export class ImageGenerationService {
     spec: {
       /** `restyle` (PR C) guarda sus filas como ediciones: ver CardImageJob. */
       kind: CardImageJob["kind"];
-      /** F10.7: la posición en AI_MODEL_IMAGE (1 = el principal). */
-      generator: number;
-      provider: ImageProvider;
+      generator: ImageGenerator;
       aspectRatio: ImageAspectRatio;
       /** El estilo del trabajo: en el que arranca el chip de la card. */
       style: ImageStyle | undefined;
@@ -1073,7 +1127,7 @@ export class ImageGenerationService {
     const job: CardImageJob = {
       id: batchId,
       status: "generating",
-      generator: spec.generator,
+      generator: spec.generator.id,
       kind: spec.kind,
       aspectRatio: spec.aspectRatio,
       ...(spec.style ? { style: spec.style } : {}),
@@ -1137,9 +1191,9 @@ export class ImageGenerationService {
           cardId,
           batchId,
           kind: spec.kind === "restyle" ? "edit" : spec.kind,
-          providerSlot: String(spec.generator),
-          provider: spec.provider.provider,
-          model: spec.provider.modelName,
+          providerSlot: spec.generator.id,
+          provider: spec.generator.provider.provider,
+          model: spec.generator.provider.modelName,
           prompt: image.prompt,
           description: image.description,
           slideId: image.slideId,
@@ -1226,7 +1280,7 @@ export class ImageGenerationService {
       return;
     }
 
-    const provider = this.providerFor(generatorOfSlot(pending[0]!.providerSlot));
+    const { provider } = await this.generatorOfRow(pending[0]!);
     // PR C: «Aplicar a todo» va de 3 en 3 (RESTYLE_CONCURRENCY), no las 10 de
     // golpe. Los demás trabajos siguen como siempre: todas a la vez. Cada
     // imagen de 3 en 3 renueva el trabajo al empezar: con 4 tandas lentas el
@@ -1283,6 +1337,7 @@ export class ImageGenerationService {
           ? "blocked"
           : "failed";
     const previous = card.imageJob as CardImageJob | null;
+    const generator = previous && jobGenerator(previous);
     // PR C: los slides que no salieron conservan su imagen; la web los ofrece de nuevo.
     const failedSlideIds = restyle
       ? [
@@ -1299,7 +1354,7 @@ export class ImageGenerationService {
       {
         id: batchId,
         status,
-        generator: previous ? jobGenerator(previous) : 1,
+        ...(generator ? { generator } : {}),
         kind: previous?.kind ?? "generate",
         aspectRatio: previous?.aspectRatio ?? (pending[0]!.aspectRatio as ImageAspectRatio),
         // F10.6: sin esto el estilo se perdía al terminar cualquier trabajo, y
@@ -1330,7 +1385,7 @@ export class ImageGenerationService {
       await this.settleBatch(userId, batchId, "se dio por muerta", { notify: true });
       return;
     }
-    const provider = this.providerFor(generatorOfSlot(pending[0]!.providerSlot));
+    const { provider } = await this.generatorOfRow(pending[0]!);
     await Promise.all(
       pending.map((row) => this.generateOne(userId, row, provider, this.looseTarget(row))),
     );
@@ -1406,17 +1461,13 @@ export class ImageGenerationService {
   private async generateOne(
     userId: string,
     row: ImageGenerationRow,
-    provider: ImageProvider | null,
+    provider: ImageProvider,
     target: ImageTarget,
     batch: BatchReferences = { style: [] },
   ): Promise<ImageOutcome> {
     const loose = isLooseOrigin(row.origin);
     const settleRow = (result: Parameters<ImageGenerationService["settle"]>[2]) =>
       this.settle(userId, row.id, result, loose ? row.batchId : null);
-    if (!provider) {
-      await settleRow({ status: "failed", errorMessage: "sin generador" });
-      return { status: "failed" };
-    }
     const { aspectRatio } = target;
     const task = row.kind === "edit" ? "image_edit" : "image_generate";
 
@@ -1632,11 +1683,6 @@ export class ImageGenerationService {
       }),
     );
     return loaded.filter((reference) => reference !== null);
-  }
-
-  /** El generador N de la lista (1 = el principal); null si no existe. Lo viejo lo traduce generatorOfSlot. */
-  private providerFor(generator: number): ImageProvider | null {
-    return this.providers.generators[generator - 1] ?? null;
   }
 
   /**

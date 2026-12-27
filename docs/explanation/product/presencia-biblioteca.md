@@ -318,11 +318,13 @@ El bloque de la propuesta (diseño `rd-image.jsx` de "Presencia - Chat"): un bor
 
 El mismo botón del borrador (ADR-025, F10.7), ahora en el modal de Biblioteca y en el bloque del chat. Es una elección creativa, siempre a la vista, no un remedio para un rechazo: ni el aviso ni el asistente lo sugieren (decisión de Jose, 2026-12-04).
 
-- **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), y junto a "Reintentar" cuando falló. Con un solo generador configurado no aparece; con dos es un botón con su fuerte en el tooltip ("Mejor para fotos y ediciones"); con tres o más abre la lista. Nunca dice qué modelo es.
-- **"Generar" es siempre el principal.** "Reintentar" repite el generador de la que falló, y "Con otro generador" ofrece los demás (el principal incluido, si la que falló era del 2).
+Desde el 2026-12-26 el creator elige su **generador predeterminado** en Configuración › Estilo visual, y el botón nombra al otro: «Con Nano Banana 3».
+
+- **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), y junto a "Reintentar" cuando falló. Con un solo generador configurado no aparece; con dos es un botón con el nombre del otro y su fuerte en el tooltip ("Mejor para fotos y ediciones"); con tres o más dice «Con otro generador» y abre la lista.
+- **"Generar" va con el predeterminado del creator.** "Reintentar" repite el generador de la que falló, y el botón ofrece los demás (el predeterminado incluido, si la que falló era de otro).
 - **Con la imagen lista:** en el bloque del chat, ver "Versiones en el bloque del chat" abajo. En Biblioteca, "Generar otra" sigue empezando de cero.
 - **Mismo precio**: una imagen cuesta lo mismo con cualquier generador.
-- **Lo que no cambia:** la directa del chat y "Generar" en Telegram van con el principal. Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
+- **La directa del chat y "Generar" en Telegram** también van con el predeterminado. Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
 
 ### A partir de tu imagen (pulido post-F12.7)
 

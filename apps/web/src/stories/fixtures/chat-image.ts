@@ -49,7 +49,7 @@ export const chatGeneration = (
   description: DESCRIPCION_CITA,
   aspectRatio: "4:5",
   style: "foto",
-  generator: 1,
+  generator: "openai:gpt-image-2.6-sunburst",
   assetId: status === "done" ? LIBRARY_GENERATED_ASSET_ID : null,
   createdAt: new Date().toISOString(),
   settledAt: null,

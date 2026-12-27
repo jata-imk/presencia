@@ -1,5 +1,6 @@
 import type { LibraryGenerationDto, PublicationCardDto } from "@presencia/shared";
 import type { Decorator, Preview } from "@storybook/react-vite";
+import { forgetImagesConfig } from "../src/lib/use-images-config.js";
 import { useCardSelectionStore } from "../src/stores/card-selection-store.js";
 import { useCardsStore } from "../src/stores/cards-store.js";
 import { resetChatImageStore, useChatImageStore } from "../src/stores/chat-image-store.js";
@@ -80,6 +81,8 @@ const preview: Preview = {
   // setState en el render avisaría que se actualiza otro componente.
   beforeEach: ({ parameters }) => {
     usarRespuestas((parameters.api ?? {}) as Record<string, RespuestaDeHistoria>);
+    // Se guarda por sesión: sin esto, una historia pintaba los generadores de otra.
+    forgetImagesConfig();
     usePublicationPanelStore.setState(usePublicationPanelStore.getInitialState(), true);
     useCardSelectionStore.setState(useCardSelectionStore.getInitialState(), true);
     useToastStore.setState(useToastStore.getInitialState(), true);
