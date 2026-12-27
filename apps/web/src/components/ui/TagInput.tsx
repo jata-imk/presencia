@@ -23,6 +23,8 @@ interface TagInputProps {
    * quien pinta el error sabe así cuándo dejar de pintarlo.
    */
   onInvalid?: (raw: string | null) => void;
+  /** Los que se escribieron y no cupieron en `maxItems`. */
+  onOverflow?: (tags: string[]) => void;
   /** Color de los chips (F9.7): neutro por default; permitidos/prohibidos en Voz de marca. */
   tono?: TonoDeTag;
   /** Chips que se tachan en ámbar: el modismo que también está en la otra lista. */
@@ -50,6 +52,7 @@ export function TagInput({
   id,
   normalize,
   onInvalid,
+  onOverflow,
   tono = "neutro",
   enConflicto,
 }: TagInputProps) {
@@ -69,11 +72,14 @@ export function TagInput({
     }
     setDraft("");
     const next = [...value];
+    const sobran: string[] = [];
     for (const tag of typeof result === "string" ? [result] : result) {
-      if (maxItems !== undefined && next.length >= maxItems) break;
-      if (!next.includes(tag)) next.push(tag);
+      if (next.includes(tag)) continue;
+      if (maxItems !== undefined && next.length >= maxItems) sobran.push(tag);
+      else next.push(tag);
     }
     if (next.length > value.length) onChange(next);
+    if (sobran.length > 0) onOverflow?.(sobran);
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {

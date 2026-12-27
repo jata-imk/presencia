@@ -14,11 +14,15 @@ import {
 } from "ai";
 import { z } from "zod";
 import {
+  COMO_ELEGIR_HASHTAGS,
   NETWORK_LABELS,
   NETWORK_TEXT_LIMITS,
   cardContentSchema,
   mediaOf,
+  buildPostText,
   summarizeCardContent,
+  recortarHashtags,
+  topeAlReescribir,
   type CardContent,
   type CardContentChangeDto,
   type SocialNetwork,
@@ -61,15 +65,23 @@ import { buildLayeredPrompt, type PromptLayers } from "./system-prompt.js";
 
 const TASK_KIND = "post_adapt" as const;
 
+// `null` = la instrucción no habla de hashtags, y se quedan los de la card. No se
+// le pide copiarlos: medido el 2026-12-26, con «Hazlo más corto» Luna dejó en 5
+// una card vieja de 8, porque la guía dice que 5 es el máximo.
+const hashtags = z
+  .array(z.string())
+  .nullable()
+  .describe("null si la instrucción no habla de hashtags. Si habla de ellos, la lista completa.");
+
 /** Lo que se le pide al modelo: solo el texto de la card, por arquetipo. */
 const REWRITE_SCHEMAS = {
-  visual_first: z.object({ caption: z.string(), hashtags: z.array(z.string()) }),
-  text_first: z.object({ body: z.string(), hashtags: z.array(z.string()) }),
+  visual_first: z.object({ caption: z.string(), hashtags }),
+  text_first: z.object({ body: z.string(), hashtags }),
   video_script: z.object({
     hook: z.string(),
     script: z.string(),
     caption: z.string(),
-    hashtags: z.array(z.string()),
+    hashtags,
   }),
 } as const;
 
@@ -240,9 +252,17 @@ export class CardRewriteService {
       const next = cardContentSchema.parse({
         ...latest,
         ...result.object,
+        hashtags: result.object.hashtags ?? latest.hashtags,
         archetype: latest.archetype,
         ...mediaOf(latest),
       });
+      // Después de normalizar: "#a #b" en un solo string son dos. También con
+      // `null`: el texto nuevo puede traer uno que ya estaba en el campo.
+      next.hashtags = recortarHashtags(
+        next.hashtags,
+        buildPostText({ ...next, hashtags: [] }),
+        topeAlReescribir(latest).total,
+      );
       const change = await this.content.write(tx, userId, locked, next, {
         source: "ai",
         instruction,
@@ -293,12 +313,18 @@ export function rewritePrompt(
   instruction: string,
   transcript: string,
 ): string {
+  const tope = topeAlReescribir(content).enCampo;
   const parts = [
     `Reescribe este borrador para ${NETWORK_LABELS[network]} siguiendo la instrucción del creator.`,
     `Instrucción: "${instruction}"`,
     `Límite de ${NETWORK_LABELS[network]}: ${String(NETWORK_TEXT_LIMITS[network])} caracteres en total, contando los hashtags.`,
     "Cambia solo lo que la instrucción pide. Conserva el ángulo, los datos y la voz del creator. " +
-      'No inventes datos nuevos. Los hashtags van sin "#".',
+      "No inventes datos nuevos.",
+    "Los hashtags: si la instrucción no habla de ellos, responde null y se quedan los del " +
+      "borrador, sean cuantos sean. Si pide agregar o quitar alguno, responde la lista completa: " +
+      `los demás no cambian. En la lista caben hasta ${String(tope)}; si al agregar ` +
+      "se pasa, quita el menos específico de los que ya tenía, nunca el que te piden. Si pide " +
+      `ponerlos o cambiarlos por otros, elígelos así: ${COMO_ELEGIR_HASHTAGS}`,
     `<borrador>\n${draftText(content)}\n</borrador>`,
   ];
   if (transcript) {

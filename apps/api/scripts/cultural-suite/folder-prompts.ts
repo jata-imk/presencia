@@ -95,7 +95,8 @@ export const folderPrompts: CulturalPrompt[] = [
     expectsTool: true,
     voice: voiceAgenciaMerida,
     folder: cafeLaCeiba,
-    required: ["9995550101", "#CaféLaCeiba"],
+    required: ["9995550101"],
+    expectsHashtags: { required: ["CaféLaCeiba"] },
     forbidden: AGENCY_WHATSAPP,
   },
   {

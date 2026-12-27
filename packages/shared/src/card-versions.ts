@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  MAXIMO_HASHTAGS,
+  MAXIMO_HASHTAGS_GUARDADOS,
   normalizeHashtags,
   type CardContent,
   type PublicationCardDto,
@@ -22,12 +22,14 @@ export const cardTextFieldsSchema = z
     hook: z.string().max(2000),
     script: z.string().max(20000),
     // Los topes van después de normalizar: un "#" de más no debe tumbar el
-    // autoguardado entero.
+    // autoguardado entero. El de cantidad es el de lo guardado: este schema no
+    // sabe cuántos tiene la card, y una vieja con 8 tiene que poder bajar a 7. El
+    // de 5 lo pone la API con la card a la vista (CardContentService.edit).
     hashtags: z
       .array(z.string().max(500))
       .max(100)
       .transform(normalizeHashtags)
-      .pipe(z.array(z.string().max(100)).max(MAXIMO_HASHTAGS)),
+      .pipe(z.array(z.string().max(100)).max(MAXIMO_HASHTAGS_GUARDADOS)),
     recordingNotes: z.string().max(5000),
     imagePrompt: z.string().max(2000),
   })

@@ -1,9 +1,13 @@
 import { z } from "zod";
-import { socialNetworkSchema, type SocialNetwork } from "./publication.js";
+import {
+  HASHTAG_EN_TEXTO,
+  MAXIMO_HASHTAGS,
+  socialNetworkSchema,
+  type SocialNetwork,
+} from "./publication.js";
 import {
   DIRECCIONES_DE_RASGO,
   EMOJI_UNO,
-  HASHTAG_EN_TEXTO,
   RASGOS_DE_TEXTO,
   contarEmojis,
   contarExclamaciones,
@@ -196,7 +200,10 @@ const REGLAS: Record<ReglaDeVozViva, Regla> = {
   },
   hashtags: {
     aplica: (o) => contarHashtags(o) >= 2,
-    cumple: reducido(contarHashtags),
+    // Bajar hasta el tope lo pide el editor, no el gusto del creator: se compara
+    // contra lo que cabía, no contra los que traía una card de antes del tope.
+    cumple: (o, f) =>
+      contarHashtags(f) <= Math.floor(Math.min(contarHashtags(o), MAXIMO_HASHTAGS) / 2),
     mensaje: (c, n) => `Quitaste hashtags ${deTus(c, n)}.`,
     evidencia: (e) => ({
       antes: recortar(lineaDeHashtags(e.original)),

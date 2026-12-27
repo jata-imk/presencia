@@ -207,6 +207,31 @@ describe("CardContentService", { timeout: 30_000 }, () => {
     expect(v1!.content).not.toHaveProperty("assetIds");
   });
 
+  it("una card vieja con 8 hashtags baja de a uno, no sube y no pierde los demás", async () => {
+    const ocho = Array.from({ length: 8 }, (_, i) => `t${String(i)}`);
+    const cardId = await createCard({ ...VISUAL, hashtags: ocho });
+    const s1 = randomUUID();
+    const conTexto = await service.edit(userA, cardId, { caption: "Editada" }, s1);
+    expect(conTexto.card.content.hashtags).toEqual(ocho);
+    const conSiete = await service.edit(userA, cardId, { hashtags: ocho.slice(1) }, s1);
+    expect(conSiete.card.content.hashtags).toEqual(ocho.slice(1));
+    await expect(service.edit(userA, cardId, { hashtags: ocho }, s1)).rejects.toThrow(
+      /máximo 5 hashtags/,
+    );
+    const restored = await service.restore(userA, cardId, 1);
+    expect(restored.card.content.hashtags).toEqual(ocho);
+  });
+
+  it("una card nueva acepta 5 hashtags y no 6", async () => {
+    const seis = Array.from({ length: 6 }, (_, i) => `t${String(i)}`);
+    const cardId = await createCard();
+    const cinco = await service.edit(userA, cardId, { hashtags: seis.slice(1) }, randomUUID());
+    expect(cinco.card.content.hashtags).toHaveLength(5);
+    await expect(service.edit(userA, cardId, { hashtags: seis }, randomUUID())).rejects.toThrow(
+      /máximo 5 hashtags/,
+    );
+  });
+
   it("descarta campos que no son del arquetipo", async () => {
     const cardId = await createCard();
     const result = await service.edit(

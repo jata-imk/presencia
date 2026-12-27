@@ -2,6 +2,7 @@ import { Film, Hash, NotebookPen, Type } from "lucide-react";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   CARD_EDIT_SESSION_IDLE_MS,
+  MAXIMO_HASHTAGS,
   NETWORK_TEXT_LIMITS,
   buildPostText,
   normalizeHashtags,
@@ -127,6 +128,9 @@ export function ContentEditor({
     // Solo cuando cambia la card; `estado` no debe disparar un reset.
   }, [remoteKey]);
 
+  // Los hashtags pegados que ya no cupieron: sin decirlo, desaparecían.
+  const [sinLugar, setSinLugar] = useState<string[]>([]);
+
   function change(fields: CardTextFields) {
     unsaved.current = true;
     setDraft((d) => ({ ...d, ...fields }));
@@ -136,13 +140,23 @@ export function ContentEditor({
   const limit = NETWORK_TEXT_LIMITS[card.network];
   const used = buildPostText(draft).length;
   const counter = <Counter used={used} limit={limit} network={NETWORK_LABELS[card.network]} />;
+  const tagCount = draft.hashtags.length;
   const tags = (
-    <Section title="Hashtags" Icon={Hash} meta={String(draft.hashtags.length)}>
+    // Al llegar al tope la caja para escribir se va: el "5 de 5" dice por qué.
+    <Section
+      title="Hashtags"
+      Icon={Hash}
+      meta={`${String(tagCount)} de ${String(MAXIMO_HASHTAGS)}`}
+    >
       <TagInput
         value={draft.hashtags}
-        onChange={(hashtags) => change({ hashtags })}
+        onChange={(hashtags) => {
+          setSinLugar([]);
+          change({ hashtags });
+        }}
+        onOverflow={setSinLugar}
         placeholder="Agrega un hashtag y presiona Enter"
-        maxItems={30}
+        maxItems={MAXIMO_HASHTAGS}
         // Se guardan sin "#": el texto publicado se lo pone (buildPostText).
         // Sin maxLength en la caja: se pueden pegar varios juntos, y el tope de
         // 100 es por hashtag, después de separarlos (el del servidor).
@@ -151,6 +165,17 @@ export function ContentEditor({
           return tags.length > 0 ? tags : null;
         }}
       />
+      {/* Una card de cuando cabían 30: se queda con los suyos hasta que los quite. */}
+      {tagCount > MAXIMO_HASHTAGS && (
+        <p className="mt-2 text-xs text-fg-muted">
+          Tiene {tagCount} y el máximo es {MAXIMO_HASHTAGS}: quita los que sobran.
+        </p>
+      )}
+      {sinLugar.length > 0 && (
+        <p role="status" className="mt-2 text-xs break-words text-fg-muted">
+          El máximo es {MAXIMO_HASHTAGS}. No cupieron: {sinLugar.map((tag) => `#${tag}`).join(" ")}
+        </p>
+      )}
     </Section>
   );
 

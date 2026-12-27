@@ -72,6 +72,35 @@ const slidesSchema = z.array(carouselSlideSchema).min(2).max(10).optional();
 const slidesAspectSchema = imageAspectRatioSchema.optional();
 
 /**
+ * Cuántos hashtags puede llevar una publicación: lo que se acepta de la tool del
+ * chat, del editor y de «Pide un cambio». Es el tope de Instagram desde el
+ * 2025-12-19, y vale para todas las redes: ninguna gana nada con más (ADR-005).
+ */
+export const MAXIMO_HASHTAGS = 5;
+
+/**
+ * Cuántos se conservan al LEER una card. Es otro número a propósito: hay cards
+ * guardadas de cuando el tope era 30, y `cardContentSchema` se vuelve a parsear
+ * al cambiar la imagen, al editar el texto, al restaurar una versión y en
+ * Analíticas. Con el tope de 5 aquí, esas cards perderían hashtags sin que nadie
+ * los tocara, y Analíticas enseñaría un texto que no es el que se publicó.
+ */
+export const MAXIMO_HASHTAGS_GUARDADOS = 30;
+
+/**
+ * El tope de una card que ya existe. Una vieja con más de 5 puede quedarse como
+ * está o bajar de a uno, nunca subir: si solo aceptara 5, quitar uno de ocho
+ * daría error.
+ */
+export function topeDeHashtags(actuales: number): number {
+  return Math.max(MAXIMO_HASHTAGS, actuales);
+}
+
+// Los mismos que `\s` de JS (ver normalizeHashtags).
+const HASHTAG_SPACES =
+  /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
+
+/**
  * F10.8.4: un hashtag se guarda sin "#" y sin espacios; el "#" lo pone quien
  * lo pinta o lo publica (buildPostText). El modelo casi siempre lo manda con
  * "#", y la card salía con "##tacos". Vive aquí para que todos los caminos
@@ -86,13 +115,6 @@ const slidesAspectSchema = imageAspectRatioSchema.optional();
  * - Las vacías (un "#" suelto) y las repetidas se descartan; el chip del
  *   editor usa la etiqueta como key y la quita por valor.
  */
-/** Cuántos hashtags admite una publicación. */
-export const MAXIMO_HASHTAGS = 30;
-
-// Los mismos que `\s` de JS (ver normalizeHashtags).
-const HASHTAG_SPACES =
-  /[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
-
 export function normalizeHashtags(tags: readonly string[]): string[] {
   const clean = tags
     .flatMap((tag) => tag.split(/[#,]/))
@@ -101,16 +123,58 @@ export function normalizeHashtags(tags: readonly string[]): string[] {
   return [...new Set(clean)];
 }
 
+/**
+ * Un hashtag escrito dentro del texto, además de los del campo aparte. Con al
+ * menos una letra: «la cafetería #1» no es un hashtag para ninguna red.
+ */
+export const HASHTAG_EN_TEXTO = /(?:^|\s)#(?=[\p{N}_]*\p{L})[\p{L}\p{N}_]+/gu;
+
+/** Los del texto, sin "#", sin repetir y en minúsculas: para compararlos con el campo. */
+export const hashtagsDelTexto = (texto: string): Set<string> =>
+  new Set(normalizeHashtags(texto.match(HASHTAG_EN_TEXTO) ?? []).map((tag) => tag.toLowerCase()));
+
+/**
+ * Los del campo que caben: sin los que ya van escritos en el texto (se
+ * publicarían dos veces) y contando esos para el tope, que para la red son
+ * hashtags igual.
+ */
+export function recortarHashtags(tags: readonly string[], texto: string, tope: number): string[] {
+  const enTexto = hashtagsDelTexto(texto);
+  return tags
+    .filter((tag) => !enTexto.has(tag.toLowerCase()))
+    .slice(0, Math.max(0, tope - enTexto.size));
+}
+
 // Un transform dentro de un pipe: el JSON Schema de la tool (zodSchema del AI
 // SDK, io "input") describe el array de strings de entrada, y el parse guarda
 // la versión normalizada.
-// Máximo 30, el tope de Instagram y el del editor (card-versions.ts): al
-// separar "#a #b #c" la lista puede crecer, y una card con más de 30 ya no se
-// podría guardar desde el editor.
 const hashtagsSchema = z
   .array(z.string())
-  .transform((tags) => normalizeHashtags(tags).slice(0, MAXIMO_HASHTAGS))
+  .transform((tags) => normalizeHashtags(tags).slice(0, MAXIMO_HASHTAGS_GUARDADOS))
   .default([]);
+
+/**
+ * Cuántos hashtags y cuáles (2026-12-26, ADR-005). La misma para las tools del
+ * chat y para «Pide un cambio», que suma su propio tope: el de una card vieja
+ * puede ser mayor, y ahí el modelo no tiene cómo hablarle al creator.
+ */
+export const COMO_ELEGIR_HASHTAGS =
+  "Pon 2 o 3 hashtags específicos: del nicho, del tema o de la ciudad. Nunca genéricos " +
+  "(#viral, #fyp, #parati). Si el creator, su Voz de marca o las instrucciones de la carpeta " +
+  "piden un hashtag, ese va siempre, de los primeros; si piden otra cantidad, respétala, " +
+  `hasta ${String(MAXIMO_HASHTAGS)}; si piden que no lleve, deja la lista vacía. ` +
+  'Van sin "#" y solo en este campo, no repetidos en el texto.';
+
+/** La guía completa, para las tools del chat. */
+export const GUIA_DE_HASHTAGS =
+  `${COMO_ELEGIR_HASHTAGS} ` +
+  `${String(MAXIMO_HASHTAGS)} es el máximo por publicación: si te piden más, pon ` +
+  `${String(MAXIMO_HASHTAGS)} y dile al creator que es el tope.`;
+
+// El de las tools del chat. El tope no va aquí sino en `buildContent`: si el
+// input ya llegara recortado, la tool no sabría que quitó algunos y no podría
+// decírselo al modelo (`hashtagsQuitados`).
+const toolHashtagsSchema = hashtagsSchema.describe(GUIA_DE_HASHTAGS);
 
 export const visualFirstContentSchema = z.object({
   archetype: z.literal("visual_first"),
@@ -270,6 +334,30 @@ export const CAROUSEL_MAX_BY_NETWORK: Record<SocialNetwork, number> = {
   youtube: 0,
 };
 
+interface InputConHashtags {
+  hashtags: string[];
+  hook?: string;
+  script?: string;
+  caption?: string;
+  body?: string;
+}
+const cabenEnLaCard = (input: InputConHashtags, tope: number) =>
+  recortarHashtags(
+    input.hashtags,
+    [input.hook, input.script, input.caption, input.body].join("\n"),
+    tope,
+  );
+
+/** Recorta y no rechaza: un sexto hashtag no debe tumbar la card. */
+const withHashtagCap = <T extends InputConHashtags>(input: T): T => ({
+  ...input,
+  hashtags: cabenEnLaCard(input, MAXIMO_HASHTAGS),
+});
+
+/** Cuántos se quedaron fuera por el tope. Uno repetido en el texto no cuenta: sí va. */
+export const contarHashtagsQuitados = (input: InputConHashtags): number =>
+  cabenEnLaCard(input, Infinity).length - cabenEnLaCard(input, MAXIMO_HASHTAGS).length;
+
 const visualFirstToolInputSchema = visualFirstContentSchema
   .omit({
     archetype: true,
@@ -280,6 +368,7 @@ const visualFirstToolInputSchema = visualFirstContentSchema
   })
   .extend({
     network: z.enum(NETWORKS_BY_ARCHETYPE.visual_first),
+    hashtags: toolHashtagsSchema,
     carouselImagePrompts: carouselImagePromptsSchema,
     referenciaEstilo: styleReferenceInputSchema,
   });
@@ -287,7 +376,10 @@ type VisualFirstToolInput = z.infer<typeof visualFirstToolInputSchema>;
 
 const videoScriptToolInputSchema = videoScriptContentSchema
   .omit({ archetype: true, assetIds: true })
-  .extend({ network: z.enum(NETWORKS_BY_ARCHETYPE.video_script) });
+  .extend({
+    network: z.enum(NETWORKS_BY_ARCHETYPE.video_script),
+    hashtags: toolHashtagsSchema,
+  });
 type VideoScriptToolInput = z.infer<typeof videoScriptToolInputSchema>;
 
 const textFirstToolInputSchema = textFirstContentSchema
@@ -300,6 +392,7 @@ const textFirstToolInputSchema = textFirstContentSchema
   })
   .extend({
     network: z.enum(NETWORKS_BY_ARCHETYPE.text_first),
+    hashtags: toolHashtagsSchema,
     carouselImagePrompts: carouselImagePromptsSchema,
     referenciaEstilo: styleReferenceInputSchema,
   });
@@ -308,6 +401,8 @@ type TextFirstToolInput = z.infer<typeof textFirstToolInputSchema>;
 /** Lo que toda tool de borrador recibe, sin importar su arquetipo. */
 export interface CardToolInput {
   network: SocialNetwork;
+  /** Todos los que mandó el modelo; `buildContent` deja hasta MAXIMO_HASHTAGS. */
+  hashtags: string[];
   /** Solo las que llevan imagen (visual y texto). */
   referenciaEstilo?: string;
 }
@@ -364,7 +459,7 @@ export const CARD_ARCHETYPE_TOOLS = [
     buildContent: ({ carouselImagePrompts, ...input }) =>
       visualFirstContentSchema.parse(
         withCarousel(
-          { ...input, archetype: "visual_first" as const, assetIds: [] },
+          { ...withHashtagCap(input), archetype: "visual_first" as const, assetIds: [] },
           carouselImagePrompts,
           input.network,
         ),
@@ -380,7 +475,11 @@ export const CARD_ARCHETYPE_TOOLS = [
     networks: NETWORKS_BY_ARCHETYPE.video_script,
     inputSchema: videoScriptToolInputSchema,
     buildContent: (input) =>
-      videoScriptContentSchema.parse({ ...input, archetype: "video_script", assetIds: [] }),
+      videoScriptContentSchema.parse({
+        ...withHashtagCap(input),
+        archetype: "video_script",
+        assetIds: [],
+      }),
   }),
   defineCardArchetypeTool<TextFirstToolInput, "crear_borrador_texto">({
     archetype: "text_first",
@@ -394,7 +493,7 @@ export const CARD_ARCHETYPE_TOOLS = [
     buildContent: ({ carouselImagePrompts, ...input }) =>
       textFirstContentSchema.parse(
         withCarousel(
-          { ...input, archetype: "text_first" as const, assetIds: [] },
+          { ...withHashtagCap(input), archetype: "text_first" as const, assetIds: [] },
           carouselImagePrompts,
           input.network,
         ),
@@ -421,6 +520,11 @@ export interface CardToolOutput {
    * pinta.
    */
   sinReferencia?: ImageReferenceProblem;
+  /**
+   * Cuántos hashtags quitó el tope. También es para el modelo: sin decírselo, veía
+   * 5 de los 10 que mandó y creaba la card otra vez, hasta siete en un turno.
+   */
+  hashtagsQuitados?: number;
 }
 
 // F6: ciclo de vida de la card (ADR-009 addendum) — programar, reprogramar,

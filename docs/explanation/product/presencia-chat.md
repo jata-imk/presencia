@@ -384,6 +384,17 @@ indicador visual de "fuerza":
 Jose puede agregar/quitar con click. También hay búsqueda
 manual y un botón para regenerar sugerencias.
 
+> **Lo que hay hoy (2026-12-26):** ni fuerza ni búsqueda ni
+> regenerar: la lista de la card, que se edita a mano. El
+> asistente pone **2 o 3 específicos** (nicho, tema o ciudad),
+> nunca genéricos (#viral, #fyp, #parati), y el **máximo es 5**
+> en todas las redes. Si el creator pide más, se respeta hasta
+> 5; el que pidan su voz o la carpeta va siempre. Una card de
+> antes con más de 5 conserva los suyos: el editor dice «Tiene
+> 8 y el máximo es 5: quita los que sobran», y no deja sumar.
+> Si se pegan más de los que caben, dice cuáles se quedaron fuera.
+> La medición, en ADR-005 (addendum del 2026-12-26).
+
 **C) Media — ciudadano de primera clase (no "acompañante")**
 El tratamiento depende del arquetipo de la card:
 
@@ -827,8 +838,8 @@ imagen grande arriba (en aspect ratio real de la red: 4:5 o
     existe: ahí la elige el creator en la card.
 - **Caption:** el texto debajo, formateado como se ve en el
   feed. Con conteo de caracteres (IG ~2,200).
-- **Hashtags:** bloque dedicado (IG vive de hashtags mucho más
-  que LinkedIn).
+- **Hashtags:** 2 o 3 específicos, máximo 5 (desde 2025-12
+  Instagram no admite más).
 - Preview fiel: avatar, nombre de usuario, imagen, caption
   truncado con "... más", iconos de like/comment/share.
 
@@ -857,7 +868,7 @@ tiene el guion.
   nota de grabación ("plano cerrado", "texto en pantalla:
   '...'", "corte rápido aquí").
 - **📝 Caption:** el texto que acompaña al video publicado.
-- **#️⃣ Hashtags:** sugeridos para el formato y el nicho.
+- **#️⃣ Hashtags:** 2 o 3 del nicho, máximo 5.
 - **⏱️ Duración estimada** y **🎵 sugerencia de audio/tendencia**
   (nice-to-have, si Ritmo lo alimenta).
 
@@ -1256,13 +1267,14 @@ click en "⛶ Pantalla completa" en una card.
 >   precio), texto excedido, cuenta sin conectar.
 > - **Editar** lleva la imagen (todo lo de F10: generar,
 >   ajustar, versiones de imagen, subir), el texto con el
->   contador de la red y los hashtags. Todo se guarda solo
+>   contador de la red y los hashtags ("3 de 5"). Todo se guarda solo
 >   ("Guardando… / Guardado · v4").
 > - **"Pide un cambio a este borrador"** (PR4): un campo fijo al
 >   pie del panel, con atajos (Más corto, Más formal, Otro CTA,
 >   Más emojis, Sin emojis). La IA reescribe ESTA card con la
 >   Voz de marca y **la conversación donde nació** (resumida) y
->   deja el resultado como versión nueva. El panel muestra el
+>   deja el resultado como versión nueva. Los hashtags no
+>   cambian si la instrucción no habla de ellos. El panel muestra el
 >   diff contra la anterior, y el toast ofrece "Deshacer" (que
 >   restaura; no borra nada). Mientras reescribe, Editar se
 >   apaga y se puede seguir en el chat; "Detener" no cobra. Se

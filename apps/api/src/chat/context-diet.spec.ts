@@ -218,14 +218,19 @@ describe("withLiveCards (F10.5)", () => {
     expect(original.content).toMatchObject({ caption: "al nacer" });
   });
 
-  it("no repite el aviso de que nació sin su referencia de estilo", () => {
+  it("no repite los avisos del turno que la creó (la referencia, los hashtags)", () => {
     const part = cardToolPart("c1", "instagram", visualContent("al nacer"));
-    (part as { output: { sinReferencia?: string } }).output.sinReferencia = "no-encontrada";
+    Object.assign((part as { output: object }).output, {
+      sinReferencia: "no-encontrada",
+      hashtagsQuitados: 5,
+    });
     const result = withLiveCards(
       [assistantMessage("a1", [part])],
       new Map([["c1", { content: visualContent("viva"), status: "draft" as const }]]),
     );
-    expect((result[0]!.parts[0] as { output: object }).output).not.toHaveProperty("sinReferencia");
+    const { output } = result[0]!.parts[0] as { output: object };
+    expect(output).not.toHaveProperty("sinReferencia");
+    expect(output).not.toHaveProperty("hashtagsQuitados");
   });
 
   it("una card que ya no existe se queda como estaba", () => {

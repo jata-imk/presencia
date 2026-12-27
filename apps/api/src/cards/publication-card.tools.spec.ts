@@ -74,6 +74,60 @@ async function crear(input: Record<string, unknown>, toolName = "crear_borrador_
 
 const VISUAL = { network: "instagram", caption: "c", hashtags: [], imagePrompt: "Una taza" };
 
+// Medido con Luna el 2026-12-26: pidió 10, el output traía 5 y creó la card otra
+// vez hasta agotar los pasos del turno.
+describe("el tope de hashtags", () => {
+  const con = (n: number) => Array.from({ length: n }, (_, i) => `t${String(i)}`);
+
+  it("con más de 5 la card se crea con los primeros y el modelo se entera", async () => {
+    const { saved, output, model } = await crear({ ...VISUAL, hashtags: con(10) });
+    expect(saved.hashtags).toEqual(con(5));
+    expect(output.hashtagsQuitados).toBe(5);
+    expect(model).not.toHaveProperty("hashtagsQuitados");
+    expect(model.aviso).toContain("máximo por publicación");
+    expect(model.aviso).toContain("No lo crees otra vez");
+  });
+
+  it("con 5 no hay nada que avisar", async () => {
+    const { saved, output, model } = await crear({ ...VISUAL, hashtags: con(5) });
+    expect(saved.hashtags).toHaveLength(5);
+    expect(output).not.toHaveProperty("hashtagsQuitados");
+    expect(model).toEqual({ ...output });
+  });
+
+  it("los escritos en el texto cuentan para el tope y no se repiten", async () => {
+    const { saved, output } = await crear({
+      ...VISUAL,
+      caption: "Ven hoy #T0 y #otro",
+      hashtags: con(5),
+    });
+    expect(saved.hashtags).toEqual(["t1", "t2", "t3"]);
+    expect(output.hashtagsQuitados).toBe(1);
+  });
+
+  it("«#1» en el texto no es un hashtag y no quita lugar", async () => {
+    const { saved, output } = await crear({
+      ...VISUAL,
+      caption: "Somos la cafetería #1 de Mérida",
+      hashtags: con(5),
+    });
+    expect(saved.hashtags).toHaveLength(5);
+    expect(output).not.toHaveProperty("hashtagsQuitados");
+  });
+
+  it("uno que solo se repetía en el texto no cuenta como quitado", async () => {
+    const { saved, output } = await crear({ ...VISUAL, caption: "Ven #t0", hashtags: con(3) });
+    expect(saved.hashtags).toEqual(["t1", "t2"]);
+    expect(output).not.toHaveProperty("hashtagsQuitados");
+  });
+
+  it("si además falta la referencia, van los dos avisos", async () => {
+    const { model } = await crear({ ...VISUAL, hashtags: con(6), referenciaEstilo: "zzz" });
+    expect(model.aviso).toContain("no hay ninguna imagen");
+    expect(model.aviso).toContain("máximo por publicación");
+  });
+});
+
 describe("referenciaEstilo", () => {
   it("un adjunto del chat queda como la referencia de la card, y no como su imagen", async () => {
     const { saved, output, model } = await crear({ ...VISUAL, referenciaEstilo: FOTO });
