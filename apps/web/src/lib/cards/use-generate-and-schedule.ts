@@ -185,11 +185,20 @@ export function useGenerateAndSchedule({
     [],
   );
 
+  // Sube cuando el clic en «Generar y programar» que todavía espera la lista de
+  // generadores deja de valer: canceló, eligió otra salida o volvió a tocar.
+  const click = useRef(0);
+
   async function generate(): Promise<void> {
     if (price.status !== "ready") return;
-    // Casi siempre ya llegó. Sin ella, una que se hizo con otro generador saldría
-    // con el predeterminado, y no con el que enseña su card.
-    const config = imagesConfig ?? (await loadImagesConfig(null));
+    let config = imagesConfig;
+    if (!config) {
+      // Casi siempre ya llegó. Sin ella, una que se hizo con otro generador
+      // saldría con el predeterminado, y no con el que enseña su card.
+      const mine = ++click.current;
+      config = await loadImagesConfig(null);
+      if (click.current !== mine || !live.current.present) return;
+    }
     // Lo de ahora, no lo del último render.
     const { byId } = useCardsStore.getState();
     const current = cards.map((card) => byId[card.id] ?? card);
@@ -254,6 +263,7 @@ export function useGenerateAndSchedule({
     // Quien publica así programa por su cuenta: desde aquí, que una card pase a
     // `scheduled` es obra suya y no un cambio de otra pestaña.
     stage.current = "done";
+    click.current += 1;
     // Una imagen suelta no tiene slides que quitar: se publica como está.
     const carousels = shown.items
       .filter((item) => item.emptySlideIds.length > 0)
@@ -290,7 +300,10 @@ export function useGenerateAndSchedule({
       setRound((n) => n + 1);
       setAsking(true);
     },
-    stopAsking: () => setAsking(false),
+    stopAsking: () => {
+      click.current += 1;
+      setAsking(false);
+    },
     progress: lastSeen.current,
     reset: () => setRun(null),
     generate,

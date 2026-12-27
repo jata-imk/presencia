@@ -4,9 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // manda al generar. Una petición por chat, nunca la de otro.
 
 const apiFetch = vi.fn<(path: string) => Promise<unknown>>();
-vi.mock("./api.js", () => ({ apiFetch: (path: string) => apiFetch(path) }));
+vi.mock("./api.js", async (original) => ({
+  ...(await original<typeof import("./api.js")>()),
+  apiFetch: (path: string) => apiFetch(path),
+}));
 
-const { forgetImagesConfig, loadImagesConfig } = await import("./use-images-config.js");
+const { ApiError } = await import("./api.js");
+const { forgetImagesConfig, loadImagesConfig, withGeneratorList } =
+  await import("./use-images-config.js");
 
 beforeEach(() => {
   forgetImagesConfig();
@@ -39,5 +44,17 @@ describe("use-images-config", () => {
     expect(await loadImagesConfig("chat-cafe")).toBeNull();
     expect((await loadImagesConfig("chat-cafe"))?.defaultStyle).toBe("ilus");
     expect(apiFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("si la API no acepta el generador, se relee la lista; con otro error, no", async () => {
+    await loadImagesConfig(null);
+    const falla = (status: number) =>
+      withGeneratorList(Promise.reject(new ApiError("no", status))).catch((e: unknown) => e);
+    expect(await falla(402)).toMatchObject({ status: 402 });
+    await loadImagesConfig(null);
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(await falla(400)).toMatchObject({ status: 400 });
+    await loadImagesConfig(null);
+    expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 });

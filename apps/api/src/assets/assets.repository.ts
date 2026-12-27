@@ -34,16 +34,26 @@ export interface AssetMetadata {
 }
 
 /** Un asset con lo que se sabe de cómo nació (si lo dibujó un generador). */
+/** Lo que hace falta de una generación para decir quién la dibujó. */
+export type AssetGeneration = Pick<
+  typeof imageGenerations.$inferSelect,
+  "status" | "providerSlot" | "provider" | "model"
+>;
+
+const GENERATION_COLUMNS = {
+  status: imageGenerations.status,
+  providerSlot: imageGenerations.providerSlot,
+  provider: imageGenerations.provider,
+  model: imageGenerations.model,
+};
+
 export interface AssetWithOrigin {
   asset: AssetRow;
   kind: "generate" | "edit" | null;
   instruction: string | null;
   parentAssetId: string | null;
   /** Su generación, para decir quién la dibujó; null si no la dibujó nadie (una subida, un recorte). */
-  generation: Pick<
-    typeof imageGenerations.$inferSelect,
-    "status" | "providerSlot" | "provider" | "model"
-  > | null;
+  generation: AssetGeneration | null;
 }
 
 @Injectable()
@@ -146,12 +156,7 @@ export class AssetsRepository {
       instruction: imageGenerations.instruction,
       parentAssetId: imageGenerations.parentAssetId,
       // Un join a la izquierda sin fila deja el objeto entero en null.
-      generation: {
-        status: imageGenerations.status,
-        providerSlot: imageGenerations.providerSlot,
-        provider: imageGenerations.provider,
-        model: imageGenerations.model,
-      },
+      generation: GENERATION_COLUMNS,
     };
     const born = await tx
       .select(origin)
@@ -184,6 +189,16 @@ export class AssetsRepository {
         a.asset.createdAt.getTime() - b.asset.createdAt.getTime() ||
         a.asset.id.localeCompare(b.asset.id),
     );
+  }
+
+  /** Quién dibujó cada una de estas imágenes; una subida o un recorte no viene. */
+  async generationsOf(tx: Tx, ids: readonly string[]): Promise<Map<string, AssetGeneration>> {
+    if (ids.length === 0) return new Map();
+    const rows = await tx
+      .select({ assetId: imageGenerations.assetId, generation: GENERATION_COLUMNS })
+      .from(imageGenerations)
+      .where(inArray(imageGenerations.assetId, [...ids]));
+    return new Map(rows.map((row) => [row.assetId!, row.generation]));
   }
 
   /**

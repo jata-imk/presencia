@@ -1024,7 +1024,8 @@ export class ImageGenerationService {
 
   private requireGenerator(id: string): ImageGenerator {
     const generator = this.findGenerator(id);
-    if (!generator) throw new BadRequestException("Ese generador no está configurado.");
+    if (!generator)
+      throw new BadRequestException("Ese generador ya no está disponible. Inténtalo de nuevo.");
     return generator;
   }
 

@@ -406,8 +406,13 @@ export class CardMediaService {
       const card = await this.repo.findById(tx, cardId);
       if (!card) throw new NotFoundException("No encontramos esa publicación.");
       const rows = await this.assets.listByCard(tx, cardId);
-      // Un recorte no tiene fila de generación: la dibujó quien hizo su original.
-      const generationOf = new Map(rows.map((row) => [row.asset.id, row.generation]));
+      // Un recorte no tiene fila de generación: la dibujó quien hizo su original,
+      // que puede no estar en esta lista (una de Biblioteca que entró recortada).
+      const originals = rows.flatMap(({ asset, generation }) => {
+        const { croppedFrom } = asset.metadata as AssetMetadata;
+        return !generation && croppedFrom ? [croppedFrom] : [];
+      });
+      const generationOf = await this.assets.generationsOf(tx, originals);
       return rows.map(({ asset, kind, instruction, parentAssetId, generation }) => ({
         assetId: asset.id,
         source: asset.source,

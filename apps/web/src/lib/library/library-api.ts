@@ -12,6 +12,7 @@ import type {
 } from "@presencia/shared";
 import { apiFetch } from "../api.js";
 import { uploadRaw, type Upload } from "../attachments/upload.js";
+import { withGeneratorList } from "../use-images-config.js";
 
 // Los endpoints de Biblioteca (F12), tipados contra el contrato de shared
 // (patrón de ritmo-api.ts). El archivo de cada imagen no pasa por aquí: se
@@ -76,7 +77,9 @@ export function uploadToLibrary(
 export function requestLibraryGeneration(
   body: GenerateLibraryImageBody,
 ): Promise<LibraryGenerationDto> {
-  return apiFetch<LibraryGenerationDto>("/api/library/generations", { method: "POST", body });
+  return withGeneratorList(
+    apiFetch<LibraryGenerationDto>("/api/library/generations", { method: "POST", body }),
+  );
 }
 
 /** La que va en vuelo, si hay: para la recarga, otra pestaña y la reconexión. */
@@ -93,9 +96,11 @@ export function requestChatImage(
   chatId: string,
   body: GenerateChatImageBody,
 ): Promise<LibraryGenerationDto> {
-  return apiFetch<LibraryGenerationDto>(
-    `/api/chats/${encodeURIComponent(chatId)}/image-generations`,
-    { method: "POST", body },
+  return withGeneratorList(
+    apiFetch<LibraryGenerationDto>(`/api/chats/${encodeURIComponent(chatId)}/image-generations`, {
+      method: "POST",
+      body,
+    }),
   );
 }
 

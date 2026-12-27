@@ -107,7 +107,8 @@ export const useLibraryGenerationStore = create<LibraryGenerationState>()(
             // El stream ganó la carrera: ya avisó que salió, y la respuesta
             // del POST (todavía "generando") llegó después.
             generation += 1;
-            set({ current: { ...dto, status: "done", assetId: state.lastDone.assetId } });
+            const { assetId, drawnBy, insteadOf } = state.lastDone;
+            set({ current: { ...dto, status: "done", assetId, drawnBy, insteadOf } });
           } else {
             // La respuesta manda sobre lo que hubiera: es lo que el servidor
             // dice que va (la nueva o la que ya iba).

@@ -41,7 +41,11 @@ import { ExpandableText } from "../ui/ExpandableText.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import { FallbackNotice } from "../images/FallbackNotice.js";
-import { hasGeneratorChoice, type GeneratorControl } from "../images/GeneratorPicker.js";
+import {
+  GeneratorPicker,
+  hasGeneratorChoice,
+  type GeneratorControl,
+} from "../images/GeneratorPicker.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { VersionStrip } from "../images/VersionStrip.js";
 import { ChatImagePicker, type ChatImageSource } from "./ChatImagePicker.js";
@@ -722,6 +726,11 @@ export function ImageActionStrip({
             generator={generation.generator}
             disabled={busy}
           />
+        )}
+        {/* Sin descripción (una foto subida) no hay qué regenerar, pero «Ajustar»
+            también va con el generador que se ve. */}
+        {!canRegenerate && generation?.generator && !generation.styleControl && (
+          <GeneratorPicker control={generation.generator} disabled={busy} />
         )}
         {canRegenerate && (
           <button

@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ImagesConfigDto } from "@presencia/shared";
-import { apiFetch } from "./api.js";
+import { ApiError, apiFetch } from "./api.js";
 
 // El precio de "Generar imagen" y con qué generadores (F10). Una sola
 // petición por sesión aunque haya diez cards en pantalla: la promesa se
@@ -41,6 +41,20 @@ export function forgetImagesConfig(): void {
   pending.clear();
   version += 1;
   for (const listener of listeners) listener();
+}
+
+/**
+ * Un pedido de imagen lleva el id que enseña el selector. Si ese generador salió
+ * de la lista con la pestaña abierta (un deploy), la API contesta 400: se relee
+ * la lista, para que el siguiente intento no choque con lo mismo.
+ */
+export async function withGeneratorList<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) forgetImagesConfig();
+    throw error;
+  }
 }
 
 // F12 PR11b: la etiqueta vive en shared; el bot de Telegram la usa igual.

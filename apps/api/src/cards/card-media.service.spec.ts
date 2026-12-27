@@ -740,7 +740,8 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
 
   it("cada versión dice quién la dibujó; un recorte, quien hizo su original, y una subida, nadie", async () => {
     const cardId = await createCard(VISUAL);
-    const dibujada = (await media.attachUpload(userA, cardId, PNG)).content.assetIds[0]!;
+    const dibujada = (await media.attachUpload(userA, cardId, solidPng(60, 60, [5, 5, 5]))).content
+      .assetIds[0]!;
     await dbService.runWithTenant(userA, (tx) =>
       tx.insert(imageGenerations).values({
         userId: userA,
@@ -752,7 +753,7 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
         model: "gemini-nano-banana-3",
         prompt: "Una taza",
         origin: "card",
-        aspectRatio: "4:5",
+        aspectRatio: "1:1",
         slideId: FIRST_SLIDE_ID,
         status: "succeeded",
         assetId: dibujada,
@@ -760,7 +761,7 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
       }),
     );
     await media.addSlide(userA, cardId, {});
-    const recorte = (await media.setSlidesAspect(userA, cardId, "1:1")).content.assetIds[0]!;
+    const recorte = (await media.setSlidesAspect(userA, cardId, "4:5")).content.assetIds[0]!;
     expect(recorte).not.toBe(dibujada);
     const subida = (await media.attachUpload(userA, cardId, solidPng(20, 20, [1, 2, 3]))).content
       .assetIds[0]!;
@@ -775,6 +776,17 @@ describe("CardMediaService.attachUpload", { timeout: 30_000 }, () => {
     expect(autores.get(dibujada)).toEqual(respaldo);
     expect(autores.get(recorte)).toEqual(respaldo);
     expect(autores.get(subida)).toEqual({ drawnBy: null, insteadOf: null });
+
+    // Traída a otro carrusel, entra solo su recorte: el original no está en el
+    // historial de esa card, y aun así dice quién la hizo.
+    const otra = await createCard(VISUAL);
+    const dto = await media.addSlide(userA, otra, {});
+    const slides = dto.content.archetype === "visual_first" ? dto.content.slides! : [];
+    const puesta = await media.useFromLibrary(userA, otra, dibujada, slides[1]!.id);
+    const traida = (await media.versions(userA, otra)).find(
+      ({ assetId }) => assetId === puesta.content.assetIds[0],
+    )!;
+    expect(traida).toMatchObject({ croppedFrom: dibujada, ...respaldo });
   });
 
   it("cada imagen queda anotada con su slide: subir, recortar y reordenar no mezclan historiales", async () => {

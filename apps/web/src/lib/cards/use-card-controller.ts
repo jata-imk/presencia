@@ -696,14 +696,14 @@ export function useCardController(
         ).filter((id) => withImage.some((s) => s.id === id))
       : [];
 
-  function handleRestyle(body: RestyleCarouselBody) {
+  /** `onAccepted`: la API la aceptó y la card ya va generando. */
+  function handleRestyle(body: RestyleCarouselBody, onAccepted?: () => void) {
     if (!card) return;
     setRequestingImage(true);
     restyleCarousel(card.id, body)
       .then((dto) => {
         applyCards(dto);
-        // Los chips ya son los del trabajo: el botón de aplicar se va.
-        clearDraftChips(card.id);
+        onAccepted?.();
       })
       .catch((err: unknown) => {
         const agotada = cuotaAgotadaDe(err);
@@ -723,7 +723,13 @@ export function useCardController(
               : null,
           percent: percentOf(withImage.length),
           apply: () => {
-            if (carouselStyle) handleRestyle({ style: carouselStyle, ...withGenerator });
+            if (!carouselStyle || !card) return;
+            // Los chips ya son los del trabajo: el botón de aplicar se va. Un
+            // reintento no los toca: va con lo del trabajo anterior, y lo que
+            // eligió después se queda para la siguiente.
+            handleRestyle({ style: carouselStyle, ...withGenerator }, () =>
+              clearDraftChips(card.id),
+            );
           },
           running:
             restyleJob && running && restyleJob.style
