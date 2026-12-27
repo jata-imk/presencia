@@ -32,7 +32,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { IMAGE_STYLES } from "@presencia/shared";
+import { IMAGE_STYLES, STYLES_WITH_FOOD_EXAMPLE } from "@presencia/shared";
 import {
   createImageModelResolver,
   DEFAULT_IMAGE_MODEL_ID,
@@ -111,7 +111,10 @@ async function main() {
   let enVuelo = 0;
   const fallas: string[] = [];
   const cola = estilos.flatMap((estilo) =>
-    escenas.map(([escena, descripcion]) => ({ estilo, escena, descripcion })),
+    escenas
+      // La galería no enseña la comida de los que no tienen la suya: sería pagarla de más.
+      .filter(([escena]) => escena !== "comida" || STYLES_WITH_FOOD_EXAMPLE.has(estilo.id))
+      .map(([escena, descripcion]) => ({ estilo, escena, descripcion })),
   );
 
   /** La imagen: del caché si ya se pagó (la misma prueba), o del generador. */

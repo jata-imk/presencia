@@ -185,6 +185,18 @@ export const IMAGE_STYLES: readonly ImageStyleDef[] = [
   },
 ];
 
+/**
+ * Los que tienen su propio ejemplo de comida (tacos) en la galería de Estilo
+ * visual. En los que entraron el 2026-12-26, la comida es la misma imagen de la
+ * tarjeta, un café y un pan: la galería enseña esa, y `estilos.ts` no paga otra.
+ */
+export const STYLES_WITH_FOOD_EXAMPLE: ReadonlySet<ImageStyle> = new Set<ImageStyle>([
+  "foto",
+  "ilus",
+  "neo",
+  "material",
+]);
+
 export function imageStyleDef(id: ImageStyle | null | undefined): ImageStyleDef {
   // Quien llama con lo que hay en la base puede traer uno retirado.
   const live = retiredImageStyle(id)?.now ?? id;

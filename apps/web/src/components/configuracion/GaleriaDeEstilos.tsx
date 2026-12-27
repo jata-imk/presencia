@@ -6,6 +6,7 @@ import {
   type BrandVoiceDto,
   type ImageStyle,
   type ImageStyleDef,
+  STYLES_WITH_FOOD_EXAMPLE,
 } from "@presencia/shared";
 import { ApiError, apiFetch } from "../../lib/api.js";
 import { forgetImagesConfig } from "../../lib/use-images-config.js";
@@ -38,14 +39,8 @@ const EJEMPLOS = [
   { escena: "producto", label: "Producto" },
 ] as const;
 
-/**
- * Los que tienen su propia escena de comida (tacos). En los que entraron el
- * 2026-12-26, la comida es la misma imagen de la tarjeta: un café y un pan.
- */
-const CON_PLATO: ReadonlySet<ImageStyle> = new Set(["foto", "ilus", "neo", "material"]);
-
 function srcDe(id: ImageStyle, escena: string): string {
-  const archivo = escena === "comida" && !CON_PLATO.has(id) ? "base" : escena;
+  const archivo = escena === "comida" && !STYLES_WITH_FOOD_EXAMPLE.has(id) ? "base" : escena;
   return `/assets/estilos/${id}-${archivo}.webp`;
 }
 
@@ -80,13 +75,16 @@ export function GaleriaDeEstilos({
   // al valor anterior en pantalla, que pudo no haberse guardado nunca.
   const cola = useRef<Promise<void>>(Promise.resolve());
   const ultimo = useRef(0);
-  const confirmado = useRef<ImageStyle | null>(null);
+  const confirmado = useRef<{ estilo: ImageStyle | null; retirado: string | null }>({
+    estilo: null,
+    retirado: null,
+  });
 
   useEffect(() => {
     const abort = new AbortController();
     apiFetch<BrandVoiceDto>(ruta, { signal: abort.signal })
       .then((voz) => {
-        confirmado.current = voz.imageStyle;
+        confirmado.current = { estilo: voz.imageStyle, retirado: voz.retiredImageStyle };
         setGuardado(voz.imageStyle);
         setRetirado(voz.retiredImageStyle);
       })
@@ -109,14 +107,16 @@ export function GaleriaDeEstilos({
     if (id === actual && guardado !== null && !retirado) return;
     const turno = ++ultimo.current;
     setGuardado(id);
+    // Al elegir y no al guardar: el aviso nombra al que está puesto, y ya no
+    // sería el que lo reemplazó.
+    setRetirado(null);
     cola.current = cola.current.then(async () => {
       try {
         await apiFetch<BrandVoiceDto>(ruta, {
           method: "PATCH",
           body: { imageStyle: id },
         });
-        confirmado.current = id;
-        setRetirado(null);
+        confirmado.current = { estilo: id, retirado: null };
         onElegido?.(id);
         forgetImagesConfig();
         if (turno === ultimo.current) {
@@ -128,7 +128,8 @@ export function GaleriaDeEstilos({
         }
       } catch (e) {
         if (turno !== ultimo.current) return;
-        setGuardado(confirmado.current);
+        setGuardado(confirmado.current.estilo);
+        setRetirado(confirmado.current.retirado);
         showToast({
           title: "No se guardó el estilo",
           description:
