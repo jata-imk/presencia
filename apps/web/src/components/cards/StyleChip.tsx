@@ -34,7 +34,7 @@ export function StyleChip({
       <Menu.Trigger
         disabled={disabled}
         aria-label={`Estilo de la imagen: ${image ? "el de tu imagen" : actual.name}`}
-        className="inline-flex h-8 items-center gap-2 rounded-full border border-line bg-card py-1 pr-2.5 pl-1 font-display text-xs font-semibold text-fg hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-line-focus aria-expanded:bg-tint-plum"
+        className="inline-flex h-8 min-w-0 items-center gap-2 rounded-full border border-line bg-card py-1 pr-2.5 pl-1 font-display text-xs font-semibold text-fg hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-line-focus aria-expanded:bg-tint-plum"
       >
         {/* F10.6.1: la miniatura del estilo elegido, no un ícono genérico:
             se ve QUÉ estilo sin abrir el menú. */}
@@ -44,12 +44,14 @@ export function StyleChip({
           <img
             src={`/assets/estilos/${actual.id}-base.webp`}
             alt=""
-            className="size-6 rounded-full object-cover ring-1 ring-line"
+            className="size-6 shrink-0 rounded-full object-cover ring-1 ring-line"
           />
         )}
-        <span className="font-medium text-fg-muted">Estilo</span>
-        {image ? "de tu imagen" : actual.name}
-        <ChevronDown size={12} aria-hidden />
+        {/* Junto al generador en una columna angosta (`ImageChoices`, que es un
+            contenedor) la palabra se va; suelto, siempre se ve. */}
+        <span className="font-medium text-fg-muted @max-sm:hidden">Estilo</span>
+        <span className="truncate">{image ? "de tu imagen" : actual.name}</span>
+        <ChevronDown size={12} className="shrink-0" aria-hidden />
       </Menu.Trigger>
       <Menu.Content className="w-80 rounded-xl border border-line bg-card p-2.5 shadow-lg outline-none">
         <div className="grid grid-cols-4 gap-2">

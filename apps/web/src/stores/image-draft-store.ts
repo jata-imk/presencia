@@ -3,8 +3,8 @@ import { devtools } from "zustand/middleware";
 import type { ImageAspectRatio, ImageStyle, PublicationCardDto } from "@presencia/shared";
 
 // Lo que el creator ya eligió en el editor para la siguiente imagen de una card
-// y todavía no viaja a ningún lado: el estilo del chip y, en una imagen suelta,
-// la descripción y el formato. (La descripción de un slide sí se guarda en la
+// y todavía no viaja a ningún lado: el estilo y el generador de sus chips y, en
+// una imagen suelta, la descripción y el formato. (La descripción de un slide sí se guarda en la
 // card, al salir del campo.)
 //
 // Vivía en el estado de cada componente, y al abrir el drawer de programación
@@ -16,19 +16,22 @@ interface StoredDraft {
   prompt?: { text: string; /** Lo que decía la card al escribirlo. */ base: string };
   aspectRatio?: ImageAspectRatio;
   style?: ImageStyle;
+  generator?: string;
 }
 
 export interface ImageDraft {
   prompt?: string;
   aspectRatio?: ImageAspectRatio;
   style?: ImageStyle;
+  /** El id del que eligió en el selector (`startingGenerator` en shared). */
+  generator?: string;
 }
 
 interface ImageDraftState {
   byCard: Record<string, StoredDraft>;
   set: (card: PublicationCardDto, patch: ImageDraft) => void;
-  /** Tras «Aplicar a las N imágenes»: el chip vuelve a ser el del trabajo. */
-  clearStyle: (cardId: string) => void;
+  /** Tras «Aplicar a las N imágenes»: los dos chips vuelven a ser los del trabajo. */
+  clearChips: (cardId: string) => void;
 }
 
 const promptOf = (card: Pick<PublicationCardDto, "content">): string =>
@@ -53,11 +56,16 @@ export const useImageDraftStore = create<ImageDraftState>()(
           false,
           "imageDraft/set",
         ),
-      clearStyle: (cardId) =>
+      clearChips: (cardId) =>
         set(
-          (s) => ({ byCard: { ...s.byCard, [cardId]: { ...s.byCard[cardId], style: undefined } } }),
+          (s) => ({
+            byCard: {
+              ...s.byCard,
+              [cardId]: { ...s.byCard[cardId], style: undefined, generator: undefined },
+            },
+          }),
           false,
-          "imageDraft/clearStyle",
+          "imageDraft/clearChips",
         ),
     }),
     { name: "image-draft" },
@@ -73,8 +81,9 @@ export function imageDraftOf(
   byCard: Record<string, StoredDraft>,
   card: Pick<PublicationCardDto, "id" | "content">,
 ): ImageDraft {
-  const { prompt, style, aspectRatio } = byCard[card.id] ?? {};
+  const { prompt, style, aspectRatio, generator } = byCard[card.id] ?? {};
   return {
+    ...(generator ? { generator } : {}),
     ...(style ? { style } : {}),
     ...(aspectRatio ? { aspectRatio } : {}),
     ...(prompt && prompt.base === promptOf(card) ? { prompt: prompt.text } : {}),

@@ -210,6 +210,8 @@ export const libraryGeneration = (
   aspectRatio: "4:5",
   style: "acuarela",
   generator: "openai:gpt-image-2.6-sunburst",
+  drawnBy: null,
+  insteadOf: null,
   assetId: null,
   createdAt: ago(0.01),
   settledAt: null,

@@ -1,4 +1,4 @@
-import type { LibraryGenerationDto } from "@presencia/shared";
+import type { ImageAuthorDto, LibraryGenerationDto } from "@presencia/shared";
 
 // "Generar imagen" en Biblioteca (F12 PR10b): qué hace el navegador con cada
 // aviso del lote. Puro, para probarlo sin zustand; el store solo lo aplica.
@@ -10,13 +10,21 @@ import type { LibraryGenerationDto } from "@presencia/shared";
 // review de 10a): ese aviso solo refresca la cuadrícula, sin tocar el modal.
 
 /** Llegó una imagen: la página refresca la cuadrícula y el bento. */
-export interface LibraryGenerationArrival {
+export interface LibraryGenerationArrival extends ImageAuthorDto {
   batchId: string;
   /** Null si no se sabe cuál (se liquidó mientras no escuchábamos). */
   assetId: string | null;
   /** Es el lote que seguimos: su imagen se puede poner arriba sin volver a pedir. */
   followed: boolean;
 }
+
+const arrivalOf = (dto: LibraryGenerationDto, followed: boolean): LibraryGenerationArrival => ({
+  batchId: dto.batchId,
+  assetId: dto.assetId,
+  followed,
+  drawnBy: dto.drawnBy,
+  insteadOf: dto.insteadOf,
+});
 
 export interface GenerationSnapshot {
   current: LibraryGenerationDto | null;
@@ -44,7 +52,7 @@ export function nextGenerationState(
     if (dto.status === "done") {
       return {
         current: dto,
-        lastDone: { batchId: dto.batchId, assetId: dto.assetId, followed: true },
+        lastDone: arrivalOf(dto, true),
         doneSeq: state.doneSeq + 1,
       };
     }
@@ -75,7 +83,7 @@ function arrivedElsewhere(
   if (state.lastDone?.batchId === dto.batchId) return null;
   return {
     ...state,
-    lastDone: { batchId: dto.batchId, assetId: dto.assetId, followed: false },
+    lastDone: arrivalOf(dto, false),
     doneSeq: state.doneSeq + 1,
   };
 }
@@ -100,7 +108,7 @@ export function afterLoad(
   if (!generation && !lost) return null;
   return {
     current: generation,
-    lastDone: lost ? { batchId: current.batchId, assetId: null, followed: false } : state.lastDone,
+    lastDone: lost ? { ...arrivalOf(current, false), assetId: null } : state.lastDone,
     doneSeq: lost ? state.doneSeq + 1 : state.doneSeq,
   };
 }

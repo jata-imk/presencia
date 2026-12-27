@@ -7,8 +7,11 @@ import {
   IMAGE_ASPECT_OPTIONS,
   IMAGE_JOB_STALE_MS,
   imageStyleDef,
+  jobGenerator,
   NETWORK_LABELS,
   NETWORK_MAX_IMAGES,
+  repeatableGenerator,
+  startingGenerator,
   styleReferenceOf,
   styleReferencesFor,
   type CardImageJob,
@@ -19,12 +22,14 @@ import {
   type ImageStyle,
   type PublicationCardDto,
   type QuotaStatusDto,
+  type RestyleCarouselBody,
   type SameStyle,
   type StyleReference,
 } from "@presencia/shared";
 import type { CardMediaActions, GenerateInput } from "../../components/cards/CardMedia.js";
 import type { StyleReferenceControl } from "../../components/cards/StyleReferenceRow.js";
 import type { SentStyleReference } from "../../components/cards/StyleReferences.js";
+import type { GeneratorControl } from "../../components/images/GeneratorPicker.js";
 import { ApiError } from "../api.js";
 import {
   addCardSlide,
@@ -92,6 +97,8 @@ export interface CarouselActions {
    */
   style: ImageStyle;
   setStyle: (style: ImageStyle) => void;
+  /** El generador, también uno para todos; ausente mientras no llega el config. */
+  generator?: GeneratorControl;
   /** La imagen de la que toman el estilo todos los slides. Manda sobre `style`. */
   reference?: StyleReferenceControl;
   mediaFor: (slide: CarouselSlide, index: number) => CardMediaActions | undefined;
@@ -195,7 +202,7 @@ export function useCardController(
   // panel (image-draft-store.ts).
   const drafts = useImageDraftStore((s) => s.byCard);
   const setDraft = useImageDraftStore((s) => s.set);
-  const clearDraftStyle = useImageDraftStore((s) => s.clearStyle);
+  const clearDraftChips = useImageDraftStore((s) => s.clearChips);
   const draft: ImageDraft = card ? imageDraftOf(drafts, card) : {};
   // El estilo que eligió para el carrusel; null = el de arranque (el del
   // último trabajo, o el de su voz). Antes cada slide tenía el suyo y
@@ -215,6 +222,21 @@ export function useCardController(
     return () => clearTimeout(timer);
   }, [rawJob?.id, rawJob?.status, rawJob?.startedAt]);
   const imageJob = effectiveImageJob(rawJob, Math.max(now, Date.now()));
+
+  // Con qué generador va la siguiente imagen de la card, de cualquiera de sus
+  // botones: el que enseña el selector. En un carrusel, uno para todos.
+  const generatorControl: GeneratorControl | undefined =
+    card && imagesConfig
+      ? {
+          value: startingGenerator(
+            { chosen: draft.generator, last: imageJob && jobGenerator(imageJob) },
+            imagesConfig,
+          ),
+          onChange: (generator) => setDraft(card, { generator }),
+          config: imagesConfig,
+        }
+      : undefined;
+  const withGenerator = generatorControl ? { generator: generatorControl.value } : {};
 
   // El historial de imágenes (F10 PR4). Se vuelve a pedir cuando cambia algo
   // que lo cambia: termina un trabajo o se elige/sube otra imagen. Solo en
@@ -281,7 +303,13 @@ export function useCardController(
   async function handleEdit(id: string, instruction: string, slideId?: string) {
     setRequestingImage(true);
     try {
-      applyCards(await editCardImage(id, slideId ? { instruction, slideId } : { instruction }));
+      applyCards(
+        await editCardImage(id, {
+          instruction,
+          ...withGenerator,
+          ...(slideId ? { slideId } : {}),
+        }),
+      );
     } catch (err) {
       const agotada = cuotaAgotadaDe(err);
       if (agotada) setCuota(agotada);
@@ -499,13 +527,13 @@ export function useCardController(
           ),
           generation: imagesConfig
             ? {
-                generate: (input: GenerateInput) => handleGenerate(card.id, input),
+                generate: (input: GenerateInput) =>
+                  handleGenerate(card.id, { ...input, ...withGenerator }),
                 select: (assetId) => handleSelect(card.id, assetId),
                 requesting: requestingImage,
                 job: imageJob,
                 percent: imagesConfig.generatePercent,
-                generators: imagesConfig.generators,
-                defaultGenerator: imagesConfig.defaultGenerator,
+                generator: generatorControl,
                 defaultStyle: imagesConfig.defaultStyle,
                 aspectOptions: IMAGE_ASPECT_OPTIONS[card.network],
                 edit: (instruction) => void handleEdit(card.id, instruction),
@@ -608,7 +636,7 @@ export function useCardController(
                   if (!saved) return false;
                 }
                 return handleGenerate(card.id, {
-                  ...(input.generator ? { generator: input.generator } : {}),
+                  ...withGenerator,
                   aspectRatio: aspect,
                   style: input.style,
                   slideIds: [slide.id],
@@ -668,14 +696,14 @@ export function useCardController(
         ).filter((id) => withImage.some((s) => s.id === id))
       : [];
 
-  function handleRestyle(style: ImageStyle, slideIds?: string[]) {
+  /** `onAccepted`: la API la aceptó y la card ya va generando. */
+  function handleRestyle(body: RestyleCarouselBody, onAccepted?: () => void) {
     if (!card) return;
     setRequestingImage(true);
-    restyleCarousel(card.id, { style, ...(slideIds ? { slideIds } : {}) })
+    restyleCarousel(card.id, body)
       .then((dto) => {
         applyCards(dto);
-        // El chip ya es el del trabajo: el botón de aplicar se va.
-        clearDraftStyle(card.id);
+        onAccepted?.();
       })
       .catch((err: unknown) => {
         const agotada = cuotaAgotadaDe(err);
@@ -695,7 +723,13 @@ export function useCardController(
               : null,
           percent: percentOf(withImage.length),
           apply: () => {
-            if (carouselStyle) handleRestyle(carouselStyle);
+            if (!carouselStyle || !card) return;
+            // Los chips ya son los del trabajo: el botón de aplicar se va. Un
+            // reintento no los toca: va con lo del trabajo anterior, y lo que
+            // eligió después se queda para la siguiente.
+            handleRestyle({ style: carouselStyle, ...withGenerator }, () =>
+              clearDraftChips(card.id),
+            );
           },
           running:
             restyleJob && running && restyleJob.style
@@ -710,7 +744,17 @@ export function useCardController(
                   total: restyleJob.slideIds?.length ?? failedIds.length,
                   style: restyleJob.style,
                   percent: percentOf(failedIds.length),
-                  retry: () => handleRestyle(restyleJob.style!, failedIds),
+                  // Las que faltan de ESE pedido: con su generador, aunque el
+                  // selector ya diga otro. Si salió de la lista, el predeterminado.
+                  retry: () =>
+                    handleRestyle({
+                      style: restyleJob.style!,
+                      slideIds: failedIds,
+                      generator: repeatableGenerator(
+                        jobGenerator(restyleJob),
+                        imagesConfig?.generators ?? [],
+                      ),
+                    }),
                 }
               : null,
         }
@@ -720,7 +764,9 @@ export function useCardController(
   // El estilo es el del chip, que se ve al lado del botón.
   const chosen: ImageDraft = { ...draft, ...(lastStyle ? { style: lastStyle } : {}) };
   const gaps =
-    card && canImage ? planMissing([card], Math.max(now, Date.now()), () => chosen) : null;
+    card && canImage
+      ? planMissing([card], Math.max(now, Date.now()), () => chosen, imagesConfig)
+      : null;
   const request = gaps && !gaps.waiting ? (gaps.items[0]?.request ?? null) : null;
   const requested = requestedImages(request);
   const requestedPercent = percentOf(requested);
@@ -747,6 +793,7 @@ export function useCardController(
           requesting: requestingImage,
           style: lastStyle ?? imagesConfig?.defaultStyle ?? "foto",
           setStyle: chooseCarouselStyle,
+          generator: generatorControl,
           reference: referenceControl,
           mediaFor: slideMedia,
           add: () => changeSlides("No se pudo agregar el slide", () => addCardSlide(card.id)),
@@ -761,7 +808,7 @@ export function useCardController(
               setCardSlidesAspect(card.id, aspect),
             ),
           generateMissing: () => {
-            const body = missingImageRequest(card, chosen);
+            const body = missingImageRequest(card, chosen, imagesConfig);
             if (body) void handleGenerate(card.id, body);
           },
           missingPercent,

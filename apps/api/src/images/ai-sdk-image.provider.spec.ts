@@ -4,7 +4,12 @@ import { APICallError } from "ai";
 import { MockImageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import { AiSdkImageProvider } from "./ai-sdk-image.provider.js";
-import { FAKE_BLOCK_MARKER, FAKE_FAIL_MARKER, FakeImageProvider } from "./fake-image.provider.js";
+import {
+  FAKE_BLOCK_MARKER,
+  FAKE_FAIL_MARKER,
+  FAKE_FALLBACK_MARKER,
+  FakeImageProvider,
+} from "./fake-image.provider.js";
 
 // Sin red: el modelo es un mock del SDK. Lo que se prueba es lo que el adapter
 // decide — cómo traduce la proporción, qué manda al editar y qué cuenta como
@@ -355,5 +360,22 @@ describe("FakeImageProvider", () => {
     await expect(
       fake.generate({ prompt: `un logo ${FAKE_FAIL_MARKER}`, aspectRatio: "1:1" }),
     ).rejects.toThrow("Falla simulada");
+  });
+
+  it(`con ${FAKE_FALLBACK_MARKER} dice que la dibujó otro; sin él, o sin quién, no`, async () => {
+    const standIn = {
+      asked: "openai:gpt-image-2.6-sunburst",
+      drew: "google:gemini-nano-banana-3",
+    };
+    const pedido = { prompt: `una taza ${FAKE_FALLBACK_MARKER}`, aspectRatio: "1:1" as const };
+    const fake = new FakeImageProvider(0, standIn);
+    expect((await fake.generate(pedido)).ran).toEqual({
+      provider: "google",
+      modelName: "gemini-nano-banana-3",
+      fallbackFrom: "openai:gpt-image-2.6-sunburst",
+      attempts: [],
+    });
+    expect((await fake.generate({ ...pedido, prompt: "una taza" })).ran).toBeUndefined();
+    expect((await new FakeImageProvider().generate(pedido)).ran).toBeUndefined();
   });
 });

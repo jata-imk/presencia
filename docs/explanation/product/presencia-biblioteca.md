@@ -314,15 +314,15 @@ El bloque de la propuesta (diseño `rd-image.jsx` de "Presencia - Chat"): un bor
 - **Sin cuota:** en el bloque, "Te quedaste sin cuota este mes. Ver plan", sin botón. A diferencia del modal de Biblioteca, no abre el modal de cuota: el bloque vive en la conversación, y el aviso se queda donde se pidió.
 - **Tres en vuelo:** la cuarta no sale; el bloque dice "Ya tienes 3 imágenes generándose. Espera a que termine una." y el botón sigue ahí.
 
-### «Con otro generador» en la imagen suelta (post-F12, después del QA)
+### Con qué generador se hace la imagen (2026-12-26)
 
-El mismo botón del borrador (ADR-025, F10.7), ahora en el modal de Biblioteca y en el bloque del chat. Es una elección creativa, siempre a la vista, no un remedio para un rechazo: ni el aviso ni el asistente lo sugieren (decisión de Jose, 2026-12-04).
+El mismo selector de la card (ADR-025), en el modal de Biblioteca y en el bloque del chat. Dice el nombre del generador, y al abrirlo, para qué es mejor cada uno. Es una elección creativa, siempre a la vista, no un remedio para un rechazo: ni el aviso ni el asistente lo sugieren (decisión de Jose, 2026-12-04).
 
-Desde el 2026-12-26 el creator elige su **generador predeterminado** en Configuración › Estilo visual, y el botón nombra al otro: «Con Nano Banana 3».
-
-- **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), y junto a "Reintentar" cuando falló. Con un solo generador configurado no aparece; con dos es un botón con el nombre del otro y su fuerte en el tooltip ("Mejor para fotos y ediciones"); con tres o más dice «Con otro generador» y abre la lista.
-- **"Generar" va con el predeterminado del creator.** "Reintentar" repite el generador de la que falló, y el botón ofrece los demás (el predeterminado incluido, si la que falló era de otro).
-- **Con la imagen lista:** en el bloque del chat, ver "Versiones en el bloque del chat" abajo. En Biblioteca, "Generar otra" sigue empezando de cero.
+- **Elegir no genera ni cobra:** el siguiente "Generar", "Reintentar" u «Otra versión» va con el que se ve.
+- **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), junto a "Reintentar" cuando falló y junto a «Otra versión» con la imagen lista. Con un solo generador configurado no aparece.
+- **Con cuál empieza:** una propuesta nueva y "Generar otra", con el predeterminado del creator (Configuración › Estilo visual). Una que ya se pidió, con el suyo, también si falló, la rechazaron o se borró. Lo elegido vive en la pantalla hasta el clic.
+- **«Usar siempre Nano Banana 3»**, al pie de la lista, lo vuelve el predeterminado de toda la cuenta sin salir de ahí.
+- **Quién la hizo:** la imagen lista dice el nombre de su generador (en el modal; en el bloque, en la tira de versiones). Si el que se pidió estaba caído y dibujó otro, se dice bajo la imagen: «La hizo Nano Banana 3: Sunburst no respondió». En Telegram va en el texto de la foto.
 - **Mismo precio**: una imagen cuesta lo mismo con cualquier generador.
 - **La directa del chat y "Generar" en Telegram** también van con el predeterminado. Si el asistente vuelve a generar una propuesta anterior (`propuestaAnterior`), repite lo que se pidió esa vez, generador incluido. Un rechazo sigue sin pasar solo al siguiente generador.
 
@@ -332,7 +332,7 @@ El creator puede pedir que la imagen parta de una que adjuntó en el chat, o de 
 
 - **Dos formas.** Cambiarle algo («quítale el fondo», «ponle una canasta»): conserva lo que no se pidió cambiar y la proporción más cercana a la original, salvo que se pida otra. O «algo de este estilo»: otra escena con su paleta, su luz y su técnica, no con el estilo de la Voz de marca.
 - **En el bloque,** una miniatura con «A partir de tu imagen» o «Inspirada en tu imagen», en todos los estados. En Telegram, la misma línea en el mensaje.
-- **Se repite siempre:** «Generar», «Reintentar», «Otra versión», «Con otro generador», la que el asistente genera sin clic y el botón de Telegram parten de la misma imagen.
+- **Se repite siempre:** «Generar», «Reintentar», «Otra versión», la que el asistente genera sin clic y el botón de Telegram parten de la misma imagen.
 - **Si ya no está** (se borró, o es de otro chat), no se genera ni se cobra, y se dice: "La imagen de la que partía ya no está. Adjúntala de nuevo y pídela otra vez." Nunca sale una dibujada de cero en su lugar.
 - **En el historial de versiones** de Biblioteca entran solo las que editan una imagen generada (Jose, 2026-12-20). Una inspirada es otra imagen, y la que parte de una foto adjunta no tiene original en Biblioteca.
 - **Quitar el fondo** lo deja blanco liso, o del color que se pida. No hay fondo transparente: los generadores de hoy no lo dan, y el asistente no lo promete.
@@ -350,8 +350,8 @@ Al generar un slide desde una card, el generador recibe hasta 3 imágenes de los
 
 Con la imagen lista, el bloque ofrece sacar otra de la misma propuesta, como el borrador (decisiones de Jose, 2026-12-15):
 
-- **«Otra versión»** repite el generador de la que ves; **«Con otro generador»** ofrece los demás. Van en una fila discreta bajo "Ver en Biblioteca" y "Descargar". Cada versión se cobra como una imagen. La descripción no se edita aquí: para cambiar lo que se ve, se le pide al asistente, y eso es otro bloque.
-- **La tira de versiones** aparece con dos o más. Tocar una la vuelve **la imagen del bloque, y se queda así** al recargar; el asistente también sabe cuál es. Una versión nueva queda elegida sola. Todas viven en Biblioteca; si borras una de ahí, sale de la tira.
+- **«Otra versión»** va con el generador del selector de al lado, que empieza en el de la que ves. Van en una fila discreta bajo "Ver en Biblioteca" y "Descargar". Cada versión se cobra como una imagen. La descripción no se edita aquí: para cambiar lo que se ve, se le pide al asistente, y eso es otro bloque.
+- **La tira de versiones** aparece con dos o más, y cada una dice quién la hizo («Versión 2 · Nano Banana 3»). Tocar una la vuelve **la imagen del bloque, y se queda así** al recargar; el asistente también sabe cuál es. Una versión nueva queda elegida sola. Todas viven en Biblioteca; si borras una de ahí, sale de la tira.
 - **Si la nueva falla o la rechazan**, el bloque dice que falló o que la rechazaron (con "Reintentar" o la descripción editable, como siempre), y la tira sigue debajo para volver a una que sí salió. Mientras se dibuja, dice "Generando otra versión…".
 - **El asistente** ve la propuesta como lista mientras tenga alguna versión, cuántas tiene, y si la última que pediste va en camino, falló o la rechazaron.
 - **En Telegram** no hay versiones: llega la foto de la que se generó ahí.
@@ -573,8 +573,8 @@ card de publicación: no tiene red, ni estado, ni panel).
 | ----------------- | --------------------------------------------------------------------------------------------------------- |
 | Propuesta         | La descripción, la proporción (editable) y "Generar · X% de tu cuota"                                     |
 | Generando         | El mismo bloque con la imagen en proceso. También es el estado inicial cuando el creator la pidió directo |
-| Lista             | La imagen, "Ver en Biblioteca" y "Descargar"; «Otra versión», «Con otro generador» y la tira (post-F12)   |
-| Falló / Rechazada | Mismo copy que el modal, con "Reintentar" (y "Con otro generador", ver arriba)                            |
+| Lista             | La imagen, "Ver en Biblioteca" y "Descargar"; el selector de generador, «Otra versión» y la tira          |
+| Falló / Rechazada | Mismo copy que el modal, con el selector y "Reintentar" (o "Generar", si la rechazaron)                   |
 | Sin cuota         | "Te quedaste sin cuota este mes" + "Ver plan"                                                             |
 
 **Reglas:** el bloque sobrevive a recargar la página en cualquier estado. La

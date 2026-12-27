@@ -38,9 +38,9 @@ interface ChatImageState {
   /** GET del chat: al abrirlo, al terminar el turno y al reconectar. */
   load: (chatId: string) => Promise<void>;
   /**
-   * "Generar", "Reintentar" o con otro generador (`generator`, su id; sin él,
-   * el predeterminado). Con `newVersion`, «Otra versión» o «Con otro generador» con la
-   * imagen lista: el servidor dibuja otra en vez de contestar la que salió.
+   * "Generar" o "Reintentar" con `generator`, el id que enseña el selector (sin
+   * él, el predeterminado). Con `newVersion`, «Otra versión» con la imagen
+   * lista: el servidor dibuja otra en vez de contestar la que salió.
    * `withReference`: la propuesta parte de otra imagen. Cuál, lo sabe el
    * servidor; esto solo evita que la dibuje de cero si aún no la encuentra.
    * Nunca lanza: lo que salga mal queda en `outcome` o en un toast.

@@ -44,7 +44,7 @@ export function Modal({
   fullScreenOnMobile?: boolean;
   children: ReactNode;
 }) {
-  const { refs, context } = useDialog({ onClose });
+  const { refs, context, getFloatingProps } = useDialog({ onClose });
 
   return (
     <FloatingPortal>
@@ -57,6 +57,9 @@ export function Modal({
         <FloatingFocusManager context={context} initialFocus={initialFocus}>
           <div
             ref={refs.setFloating}
+            // Un menú abierto desde aquí vive en su propio portal: sin esto,
+            // elegir en él contaba como un clic afuera y cerraba el diálogo.
+            {...getFloatingProps()}
             role="dialog"
             aria-modal="true"
             aria-labelledby={labelledBy}

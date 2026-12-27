@@ -6,6 +6,7 @@ import {
   AssetsRepository,
   type AssetMetadata,
   type AssetRow,
+  type AssetGeneration,
   type AssetWithOrigin,
   type InsertAssetInput,
 } from "./assets.repository.js";
@@ -89,6 +90,11 @@ export class AssetsService {
    */
   listByCard(tx: Tx, cardId: string): Promise<AssetWithOrigin[]> {
     return this.repo.listByCard(tx, cardId);
+  }
+
+  /** Quién dibujó cada una (ver el repositorio), en la transacción del llamador. */
+  generationsOf(tx: Tx, ids: readonly string[]): Promise<Map<string, AssetGeneration>> {
+    return this.repo.generationsOf(tx, ids);
   }
 
   /** Si la imagen está en el historial de la card (ver el repositorio). */

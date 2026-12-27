@@ -14,7 +14,6 @@ import {
   Paperclip,
   Pencil,
   RefreshCw,
-  Shuffle,
   Sparkles,
   Square,
   Sun,
@@ -31,7 +30,6 @@ import {
   type CardImageJob,
   type CardImageVersionDto,
   type ImageAspectRatio,
-  type ImageGeneratorDto,
   type ImageStyle,
 } from "@presencia/shared";
 import { strengthPhrase } from "../../lib/image-generators.js";
@@ -42,16 +40,17 @@ import { useToastStore } from "../../stores/toast-store.js";
 import { ExpandableText } from "../ui/ExpandableText.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
 import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
+import { FallbackNotice } from "../images/FallbackNotice.js";
 import {
-  OtherGeneratorButton,
-  OtherGeneratorItemLabel,
-  otherGenerators,
-} from "../images/OtherGenerator.js";
+  GeneratorPicker,
+  hasGeneratorChoice,
+  type GeneratorControl,
+} from "../images/GeneratorPicker.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { VersionStrip } from "../images/VersionStrip.js";
 import { ChatImagePicker, type ChatImageSource } from "./ChatImagePicker.js";
+import { ImageChoices } from "./ImageChoices.js";
 import { LibraryPicker, type LibraryImageSource } from "./LibraryPicker.js";
-import { StyleChip } from "./StyleChip.js";
 import { StyleReferenceRow, type StyleReferenceControl } from "./StyleReferenceRow.js";
 import { StyleReferences, type SentStyleReference } from "./StyleReferences.js";
 
@@ -63,8 +62,6 @@ import { StyleReferences, type SentStyleReference } from "./StyleReferences.js";
 export interface GenerateInput {
   prompt: string;
   aspectRatio: ImageAspectRatio;
-  /** Con qué generador, por su id. Sin él, el predeterminado del creator. */
-  generator?: string;
   /** F10.6: siempre explícito, el del chip; así el trabajo guarda el que se vio. */
   style: ImageStyle;
 }
@@ -79,10 +76,11 @@ export interface CardImageGeneration {
   job: CardImageJob | null;
   /** Lo que cuesta un click, en % del mes. Nunca unidades (addendum ADR-012). */
   percent: number;
-  /** Los generadores que hay; con dos o más se puede pedir con otro. */
-  generators: readonly ImageGeneratorDto[];
-  /** El que usan "Generar" y "Regenerar". */
-  defaultGenerator: string;
+  /**
+   * El selector de generador. Lo que enseña es lo que usan "Generar",
+   * "Regenerar" y "Ajustar": lo manda quien arma estas acciones, no cada botón.
+   */
+  generator?: GeneratorControl;
   /** F10.6: el estilo de la Voz de marca; el chip arranca en él si la card no tiene trabajo. */
   defaultStyle: ImageStyle;
   /** Las proporciones de esta red; la primera es la default. */
@@ -104,7 +102,8 @@ export interface CardImageGeneration {
   commitPrompt?: (prompt: string) => void;
   /**
    * F10.6.1: el estilo lo controla alguien de afuera (el carrusel: uno para
-   * todos sus slides). Sin esto, cada imagen lleva su propio chip.
+   * todos sus slides). Sin esto, cada imagen lleva su propio chip. El generador
+   * va igual: con esto, su selector está en la barra del carrusel y aquí no.
    */
   styleControl?: { value: ImageStyle; onChange: (style: ImageStyle) => void };
   /** Las imágenes que van como referencia de estilo al generar este slide. */
@@ -426,11 +425,14 @@ export function FromLibraryButton({ media }: { media: CardMediaActions }) {
   );
 }
 
-/** Cómo se llama una versión en la tira: lo que se pidió, o de dónde salió. */
+/** Cómo se llama una versión en la tira: lo que se pidió, o de dónde salió, y quién la dibujó. */
 function versionLabel(version: CardImageVersionDto, index: number): string {
   if (version.source === "uploaded") return "Subida por ti";
-  if (version.kind === "edit" && version.instruction) return version.instruction;
-  return `Generada ${String(index + 1)}`;
+  const what =
+    version.kind === "edit" && version.instruction
+      ? version.instruction
+      : `Generada ${String(index + 1)}`;
+  return version.drawnBy ? `${what} · ${version.drawnBy}` : what;
 }
 
 /**
@@ -674,13 +676,13 @@ function AltTextArea({ value, onChange }: { value: string; onChange: (value: str
 
 /**
  * "Generar de nuevo" (rediseño F10.6.1, antes la franja "IMAGEN" del mock):
- * tirar la imagen y sacar otra. En una fila: el estilo (con su miniatura),
- * Regenerar con el precio adentro y un ⋯ con lo que se usa menos (otro
- * generador, cambiar el prompt, subir la propia). Antes eran cinco botones
- * del mismo peso en dos filas, con el precio suelto al final.
+ * tirar la imagen y sacar otra. Primero lo que se elige, el estilo (con su
+ * miniatura) y el generador; luego Regenerar con el precio adentro y un ⋯ con lo
+ * que se usa menos (cambiar el prompt, subir la propia). Antes eran cinco
+ * botones del mismo peso en dos filas, con el precio suelto al final.
  *
- * En un carrusel el estilo NO va aquí: es uno para todo el carrusel y se
- * elige en su barra (`generation.styleControl`).
+ * En un carrusel ni el estilo ni el generador van aquí: son uno para todo el
+ * carrusel y se eligen en su barra (`generation.styleControl`).
  */
 export function ImageActionStrip({
   media,
@@ -706,14 +708,9 @@ export function ImageActionStrip({
   const fileInput = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
   const [pickingLibrary, setPickingLibrary] = useState(false);
-  const regenerate = (generator?: string) => {
+  const regenerate = () => {
     if (!canRegenerate) return;
-    void generation.generate({
-      prompt,
-      aspectRatio,
-      ...(generator ? { generator } : {}),
-      style: style ?? generation.defaultStyle,
-    });
+    void generation.generate({ prompt, aspectRatio, style: style ?? generation.defaultStyle });
   };
   return (
     // Sin encabezado a la vista (pulido post-F12.7): "Generar de nuevo" justo
@@ -722,18 +719,24 @@ export function ImageActionStrip({
     <section aria-label={canRegenerate ? "Generar de nuevo" : "Imagen"} className="mt-3">
       <div className="flex flex-wrap items-center gap-2">
         {canRegenerate && style && !generation.styleControl && (
-          <StyleChip
-            value={style}
+          <ImageChoices
+            style={style}
             image={generation.reference?.current}
-            onChange={onStyleChange}
+            onStyleChange={onStyleChange}
+            generator={generation.generator}
             disabled={busy}
           />
+        )}
+        {/* Sin descripción (una foto subida) no hay qué regenerar, pero «Ajustar»
+            también va con el generador que se ve. */}
+        {!canRegenerate && generation?.generator && !generation.styleControl && (
+          <GeneratorPicker control={generation.generator} disabled={busy} />
         )}
         {canRegenerate && (
           <button
             type="button"
             disabled={busy || gone}
-            onClick={() => regenerate()}
+            onClick={regenerate}
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line-focus bg-card px-3 font-display text-xs font-semibold text-fg transition-colors hover:bg-tint-plum disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw size={13} strokeWidth={2} aria-hidden />
@@ -773,20 +776,6 @@ export function ImageActionStrip({
               </span>
             </Tooltip>
             <Menu.Content className={`${MENU_CONTENT_CLASS} w-60`}>
-              {otherGenerators(generation.generators, generation.defaultGenerator).map((other) => (
-                <Menu.Item
-                  key={other.id}
-                  className={MENU_ITEM_CLASS}
-                  disabled={busy || gone}
-                  onClick={() => regenerate(other.id)}
-                >
-                  <Shuffle size={14} aria-hidden />
-                  <OtherGeneratorItemLabel
-                    label={`Probar con ${other.name}`}
-                    strength={other.strength}
-                  />
-                </Menu.Item>
-              ))}
               {onChangePrompt && (
                 <Menu.Item className={MENU_ITEM_CLASS} onClick={onChangePrompt}>
                   <Pencil size={14} aria-hidden />
@@ -893,11 +882,12 @@ function ImageComposer({
   const busy = isBusy(generation);
   const ready = prompt.trim().length >= 3 && !referenceGone(generation);
   const promptId = useId();
-  // Con un solo alterno, el botón no abre lista: su fuerte va en el tooltip
-  // y en la nota de abajo. Con varios, cada opción de la lista lleva el suyo.
-  const others = otherGenerators(generation.generators, generation.defaultGenerator);
-  const alternate = others.length === 1 ? others[0]! : null;
-  const alternatePhrase = alternate && strengthPhrase(alternate.strength);
+  // En un slide lo lleva la barra del carrusel.
+  const generatorControl = generation.styleControl ? undefined : generation.generator;
+  const generator = hasGeneratorChoice(generatorControl)
+    ? generatorControl!.config.generators.find(({ id }) => id === generatorControl!.value)
+    : undefined;
+  const generatorPhrase = generator && strengthPhrase(generator.strength);
 
   return (
     <div className="flex w-full flex-col gap-2.5 text-left">
@@ -932,10 +922,11 @@ function ImageComposer({
         />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StyleChip
-          value={style}
+        <ImageChoices
+          style={style}
           image={generation.reference?.current}
-          onChange={onStyleChange}
+          onStyleChange={onStyleChange}
+          generator={generatorControl}
           disabled={busy}
         />
         {generation.aspectOptions.length > 1 && (
@@ -983,18 +974,6 @@ function ImageComposer({
             });
           }}
         />
-        <OtherGeneratorButton
-          generators={generation.generators}
-          current={generation.defaultGenerator}
-          disabled={busy || !ready}
-          onPick={(generator) => {
-            void generation
-              .generate({ prompt: prompt.trim(), aspectRatio, generator, style })
-              .then((ok) => {
-                if (ok) onGenerate?.();
-              });
-          }}
-        />
         {onCancel ? (
           <button
             type="button"
@@ -1018,11 +997,11 @@ function ImageComposer({
           : onCancel
             ? "Genera una imagen nueva desde cero con este prompt. La que ya tienes se queda en tus versiones."
             : "Genera una imagen con este prompt. Si prefieres hacerla afuera, copia el prompt y sube el resultado: eso no tiene costo."}
-        {/* El tooltip del botón no existe en una pantalla táctil: el fuerte
-            del alterno también va aquí, donde se lee en el celular. */}
+        {/* El chip solo dice el nombre: para qué es mejor el elegido va aquí, sin
+            tener que abrir la lista. */}
         {!generation.busyElsewhere &&
-          alternatePhrase &&
-          ` ${alternate.name} es ${alternatePhrase}.`}
+          generatorPhrase &&
+          ` ${generator.name} es ${generatorPhrase}.`}
       </p>
     </div>
   );
@@ -1145,6 +1124,11 @@ export function SelectedImage({
               <Maximize2 size={15} aria-hidden />
             </button>
           </Tooltip>
+        </div>
+      )}
+      {job?.status !== "generating" && shownVersion && (
+        <div className="mt-2 flex justify-center">
+          <FallbackNotice author={shownVersion} />
         </div>
       )}
       {viewing && (

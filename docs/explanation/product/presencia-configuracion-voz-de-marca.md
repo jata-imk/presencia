@@ -571,7 +571,8 @@ marca (`image_style`). Diseño: "Configuracion v2" en Claude Design.
   mismo generador. Con un solo generador configurado la sección no sale. Si
   el que eligió ya no está disponible, una línea lo dice y mientras tanto va
   el principal; si regresa, su elección vuelve. En cada imagen se puede
-  pedir otro sin tocar este.
+  elegir otro sin tocar este, o volverlo el predeterminado desde ahí con
+  «Usar siempre X».
 - **Identidad visual · Próximamente:** logo, colores de marca y plantillas.
   Se anuncia para que se entienda que el estilo no es lo mismo que la
   marca visual, pero nada de eso es V1.

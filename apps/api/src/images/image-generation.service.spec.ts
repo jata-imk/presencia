@@ -4,7 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import {
   FIRST_SLIDE_ID,
   IMAGE_JOB_STALE_MS,
@@ -34,7 +44,12 @@ import {
 } from "../db/schema.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { BossService } from "../jobs/boss.service.js";
-import { FAKE_BLOCK_MARKER, FakeImageProvider, solidPng } from "./fake-image.provider.js";
+import {
+  FAKE_BLOCK_MARKER,
+  FAKE_FALLBACK_MARKER,
+  FakeImageProvider,
+  solidPng,
+} from "./fake-image.provider.js";
 import { fitToAspect, nearestAspect, shrinkReference } from "./image-fit.js";
 import {
   composeEditPrompt,
@@ -49,6 +64,7 @@ import {
   withStyleReferences,
 } from "./image-prompt.js";
 import { describeGenerators } from "./image-models.js";
+import { toLibraryGeneration } from "./library-generation.js";
 import type { ImageProvider, ImageRequest, ImageResult } from "./image-provider.js";
 import type {
   ImageGenerationJob,
@@ -474,7 +490,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         prompt: VISUAL.imagePrompt!,
         aspectRatio: "4:5",
       }),
-    ).rejects.toThrow(/Ese generador no está configurado/);
+    ).rejects.toThrow(/Ese generador ya no está disponible/);
   });
 
   it("usa el generador que se pide, por su id", async () => {
@@ -547,6 +563,42 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       await fail(pidiendo.id);
     });
 
+    it("si responde un respaldo, la imagen dice quién la hizo y se repite el que se pidió", async () => {
+      const sunburst = "openai:gpt-image-2.6-sunburst";
+      const nano = "google:gemini-nano-banana-3";
+      const ids = [sunburst, nano];
+      const service = make({
+        generators: ids.map(
+          (asked, i) => new FakeImageProvider(0, { asked, drew: ids[(i + 1) % 2]! }),
+        ),
+        ids,
+      });
+      // Cuenta nueva: estas dos se cobran, y la de los demás tests ya va justa.
+      const [fresh] = await dbService.db
+        .insert(users)
+        .values({ name: "Respaldo", email: `respaldo-${randomUUID()}@test.local` })
+        .returning({ id: users.id });
+      const own = fresh!.id;
+      onTestFinished(async () => {
+        await dbService.db.delete(users).where(eq(users.id, own));
+      });
+      const pedir = async (description: string) => {
+        const { batchId } = await service.requestLoose(own, { description, aspectRatio: "1:1" });
+        await service.run({ userId: own, cardId: null, batchId });
+        const [row] = await dbService.runWithTenant(own, (tx) =>
+          tx.select().from(imageGenerations).where(eq(imageGenerations.batchId, batchId)),
+        );
+        return toLibraryGeneration(row!);
+      };
+      expect(await pedir(`Una taza ${FAKE_FALLBACK_MARKER}`)).toMatchObject({
+        status: "done",
+        generator: sunburst,
+        drawnBy: "Nano Banana 3",
+        insteadOf: "Sunburst",
+      });
+      expect(await pedir("Una taza")).toMatchObject({ drawnBy: "Sunburst", insteadOf: null });
+    });
+
     it("reordenar la lista no cambia el elegido; si sale, va el principal y se dice; si vuelve, vuelve", async () => {
       const sunburst = "openai:gpt-image-2.6-sunburst";
       const nano = "google:gemini-nano-banana-3";
@@ -583,7 +635,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
       await service.setDefaultGenerator(userId, G2);
       await expect(service.setDefaultGenerator(userId, "fake:tres")).rejects.toThrow(
-        /Ese generador no está configurado/,
+        /Ese generador ya no está disponible/,
       );
       expect((await service.config(userId)).defaultGenerator).toBe(G2);
     });
@@ -2179,7 +2231,7 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
       const before = (await chatRows()).length;
       await expect(
         service.requestFromChat(userId, chatId, { ...body(), generator: "fake:tres" }),
-      ).rejects.toThrow(/Ese generador no está configurado/);
+      ).rejects.toThrow(/Ese generador ya no está disponible/);
       expect(await chatRows()).toHaveLength(before);
       expect(enqueue).not.toHaveBeenCalled();
     });

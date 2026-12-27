@@ -19,9 +19,9 @@ import { Link } from "react-router";
 import {
   assetContentUrl,
   attachmentContentUrl,
-  repeatableGenerator,
+  startingGenerator,
   type ImageAspectRatio,
-  type ImageGeneratorDto,
+  type ImageAuthorDto,
   type ImageReference,
 } from "@presencia/shared";
 import {
@@ -41,7 +41,8 @@ import { dayMonthLabel } from "../../lib/library/library.js";
 import { generateButtonLabel, useImagesConfig } from "../../lib/use-images-config.js";
 import { useChatImageStore } from "../../stores/chat-image-store.js";
 import { AspectRatioPicker } from "../images/AspectRatioPicker.js";
-import { OtherGeneratorButton } from "../images/OtherGenerator.js";
+import { FallbackNotice } from "../images/FallbackNotice.js";
+import { GeneratorPicker, type GeneratorControl } from "../images/GeneratorPicker.js";
 import { VersionStrip, type VersionStripItem } from "../images/VersionStrip.js";
 import { ExpandableText } from "../ui/ExpandableText.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
@@ -66,7 +67,7 @@ const BUTTON =
   "flex items-center justify-center gap-2 rounded-md font-display text-sm font-semibold whitespace-nowrap transition-colors";
 const PRIMARY = `${BUTTON} h-10 w-full px-4 sm:h-9 sm:w-auto`;
 const GHOST = `${BUTTON} h-8 shrink-0 px-2 text-xs text-fg-secondary hover:bg-secondary hover:text-brand`;
-/** "Reintentar" y "Con otro generador": el secundario, a lo ancho en móvil como "Generar". */
+/** "Reintentar": el secundario, a lo ancho en móvil como "Generar". */
 const SECONDARY = `${BUTTON} h-10 w-full border border-line bg-card px-4 text-brand hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-auto`;
 
 export interface ImageProposalViewProps {
@@ -77,10 +78,11 @@ export interface ImageProposalViewProps {
   onEditing: (editing: boolean) => void;
   /** El precio de una imagen; null mientras llega el config. */
   percent: number | null;
-  /** Los generadores que hay (con dos o más se ofrece otro); ninguno mientras llega el config. */
-  generators: readonly ImageGeneratorDto[];
-  /** El que usa "Generar". */
-  defaultGenerator: string;
+  /**
+   * El selector de generador: con el que ve van "Generar", "Reintentar" y «Otra
+   * versión». Undefined mientras llega el config.
+   */
+  generator: GeneratorControl | undefined;
   /** El POST va en vuelo. */
   busy: boolean;
   outcome: ImageBlockOutcome | null;
@@ -90,13 +92,9 @@ export interface ImageProposalViewProps {
   reference?: ImageReference;
   /** La imagen, cuando está lista. */
   assetId: string | null;
-  /**
-   * El generador de la que se muestra: "Reintentar" (la que falló) y «Otra
-   * versión» (la elegida) repiten ese. Sin él, el predeterminado.
-   */
-  retryGenerator?: string | undefined;
-  /** "Generar" no dice cuál (va el predeterminado); "Reintentar" repite `retryGenerator`. */
-  onGenerate: (generator?: string) => void;
+  /** Quién dibujó la que se muestra, para avisar si fue un respaldo. */
+  author?: ImageAuthorDto | null;
+  onGenerate: () => void;
   /**
    * Post-F12 PR3: las versiones que salieron y siguen en Biblioteca (id = la
    * generación), de la más vieja a la más nueva.
@@ -106,8 +104,8 @@ export interface ImageProposalViewProps {
   chosenId: string | undefined;
   /** Tocar una versión en la tira: la vuelve la elegida. */
   onChoose: (generationId: string) => void;
-  /** «Otra versión», o con otro generador, con la imagen lista. */
-  onNewVersion: (generator?: string) => void;
+  /** «Otra versión», con la imagen lista. */
+  onNewVersion: () => void;
 }
 
 /** La vista, sin store: las historias la pintan en cada estado. */
@@ -118,14 +116,13 @@ export function ImageProposalView({
   editing,
   onEditing,
   percent,
-  generators,
-  defaultGenerator,
+  generator,
   busy,
   outcome,
   dateLabel,
   reference,
   assetId,
-  retryGenerator,
+  author,
   onGenerate,
   versions,
   chosenId,
@@ -146,7 +143,7 @@ export function ImageProposalView({
   const generateButton = (
     <button
       type="button"
-      onClick={() => onGenerate()}
+      onClick={onGenerate}
       disabled={!ready}
       aria-busy={busy}
       className={`${PRIMARY} ${
@@ -169,36 +166,22 @@ export function ImageProposalView({
     // si se encogiera en el mousedown, "Generar" se movería antes del mouseup
     // y el clic caería fuera (el clic sí llega, y "Generar" cierra la edición).
     <div
-      className="flex flex-col gap-1"
+      className="flex flex-wrap items-center gap-2"
       onMouseDown={(event) => {
         if (editing) event.preventDefault();
       }}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <AspectRatioPicker
-          size="sm"
-          label="Proporción"
-          value={values.aspectRatio}
-          onChange={(aspectRatio) => onValues({ ...values, aspectRatio })}
-          disabled={busy}
-        />
-        <span className="hidden flex-1 sm:block" />
-        {!stuck && generateButton}
-      </div>
-      {/* En su fila y discreto, bajo "Generar": en los 460 px del bloque no
-          caben la proporción y los dos botones en una línea. */}
-      {!stuck && generators.length > 1 && (
-        <div className="flex justify-center sm:justify-end">
-          <OtherGeneratorButton
-            generators={generators}
-            current={defaultGenerator}
-            disabled={!ready}
-            onPick={onGenerate}
-            className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
-            iconSize={14}
-          />
-        </div>
-      )}
+      <AspectRatioPicker
+        size="sm"
+        label="Proporción"
+        value={values.aspectRatio}
+        onChange={(aspectRatio) => onValues({ ...values, aspectRatio })}
+        disabled={busy}
+      />
+      {/* En los 460 px del bloque caben la proporción y el generador; "Generar"
+          baja a la siguiente línea, a la derecha. Con un solo generador sube. */}
+      {!stuck && <GeneratorPicker control={generator} disabled={busy} />}
+      {!stuck && <div className="w-full sm:ml-auto sm:w-auto">{generateButton}</div>}
     </div>
   );
 
@@ -250,6 +233,7 @@ export function ImageProposalView({
             className="absolute inset-0 size-full object-cover"
           />
         </button>
+        <FallbackNotice author={author} />
         {/* Por versión: elegir otra vuelve a empezar recortada. */}
         <ExpandableText
           key={assetId}
@@ -272,6 +256,7 @@ export function ImageProposalView({
             pedírselo al asistente (otro bloque), así que aquí no se edita. */}
         {!stuck && (
           <div className="flex flex-wrap items-center justify-center gap-1 sm:justify-end">
+            <GeneratorPicker control={generator} disabled={busy} />
             <Tooltip
               label={
                 percent === null
@@ -281,7 +266,7 @@ export function ImageProposalView({
             >
               <button
                 type="button"
-                onClick={() => onNewVersion(retryGenerator)}
+                onClick={onNewVersion}
                 disabled={busy}
                 aria-busy={busy}
                 className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -294,14 +279,6 @@ export function ImageProposalView({
                 Otra versión
               </button>
             </Tooltip>
-            <OtherGeneratorButton
-              generators={generators}
-              current={retryGenerator ?? defaultGenerator}
-              disabled={busy}
-              onPick={onNewVersion}
-              className={`${GHOST} disabled:cursor-not-allowed disabled:opacity-50`}
-              iconSize={14}
-            />
           </div>
         )}
         {viewing && (
@@ -316,9 +293,10 @@ export function ImageProposalView({
         <Notice kind="error">{GENERATION_NOT_DONE_COPY.failed}</Notice>
         {!stuck && (
           <div className="flex flex-wrap items-center gap-2">
+            <GeneratorPicker control={generator} disabled={busy} />
             <button
               type="button"
-              onClick={() => onGenerate(retryGenerator)}
+              onClick={onGenerate}
               disabled={busy}
               aria-busy={busy}
               className={SECONDARY}
@@ -330,15 +308,6 @@ export function ImageProposalView({
               )}
               Reintentar
             </button>
-            <OtherGeneratorButton
-              generators={generators}
-              current={retryGenerator ?? defaultGenerator}
-              disabled={busy}
-              onPick={onGenerate}
-              className={SECONDARY}
-              wrapperClassName="flex w-full sm:w-auto"
-              iconSize={15}
-            />
           </div>
         )}
         {strip}
@@ -555,6 +524,8 @@ export function ImageProposalBlock({
   const timeZone = useTimezone();
 
   const [values, setValues] = useState(() => initialValues(proposal, generation));
+  // El generador que eligió aquí sin generar todavía; null = con el que arranca.
+  const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(editing);
   editingRef.current = editing;
@@ -570,6 +541,8 @@ export function ImageProposalBlock({
     if (!batchId) return;
     if (editingRef.current) setEditing(false);
     setValues(initialValues(proposal, generation));
+    // También al tocar otra versión: el selector pasa a ser el de esa imagen.
+    setPicked(null);
   }, [batchId]);
   const stage = state.stage;
   const versions = useMemo(
@@ -577,10 +550,18 @@ export function ImageProposalBlock({
       state.versions.map((version, index) => ({
         id: version.id,
         assetId: version.assetId!,
-        label: `Versión ${String(index + 1)}`,
+        label: `Versión ${String(index + 1)}${version.drawnBy ? ` · ${version.drawnBy}` : ""}`,
       })),
     [state.versions],
   );
+
+  const generator: GeneratorControl | undefined = config
+    ? {
+        value: startingGenerator({ chosen: picked, last: generation?.generator }, config),
+        onChange: setPicked,
+        config,
+      }
+    : undefined;
 
   const dateLabel = useMemo(
     () => dayMonthLabel(proposal.proposedAt, timeZone, new Date()),
@@ -595,21 +576,20 @@ export function ImageProposalBlock({
       editing={editing}
       onEditing={setEditing}
       percent={config?.generatePercent ?? null}
-      generators={config?.generators ?? []}
-      defaultGenerator={config?.defaultGenerator ?? ""}
+      generator={generator}
       busy={busy}
       outcome={outcome}
       dateLabel={dateLabel}
       reference={proposal.reference}
       assetId={generation?.assetId ?? null}
-      retryGenerator={repeatableGenerator(generation?.generator, config?.generators ?? [])}
-      onGenerate={(generator) => {
+      author={generation}
+      onGenerate={() => {
         setEditing(false);
         void generate(
           chatId,
           key,
           { description: values.description.trim(), aspectRatio: values.aspectRatio },
-          generator,
+          generator?.value,
           false,
           proposal.reference !== undefined,
         );
@@ -620,7 +600,7 @@ export function ImageProposalBlock({
         const version = state.versions.find((v) => v.id === generationId);
         if (version) void choose(chatId, version);
       }}
-      onNewVersion={(generator) => {
+      onNewVersion={() => {
         // La elegida, tal cual: en "lista" no se edita.
         const chosen = state.chosen;
         if (!chosen) return;
@@ -628,7 +608,7 @@ export function ImageProposalBlock({
           chatId,
           key,
           { description: chosen.description, aspectRatio: chosen.aspectRatio },
-          generator,
+          generator?.value,
           true,
           proposal.reference !== undefined,
         );

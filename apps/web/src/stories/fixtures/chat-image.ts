@@ -50,6 +50,8 @@ export const chatGeneration = (
   aspectRatio: "4:5",
   style: "foto",
   generator: "openai:gpt-image-2.6-sunburst",
+  drawnBy: status === "done" ? "Sunburst" : null,
+  insteadOf: null,
   assetId: status === "done" ? LIBRARY_GENERATED_ASSET_ID : null,
   createdAt: new Date().toISOString(),
   settledAt: null,
@@ -65,7 +67,11 @@ export const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISO
  * imágenes que sí tienen archivo en `fixtures/assets/`.
  */
 export const VERSION_ITEMS: VersionStripItem[] = [
-  { id: "gen-v1", assetId: LIBRARY_GENERATED_ASSET_ID, label: "Versión 1" },
-  { id: "gen-v2", assetId: "a1b2c3d4-0006-4a00-8000-000000000006", label: "Versión 2" },
-  { id: "gen-v3", assetId: "a1b2c3d4-0007-4a00-8000-000000000007", label: "Versión 3" },
+  { id: "gen-v1", assetId: LIBRARY_GENERATED_ASSET_ID, label: "Versión 1 · Sunburst" },
+  {
+    id: "gen-v2",
+    assetId: "a1b2c3d4-0006-4a00-8000-000000000006",
+    label: "Versión 2 · Nano Banana 3",
+  },
+  { id: "gen-v3", assetId: "a1b2c3d4-0007-4a00-8000-000000000007", label: "Versión 3 · Sunburst" },
 ];

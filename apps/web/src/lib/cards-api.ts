@@ -19,6 +19,7 @@ import type {
   SetStyleReferenceBody,
 } from "@presencia/shared";
 import { ApiError, apiFetch } from "./api.js";
+import { withGeneratorList } from "./use-images-config.js";
 
 // Un solo camino para programar (1 card o un grupo entero): siempre
 // schedule-group, incluso para una sola card — evita mantener dos formas de
@@ -117,7 +118,9 @@ export function generateCardImage(
   cardId: string,
   body: GenerateCardImageBody,
 ): Promise<PublicationCardDto> {
-  return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images`, { method: "POST", body });
+  return withGeneratorList(
+    apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images`, { method: "POST", body }),
+  );
 }
 
 /** Lo que cuestan N imágenes juntas, aunque sean de varias cards, y si la cuota alcanza. */
@@ -241,7 +244,9 @@ export function editCardImage(
   cardId: string,
   body: EditCardImageBody,
 ): Promise<PublicationCardDto> {
-  return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images/edit`, { method: "POST", body });
+  return withGeneratorList(
+    apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images/edit`, { method: "POST", body }),
+  );
 }
 
 /**
@@ -252,10 +257,9 @@ export function restyleCarousel(
   cardId: string,
   body: RestyleCarouselBody,
 ): Promise<PublicationCardDto> {
-  return apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images/restyle`, {
-    method: "POST",
-    body,
-  });
+  return withGeneratorList(
+    apiFetch<PublicationCardDto>(`/api/cards/${cardId}/images/restyle`, { method: "POST", body }),
+  );
 }
 
 /** Todas las imágenes que tuvo la card, de la más vieja a la más nueva. */

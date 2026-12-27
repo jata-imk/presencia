@@ -30,6 +30,8 @@ const gen = (over: Partial<LibraryGenerationDto> = {}): LibraryGenerationDto => 
   aspectRatio: "1:1",
   style: "foto",
   generator: "openai:gpt-image-2.6-sunburst",
+  drawnBy: null,
+  insteadOf: null,
   assetId: null,
   createdAt: "2026-11-10T15:00:00.000Z",
   settledAt: null,

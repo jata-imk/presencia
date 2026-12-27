@@ -1,12 +1,18 @@
 import {
   carouselAspect,
   IMAGE_ASPECT_OPTIONS,
+  jobGenerator,
+  startingGenerator,
   type CarouselSlide,
   type GenerateCardImageBody,
+  type ImagesConfigDto,
   type PublicationCardDto,
 } from "@presencia/shared";
 import type { ImageDraft } from "../../stores/image-draft-store.js";
 import { missingImages } from "./card-image.js";
+
+/** Lo que hace falta de la configuración para saber con cuál se genera. */
+export type GeneratorsConfig = Pick<ImagesConfigDto, "generators" | "defaultGenerator">;
 
 /** Menos que esto no describe una imagen; la API pide lo mismo. */
 const PROMPT_MIN = 3;
@@ -37,15 +43,26 @@ export function undescribedSlides(slides: readonly CarouselSlide[]): number[] {
  * estilo elegido va el del último trabajo; y si tampoco hay, no se manda y la
  * API usa el de la voz de ese chat. La imagen de referencia de la card, si
  * tiene, la pone la API y manda sobre los tres.
+ *
+ * `config`: de dónde sale el generador que enseña el selector de la card. Sin
+ * ella solo se manda el que eligió: el del último trabajo pudo salir de la lista,
+ * y pedirlo sería un 400.
  */
 export function missingImageRequest(
   card: Pick<PublicationCardDto, "content" | "network" | "imageJob">,
   draft: ImageDraft = {},
+  config: GeneratorsConfig | null = null,
 ): GenerateCardImageBody | null {
   const { content, network, imageJob } = card;
   if (content.archetype === "video_script" || !missingImages(content, draft.prompt)) return null;
   const style = draft.style ?? imageJob?.style;
-  const base = style ? { style } : {};
+  const generator = config
+    ? startingGenerator(
+        { chosen: draft.generator, last: imageJob && jobGenerator(imageJob) },
+        config,
+      )
+    : draft.generator;
+  const base = { ...(style ? { style } : {}), ...(generator ? { generator } : {}) };
   if (content.slides) {
     const slideIds = describedEmptySlides(content.slides).map((slide) => slide.id);
     if (slideIds.length === 0) return null;

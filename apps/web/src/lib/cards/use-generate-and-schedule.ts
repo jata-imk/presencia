@@ -3,6 +3,7 @@ import type { PublicationCardDto, QuotaStatusDto } from "@presencia/shared";
 import { ApiError } from "../api.js";
 import { dropEmptyCardSlides, generateCardImage, setCardStyleReference } from "../cards-api.js";
 import { cuotaAgotadaDe } from "../cuota-agotada.js";
+import { loadImagesConfig, useImagesConfig } from "../use-images-config.js";
 import { useCardsStore } from "../../stores/cards-store.js";
 import { imageDraftOf, useImageDraftStore } from "../../stores/image-draft-store.js";
 import { showToast } from "../../stores/toast-store.js";
@@ -96,7 +97,9 @@ export function useGenerateAndSchedule({
 
   const drafts = useImageDraftStore((s) => s.byCard);
   const draftOf = (card: PublicationCardDto) => imageDraftOf(drafts, card);
-  const plan = planMissing(cards, now, draftOf);
+  // Con qué generador va cada una. Es de la cuenta: sirve el de cualquier chat.
+  const imagesConfig = useImagesConfig(null, { enabled: cards.length > 0 });
+  const plan = planMissing(cards, now, draftOf, imagesConfig);
   const batch = run
     ? batchPhase(run.cardIds, Object.fromEntries(cards.map((card) => [card.id, card])), {
         now,
@@ -182,13 +185,30 @@ export function useGenerateAndSchedule({
     [],
   );
 
+  // Sube cuando el clic en «Generar y programar» que todavía espera la lista de
+  // generadores deja de valer: canceló, eligió otra salida o volvió a tocar.
+  const click = useRef(0);
+
   async function generate(): Promise<void> {
     if (price.status !== "ready") return;
+    let config = imagesConfig;
+    if (!config) {
+      // Casi siempre ya llegó. Sin ella, una que se hizo con otro generador
+      // saldría con el predeterminado, y no con el que enseña su card.
+      const mine = ++click.current;
+      config = await loadImagesConfig(null);
+      if (click.current !== mine || !live.current.present) return;
+    }
     // Lo de ahora, no lo del último render.
     const { byId } = useCardsStore.getState();
     const current = cards.map((card) => byId[card.id] ?? card);
     const latestDrafts = useImageDraftStore.getState().byCard;
-    const fresh = planMissing(current, Date.now(), (card) => imageDraftOf(latestDrafts, card));
+    const fresh = planMissing(
+      current,
+      Date.now(),
+      (card) => imageDraftOf(latestDrafts, card),
+      config,
+    );
     if (!fresh?.canGenerate || fresh.toRequest !== price.count) return;
     if (price.quota) {
       setCuota(price.quota);
@@ -243,6 +263,7 @@ export function useGenerateAndSchedule({
     // Quien publica así programa por su cuenta: desde aquí, que una card pase a
     // `scheduled` es obra suya y no un cambio de otra pestaña.
     stage.current = "done";
+    click.current += 1;
     // Una imagen suelta no tiene slides que quitar: se publica como está.
     const carousels = shown.items
       .filter((item) => item.emptySlideIds.length > 0)
@@ -279,7 +300,10 @@ export function useGenerateAndSchedule({
       setRound((n) => n + 1);
       setAsking(true);
     },
-    stopAsking: () => setAsking(false),
+    stopAsking: () => {
+      click.current += 1;
+      setAsking(false);
+    },
     progress: lastSeen.current,
     reset: () => setRun(null),
     generate,

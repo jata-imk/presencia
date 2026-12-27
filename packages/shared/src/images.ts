@@ -74,6 +74,42 @@ export function repeatableGenerator(
 }
 
 /**
+ * Con qué generador arranca el selector: el que el creator ya eligió ahí sin
+ * generar todavía, el último con que se pidió esa imagen o esa card, o su
+ * predeterminado. Lo que enseña el selector es lo que se manda, así que cambiar
+ * el predeterminado no mueve a otro generador una card que ya tiene imagen.
+ */
+export function startingGenerator(
+  { chosen, last }: { chosen?: string | null; last?: string | null },
+  config: Pick<ImagesConfigDto, "generators" | "defaultGenerator">,
+): string {
+  return (
+    repeatableGenerator(chosen, config.generators) ??
+    repeatableGenerator(last, config.generators) ??
+    config.defaultGenerator
+  );
+}
+
+/** Quién dibujó una imagen, por su nombre. */
+export interface ImageAuthorDto {
+  /**
+   * "Nano Banana 3". Null si no la dibujó un generador (una subida), si no ha
+   * salido, o si el modelo no tiene nombre conocido.
+   */
+  drawnBy: string | null;
+  /** El que se pidió y no respondió, si la dibujó un respaldo; null si no. */
+  insteadOf: string | null;
+}
+
+/**
+ * El aviso de que la dibujó otro generador, o null si fue el que se pidió. Lo
+ * dicen igual la card, el bloque del chat, Biblioteca y Telegram.
+ */
+export function fallbackNotice({ drawnBy, insteadOf }: ImageAuthorDto): string | null {
+  return drawnBy && insteadOf ? `La hizo ${drawnBy}: ${insteadOf} no respondió` : null;
+}
+
+/**
  * El generador que pidió un trabajo guardado. Los de antes del 2026-12-26
  * guardaron una posición (`generator: 2`) o "primary" | "alternate": con la
  * lista de hoy ya no dicen cuál fue, y cuentan como que no se sabe.
@@ -313,8 +349,7 @@ export const IMAGES_PER_GENERATION = 1;
 /**
  * "Generar imagen" en Biblioteca: una imagen sin card ni borrador. No hay red
  * que acote la proporción, así que valen las tres; el estilo, si no viene, es
- * el de la Voz de marca. `generator` (post-F12): «Con otro generador» del
- * modal.
+ * el de la Voz de marca. `generator` (post-F12): el del selector del modal.
  */
 export const generateLibraryImageBodySchema = z.object({
   description: z.string().trim().min(3).max(2000),
@@ -332,7 +367,7 @@ export type GenerateLibraryImageBody = z.input<typeof generateLibraryImageBodySc
  * F12 PR11: "Generar" en una propuesta de imagen del asistente. Como la de
  * Biblioteca, pero sin estilo (en el chat no hay selector: usa el de la voz)
  * y con la propuesta de la que sale (`proposalId` de la tool del chat).
- * `generator`: el mismo de Biblioteca («Con otro generador» del bloque).
+ * `generator`: el del selector del bloque.
  */
 export const generateChatImageBodySchema = z.object({
   requestId: z.uuid(),
@@ -340,8 +375,7 @@ export const generateChatImageBodySchema = z.object({
   aspectRatio: imageAspectRatioSchema,
   generator: requestedGeneratorSchema,
   /**
-   * Post-F12 PR3: «Otra versión» o «Con otro generador» con la imagen ya
-   * lista. Sin esto, pedir una propuesta que ya salió contesta esa (la guarda
+   * Post-F12 PR3: «Otra versión», con la imagen ya lista. Sin esto, pedir una propuesta que ya salió contesta esa (la guarda
    * contra el doble cobro de una pestaña vieja); con esto se dibuja otra. La
    * directa y Telegram nunca lo mandan.
    */
@@ -376,7 +410,7 @@ export type LooseGenerationOrigin = "library" | "chat";
  * (PR 10); desde el PR 11 también es la que se pide desde una propuesta del
  * chat, y `origin` dice cuál.
  */
-export interface LibraryGenerationDto {
+export interface LibraryGenerationDto extends ImageAuthorDto {
   /** La fila de `image_generations` (también el `referenceId` del asiento). */
   id: string;
   batchId: string;
@@ -391,8 +425,8 @@ export interface LibraryGenerationDto {
   aspectRatio: ImageAspectRatio;
   style: ImageStyle;
   /**
-   * El generador que se pidió: «Reintentar» y «Otra versión» repiten este.
-   * Null en las de antes del 2026-12-26, que guardaron una posición.
+   * El id del generador que se pidió: «Reintentar» y «Otra versión» repiten
+   * este, aunque la haya dibujado otro (`drawnBy`). Null en las de antes del 2026-12-26, que guardaron una posición.
    */
   generator: string | null;
   /** La imagen, cuando `status` es "done". */
@@ -642,7 +676,7 @@ export function editChangesStyle(instruction: string): boolean {
  * editadas, subidas y, desde F12 PR5, las que trajo de Biblioteca). Es lo que
  * ve la tira de versiones.
  */
-export interface CardImageVersionDto {
+export interface CardImageVersionDto extends ImageAuthorDto {
   assetId: string;
   source: "generated" | "uploaded";
   /** Solo las generadas: si salió de cero o editando otra. */

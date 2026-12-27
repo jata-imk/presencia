@@ -2,7 +2,12 @@ import { assetContentUrl, type CardImageVersionDto } from "@presencia/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router";
 import { fn, userEvent, within } from "storybook/test";
-import { IMAGEN_DEMO, IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
+import {
+  generatorControl,
+  IMAGEN_DEMO,
+  IMAGES_CONFIG,
+  RESPALDO,
+} from "../../stories/fixtures/cards.js";
 import { EmptyImageState, SelectedImage, type CardImageGeneration } from "./CardMedia.js";
 import type { StyleReferenceControl } from "./StyleReferenceRow.js";
 
@@ -26,6 +31,8 @@ const version = (over: Partial<CardImageVersionDto> = {}): CardImageVersionDto =
   width: 1080,
   height: 1350,
   createdAt: "2026-12-20T18:00:00.000Z",
+  drawnBy: "Sunburst",
+  insteadOf: null,
   ...over,
 });
 
@@ -35,8 +42,7 @@ const generation = (alt: string | null): CardImageGeneration => ({
   requesting: false,
   job: null,
   percent: IMAGES_CONFIG.generatePercent,
-  generators: IMAGES_CONFIG.generators,
-  defaultGenerator: IMAGES_CONFIG.defaultGenerator,
+  generator: generatorControl(),
   defaultStyle: "foto",
   aspectOptions: ["4:5", "1:1"],
   edit: fn(),
@@ -89,6 +95,65 @@ export const AltEditando: Story = {
 export const AltSinEscribir: Story = {
   name: "Texto alternativo sin escribir",
   args: { media: media(null) },
+};
+
+// ── El generador (2026-12-26) ──
+
+/** El selector arranca en el último que usó la card, no en el predeterminado. */
+export const ConOtroGenerador: Story = {
+  name: "Generador · la última la hizo Nano Banana 3",
+  args: {
+    media: {
+      ...media(PROMPT),
+      generation: {
+        ...generation(PROMPT),
+        generator: generatorControl("google:gemini-nano-banana-3"),
+        versions: [
+          version({ assetId: "a1b2c3d4-0001-4a00-8000-000000000001" }),
+          version({ drawnBy: "Nano Banana 3" }),
+        ],
+      },
+    },
+  },
+};
+
+/** Se pidió Sunburst, no respondió y la dibujó el otro: se dice bajo la imagen. */
+export const LaHizoUnRespaldo: Story = {
+  name: "Generador · la hizo un respaldo",
+  args: {
+    media: {
+      ...media(PROMPT),
+      generation: { ...generation(PROMPT), versions: [version(RESPALDO)] },
+    },
+  },
+};
+
+/** Con uno solo no hay selector: el estilo y "Regenerar" van en la misma línea. */
+export const UnGenerador: Story = {
+  name: "Generador · uno solo",
+  args: {
+    media: {
+      ...media(PROMPT),
+      generation: {
+        ...generation(PROMPT),
+        generator: generatorControl(undefined, {
+          generators: IMAGES_CONFIG.generators.slice(0, 1),
+        }),
+      },
+    },
+  },
+};
+
+/** Sin imagen: el selector va junto al estilo, antes de "Generar imagen". */
+export const VaciaConGenerador: Story = {
+  name: "Generador · sin imagen todavía",
+  render: () => (
+    <EmptyImageState
+      note="Instagram no publica sin imagen."
+      prompt={PROMPT}
+      media={{ ...media(null), generation: { ...generation(null), versions: [] } }}
+    />
+  ),
 };
 
 const REFERENCIAS = [

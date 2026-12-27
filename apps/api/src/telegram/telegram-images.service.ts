@@ -8,7 +8,7 @@ import {
   type OnModuleInit,
 } from "@nestjs/common";
 import { InputFile, type Api } from "grammy";
-import { IMAGE_JOB_STALE_MS, type LibraryGenerationDto } from "@presencia/shared";
+import { fallbackNotice, IMAGE_JOB_STALE_MS, type LibraryGenerationDto } from "@presencia/shared";
 import { AssetsService } from "../assets/assets.service.js";
 import { ChatService } from "../chat/chat.service.js";
 import { DbService } from "../db/db.service.js";
@@ -248,7 +248,7 @@ export class TelegramImagesService implements OnModuleInit, OnModuleDestroy {
       switch (generation.status) {
         case "done": {
           if (!generation.assetId) return;
-          await this.sendPhoto(wait, generation.assetId, generation.description);
+          await this.sendPhoto(wait, generation.assetId, generation);
           return;
         }
         case "failed": {
@@ -285,11 +285,20 @@ export class TelegramImagesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async sendPhoto(wait: Wait, assetId: string, description: string): Promise<void> {
+  private async sendPhoto(
+    wait: Wait,
+    assetId: string,
+    generation: LibraryGenerationDto,
+  ): Promise<void> {
     const { place, chatId, userId } = wait;
+    // Aquí no hay selector ni tira de versiones: si la hizo otro generador, se
+    // dice en el mismo mensaje.
+    const notice = fallbackNotice(generation);
+    const noticeLines = notice ? [escapeHtml(`${notice}.`)] : [];
     const lines = [
       escapeHtml(copy.imageReady),
-      escapeHtml(clip(description, CAPTION_DESCRIPTION_CHARS)),
+      ...noticeLines,
+      escapeHtml(clip(generation.description, CAPTION_DESCRIPTION_CHARS)),
     ];
     const { text, keyboard } = withOpenButton(lines, [], env.WEB_URL, chatId);
     try {
@@ -307,7 +316,7 @@ export class TelegramImagesService implements OnModuleInit, OnModuleDestroy {
       // Pesa de más, o Telegram no la aceptó: lista, con el botón a la web.
       console.error("[telegram] No se pudo mandar la foto:", error);
       const fallback = withOpenButton(
-        [escapeHtml(copy.imageReadyNoPhoto)],
+        [escapeHtml(copy.imageReadyNoPhoto), ...noticeLines],
         [],
         env.WEB_URL,
         chatId,

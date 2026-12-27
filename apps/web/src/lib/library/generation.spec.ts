@@ -17,6 +17,8 @@ const gen = (batchId: string, over: Partial<LibraryGenerationDto> = {}): Library
   aspectRatio: "4:5",
   style: "foto",
   generator: "openai:gpt-image-2.6-sunburst",
+  drawnBy: null,
+  insteadOf: null,
   assetId: null,
   createdAt: "2026-11-30T12:00:00.000Z",
   settledAt: null,
@@ -33,7 +35,7 @@ describe("nextGenerationState", () => {
     const next = nextGenerationState(following(gen("a")), done);
     expect(next).toEqual({
       current: done,
-      lastDone: { batchId: "a", assetId: "img-1", followed: true },
+      lastDone: { batchId: "a", assetId: "img-1", followed: true, drawnBy: null, insteadOf: null },
       doneSeq: 1,
     });
     // El mismo aviso otra vez (POST y stream) no cuenta dos llegadas.
@@ -71,7 +73,13 @@ describe("nextGenerationState", () => {
       gen("viejo", { status: "done", assetId: "img-viejo" }),
     );
     expect(next?.current).toBe(ours);
-    expect(next?.lastDone).toEqual({ batchId: "viejo", assetId: "img-viejo", followed: false });
+    expect(next?.lastDone).toEqual({
+      batchId: "viejo",
+      assetId: "img-viejo",
+      followed: false,
+      drawnBy: null,
+      insteadOf: null,
+    });
     expect(next?.doneSeq).toBe(1);
   });
 
@@ -94,7 +102,7 @@ describe("nextGenerationState", () => {
     const ours = following(gen("a"));
     expect(nextGenerationState(ours, delChat("c", { status: "done", assetId: "img-9" }))).toEqual({
       current: ours.current,
-      lastDone: { batchId: "c", assetId: "img-9", followed: false },
+      lastDone: { batchId: "c", assetId: "img-9", followed: false, drawnBy: null, insteadOf: null },
       doneSeq: 1,
     });
     expect(nextGenerationState(ours, delChat("c", { status: "failed" }))).toBeNull();
@@ -121,7 +129,7 @@ describe("afterLoad", () => {
   it("ninguna en vuelo mientras seguíamos una: se suelta y la cuadrícula vuelve a pedir", () => {
     expect(afterLoad(following(gen("a")), null)).toEqual({
       current: null,
-      lastDone: { batchId: "a", assetId: null, followed: false },
+      lastDone: { batchId: "a", assetId: null, followed: false, drawnBy: null, insteadOf: null },
       doneSeq: 1,
     });
   });

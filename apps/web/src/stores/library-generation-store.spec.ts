@@ -31,6 +31,8 @@ const gen = (batchId: string, over: Partial<LibraryGenerationDto> = {}): Library
   aspectRatio: "4:5",
   style: "foto",
   generator: "openai:gpt-image-2.6-sunburst",
+  drawnBy: null,
+  insteadOf: null,
   assetId: null,
   createdAt: "2026-11-30T12:00:00.000Z",
   settledAt: null,
@@ -113,10 +115,16 @@ describe("library-generation-store", () => {
     const post = deferred<LibraryGenerationDto>();
     apiFetch.mockReturnValueOnce(post.promise);
     const started = store().start({ description: "Una taza de café", aspectRatio: "4:5" });
-    store().apply(gen("a", { status: "done", assetId: "img" }));
+    const author = { drawnBy: "Nano Banana 3", insteadOf: "Sunburst" };
+    store().apply(gen("a", { status: "done", assetId: "img", ...author }));
     post.resolve(gen("a"));
     await started;
-    expect(store().current).toMatchObject({ batchId: "a", status: "done", assetId: "img" });
+    expect(store().current).toMatchObject({
+      batchId: "a",
+      status: "done",
+      assetId: "img",
+      ...author,
+    });
   });
 
   it("si el stream ya adoptó el lote y avisó done, la respuesta del POST no lo regresa", async () => {

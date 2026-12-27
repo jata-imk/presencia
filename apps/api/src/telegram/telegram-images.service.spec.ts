@@ -135,6 +135,22 @@ describe("TelegramImagesService · la foto al terminar", () => {
     expect(m.service.pending).toBe(0);
   });
 
+  it("si la hizo otro generador, lo dice en el mismo mensaje; si no, no dice nada", async () => {
+    const m = montar();
+    m.fija(generacion("done", { drawnBy: "Nano Banana 3", insteadOf: "Sunburst" }));
+    esperar(m.service);
+    await asentar();
+    m.fija(generacion("done", { drawnBy: "Sunburst", insteadOf: null }));
+    esperar(m.service);
+    await asentar();
+    const captions = m.api.sendPhoto.mock.calls.map(
+      ([, , opciones]) => (opciones as { caption: string }).caption,
+    );
+    expect(captions).toHaveLength(2);
+    expect(captions[0]).toContain("La hizo Nano Banana 3: Sunburst no respondió.");
+    expect(captions[1]).not.toContain("no respondió");
+  });
+
   it("falló: el aviso sin cobro, con «Reintentar» que es el mismo «Generar»", async () => {
     const m = montar();
     m.fija(generacion("generating"));
@@ -245,11 +261,12 @@ describe("TelegramImagesService · la foto al terminar", () => {
   it("si la foto no sale, avisa que está lista en Biblioteca", async () => {
     const m = montar();
     m.api.sendPhoto.mockRejectedValueOnce(new Error("Bad Request: file too big"));
-    m.fija(generacion("done"));
+    m.fija(generacion("done", { drawnBy: "Nano Banana 3", insteadOf: "Sunburst" }));
     esperar(m.service);
     await asentar();
     await asentar();
     expect(m.api.sendMessage.mock.calls[0]?.[1]).toContain(copy.imageReadyNoPhoto);
+    expect(m.api.sendMessage.mock.calls[0]?.[1]).toContain("La hizo Nano Banana 3");
   });
 
   it("sin el cliente del bot (canal apagado) no espera nada", () => {
