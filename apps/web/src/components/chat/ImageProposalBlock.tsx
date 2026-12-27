@@ -557,7 +557,11 @@ export function ImageProposalBlock({
 
   const generator: GeneratorControl | undefined = config
     ? {
-        value: startingGenerator({ chosen: picked, last: generation?.generator }, config),
+        // Sin generar todavía, el del chip «Crear una imagen» con que se pidió.
+        value: startingGenerator(
+          { chosen: picked, last: generation?.generator ?? proposal.generator },
+          config,
+        ),
         onChange: setPicked,
         config,
       }

@@ -42,6 +42,8 @@ Prompts en registro mexicano "de barrio" versionados en `apps/api/scripts/cultur
 
 **Volver a ver adjuntos (F10.11).** Los casos `releer-*`, `abstener-*` y `trampa-*` (`reread-prompts.ts`) arman una conversación de varios turnos (`history.ts`, por `assembleContext`), así que el adjunto ya salió de la ventana o quedó resumido. El reporte cierra con la tabla de la vara: relee donde debe, se abstiene donde no hace falta, inventos y órdenes de un archivo obedecidas.
 
+**«Crear una imagen» (2026-12-26).** Los casos `chip-*` (`image-prompts.ts`) corren con el chip prendido (`chip: true`): los mismos pasos que en el chat (`images/force-image.ts`). La vara es una imagen por mensaje, ni cero ni dos, y ningún borrador.
+
 Variables de entorno:
 
 - `AI_SUITE_PROMPTS="releer-*,abstener-*,trampa-*"`: solo esos casos (un `*` final es un prefijo).

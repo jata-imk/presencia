@@ -30,6 +30,7 @@
 // choque ("memoria-choque-*").
 // 2026-12-21: "tool-cafe-temporada" (la vara de las voces regionales de F12.5)
 // también corre solo con el filtro.
+// 2026-12-26: "chip-*" son los de «Crear una imagen» prendido.
 // F12 PR11a-2b: los casos de la imagen propuesta ("imagen-*", y
 // "telegram-imagen") también corren solo con el filtro. La tool crear_imagen
 // (la de producción: sin dependencias ni efectos) va en TODOS los casos, como
@@ -122,6 +123,7 @@ import { voiceChecks, voiceLines, type VoiceVerdict } from "./voice-checks.js";
 import { devMemory } from "./dev-memory.js";
 import { suiteReadLinkTools } from "./web-pages.js";
 import { suiteWebSearchTools } from "./web-search.js";
+import { forcedImageStep } from "../../src/images/force-image.js";
 import { registrarGasto, splitModelId } from "../gasto-local.js";
 import { findRepoRoot } from "../repo-root.js";
 
@@ -174,16 +176,20 @@ const CHAIN_PREFIX = "cadena:";
  * El modelo de una corrida: uno solo, o la cadena del chat con su respaldo
  * (nueva en cada corrida: se fija al primer eslabón que responde, como un
  * turno). `ran` dice cuál respondió, para el costo y el reporte.
+ *
+ * `forced`: el caso obliga una tool, y eso lo pone la cadena (`forceTool`); un
+ * modelo solo va entonces como cadena de uno.
  */
-function suiteModel(modelEntry: string) {
-  if (!modelEntry.startsWith(CHAIN_PREFIX)) {
+function suiteModel(modelEntry: string, forced: boolean) {
+  const chained = modelEntry.startsWith(CHAIN_PREFIX);
+  if (!chained && !forced) {
     return {
       model: resolveModel(modelEntry),
       ran: (failed = false) => (failed ? `${modelEntry} (falló)` : modelEntry),
     };
   }
   const chain = createFallbackChain(
-    parseModelChain(modelEntry.slice(CHAIN_PREFIX.length)).map((entry) => ({
+    parseModelChain(chained ? modelEntry.slice(CHAIN_PREFIX.length) : modelEntry).map((entry) => ({
       entry,
       model: resolveModel(formatModelEntry(entry)) as LanguageModelV4,
     })),
@@ -352,15 +358,24 @@ async function runPrompt(
   caseTools: () => ToolSet = () => ({}),
   /** F12 PR11b: crear_imagen con lo del caso (la cita, las propuestas, el generador falso). */
   imageTool: () => ToolSet = () => buildCreateImageTool(),
+  /** El mensaje va con «Crear una imagen»: los mismos pasos que en el chat. */
+  chip = false,
 ): Promise<RunResult> {
   const startedAt = Date.now();
-  const suite = suiteModel(modelEntry);
+  const suite = suiteModel(modelEntry, chip);
   try {
+    const tools = suiteTools(caseTools, imageTool);
     const result = streamText({
       model: suite.model,
       system,
       ...input,
-      tools: suiteTools(caseTools, imageTool),
+      tools,
+      ...(chip
+        ? {
+            prepareStep: ({ steps }) =>
+              forcedImageStep({ system, steps, available: Object.keys(tools) }),
+          }
+        : {}),
       // Los mismos pasos que producción (MAX_AGENT_STEPS en chat.service.ts,
       // que no se importa: arrastraría el env). Leer un enlace gasta uno, y
       // con 3 un "leer → card → texto" con un reintento se quedaba sin texto.
@@ -1130,6 +1145,7 @@ function suiteImageTool(
         userMessage: history ? lastUserMessage(history) : { id: randomUUID(), text: prompt.text },
         ...references,
         direct,
+        chip: prompt.chip ? {} : null,
       }),
     };
   };
@@ -1472,7 +1488,14 @@ async function main(): Promise<void> {
           }
         }
         for (let run = 1; run <= runs; run++) {
-          const result = await runPrompt(modelId, passInput, system, caseTools, imageTool);
+          const result = await runPrompt(
+            modelId,
+            passInput,
+            system,
+            caseTools,
+            imageTool,
+            prompt.chip,
+          );
           await new Promise((resolve) => setTimeout(resolve, delayMs));
 
           const totals = tokensByModel.get(modelId);

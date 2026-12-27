@@ -46,7 +46,7 @@ export const imageGeneratorSchema = z.string().trim().min(1).max(200);
  * resuelve el servidor. Una pestaña abierta desde antes del cambio manda la
  * posición (un número): cuenta como si no lo trajera, en vez de ser un 400.
  */
-const requestedGeneratorSchema = imageGeneratorSchema.optional().catch(undefined);
+export const requestedGeneratorSchema = imageGeneratorSchema.optional().catch(undefined);
 
 /** `PUT /images/generator`: el que hará las imágenes cuando no se pida otro. */
 export const setImageGeneratorBodySchema = z.object({ generator: imageGeneratorSchema });
@@ -575,6 +575,12 @@ export type CreateImageOutput =
       sinGenerar?: ImageNotGeneratedReason;
       /** La imagen de la que parte (ausente = de cero). */
       reference?: ImageReference;
+      /**
+       * 2026-12-26, «Crear una imagen»: el generador que el creator eligió en el
+       * chip. El bloque arranca en él aunque no se haya podido generar (sin
+       * cuota, o con 3 en camino). Ausente = no se pidió con el chip.
+       */
+      generator?: string;
     }
   | { proposalId: null; limite: true }
   /** Pedía partir de una imagen que no está: no hay propuesta, ni bloque, ni cobro. */
@@ -587,14 +593,18 @@ export type CreateImageOutput =
       sinGenerar?: ImageNotGeneratedReason;
     };
 
+/** "2% de tu cuota": el precio siempre en porcentaje, nunca créditos. */
+export function quotaPercentLabel(percent: number): string {
+  return `${percent.toLocaleString("es-MX", { maximumFractionDigits: 1 })}% de tu cuota`;
+}
+
 /**
  * "Generar · 2% de tu cuota" (Biblioteca, el bloque del chat y el botón de
- * Telegram, F12): el precio siempre en porcentaje, nunca créditos. Sin precio
- * todavía, "Generar".
+ * Telegram, F12). Sin precio todavía, "Generar".
  */
 export function generateButtonLabel(percent: number | null): string {
   if (percent === null) return "Generar";
-  return `Generar · ${percent.toLocaleString("es-MX", { maximumFractionDigits: 1 })}% de tu cuota`;
+  return `Generar · ${quotaPercentLabel(percent)}`;
 }
 
 /** GET /api/library/generations/current: la que va en vuelo, si hay. */

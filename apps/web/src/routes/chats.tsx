@@ -10,6 +10,7 @@ import { ContextChip } from "../components/chat/ContextChip.js";
 import type { MessageInputHandle } from "../components/chat/MessageInput.js";
 import { SuggestionCard, SuggestionCardSkeleton } from "../components/chat/SuggestionCard.js";
 import type { TrendSignal } from "@presencia/shared";
+import { useMessageExtras } from "../lib/use-message-extras.js";
 import { useTendencias } from "../lib/use-ritmo.js";
 import { formatDayLong } from "../lib/calendar/tz.js";
 import { authClient } from "../lib/auth-client.js";
@@ -97,8 +98,8 @@ export function ChatsPage() {
   const { data: session } = authClient.useSession();
   const createChat = useChatsStore((s) => s.create);
   const [input, setInput] = useState("");
-  // F10.10: "Buscar en la web" del menú ＋; viaja al chat con el primer mensaje.
-  const [webSearch, setWebSearch] = useState(false);
+  // Lo prendido en el menú ＋ viaja al chat con el primer mensaje.
+  const { composer: composerExtras, extras } = useMessageExtras(null);
   const [starting, setStarting] = useState(false);
   // Las tendencias del nicho, para las dos últimas tarjetas.
   const { tendencias, cargando: cargandoTendencias } = useTendencias();
@@ -193,7 +194,7 @@ export function ChatsPage() {
       }
       const chat = await createChat(undefined, target?.id);
       void navigate(`/chats/${chat.id}`, {
-        state: { initialPrompt: trimmed, initialFiles: pending.parts, initialWebSearch: webSearch },
+        state: { initialPrompt: trimmed, initialFiles: pending.parts, initialExtras: extras },
       });
     } catch {
       setError("No se pudo crear el chat. Inténtalo de nuevo.");
@@ -258,7 +259,7 @@ export function ChatsPage() {
               onRemove: attachments.remove,
               onRetry: attachments.retry,
             }}
-            webSearch={{ on: webSearch, onChange: setWebSearch }}
+            {...composerExtras}
           />
           {error && <p className="mt-2 text-center text-sm text-error">{error}</p>}
         </div>

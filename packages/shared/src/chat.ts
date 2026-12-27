@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requestedGeneratorSchema } from "./images.js";
 
 // Contratos del módulo de chat (F1). La conversación canónica vive en
 // la tabla messages; estos schemas cubren solo la superficie HTTP.
@@ -68,8 +69,16 @@ export const chatStreamBodySchema = z.object({
    * primer paso; sin él, el modelo decide si busca.
    */
   webSearch: z.boolean().optional(),
+  /**
+   * «Crear una imagen» del menú ＋ (2026-12-26). El mensaje genera una imagen
+   * sin otro clic: prenderlo es el permiso. `generator` es el del chip; sin él,
+   * el predeterminado del creator.
+   */
+  createImage: z.object({ generator: requestedGeneratorSchema }).optional(),
 });
 export type ChatStreamBody = z.infer<typeof chatStreamBodySchema>;
+/** Lo que manda el chip «Crear una imagen» con el mensaje. */
+export type CreateImageRequest = NonNullable<ChatStreamBody["createImage"]>;
 
 /**
  * Por dónde entró o salió un mensaje (columna `messages.channel`, F11). La web

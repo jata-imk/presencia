@@ -2304,6 +2304,36 @@ describe("ImageGenerationService", { timeout: 30_000 }, () => {
         expect(out).toMatchObject({ kind: "started", generation: { generator: G1 } });
       });
 
+      it("el generador del chip manda, y uno que ya no está en la lista es el predeterminado", async () => {
+        const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
+        for (const [generator, esperado] of [
+          [G2, G2],
+          ["openai:uno-que-se-fue", G1],
+        ] as const) {
+          const b = { ...body(), generator };
+          const out = await service.requestDirect(userId, chatId, b, ["generating"], false);
+          expect(out).toMatchObject({ kind: "started", generation: { generator: esperado } });
+          // Liquidada, para no llegar al tope de 3 en vuelo.
+          const row = (await chatRows()).find((r) => r.requestId === b.requestId);
+          await settleRow(row!.id, "failed");
+        }
+      });
+
+      it("el generador del chip también manda sobre el de una propuesta anterior", async () => {
+        const service = make({ generators: [new FakeImageProvider(), new FakeImageProvider()] });
+        const b = body();
+        const first = await service.requestFromChat(userId, chatId, { ...b, generator: G1 });
+        await settleRow(first.id, "failed");
+        const out = await service.requestDirect(
+          userId,
+          chatId,
+          { ...b, generator: G2 },
+          ["generating", "done"],
+          true,
+        );
+        expect(out).toMatchObject({ kind: "started", generation: { generator: G2 } });
+      });
+
       it("lo empezado desde un mensaje: en vuelo o entregado, no lo fallido ni lo de antes", async () => {
         const service = make(fake());
         const antes = await service.requestFromChat(userId, chatId, body());

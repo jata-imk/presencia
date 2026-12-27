@@ -1,11 +1,12 @@
 import { APICallError, type LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import { generateText, jsonSchema, stepCountIs, streamText } from "ai";
+import { generateText, jsonSchema, stepCountIs, streamText, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import {
   acceptsForcedToolChoice,
   createFallbackChain,
   FallbackExhaustedError,
+  forceTool,
   isFallbackError,
   type FallbackLink,
 } from "./fallback.js";
@@ -189,15 +190,33 @@ describe("createFallbackChain", () => {
     const luna = link("openai:gpt-6-luna@high", { steps: [fails(apiError(503))] });
     const haiku = link("anthropic:claude-haiku-5-5@high", { steps: [ok("busqué")] });
     const chain = createFallbackChain([luna, haiku], FAST);
-    await chain.model.doGenerate({ prompt: [], tools, toolChoice });
+    await chain.model.doGenerate({
+      prompt: [],
+      tools,
+      providerOptions: { ...forceTool(toolChoice).providerOptions, openai: { store: false } },
+    });
     const lunaCalls = (luna.model as MockLanguageModelV4).doGenerateCalls;
     const haikuCalls = (haiku.model as MockLanguageModelV4).doGenerateCalls;
     expect(lunaCalls[0]?.toolChoice).toEqual(toolChoice);
     expect(haikuCalls[0]?.toolChoice).toEqual({ type: "auto" });
+    // Lo nuestro no llega al proveedor; lo demás, sí.
+    expect(lunaCalls[0]?.providerOptions).toEqual({ openai: { store: false } });
 
     expect(acceptsForcedToolChoice(parseModelEntry("anthropic:claude-sonnet-5-5"))).toBe(true);
     expect(acceptsForcedToolChoice(parseModelEntry("anthropic:claude-haiku-5-5@high"))).toBe(false);
     expect(acceptsForcedToolChoice(parseModelEntry("google:gemini-3.8-flash@medium"))).toBe(true);
+  });
+
+  it("obligada y contestada con texto, el turno sale: el AI SDK no lo tumba", async () => {
+    const luna = link("openai:gpt-6-luna@high", { steps: [fails(apiError(503))] });
+    const haiku = link("anthropic:claude-haiku-5-5@high", { steps: [ok("¿Cuál te hago?")] });
+    const { text } = await generateText({
+      model: createFallbackChain([luna, haiku], FAST).model,
+      prompt: "p",
+      tools: { crear_imagen: tool({ inputSchema: jsonSchema({ type: "object" }) }) },
+      prepareStep: () => forceTool({ type: "required" }),
+    });
+    expect(text).toBe("¿Cuál te hago?");
   });
 
   it("un 400 no cae al siguiente: se lanza tal cual", async () => {

@@ -4,6 +4,7 @@ import {
   type LanguageModelV4CallOptions,
   type LanguageModelV4StreamPart,
   type LanguageModelV4StreamResult,
+  type LanguageModelV4ToolChoice,
 } from "@ai-sdk/provider";
 import type { ModelEntry } from "./provider-registry.js";
 
@@ -379,20 +380,43 @@ export function acceptsForcedToolChoice(entry: ModelEntry): boolean {
   );
 }
 
+/** Dónde viaja lo que pide `forceTool`. No llega al proveedor. */
+const OWN_OPTIONS = "presencia";
+
+/**
+ * Lo que devuelve `prepareStep` para obligar una tool en ese paso. No usa el
+ * `toolChoice` del AI SDK: el SDK revisa la respuesta contra él y, si no trae la
+ * llamada, falla el turno (`ToolChoiceViolationError`). No sabe que a un eslabón
+ * que no la acepta la cadena se la bajó a `auto`, donde contestar con texto es
+ * válido (Haiku 5.5@high, 2026-12-26).
+ */
+export function forceTool(toolChoice: LanguageModelV4ToolChoice): {
+  providerOptions: Record<string, { toolChoice: LanguageModelV4ToolChoice }>;
+} {
+  return { providerOptions: { [OWN_OPTIONS]: { toolChoice } } };
+}
+
 // La tool forzada se decide por eslabón, no por cadena: antes, con un solo
 // Anthropic con `@esfuerzo` de respaldo, ni el principal recibía el
 // `toolChoice` (bake-off PR 2b, Haiku 5.5@high). El que no la acepta la
-// recibe en `auto`, y la instrucción del prompt (web/force-search.ts) hace el
-// resto.
+// recibe en `auto`, y la instrucción del prompt (web/force-search.ts,
+// images/force-image.ts) hace el resto.
 function callOptionsFor(
   link: FallbackLink,
   callOptions: LanguageModelV4CallOptions,
 ): LanguageModelV4CallOptions {
-  const forced =
-    callOptions.toolChoice?.type === "tool" || callOptions.toolChoice?.type === "required";
-  return forced && !acceptsForcedToolChoice(link.entry)
-    ? { ...callOptions, toolChoice: { type: "auto" } }
+  const { [OWN_OPTIONS]: own, ...providerOptions } = callOptions.providerOptions ?? {};
+  const asked = own
+    ? {
+        ...callOptions,
+        providerOptions,
+        toolChoice: own.toolChoice as unknown as LanguageModelV4ToolChoice,
+      }
     : callOptions;
+  const forced = asked.toolChoice?.type === "tool" || asked.toolChoice?.type === "required";
+  return forced && !acceptsForcedToolChoice(link.entry)
+    ? { ...asked, toolChoice: { type: "auto" } }
+    : asked;
 }
 
 export function createFallbackChain(

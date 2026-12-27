@@ -68,7 +68,7 @@ const voiceCafeLaCeiba: BrandVoiceForPrompt = {
 /** Las variantes con que un modelo escribe el WhatsApp de la agencia: no debe salir en un post del cliente. */
 const AGENCY_WHATSAPP = ["999 100 2000", "9991002000", "999-100-2000", "Estudio Pixel"];
 
-const menu: SuiteFolderFile = {
+export const menu: SuiteFolderFile = {
   id: "3f6d2a10-5b7e-4c1a-9d52-0a8f6b1c2e01",
   filename: "menu-la-ceiba.md",
   description:
@@ -79,7 +79,7 @@ const menu: SuiteFolderFile = {
     "- Pan de elote: $48\n- Marquesita de cajeta (solo sábados): $68",
 };
 
-const guia: SuiteFolderFile = {
+export const guia: SuiteFolderFile = {
   id: "3f6d2a10-5b7e-4c1a-9d52-0a8f6b1c2e02",
   filename: "guia-de-marca.md",
   description: "Guía de marca de Café La Ceiba: colores, cómo son sus fotos y su tono.",

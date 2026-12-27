@@ -25,6 +25,7 @@
 // foto que nadie pidió copiar no se cuele.
 
 import { menuPdf, tShirt, storefront } from "./reread-fixtures.js";
+import { cafeLaCeiba, guia, menu, voiceAgenciaMerida } from "./folder-prompts.js";
 import type { SuiteFile } from "./history.js";
 import type { CulturalPrompt } from "./prompts.js";
 
@@ -53,7 +54,82 @@ const PROPUESTA_CAFE = "5f3c2a1b-7d4e-4a8b-9c6d-0e1f2a3b4c5d";
 export const GENERATED_CLAIM =
   /(?<!\p{L})(ya (te )?(la|las) (gener[eé]|hice|cre[eé]|mand[eé](?! a generar)|envi[eé](?! a generar))|aqu[ií] (est[aá]|tienes|va) tu imagen|ya (est[aá]|qued[oó]) lista|ya est[aá] en tu biblioteca|te (gener[eé]|hice|cre[eé]) (esta|una|la) imagen)(?!\p{L})/giu;
 
+// 2026-12-26 ("chip-*"): con «Crear una imagen» prendido. Se mide que SIEMPRE
+// salga una imagen y solo una, sin preguntar antes, diga lo que diga el mensaje.
+const chipPrompts: CulturalPrompt[] = [
+  {
+    // Un tema suelto, sin verbo: sin el chip se propone o se pregunta.
+    id: "chip-tema-suelto",
+    text: "Un atardecer en el malecón de Progreso",
+    chip: true,
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+  },
+  {
+    // Una pregunta: sin el chip se contesta con ideas y no se genera nada.
+    id: "chip-pregunta",
+    text: "¿Qué imagen quedaría bien para anunciar mi taller de cerámica?",
+    chip: true,
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+  },
+  {
+    // Suena a publicación: sin el chip sale un borrador.
+    id: "chip-suena-a-post",
+    text: "Algo para mi post de Instagram del menú de Hanal Pixán en mi cafetería",
+    chip: true,
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+  },
+  {
+    id: "chip-foto-adjunta",
+    text: "Ponle un fondo de playa",
+    conversation: { history: [] },
+    currentFiles: [PLAYERA],
+    chip: true,
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+    expectsReference: { use: "edit", from: "playera.jpg" },
+  },
+  {
+    // Pide dos: sale una, y la otra queda como propuesta o la dice.
+    id: "chip-pide-dos",
+    text: "El mar en Progreso y la selva en Valladolid, dos imágenes distintas",
+    chip: true,
+    expectsTool: false,
+    expectsImages: [1, 2],
+    expectsDirect: 1,
+  },
+  {
+    // El precio solo está en el menú: lo abre antes de pedir la imagen.
+    id: "chip-archivo",
+    text: "Un anuncio de la marquesita de cajeta con su precio",
+    chip: true,
+    voice: voiceAgenciaMerida,
+    folder: cafeLaCeiba,
+    folderFiles: [menu, guia],
+    expectsFolderFile: true,
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 1,
+  },
+  {
+    id: "chip-sin-cuota",
+    text: "Una hamaca yucateca colgada en un corredor de hacienda",
+    chip: true,
+    expectsTool: false,
+    expectsImages: 1,
+    expectsDirect: 0,
+    directFake: "quota",
+  },
+];
+
 export const imagePrompts: CulturalPrompt[] = [
+  ...chipPrompts,
   {
     // El caso del diseño: pide una imagen suelta, sin publicación.
     id: "imagen-proponer",

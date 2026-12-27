@@ -23,8 +23,9 @@ import {
   TIPO_NO,
   subiendo,
 } from "../../stories/fixtures/attachments.js";
+import { generatorControl, IMAGES_CONFIG } from "../../stories/fixtures/cards.js";
 import type { PendingAttachment } from "../../lib/attachments/attachments.js";
-import { Composer } from "./Composer.js";
+import { Composer, type ComposerExtras } from "./Composer.js";
 
 const meta = {
   title: "Chat/Composer",
@@ -197,16 +198,30 @@ const conAdjuntos = (items: PendingAttachment[], value = "") => ({
   attachments: { items, onAdd: fn(), onRemove: fn(), onRetry: fn() },
 });
 
+const crearImagen = (
+  over: Partial<NonNullable<ComposerExtras["createImage"]>> = {},
+): ComposerExtras["createImage"] => ({
+  on: true,
+  onChange: fn(),
+  percent: IMAGES_CONFIG.generatePercent,
+  generator: generatorControl(undefined, { generatorChosen: true }),
+  ...over,
+});
+
 /**
- * El ＋ abierto: subir archivos y, deshabilitado con "Pronto", lo que todavía
+ * El ＋ abierto: subir archivos, «Crear una imagen», «Buscar en la web» y, deshabilitado con "Pronto", lo que todavía
  * no tiene backend. El menú va en un portal: "Lado a lado" no lo pinta en los
  * dos temas (ver preview.tsx), cada tema se revisa con su opción de la barra.
  */
 export const MenuAgregar: Story = {
   name: "Menú ＋ abierto",
-  args: { ...conAdjuntos([]), webSearch: { on: false, onChange: fn() } },
+  args: {
+    ...conAdjuntos([]),
+    webSearch: { on: false, onChange: fn() },
+    createImage: crearImagen({ on: false }),
+  },
   render: (args) => (
-    <div className="max-w-[752px] pt-48">
+    <div className="max-w-[752px] pt-64">
       <Composer {...args} />
     </div>
   ),
@@ -234,6 +249,54 @@ export const ComposerConChip: Story = {
 export const ChipConAdjuntos: Story = {
   name: "Buscar en la web con adjuntos",
   args: { ...conAdjuntos([IMAGEN, KIT_PDF]), webSearch: { on: true, onChange: fn() } },
+};
+
+/**
+ * 2026-12-26: «Crear una imagen» prendido, con el generador al lado. Lo que se
+ * escriba se genera al enviar, sin otro clic.
+ */
+export const CrearImagen: Story = {
+  name: "Crear una imagen (chip y generador)",
+  args: {
+    ...conAdjuntos([]),
+    value: "Un atardecer en el malecón de Progreso, con gente paseando",
+    createImage: crearImagen(),
+  },
+};
+
+export const CrearImagenVacio: Story = {
+  name: "Crear una imagen · sin texto",
+  args: { ...conAdjuntos([]), createImage: crearImagen() },
+};
+
+/** Una foto sola no es un pedido: hay que decir qué se quiere. */
+export const CrearImagenConAdjuntos: Story = {
+  name: "Crear una imagen · con foto y sin texto (no envía)",
+  args: { ...conAdjuntos([IMAGEN]), createImage: crearImagen() },
+};
+
+/** Con uno en la lista no hay nada que elegir. */
+export const CrearImagenUnGenerador: Story = {
+  name: "Crear una imagen · un solo generador",
+  args: {
+    ...conAdjuntos([]),
+    createImage: crearImagen({
+      generator: generatorControl(undefined, { generators: IMAGES_CONFIG.generators.slice(0, 1) }),
+    }),
+  },
+};
+
+/** El chip se acorta y el micrófono, que todavía no hace nada, cede su lugar. */
+export const CrearImagenMovil: Story = {
+  name: "Crear una imagen · móvil",
+  args: {
+    ...conAdjuntos([IMAGEN]),
+    value: "Ponle un fondo de playa",
+    createImage: crearImagen({
+      generator: generatorControl("google:gemini-nano-banana-3", { generatorChosen: true }),
+    }),
+  },
+  globals: { viewport: { value: "movil" } },
 };
 
 export const AdjuntosSubiendo: Story = {
