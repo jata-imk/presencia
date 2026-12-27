@@ -4,6 +4,7 @@ import {
   brandVoiceExampleSchema,
   formalityToRegister,
   imageStyleSchema,
+  retiredImageStyle,
   type ImageStyle,
   goalsDeExtras,
   modoDeGoals,
@@ -249,6 +250,7 @@ export class BrandVoiceService {
       // Validado contra el catálogo, como la vertical: uno retirado viaja
       // como "no eligió" y la pantalla muestra el de siempre.
       imageStyle: asImageStyle(row.imageStyle),
+      retiredImageStyle: retiredImageStyle(row.imageStyle)?.name ?? null,
       lastVoiceExample: asVoiceExample(row.lastVoiceExample),
       ...this.toPromptShape(row),
     };

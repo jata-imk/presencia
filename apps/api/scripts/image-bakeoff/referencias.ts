@@ -19,23 +19,18 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { costOf } from "../../src/ai/model-prices.js";
 import { createImageModelResolver } from "../../src/ai/provider-registry.js";
 import { AiSdkImageProvider } from "../../src/images/ai-sdk-image.provider.js";
 import { fitToAspect, shrinkReference } from "../../src/images/image-fit.js";
 import { composeImagePrompt, withStyleReferences } from "../../src/images/image-prompt.js";
 import { registrarGasto, splitModelId } from "../gasto-local.js";
 import { cacheKey, OUT_ROOT, readCached, writeCached } from "./cache.js";
+import { costoReal, imageTokensOf } from "./costo.js";
+import { SLIDES_GIT_HOOKS } from "./prompts.js";
 
 const OUT_DIR = path.join(OUT_ROOT, "referencias");
 const PRINCIPAL = "openai:gpt-image-2";
 const RESPALDO = "google:gemini-3.1-flash-image";
-
-const SLIDES = [
-  "Una terminal abierta en una laptop sobre un escritorio de madera, con una taza de café al lado.",
-  "Un diagrama de flujo dibujado a mano en una libreta: commit, hook, revisión.",
-  "Una mano tachando una lista de errores en un post-it amarillo pegado al monitor.",
-];
 
 interface Medida {
   id: string;
@@ -54,14 +49,6 @@ interface Medida {
 
 const sha = (data: Uint8Array) => createHash("sha256").update(data).digest("hex").slice(0, 24);
 
-/** Los tokens de imagen de la entrada, si el proveedor los reporta aparte del texto. */
-function imageTokensOf(raw: unknown): number | null {
-  const images = (
-    raw as { providerMetadata?: { openai?: { images?: { imageTokens?: number }[] } } }
-  ).providerMetadata?.openai?.images;
-  return images?.[0]?.imageTokens ?? null;
-}
-
 const medidas: Medida[] = [];
 
 async function dibujar(
@@ -71,7 +58,7 @@ async function dibujar(
   previas: Uint8Array[],
 ): Promise<Uint8Array> {
   const prompt = withStyleReferences(
-    composeImagePrompt(SLIDES[slide]!, null, "ilus"),
+    composeImagePrompt(SLIDES_GIT_HOOKS[slide]!, null, "ilus"),
     previas.length,
   );
   const references = await Promise.all(previas.map((data) => shrinkReference(data)));
@@ -114,10 +101,7 @@ async function dibujar(
   const imagesCount = result.kind === "image" ? 1 : 0;
   const imageTokens = imageTokensOf(result.providerRaw);
   const ids = splitModelId(modelo);
-  // model-prices cobra toda la entrada de gpt-image-2 como texto ($5/M); la
-  // imagen es $8/M. Aquí se quiere el costo de verdad.
-  const enTexto = costOf({ ...ids, inputTokens, outputTokens, imagesCount });
-  const costUsd = enTexto === null ? null : enTexto + ((imageTokens ?? 0) * (8 - 5)) / 1e6;
+  const costUsd = costoReal(modelo, result);
   await registrarGasto({
     script: "referencias",
     ...ids,

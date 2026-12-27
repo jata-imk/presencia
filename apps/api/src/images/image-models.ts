@@ -24,8 +24,9 @@ const OPENAI_SIZES: Record<ImageAspectRatio, `${number}x${number}`> = {
   "16:9": "1536x1024",
 };
 
-// gpt-image-2 acepta tamaños libres (múltiplos de 16, proporción entre 1:3 y
-// 3:1): la proporción pedida sale exacta y no hay nada que recortar después.
+// gpt-image-2 y los que siguen (2.6 Sunburst y Flare) aceptan tamaños libres
+// (múltiplos de 16, proporción entre 1:3 y 3:1): la proporción pedida sale
+// exacta y no hay nada que recortar después.
 const EXACT_OPENAI_SIZES: Record<ImageAspectRatio, `${number}x${number}`> = {
   "1:1": "1024x1024",
   "4:5": "1024x1280",
@@ -108,12 +109,21 @@ export function imageGeneratorIds(chain: string | undefined, legacyAlternate: st
  * cambia con el siguiente. Un modelo sin medir no tiene fuerte, y la UI dice
  * lo de siempre. Por id exacto (con sus snapshots fechados), NO por familia
  * como WITHOUT_4_5: aquel es una limitación técnica que hereda la versión
- * siguiente; un fuerte medido no se hereda — gpt-image-2-mini no es
- * gpt-image-2.
+ * siguiente; un fuerte medido no se hereda — Flare no es Sunburst.
  */
 const GENERATOR_STRENGTHS: { family: RegExp; strength: string }[] = [
-  // Bake-off 2026-10-07: empata con Nano Banana 2 en promedio, gana en
-  // lugares, producto sin logotipos y texto en español.
+  // 2026-12-26: 4.5 contra 4.1 de Nano Banana 3 en 11 pares calificados. Gana en
+  // Voxel, Pixel art, Cómic, Pop art y una portada 3D, por los colores.
+  {
+    family: /^openai:gpt-image-2\.6-sunburst(?:-\d{4}-\d{2}-\d{2})?$/,
+    strength: "Dibujo y colores vivos",
+  },
+  // 2026-12-26: la mejor de 4 en un pizarrón con texto, una tiendita y una foto
+  // editada, y empate a 5 al editar una foto de verdad.
+  { family: /^google:gemini-nano-banana-3$/, strength: "Fotos y ediciones" },
+  // Los dos de antes, mientras un .env los use (gpt-image-2 se apaga el
+  // 2027-02-10). Bake-off 2026-10-07: empata con Nano Banana 2 en promedio y
+  // gana en lugares, producto sin logotipos y texto en español.
   { family: /^openai:gpt-image-2(?:-\d{4}-\d{2}-\d{2})?$/, strength: "Uso general" },
   // Bake-off 2026-10-07: el mejor con personas (gym 4.5 contra 4.0, cenote
   // 4.5 contra 3.0) y el más realista según las notas de Jose.

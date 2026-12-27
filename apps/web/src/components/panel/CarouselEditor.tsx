@@ -337,7 +337,8 @@ export function CarouselEditor({ carousel }: { carousel: CarouselActions }) {
 
 /**
  * Cuánto tarda «Aplicar a todo», en palabras: de 3 en 3, ~35 s por tanda
- * (medido con gpt-image-2, 2026-12-20).
+ * (medido con gpt-image-2, 2026-12-20). Es un techo: GPT Image 2.6 Sunburst
+ * tarda de 14 a 30 s por imagen (2026-12-26).
  */
 function restyleWait(count: number): string {
   const seconds = Math.ceil(count / RESTYLE_CONCURRENCY) * 35;

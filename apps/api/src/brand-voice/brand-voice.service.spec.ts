@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createBrandVoiceBodySchema,
   REFERENCE_EXAMPLE_REJECTED,
+  generateCardImageBodySchema,
   updateBrandVoiceBodySchema,
 } from "@presencia/shared";
 import type { BrandVoiceRepository, BrandVoiceRow } from "./brand-voice.repository.js";
@@ -379,12 +380,32 @@ describe("BrandVoiceService — estilo visual (F10.6)", () => {
       findDefault: vi.fn().mockResolvedValue(makeRow({ imageStyle: "viejo" })),
     });
     const service = new BrandVoiceService(makeDbService(), repo);
-    expect((await service.get("user-1", null)).imageStyle).toBeNull();
+    const dto = await service.get("user-1", null);
+    expect(dto.imageStyle).toBeNull();
+    expect(dto.retiredImageStyle).toBeNull();
+  });
+
+  it("uno que salió del catálogo viaja como su reemplazo, con el nombre del viejo", async () => {
+    const repo = makeRepo({
+      findDefault: vi.fn().mockResolvedValue(makeRow({ imageStyle: "bento" })),
+    });
+    const dto = await new BrandVoiceService(makeDbService(), repo).get("user-1", null);
+    expect(dto.imageStyle).toBe("material");
+    expect(dto.retiredImageStyle).toBe("Bento grid");
   });
 
   it("el PATCH rechaza un estilo que no existe", () => {
-    expect(updateBrandVoiceBodySchema.safeParse({ imageStyle: "acuarela" }).success).toBe(false);
+    expect(updateBrandVoiceBodySchema.safeParse({ imageStyle: "oleo" }).success).toBe(false);
     expect(updateBrandVoiceBodySchema.safeParse({ imageStyle: null }).success).toBe(true);
+  });
+
+  it("un cliente con uno retirado no da 400: se guarda el reemplazo", () => {
+    // «Regenerar» en una card vieja y una pestaña abierta mandan el id de antes.
+    expect(updateBrandVoiceBodySchema.parse({ imageStyle: "glass" }).imageStyle).toBe("material");
+    expect(
+      generateCardImageBodySchema.parse({ prompt: "Taza", aspectRatio: "4:5", style: "mini" })
+        .style,
+    ).toBe("material");
   });
 });
 

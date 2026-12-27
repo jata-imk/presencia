@@ -283,7 +283,7 @@ sola imagen y se cobran una vez. La imagen queda en Biblioteca con su chat
   hay red que la decida. No hay vertical 9:16 (historias): ninguna card de
   Presencia la usa todavía.
 - **Estilo:** por defecto el de tu Voz de marca. En Biblioteca se puede
-  cambiar para esa imagen entre los siete estilos, igual que al generar en una
+  cambiar para esa imagen entre los estilos del catálogo, igual que al generar en una
   card. En el chat no hay selector: usa el de tu voz, y si quieres otro se lo
   dices al asistente en la descripción.
 - **Una imagen por clic**, igual que en una card (decisión del 2026-10-07).
@@ -318,7 +318,7 @@ El bloque de la propuesta (diseño `rd-image.jsx` de "Presencia - Chat"): un bor
 
 El mismo botón del borrador (ADR-025, F10.7), ahora en el modal de Biblioteca y en el bloque del chat. Es una elección creativa, siempre a la vista, no un remedio para un rechazo: ni el aviso ni el asistente lo sugieren (decisión de Jose, 2026-12-04).
 
-- **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), y junto a "Reintentar" cuando falló. Con un solo generador configurado no aparece; con dos es un botón con su fuerte en el tooltip ("Mejor para ilustración"); con tres o más abre la lista. Nunca dice qué modelo es.
+- **Dónde:** junto a "Generar" en el modal y en el bloque (propuesta, rechazada y eliminada), y junto a "Reintentar" cuando falló. Con un solo generador configurado no aparece; con dos es un botón con su fuerte en el tooltip ("Mejor para fotos y ediciones"); con tres o más abre la lista. Nunca dice qué modelo es.
 - **"Generar" es siempre el principal.** "Reintentar" repite el generador de la que falló, y "Con otro generador" ofrece los demás (el principal incluido, si la que falló era del 2).
 - **Con la imagen lista:** en el bloque del chat, ver "Versiones en el bloque del chat" abajo. En Biblioteca, "Generar otra" sigue empezando de cero.
 - **Mismo precio**: una imagen cuesta lo mismo con cualquier generador.
@@ -541,7 +541,7 @@ que se pidió.
 - Un campo de texto: "Describe la imagen que quieres". Hasta 2000 caracteres.
 - Proporción: 1:1, 4:5, 16:9 (segmentado, con la silueta de cada una).
 - Estilo: muestra el de tu Voz de marca, con la opción de cambiarlo solo para
-  esta imagen (los 7 estilos de F10.6, el mismo selector de la card). El
+  esta imagen (los de F10.6, el mismo selector de la card). El
   bloque del chat (9.2) no lleva selector de estilo.
 - Botón "Generar · X% de tu cuota". Nunca créditos.
 

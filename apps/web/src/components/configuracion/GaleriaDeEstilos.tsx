@@ -38,8 +38,15 @@ const EJEMPLOS = [
   { escena: "producto", label: "Producto" },
 ] as const;
 
+/**
+ * Los que tienen su propia escena de comida (tacos). En los que entraron el
+ * 2026-12-26, la comida es la misma imagen de la tarjeta: un café y un pan.
+ */
+const CON_PLATO: ReadonlySet<ImageStyle> = new Set(["foto", "ilus", "neo", "material"]);
+
 function srcDe(id: ImageStyle, escena: string): string {
-  return `/assets/estilos/${id}-${escena}.webp`;
+  const archivo = escena === "comida" && !CON_PLATO.has(id) ? "base" : escena;
+  return `/assets/estilos/${id}-${archivo}.webp`;
 }
 
 interface GaleriaDeEstilosProps {
@@ -62,6 +69,8 @@ export function GaleriaDeEstilos({
   onElegido,
 }: GaleriaDeEstilosProps) {
   const [guardado, setGuardado] = useState<ImageStyle | null | undefined>(undefined);
+  // El nombre del que tenía, si salió del catálogo: se avisa hasta que elija.
+  const [retirado, setRetirado] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<ImageStyle | null>(null);
   // Los PATCH salen en fila, uno detrás de otro: si dos viajaran a la vez,
@@ -79,6 +88,7 @@ export function GaleriaDeEstilos({
       .then((voz) => {
         confirmado.current = voz.imageStyle;
         setGuardado(voz.imageStyle);
+        setRetirado(voz.retiredImageStyle);
       })
       .catch((e: unknown) => {
         if (abort.signal.aborted) return;
@@ -95,7 +105,8 @@ export function GaleriaDeEstilos({
 
   function elegir(estilo: ImageStyleDef) {
     const id = estilo.id;
-    if (id === actual && guardado !== null) return;
+    // Con el suyo retirado, elegir el reemplazo sí se guarda: es confirmarlo.
+    if (id === actual && guardado !== null && !retirado) return;
     const turno = ++ultimo.current;
     setGuardado(id);
     cola.current = cola.current.then(async () => {
@@ -105,6 +116,7 @@ export function GaleriaDeEstilos({
           body: { imageStyle: id },
         });
         confirmado.current = id;
+        setRetirado(null);
         onElegido?.(id);
         forgetImagesConfig();
         if (turno === ultimo.current) {
@@ -137,6 +149,12 @@ export function GaleriaDeEstilos({
         onElegir={elegir}
         onAbrir={(estilo) => setDetalle(estilo.id)}
       />
+      {retirado && (
+        <p className="mt-1 text-sm text-fg-secondary">
+          Quitamos {retirado} del catálogo. Las imágenes nuevas salen en{" "}
+          {imageStyleDef(actual).name}, el más parecido; elige otro si prefieres.
+        </p>
+      )}
 
       {abierto && (
         <DetalleDeEstilo

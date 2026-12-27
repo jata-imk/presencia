@@ -128,6 +128,30 @@ export const PROMPTS: BakeoffPrompt[] = [
   },
 ];
 
+/**
+ * Las escenas de los ejemplos de Estilo visual (estilos.ts), descritas como las
+ * escribiría el chat: el QUÉ, sin estilo.
+ */
+export const ESCENAS_DE_ESTILO = {
+  base: "Una taza de café de olla y un pan dulce sobre una mesa, en una cafetería del centro de Mérida.",
+  comida:
+    "Tres tacos de cochinita pibil con cebolla morada y habanero en un plato, sobre una mesa.",
+  persona:
+    "Una emprendedora joven trabajando en su laptop en un escritorio con plantas, sonriendo.",
+  producto:
+    "Una botella de agua reutilizable junto a unos audífonos inalámbricos sobre una superficie.",
+} as const;
+
+/**
+ * El carrusel de Git Hooks de Jose, en Ilustración: el estilo que más cambia
+ * de una imagen a otra. Con él se miden las referencias de estilo.
+ */
+export const SLIDES_GIT_HOOKS = [
+  "Una terminal abierta en una laptop sobre un escritorio de madera, con una taza de café al lado.",
+  "Un diagrama de flujo dibujado a mano en una libreta: commit, hook, revisión.",
+  "Una mano tachando una lista de errores en un post-it amarillo pegado al monitor.",
+] as const;
+
 export function promptFor(p: BakeoffPrompt): string {
   if (p.raw) return p.description;
   return p.editOf ? composeEditPrompt(p.description) : composeImagePrompt(p.description, null);

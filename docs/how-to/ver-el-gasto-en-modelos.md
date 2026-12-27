@@ -33,4 +33,4 @@ Imprime cada paso del modelo (cuánto esperó, tokens y **qué porcentaje salió
 
 ## Dato a tener en cuenta
 
-Google cobra la imagen por tokens de salida. Una 4:5 (928×1152) sale en ~~1,580 tokens: **~~$0.095**, no los $0.067 del 1K cuadrado de su lista de precios.
+Los modelos de imagen de Google cobran la salida a dos tarifas: la imagen (1,120 tokens fijos a 1K, en cualquier proporción) y el texto, que es sobre todo razonamiento y cuesta bastante menos. La fila del modelo lo dice en `imageOutput`. Hasta el 2026-12-26 se cobraba todo como imagen, y Nano Banana 2 salía en $0.095 en vez de ~$0.068; como el reporte calcula al leer, los usos de antes también salen corregidos.

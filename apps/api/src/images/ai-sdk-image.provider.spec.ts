@@ -1,3 +1,5 @@
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError } from "ai";
 import { MockImageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
@@ -217,6 +219,114 @@ describe("AiSdkImageProvider", () => {
     await expect(provider.generate({ prompt: "x", aspectRatio: "1:1" })).rejects.toThrow(
       /Internal error/,
     );
+  });
+});
+
+// Lo que de verdad sale por el cable con los modelos que reemplazan a
+// gpt-image-2 (2026-12-26): el SDK instalado no los lista, y editar es donde
+// podía fallar. Con `fetch` de mentira se ve el pedido completo sin pagarlo.
+describe("el pedido con los modelos de reemplazo", () => {
+  const B64 = Buffer.from(PNG).toString("base64");
+  const referencias = [1, 2].map((n) => ({
+    data: new Uint8Array([...PNG, n]),
+    mediaType: "image/png",
+  }));
+
+  function red(respuesta: unknown) {
+    const pedidos: { url: string; body: unknown }[] = [];
+    const fetch: typeof globalThis.fetch = (url, init) => {
+      pedidos.push({ url: url instanceof Request ? url.url : String(url), body: init?.body });
+      return Promise.resolve(Response.json(respuesta));
+    };
+    return { fetch, pedidos };
+  }
+
+  const openai = () => {
+    const { fetch, pedidos } = red({
+      created: 1,
+      data: [{ b64_json: B64 }],
+      usage: { input_tokens: 190, output_tokens: 1246, total_tokens: 1436 },
+    });
+    const id = "gpt-image-2.6-sunburst";
+    const model = createOpenAI({ apiKey: "x", fetch }).imageModel(id);
+    return { provider: new AiSdkImageProvider(model, `openai:${id}`), pedidos };
+  };
+
+  it("Sunburst genera con la 4:5 exacta y en calidad media", async () => {
+    const { provider, pedidos } = openai();
+
+    await provider.generate({ prompt: "tacos", aspectRatio: "4:5" });
+
+    expect(pedidos[0]?.url).toMatch(/\/images\/generations$/);
+    const body = JSON.parse(pedidos[0]?.body as string) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      model: "gpt-image-2.6-sunburst",
+      size: "1024x1280",
+      quality: "medium",
+    });
+    // Los GPT Image contestan siempre en base64 y rechazan este campo.
+    expect(body).not.toHaveProperty("response_format");
+  });
+
+  it("Sunburst con referencias va a editar, con todas las imágenes y sin input_fidelity", async () => {
+    const { provider, pedidos } = openai();
+
+    const result = await provider.generate({
+      prompt: "más cálida",
+      aspectRatio: "4:5",
+      references: referencias,
+    });
+
+    expect(result.kind).toBe("image");
+    expect(pedidos[0]?.url).toMatch(/\/images\/edits$/);
+    const form = pedidos[0]?.body as FormData;
+    expect(form.get("model")).toBe("gpt-image-2.6-sunburst");
+    expect(form.get("size")).toBe("1024x1280");
+    expect(form.get("quality")).toBe("medium");
+    expect(form.getAll("image[]")).toHaveLength(2);
+    // La guía de 2.6 pide omitirlo.
+    expect(form.has("input_fidelity")).toBe(false);
+  });
+
+  it("Nano Banana 3 recibe el texto, las imágenes, la 4:5 y 1K", async () => {
+    const { fetch, pedidos } = red({
+      candidates: [
+        {
+          content: { parts: [{ inlineData: { mimeType: "image/png", data: B64 } }] },
+          finishReason: "STOP",
+        },
+      ],
+      usageMetadata: {
+        promptTokenCount: 500,
+        candidatesTokenCount: 1120,
+        thoughtsTokenCount: 400,
+        totalTokenCount: 2020,
+      },
+    });
+    const id = "gemini-nano-banana-3";
+    const model = createGoogleGenerativeAI({ apiKey: "x", fetch }).imageModel(id);
+    const provider = new AiSdkImageProvider(model, `google:${id}`);
+
+    const result = await provider.generate({
+      prompt: "más cálida",
+      aspectRatio: "4:5",
+      references: referencias,
+    });
+
+    expect(pedidos[0]?.url).toMatch(/\/models\/gemini-nano-banana-3:generateContent$/);
+    const body = JSON.parse(pedidos[0]?.body as string) as {
+      contents: { parts: { text?: string; inlineData?: unknown }[] }[];
+      generationConfig: Record<string, unknown>;
+    };
+    const parts = body.contents[0]?.parts ?? [];
+    expect(parts[0]?.text).toBe("más cálida");
+    expect(parts.filter((p) => p.inlineData)).toHaveLength(2);
+    expect(body.generationConfig).toMatchObject({
+      responseModalities: ["IMAGE"],
+      imageConfig: { aspectRatio: "4:5", imageSize: "1K" },
+    });
+    // La salida suma imagen y razonamiento: model-prices.ts la vuelve a partir.
+    expect(result.kind === "image" && result.usage.outputTokens).toBe(1520);
   });
 });
 

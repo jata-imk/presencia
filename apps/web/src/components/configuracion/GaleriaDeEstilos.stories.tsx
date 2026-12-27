@@ -45,6 +45,18 @@ export const ElegidoAlFinal: Story = {
   parameters: conEstilo("material"),
 };
 
+/** Tenía Bento grid (2026-12-26): el aviso se va al elegir, aunque elija el mismo Material. */
+export const EstiloRetirado: Story = {
+  name: "El suyo salió del catálogo",
+  parameters: {
+    api: {
+      "/api/brand-voice": {
+        body: { ...VOZ_COMPLETA, imageStyle: "material", retiredImageStyle: "Bento grid" },
+      },
+    },
+  },
+};
+
 export const Movil: Story = {
   name: "Móvil",
   globals: { viewport: { value: "movil" } },

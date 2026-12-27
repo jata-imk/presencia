@@ -50,11 +50,13 @@ export const SUBJECT_SAFE =
  * Los generadores de hoy escriben bien (gpt-image-2 escribió exacto en el
  * bake-off de 2026-09-29). Lo que sí se evita es que INVENTEN: un «GO GIRL» en
  * la pared o el logotipo de otra marca en una laptop, que el creator
- * publicaría sin haberlo pedido. Va con cualquier estilo: separado del texto
+ * publicaría sin haberlo pedido. Lo de las etiquetas es del 2026-12-26: con solo
+ * «no agregues logotipos», los dos generadores nuevos llenaron de Coca-Cola el
+ * refrigerador de una tiendita. Va con cualquier estilo: separado del texto
  * del estilo, uno nuevo no puede olvidarlo.
  */
 export const ONLY_REQUESTED_TEXT =
-  "No agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Si pide un texto, escríbelo tal cual, completo y con buena ortografía.";
+  "No agregues texto, letras, marcas de agua ni logotipos que la descripción no pida. Los productos y envases que salgan en la escena llevan etiquetas genéricas, de marcas que no existen, salvo que la descripción nombre una. Si pide un texto, escríbelo tal cual, completo y con buena ortografía.";
 
 /** Cómo abre el prompt: el estilo, salvo que la descripción pida otro. */
 export const STYLE_LEAD = "Estilo de la imagen (salvo que la descripción de abajo pida otro):";

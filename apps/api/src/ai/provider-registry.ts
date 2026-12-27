@@ -253,7 +253,7 @@ export const DEFAULT_TRENDS_MODEL_ID = "google:gemini-3.6-flash";
  * porque un modelo de texto no sabe hacer imágenes — heredar AI_MODEL sería
  * resolver algo que truena en la primera generación.
  */
-export const DEFAULT_IMAGE_MODEL_ID = "google:gemini-3.1-flash-image";
+export const DEFAULT_IMAGE_MODEL_ID = "google:gemini-nano-banana-3";
 
 /**
  * El modelo de embeddings de la memoria entre chats (F10.8), elegido con una

@@ -28,8 +28,14 @@ export interface ModelPrice {
   inputPerM: number;
   /** Dólares por millón de tokens de entrada servidos desde caché. */
   cachedInputPerM?: number;
-  /** Dólares por millón de tokens de salida (en los de imagen, la imagen misma). */
+  /**
+   * Dólares por millón de tokens de salida. En los de imagen es la imagen
+   * misma, salvo que la fila traiga `imageOutput`: entonces es solo el texto y
+   * el razonamiento.
+   */
   outputPerM: number;
+  /** Para los generadores que cobran la imagen a una tarifa y el resto de la salida a otra. */
+  imageOutput?: ImageOutputPrice;
   /** Dólares por imagen, para los que cobran plano y no por token. */
   perImage?: number;
   /** Dólares por búsqueda (grounding, web search). */
@@ -48,6 +54,19 @@ export interface ModelPrice {
   until?: string;
   /** De dónde salió el precio y cuándo se revisó. */
   source: string;
+}
+
+/**
+ * Google suma en la salida la imagen y lo que el modelo razonó, y cobra cada
+ * cosa a su precio. `ai_usage_events` guarda la suma, así que se parte con lo
+ * que ocupa una imagen: a 1K, que es lo único que pedimos (image-models.ts),
+ * son 1,120 tokens fijos en cualquier proporción. Si algún día se pide otra
+ * resolución, este número cambia con ella.
+ */
+export interface ImageOutputPrice {
+  tokensPerImage: number;
+  /** Dólares por millón de tokens de imagen. */
+  perM: number;
 }
 
 export interface LongContextPrice {
@@ -103,6 +122,12 @@ const GEMINI_4: ModelPrice = {
   outputPerM: 7.5,
   perSearch: 14 / 1000,
   source: "aistudio.google.com/docs/pricing, 2026-12-21",
+};
+
+const GPT_IMAGE_2_6: ModelPrice = {
+  inputPerM: 5,
+  outputPerM: 30,
+  source: "developers.openai.com/api/docs/pricing, 2026-12-26",
 };
 
 /**
@@ -172,9 +197,17 @@ export const MODEL_PRICES: Record<string, ModelPrice | ModelPrice[]> = {
   },
   "google:gemini-3.1-flash-image": {
     inputPerM: 0.5,
-    // ~1,120 tokens por imagen 1K = $0.067.
-    outputPerM: 60,
-    source: "ai.google.dev/gemini-api/docs/pricing, 2026-09-30",
+    // $0.067 la imagen más ~$0.001 de razonamiento. Hasta el 2026-12-26 toda la
+    // salida se cobraba a $60, y el reporte decía ~$0.095.
+    outputPerM: 3,
+    imageOutput: { tokensPerImage: 1120, perM: 60 },
+    source: "ai.google.dev/gemini-api/docs/pricing, 2026-12-26",
+  },
+  "google:gemini-nano-banana-3": {
+    inputPerM: 1.5,
+    outputPerM: 7.5,
+    imageOutput: { tokensPerImage: 1120, perM: 30 },
+    source: "ai.google.dev/gemini-api/docs/pricing, 2026-12-26 ($0.0336 por imagen 1K)",
   },
   "google:gemini-3.1-flash-lite-image": {
     inputPerM: 0.25,
@@ -196,8 +229,12 @@ export const MODEL_PRICES: Record<string, ModelPrice | ModelPrice[]> = {
     // provider_raw.providerMetadata.openai.images[].imageTokens.
     inputPerM: 5,
     outputPerM: 30,
-    source: "developers.openai.com/api/docs/pricing, 2026-09-30",
+    source: "developers.openai.com/api/docs/pricing, 2026-12-26 (se apaga el 2027-02-10)",
   },
+  // Las mismas tarifas que gpt-image-2, con la misma salvedad de la entrada.
+  // Gastan menos tokens en calidad media (1,132 contra 1,372 en 2:3).
+  "openai:gpt-image-2.6-sunburst": GPT_IMAGE_2_6,
+  "openai:gpt-image-2.6-flare": GPT_IMAGE_2_6,
   "xai:grok-imagine-image-2.0": {
     inputPerM: 0,
     outputPerM: 0,
@@ -325,11 +362,19 @@ export function costOf(usage: UsageForCost): number | null {
   return (
     (fresh * price.inputPerM) / 1e6 +
     (cached * (price.cachedInputPerM ?? price.inputPerM)) / 1e6 +
-    (usage.outputTokens * price.outputPerM) / 1e6 +
+    outputCost(usage, price) +
     (usage.imagesCount ?? 0) * (price.perImage ?? 0) +
     (usage.searchQueries ?? 0) * (price.perSearch ?? 0) +
     audioCost(usage.audioSeconds, price)
   );
+}
+
+/** La salida: con `imageOutput`, los tokens de las imágenes a su tarifa y el resto a la de texto. */
+function outputCost(usage: UsageForCost, price: ModelPrice): number {
+  const { imageOutput } = price;
+  if (!imageOutput) return (usage.outputTokens * price.outputPerM) / 1e6;
+  const image = Math.min(usage.outputTokens, (usage.imagesCount ?? 0) * imageOutput.tokensPerImage);
+  return (image * imageOutput.perM + (usage.outputTokens - image) * price.outputPerM) / 1e6;
 }
 
 /** El precio de la request: el de prompt largo si su promedio por step llega al corte. */

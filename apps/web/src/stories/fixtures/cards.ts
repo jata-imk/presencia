@@ -193,6 +193,6 @@ export const IMAGES_CONFIG: ImagesConfigDto = {
   editPercent: 4.7,
   batchPercents: [4.7, 9.4, 14.1, 18.8, 23.5],
   generatorCount: 2,
-  generatorStrengths: ["Personas y realismo", "Ilustración"],
+  generatorStrengths: ["Dibujo y colores vivos", "Fotos y ediciones"],
   defaultStyle: "foto",
 };

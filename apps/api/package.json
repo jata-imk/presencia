@@ -24,6 +24,7 @@
     "estilos:imagenes": "tsx --env-file=../../.env scripts/image-bakeoff/estilos.ts",
     "bakeoff:convertir": "tsx --env-file=../../.env scripts/image-bakeoff/convertir-estilo.ts",
     "bakeoff:referencias": "tsx --env-file=../../.env scripts/image-bakeoff/referencias.ts",
+    "bakeoff:reemplazo": "tsx --env-file=../../.env scripts/image-bakeoff/reemplazo.ts",
     "gasto": "tsx --env-file=../../.env scripts/gasto.ts",
     "traza": "tsx --env-file=../../.env scripts/traza.ts",
     "memoria:reindexar": "tsx --env-file=../../.env scripts/memoria-reindexar.ts",

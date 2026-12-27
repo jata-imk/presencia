@@ -565,7 +565,7 @@ function logCarpetas(sembradas: CarpetasSembradas): void {
 function logImagenesCards(sembradas: ImagenesCardsSembradas): void {
   console.log(
     `· "Imágenes en las cards: ejemplos": ${String(sembradas.cards)} borradores con prompts de imagen ` +
-      "y sin generar (un carrusel de Facebook vacío, uno de Instagram con la portada en Fotográfico y el 2 en Ilustración, sueltas de " +
+      "y sin generar (un carrusel de Facebook vacío, uno de Instagram con la portada en Fotográfico y el 2 en Dibujo a mano, sueltas de " +
       "Facebook y LinkedIn, y una de Facebook solo texto), más dos con el estilo de una foto adjunta: " +
       "un carrusel de Instagram con la portada y el 2 hechos con ella, y uno de LinkedIn cuya foto ya no está.",
   );

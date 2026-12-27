@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseModelId } from "../../src/ai/provider-registry.js";
 import type { ImageAspectRatio } from "../../src/images/image-provider.js";
@@ -47,6 +47,8 @@ export interface CachedImage {
   generatedAt: string;
   segundos: number;
   costUsd: number | null;
+  /** Usage y metadata del proveedor, sin la imagen (desde el 2026-12-26). */
+  crudo?: unknown;
 }
 
 function sha256(data: string): string {
@@ -83,6 +85,27 @@ export async function readCached(
   } catch {
     return null;
   }
+}
+
+/**
+ * Una imagen por lo que es y no por su huella: las de antes de un cambio de
+ * prompt ya no salen con `readCached`, porque su huella es de otra prueba, y a
+ * veces se quieren ver justo por eso, junto a las nuevas. Las fichas sin
+ * `status` (sembradas a mano en octubre) no cuentan; si hay varias, la última.
+ */
+export async function findCached(
+  buscada: Pick<CachedImage, "model" | "promptId" | "variant">,
+): Promise<{ meta: CachedImage; data: Uint8Array } | null> {
+  const fichas = (await readdir(CACHE_DIR)).filter((f) => f.endsWith(".json"));
+  const encontradas = (await Promise.all(fichas.map((f) => readCached(f.slice(0, -5))))).filter(
+    (c) =>
+      c?.data &&
+      c.meta.model === buscada.model &&
+      c.meta.promptId === buscada.promptId &&
+      c.meta.variant === buscada.variant,
+  ) as { meta: CachedImage; data: Uint8Array }[];
+  encontradas.sort((a, b) => b.meta.generatedAt.localeCompare(a.meta.generatedAt));
+  return encontradas[0] ?? null;
 }
 
 export async function writeCached(key: string, meta: CachedImage, data: Uint8Array | null) {
