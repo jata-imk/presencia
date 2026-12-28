@@ -185,4 +185,24 @@ describe("chats-store · setResponseStyle", () => {
     expect(styleOf()).toBe("creativo");
     expect(apiFetch).toHaveBeenCalledTimes(2);
   });
+
+  it("dos seguidos que fallan: vuelve al que tiene el servidor, no al primero", async () => {
+    apiFetch.mockRejectedValue(new Error("sin red"));
+    const first = useChatsStore.getState().setResponseStyle("a", "conciso");
+    const second = useChatsStore.getState().setResponseStyle("a", "creativo");
+    await expect(first).rejects.toThrow("sin red");
+    await expect(second).rejects.toThrow("sin red");
+    expect(styleOf()).toBeNull();
+  });
+
+  it("una fila leída antes de guardar no borra el estilo elegido", async () => {
+    let save: (value?: unknown) => void = () => undefined;
+    apiFetch.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+    const saving = useChatsStore.getState().setResponseStyle("a", "conciso");
+    useChatsStore.getState().applyRemote(chat("a"));
+    await new Promise((r) => setTimeout(r, 0));
+    save();
+    await saving;
+    expect(styleOf()).toBe("conciso");
+  });
 });

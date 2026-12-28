@@ -211,7 +211,7 @@ const RESULTS: Record<AppActionName, string> = {
   fijar_chat: "Fijé este chat.",
   archivar_chat: "Archivé este chat. Lo encuentras en Archivados.",
   mover_chat: "Moví este chat a la carpeta «Clientes».",
-  cambiar_estilo: "Desde el siguiente mensaje, contesto en este chat con ese estilo.",
+  cambiar_estilo: "Puse ese estilo en este chat.",
 };
 
 function titleOf({ accion, chat, nombre, carpeta, estilo }: AppActionInput): string {

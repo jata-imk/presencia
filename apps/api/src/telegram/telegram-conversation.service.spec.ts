@@ -105,8 +105,8 @@ function montar({
       return Promise.resolve(i !== -1);
     },
   };
-  const createChat = vi.fn((_tx: unknown, _user: string, title?: string) =>
-    Promise.resolve({ id: `chat-${String(++chats)}`, title }),
+  const createChat = vi.fn((_tx: unknown, _user: string, body?: { title?: string }) =>
+    Promise.resolve({ id: `chat-${String(++chats)}`, title: body?.title }),
   );
 
   // Cada turno: el sink queda "entregándose" hasta que el caso lo termine.
@@ -387,7 +387,7 @@ describe("TelegramConversationService", () => {
     await t.service.text(t.api, YO, TEMA, "hola");
     await t.service.text(t.api, YO, OTRO_TEMA, "hazme un post de café");
     await flush();
-    expect(t.createChat.mock.calls.map((c) => c[2])).toEqual(["Ideas del gym", undefined]);
+    expect(t.createChat.mock.calls.map((c) => c[2]?.title)).toEqual(["Ideas del gym", undefined]);
     expect(t.filas.map((f) => f.renameTopic)).toEqual([false, true]);
   });
 
@@ -592,7 +592,7 @@ describe("TelegramConversationService", () => {
     t.service.topicCreated(TEMA, "n".repeat(128), false);
     await t.service.text(t.api, YO, TEMA, "hola");
     await flush();
-    expect(t.createChat.mock.calls[0]?.[2]).toBe("n".repeat(120));
+    expect(t.createChat.mock.calls[0]?.[2]?.title).toBe("n".repeat(120));
   });
 
   it("/new sin tema suelta el chat actual; en un tema explica que basta abrir otro", async () => {

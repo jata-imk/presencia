@@ -585,6 +585,7 @@ export class ChatRepository {
       .where(eq(chats.id, chatId))
       .returning();
     if (!chat) throw new Error("No se pudo cambiar el estilo del chat");
+    await this.notifyChanged(tx, chat);
     return chat;
   }
 

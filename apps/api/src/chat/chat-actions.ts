@@ -265,7 +265,7 @@ export class ChatActions implements OnModuleInit {
         const what = nameOf({ chat, here });
         const { name } = style ? RESPONSE_STYLES[style] : DEFAULT_RESPONSE_STYLE;
         return {
-          result: `Desde el siguiente mensaje, contesto en ${what} con el estilo «${name}».`,
+          result: `Puse el estilo «${name}» en ${what}.`,
           chatIds: [chatId],
         };
       },

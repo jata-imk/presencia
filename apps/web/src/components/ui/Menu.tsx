@@ -98,7 +98,7 @@ function MenuContent({ children, className }: { children: ReactNode; className?:
           // menú abría, se leía en el DOM, y quedaba pintado detrás. Mismo
           // nivel que Modal y Toast; entre dos z-50 gana el que monta
           // después, que es siempre el flotante recién abierto.
-          className={`z-50 ${className ?? MENU_CONTENT_CLASS}`}
+          className={`z-50 overflow-y-auto ${className ?? MENU_CONTENT_CLASS}`}
           {...getFloatingProps()}
         >
           {children}

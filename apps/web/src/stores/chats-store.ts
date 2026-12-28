@@ -68,6 +68,11 @@ function forgetStyleIfMoved(before: ChatSummary[] | null, after: ChatSummary[]):
  * uno mandado en seguida saldría con el de antes. Nunca se rechaza.
  */
 const savingStyle = new Map<string, Promise<void>>();
+/**
+ * El estilo que tiene el servidor mientras hay cambios en camino: a ese se vuelve si
+ * fallan. La lista no sirve, porque ya enseña el que todavía no se guarda.
+ */
+const savedStyle = new Map<string, ResponseStyle | null>();
 export const responseStyleSaved = (chatId: string): Promise<void> =>
   savingStyle.get(chatId) ?? Promise.resolve();
 
@@ -216,9 +221,10 @@ export const useChatsStore = create<ChatsState>()(
           );
         };
         const { chats, archivedChats } = get();
-        const before =
-          [...(chats ?? []), ...(archivedChats ?? [])].find((c) => c.id === id)?.responseStyle ??
-          null;
+        if (!savingStyle.has(id)) {
+          const chat = [...(chats ?? []), ...(archivedChats ?? [])].find((c) => c.id === id);
+          savedStyle.set(id, chat?.responseStyle ?? null);
+        }
         paint(style);
         // De uno en uno: dos cambios seguidos llegan en el orden en que se eligieron.
         const request = responseStyleSaved(id).then(() =>
@@ -228,18 +234,21 @@ export const useChatsStore = create<ChatsState>()(
           }),
         );
         const saved = request.then(
-          () => undefined,
+          () => void savedStyle.set(id, style),
           () => undefined,
         );
         savingStyle.set(id, saved);
         try {
           await request;
-        } catch (error) {
-          // Si ya eligió otro, ese manda.
-          if (savingStyle.get(id) === saved) paint(before);
-          throw error;
         } finally {
-          if (savingStyle.get(id) === saved) savingStyle.delete(id);
+          await saved;
+          // Si ya eligió otro, ese manda. También al salir bien: una fila leída antes
+          // de guardar (un aviso en vivo, un refresh) pudo pintar el de antes.
+          if (savingStyle.get(id) === saved) {
+            paint(savedStyle.get(id) ?? null);
+            savingStyle.delete(id);
+            savedStyle.delete(id);
+          }
         }
       },
       rename: async (id, title) => {
@@ -292,9 +301,19 @@ export const useChatsStore = create<ChatsState>()(
         return updated;
       },
       archive: async (id) => {
-        await apiFetch<ChatSummary>(`/api/chats/${id}/archive`, { method: "POST" });
+        const updated = await apiFetch<ChatSummary>(`/api/chats/${id}/archive`, {
+          method: "POST",
+        });
+        // Si los archivados ya se habían pedido, entra ahí: abierto, un chat que no
+        // está en ninguna lista se queda sin su estilo de respuesta.
         set(
-          (state) => ({ chats: state.chats?.filter((c) => c.id !== id) ?? null }),
+          (state) => ({
+            chats: state.chats?.filter((c) => c.id !== id) ?? null,
+            archivedChats: state.archivedChats && [
+              updated,
+              ...state.archivedChats.filter((c) => c.id !== id),
+            ],
+          }),
           false,
           "chats/archive",
         );

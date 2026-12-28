@@ -494,7 +494,6 @@ export function Composer({
 
 type Extra = { on: boolean; onChange: (on: boolean) => void };
 
-/** Su ítem del menú ＋. Al elegirlo se cierra el menú: lo que queda a la vista es el chip. */
 /**
  * Lo de adentro del ＋: los items de siempre y, al tocar «Estilo de respuesta», sus
  * opciones en el mismo lugar. Un submenú al lado no cabe en un teléfono. Vive dentro
@@ -507,7 +506,8 @@ function AddMenu({
   responseStyle?: ResponseStyleControl;
   children: ReactNode;
 }) {
-  const [choosing, setChoosing] = useState(false);
+  // `null`: todavía no entra a las opciones. Al volver de ellas, el item toma el foco.
+  const [choosing, setChoosing] = useState<boolean | null>(null);
   if (!responseStyle) return children;
   if (choosing) {
     return <ResponseStyleOptions control={responseStyle} onBack={() => setChoosing(false)} />;
@@ -516,11 +516,16 @@ function AddMenu({
     <>
       {children}
       <div className="mx-1 my-1 border-t border-line-subtle" role="separator" />
-      <ResponseStyleItem value={responseStyle.value} onOpen={() => setChoosing(true)} />
+      <ResponseStyleItem
+        value={responseStyle.value}
+        autoFocus={choosing === false}
+        onOpen={() => setChoosing(true)}
+      />
     </>
   );
 }
 
+/** Su ítem del menú ＋. Al elegirlo se cierra el menú: lo que queda a la vista es el chip. */
 function ExtraItem({
   icon: Icon,
   label,

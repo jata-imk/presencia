@@ -22,13 +22,15 @@ const nameOf = (style: ResponseStyle | null) =>
 /** El item del menú, con el estilo de hoy. */
 export function ResponseStyleItem({
   value,
+  autoFocus,
   onOpen,
 }: {
   value: ResponseStyle | null;
+  autoFocus: boolean;
   onOpen: () => void;
 }) {
   return (
-    <Menu.Item className={MENU_ITEM_CLASS} keepOpen onClick={onOpen}>
+    <Menu.Item className={MENU_ITEM_CLASS} keepOpen autoFocus={autoFocus} onClick={onOpen}>
       <Palette size={14} aria-hidden />
       <span className="flex-1">Estilo de respuesta</span>
       <span className="text-[11.5px] text-fg-muted">{nameOf(value)}</span>
