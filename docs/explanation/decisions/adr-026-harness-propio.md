@@ -242,3 +242,8 @@ La cita comprueba que las palabras están en el último mensaje, no quién las e
 - **El Resumen de memoria** (ADR-006, addendum F12.7 PR6) no lee ese intercambio. Lo que un cliente cuente en un reenviado no se anota solo; si importa, el creator lo dice con sus palabras. La búsqueda entre chats sí lo encuentra, como parte de la conversación.
 
 Cuenta igual un archivo de audio, porque el que se comparte desde otra app llega sin decir que es reenviado. Una nota de voz grabada en el chat es del creator.
+
+Límites que se aceptan, porque fallan hacia preguntar de más:
+
+- **Confirmar un reenviado sin repetir el dato** («sí, ese es mi horario, recuérdalo») no garantiza que se anote: el resumen lee ese «sí» y su respuesta, no el reenviado. Pasárselo con una etiqueta dejaría la protección en manos del modelo, y habría que medirlo.
+- **Lo que el creator escribe junto a un archivo de audio** va en el mismo texto que la transcripción, así que tampoco cuenta como suyo: la imagen queda propuesta y la memoria pregunta.
