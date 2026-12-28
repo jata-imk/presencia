@@ -102,6 +102,7 @@ Tres acciones que se deshacen fácil y admiten «Siempre»: `abrir_chat`, `conti
 - **Ese mensaje lo redactó el modelo, no el creator.** Por eso la tarjeta lo enseña completo, con un tope de 2,000 caracteres, y el mensaje lleva la misma marca que uno reenviado (`chat/forwarded.ts`): en el chat nuevo toda acción deja tarjeta, aunque tenga «Siempre». Sin eso, un chat podría abrir otro, y ese otro, y gastar cuota en cadena.
 - **El título de la tarjeta puede traer detalle.** La primera línea es lo que va a pasar y el resto, el mensaje (`splitActionTitle`). Es una sola columna porque el creator autoriza las dos cosas juntas.
 - **La tarjeta ya hecha puede llevar a algún lado** (`assistant_actions.link`): el chat nuevo o el bot. Lo escribe el servidor; el modelo solo sabe que hay un botón.
+- **Rehacer la respuesta no abre otro chat.** Las demás acciones ven solas si el cambio ya está hecho; abrir un chat y mandar algo a Telegram, no (`once` en el registro). Con los mismos datos cae en la tarjeta ya hecha. Si el modelo escribe otro mensaje, deja una tarjeta nueva aunque tenga «Siempre».
 - **Una meta se cambia por red,** una por tarjeta, y solo de redes conectadas.
 
 ## Lo que no puede hacer

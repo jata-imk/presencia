@@ -30,6 +30,11 @@ export interface ActionResult {
 
 export interface ActionHandler<D = unknown> {
   /**
+   * `prepare` no puede ver si ya se hizo (abrir un chat, mandar un mensaje):
+   * repetirla la haría otra vez. Rehacer la respuesta no la vuelve a hacer.
+   */
+  once?: boolean;
+  /**
    * Convierte lo que pidió el modelo en los datos con que se ejecutará. Solo
    * lee: nunca cambia nada.
    */

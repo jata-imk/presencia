@@ -77,13 +77,18 @@ async function account() {
       ),
     ask: (
       input: Partial<AppActionInput>,
-      { messageId = randomUUID(), ordered = true, accepted = [] as string[] } = {},
+      {
+        messageId = randomUUID(),
+        ordered = true,
+        accepted = [] as string[],
+        regenerated = false,
+      } = {},
     ): Promise<AppActionOutput> =>
       service.request(
         userId,
         chatId,
         { accion: "mover_chat", pedido: "Mueve este chat", ...input },
-        { messageId, ordered, accepted },
+        { messageId, ordered, accepted, regenerated },
       ),
   };
 }
@@ -610,6 +615,23 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       expect(done.result).toContain("no pude mandar el mensaje");
       await service.confirm(userId, id);
       expect((await read()).chats).toHaveLength(2);
+    });
+
+    it("rehacer la respuesta no abre otro, ni con «siempre»", async ({ t }) => {
+      const { background, allow, read, ask } = t;
+      await allow("always", "abrir_chat");
+      const messageId = randomUUID();
+      const input = { accion: "abrir_chat" as const, mensaje: IDEAS };
+      const first = await ask(input, { messageId });
+      expect(first).toMatchObject({ estado: "hecha" });
+      // Con las mismas palabras cae en la misma, ya hecha y con su enlace.
+      expect(await ask(input, { messageId, regenerated: true })).toEqual(first);
+      // Con otras, vuelve a preguntar.
+      expect(
+        await ask({ ...input, mensaje: `${IDEAS} Cortas.` }, { messageId, regenerated: true }),
+      ).toMatchObject({ estado: "propuesta" });
+      expect((await read()).chats).toHaveLength(2);
+      expect(background.sent).toHaveLength(1);
     });
 
     it("un mensaje que no cabe en la tarjeta no se acepta", async ({ t }) => {

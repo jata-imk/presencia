@@ -795,6 +795,7 @@ export class ChatService {
         // La respuesta nueva sale por donde se pidió el reintento.
         options.channel ?? "web",
         options.createImage ?? null,
+        true,
       );
     } catch (error) {
       turn.release();
@@ -825,6 +826,8 @@ export class ChatService {
     channel: MessageChannel = "web",
     /** «Crear una imagen» del menú ＋: este mensaje genera una (images/force-image.ts). */
     createImage: CreateImageRequest | null = null,
+    /** F12.9 PR5: se rehace la respuesta a un mensaje que ya se había contestado. */
+    regenerated = false,
   ): Promise<void> {
     const { abortController, release } = turn;
     // F12.5: «Recordar entre chats». En paralelo con lo que sigue; se espera
@@ -984,7 +987,11 @@ export class ChatService {
       proposed: proposedInLastReply(history),
       actions: {
         request: (input, words) =>
-          this.actions.request(userId, chatId, input, { ...words, messageId: asked?.id ?? "" }),
+          this.actions.request(userId, chatId, input, {
+            ...words,
+            messageId: asked?.id ?? "",
+            regenerated,
+          }),
         confirm: (actionId) => this.actions.confirmByReply(userId, actionId),
       },
       onStarted: (call) => appActionCalls.push({ ...call, toolName: APP_ACTION_TOOL_NAME }),

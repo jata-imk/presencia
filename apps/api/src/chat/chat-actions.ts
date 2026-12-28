@@ -239,6 +239,7 @@ export class ChatActions implements OnModuleInit {
       message: string | null;
     };
     this.registry.register<OpenData>("abrir_chat", {
+      once: true,
       prepare: async ({ userId }, input) => {
         const title = input.nombre || null;
         if (title && title.length > CHAT_TITLE_MAX) {

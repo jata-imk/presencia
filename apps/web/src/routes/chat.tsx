@@ -66,9 +66,18 @@ export function ChatPage() {
       setLoadError("No se pudo cargar el chat.");
       return;
     }
+    // Al pasar rápido de un chat a otro, lo del anterior puede llegar después.
+    let current = true;
     openChat(id)
-      .then(setInitial)
-      .catch(() => setLoadError("No se pudo cargar el chat."));
+      .then((opened) => {
+        if (current) setInitial(opened);
+      })
+      .catch(() => {
+        if (current) setLoadError("No se pudo cargar el chat.");
+      });
+    return () => {
+      current = false;
+    };
   }, [id]);
 
   if (loadError) {

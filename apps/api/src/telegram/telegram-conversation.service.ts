@@ -886,8 +886,9 @@ export class TelegramConversationService {
       if (sink.started) await sink.finished;
       // Detuvo después de leer los archivos o la nota y antes de que el turno
       // escribiera algo: el turno se cortó sin entregar nada. Sin esto, el
-      // creator no se enteraba de nada (review de cierre de F11).
-      else if (sink.gone) await this.reply(api, place, copy.stoppedBeforeStart);
+      // creator no se enteraba de nada (review de cierre de F11). También si lo
+      // detuvo desde la web: ahí el sink no se entera (`ChatService.stopTurn`).
+      else await this.reply(api, place, copy.stoppedBeforeStart);
     } catch (error) {
       await this.reply(api, place, this.errorCopy(error, notFound));
     } finally {

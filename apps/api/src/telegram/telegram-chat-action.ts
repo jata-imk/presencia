@@ -19,6 +19,7 @@ export class TelegramChatAction implements OnModuleInit {
 
   onModuleInit(): void {
     this.registry.register<{ chatId: string; here: boolean }>("continuar_en_telegram", {
+      once: true,
       prepare: async (context, input) => {
         if (!(await this.links.activeExternalId(context.userId))) {
           return {

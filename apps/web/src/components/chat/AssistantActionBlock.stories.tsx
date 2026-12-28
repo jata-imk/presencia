@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { MemoryRouter } from "react-router";
 import { fn, userEvent, within } from "storybook/test";
 import { ACTION_RESULT, ACTION_TITLE } from "../../stories/fixtures/assistant-actions.js";
 import { AssistantActionView } from "./AssistantActionBlock.js";
@@ -71,6 +72,13 @@ export const Hecho: Story = { args: { status: "done", result: ACTION_RESULT } };
 
 export const HechoConEnlace: Story = {
   name: "Hecho, con a dónde ir",
+  decorators: [
+    (Story) => (
+      <MemoryRouter>
+        <Story />
+      </MemoryRouter>
+    ),
+  ],
   args: {
     status: "done",
     result: "Abrí un chat nuevo en la carpeta «Clientes» y ya estoy contestando ahí.",
