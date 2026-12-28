@@ -335,3 +335,12 @@ Con imágenes sin generar, «Programar» se apagaba (carrusel) o publicaba solo 
 **Límites conocidos**
 
 - Quitar los slides y programar son dos pasos. Si el proveedor rechaza la programación, los slides vacíos ya se quitaron, con sus descripciones. El diálogo lo avisó antes, y juntarlos cambiaría el contrato de `schedule`.
+
+## Addendum (F12.9 PR6, 2026-12-27) — programar desde el chat
+
+`programar_borrador` (ADR-033) llama al mismo `CardsService.schedule` que el drawer. Dos cambios chicos en él:
+
+- **`expected`, opcional:** el estado y la hora que tenía la publicación cuando salió la tarjeta. Se compara dentro del candado de la card y, si cambió, 409. Una tarjeta de hace una semana no mueve lo que el creator ya movió a mano.
+- **La falla ambigua tiene su propia excepción** (`AmbiguousScheduleException`, con el 503 y el texto de siempre). La acción queda en `unknown`, sin «Reintentar»: el post pudo haberse creado.
+
+Un choque de horario se avisa en la tarjeta. Si aparece después, confirmar no programa. En el drawer se sigue preguntando ahí mismo.

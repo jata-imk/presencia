@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AiModule } from "../ai/ai.module.js";
+import { AssistantActionsModule } from "../assistant-actions/assistant-actions.module.js";
 import { AssetsModule } from "../assets/assets.module.js";
 import { AttachmentsModule } from "../attachments/attachments.module.js";
 import { BrandVoiceModule } from "../brand-voice/brand-voice.module.js";
@@ -11,6 +12,7 @@ import { createImageModelResolver } from "../ai/provider-registry.js";
 import { env } from "../env.js";
 import { AiSdkImageProvider } from "./ai-sdk-image.provider.js";
 import { FakeImageProvider } from "./fake-image.provider.js";
+import { DraftImagesAction } from "./draft-images-action.js";
 import { FallbackImageProvider } from "./fallback-image.provider.js";
 import { describeGenerators, imageGeneratorIds } from "./image-models.js";
 import { parseSimulateDown } from "../ai/fallback.js";
@@ -82,6 +84,7 @@ export function buildImageProviders(): ImageProviders {
 @Module({
   imports: [
     AiModule,
+    AssistantActionsModule,
     AssetsModule,
     AttachmentsModule,
     BrandVoiceModule,
@@ -95,6 +98,7 @@ export function buildImageProviders(): ImageProviders {
     { provide: IMAGE_PROVIDERS, useFactory: buildImageProviders },
     ImageGenerationsRepository,
     ImageGenerationService,
+    DraftImagesAction,
   ],
   exports: [IMAGE_PROVIDERS, ImageGenerationService],
 })

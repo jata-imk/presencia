@@ -153,7 +153,7 @@ export class AssistantActionsRepository {
   async settle(
     tx: Tx,
     id: string,
-    outcome: { status: "done" | "failed"; result: string; link: string | null },
+    outcome: { status: "done" | "failed" | "unknown"; result: string; link: string | null },
   ): Promise<ActionRow | undefined> {
     await tx
       .update(assistantActions)
@@ -171,13 +171,13 @@ export class AssistantActionsRepository {
       );
   }
 
-  /** El permiso guardado; sin ninguno, se pregunta. */
-  async permission(tx: Tx, toolKey: string): Promise<ToolPermissionMode> {
+  /** El permiso guardado, si eligió alguno. */
+  async permission(tx: Tx, toolKey: string): Promise<ToolPermissionMode | undefined> {
     const [row] = await tx
       .select({ mode: toolPermissions.mode })
       .from(toolPermissions)
       .where(eq(toolPermissions.toolKey, toolKey));
-    return (row?.mode as ToolPermissionMode | undefined) ?? "ask";
+    return row?.mode as ToolPermissionMode | undefined;
   }
 
   /** Todos los que guardó. Uno de una acción que ya no existe también sale. */

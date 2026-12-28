@@ -47,7 +47,9 @@ Dos cosas: un «sí» escrito a la tarjeta de la respuesta anterior (una de más
 
 **Lo que se acepta a cambio:** con el permiso puesto, si el modelo entiende mal, el cambio se hace. Estas acciones se deshacen en un clic y el chat siempre dice qué se hizo. Tampoco se cuenta lo que se leyó en un turno anterior. Las que no se deshacen, o salen de Presencia, no deben apoyarse en esto: programar pide siempre su botón, y las apps externas lo revisan en ADR-034.
 
-Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casilla y no acepta un «sí»: solo su botón.
+Una acción con `allowsAlways: false` (programar) no ofrece la casilla y no acepta un «sí»: solo su botón.
+
+**El permiso de fábrica es «Preguntar»,** salvo que la acción diga otra cosa (`byDefault`). Y lo leído de fuera obliga a preguntar, salvo en las que dicen que no hace falta (`despite`, PR6): una foto en el mensaje no frena `generar_imagenes`, y nada frena `poner_imagen`, que no gasta, no publica y se cambia en el mismo borrador.
 
 ### En Telegram (PR2)
 

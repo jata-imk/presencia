@@ -1,4 +1,13 @@
-import { ArrowRight, ArrowUpRight, Check, CircleAlert, CircleHelp, Loader2, X } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  CircleAlert,
+  CircleHelp,
+  Loader2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
@@ -26,7 +35,8 @@ const SECONDARY = `${BUTTON} border border-line bg-card text-brand enabled:hover
 const CARD = "w-full max-w-[460px] rounded-xl border border-line bg-card p-3 text-sm";
 
 export interface AssistantActionViewProps {
-  /** Lo que va a pasar, escrito por el servidor. Lo de después de la primera línea es el detalle. */
+  action: string;
+  /** Lo que va a pasar, escrito por el servidor, con su detalle y sus avisos (`splitActionTitle`). */
   title: string;
   status: AssistantActionStatus;
   /** Lo que pasó, o por qué no se pudo. */
@@ -45,6 +55,7 @@ export interface AssistantActionViewProps {
 
 /** La vista, sin store: las historias la pintan en cada estado. */
 export function AssistantActionView({
+  action,
   title: fullTitle,
   status,
   result,
@@ -56,7 +67,7 @@ export function AssistantActionView({
   onDecline,
 }: AssistantActionViewProps) {
   const [always, setAlways] = useState(false);
-  const { title, detail } = splitActionTitle(fullTitle);
+  const { title, detail, warnings } = splitActionTitle(fullTitle, action);
 
   if (status === "done") {
     return (
@@ -91,6 +102,17 @@ export function AssistantActionView({
           {detail}
         </p>
       )}
+      {/* Ya no se puede confirmar: lo que decían los avisos dejó de importar. */}
+      {status !== "unknown" &&
+        warnings.map((warning) => (
+          <Notice
+            key={warning}
+            role="status"
+            icon={<TriangleAlert size={14} aria-hidden className="text-warning-fg" />}
+          >
+            {warning}
+          </Notice>
+        ))}
       {status === "failed" && (
         <Notice role="alert" icon={<CircleAlert size={14} aria-hidden className="text-error-fg" />}>
           {result ?? "No se pudo hacer el cambio."}
@@ -101,7 +123,8 @@ export function AssistantActionView({
           role="status"
           icon={<CircleHelp size={14} aria-hidden className="text-warning-fg" />}
         >
-          Se cortó a la mitad y no sé si el cambio quedó. Revísalo antes de pedirlo otra vez.
+          {result ??
+            "Se cortó a la mitad y no sé si el cambio quedó. Revísalo antes de pedirlo otra vez."}
         </Notice>
       ) : (
         ready && (
@@ -243,6 +266,7 @@ export function AssistantActionBlock({ chatId, card }: { chatId: string; card: A
 
   return (
     <AssistantActionView
+      action={card.accion}
       title={today?.title ?? card.resumen}
       status={today?.status ?? BORN[card.estado]}
       result={today ? today.result : "resultado" in card ? card.resultado : null}

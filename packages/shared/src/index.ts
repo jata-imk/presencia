@@ -18,6 +18,7 @@ export * from "./image-styles.js";
 export * from "./images.js";
 export * from "./library.js";
 export * from "./memory.js";
+export * from "./missing-image-request.js";
 export * from "./post-text.js";
 export * from "./profile.js";
 export * from "./publication.js";

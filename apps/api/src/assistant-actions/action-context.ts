@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import {
   APP_ACTION_TOOL_NAME,
   APP_ACTIONS_PER_TURN,
+  appActionDefinition,
   type AppActionOutput,
   type AssistantActionStatus,
 } from "@presencia/shared";
@@ -120,7 +121,9 @@ export function appActionForModel(output: AppActionModelOutput): string {
     const style =
       output.accion === "cambiar_estilo" && output.hoy === "done"
         ? " Pudo cambiarlo después: vale el estilo que digan tus instrucciones, y si no dicen ninguno, contesta como siempre."
-        : "";
+        : output.cardId && output.hoy === "done"
+          ? " Pudo cambiar después: vale lo que diga la publicación."
+          : "";
     return (
       `[Cambio en la app, tarjeta ${shortActionId(output.accionId)}: ${clean(output.resumen)}. ` +
       `Estado hoy: ${TODAY[output.hoy]}.${result}${style}]`
@@ -132,7 +135,10 @@ export function appActionForModel(output: AppActionModelOutput): string {
       return (
         `Tarjeta ${shortActionId(output.accionId)}: ${clean(output.resumen)}. Todavía NO está ` +
         "hecho: el creator ve la tarjeta debajo de tu respuesta, con «Hacerlo» y «No», y solo " +
-        "pasa si él confirma. No digas que ya lo hiciste. Pídele en una frase que confirme, sin repetir lo " +
+        (appActionDefinition(output.accion).allowsAlways
+          ? "pasa si él confirma. "
+          : "pasa si él le da al botón: si te contesta que sí por escrito, dile que falta el botón. ") +
+        "No digas que ya lo hiciste. Pídele en una frase que confirme, sin repetir lo " +
         "que dice la tarjeta."
       );
     case "hecha":
@@ -141,14 +147,17 @@ export function appActionForModel(output: AppActionModelOutput): string {
         (output.confirmada
           ? "El creator contestó que sí. Díselo en una frase."
           : "El creator te dejó hacer esto sin preguntar. Díselo en una frase.") +
+        (output.accion === "generar_imagenes"
+          ? " Todavía no hay imagen: tarda cerca de un minuto y aparece sola en el borrador."
+          : "") +
         (output.enlace ? " Ya ve un botón para abrirlo: no pongas el enlace." : "")
       );
     case "fallo":
       return `No se hizo: ${clean(output.resultado)} Díselo; puede reintentar en la tarjeta.`;
     case "en_duda":
       return (
-        "Se está haciendo o se cortó a la mitad: no se sabe si quedó. Dile que lo revise antes " +
-        "de repetirlo, y no lo vuelvas a pedir tú."
+        `Se está haciendo o se cortó a la mitad: no se sabe si quedó. ${clean(output.resultado)} ` +
+        "Dile que lo revise antes de repetirlo, y no lo vuelvas a pedir tú."
       );
     case "igual":
       return `No hizo falta: ${output.motivo}`;

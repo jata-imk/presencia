@@ -1,16 +1,26 @@
 import { tool, type JSONValue, type ToolSet } from "ai";
 import {
   CARD_ARCHETYPE_TOOLS,
+  FIRST_SLIDE_ID,
+  IMAGE_ASPECT_OPTIONS,
   MAXIMO_HASHTAGS,
   contarHashtagsQuitados,
   withStyleReference,
   type CardToolInput,
+  type CardContent,
   type CardToolOutput,
+  type ImageAspectRatio,
   type ImageReferenceProblem,
+  type PublicationCardDto,
+  type SocialNetwork,
+  type StyleReference,
 } from "@presencia/shared";
 import type { CardsRepository } from "./cards.repository.js";
 import type { DbService } from "../db/db.service.js";
-import type { ReferenceFinder } from "../images/find-reference.js";
+import type { FoundReference, ReferenceFinder } from "../images/find-reference.js";
+import { nearestAspect } from "../images/image-fit.js";
+import { imageStateOf } from "./draft-target.js";
+import { photoProblem } from "./photo-placement.js";
 
 export interface PublicationCardToolsDeps {
   userId: string;
@@ -28,8 +38,13 @@ export interface PublicationCardToolsDeps {
    * juntas. Ver chat.service.ts donde se genera.
    */
   groupId: string;
-  /** Encuentra la imagen de este chat que nombra `referenciaEstilo`. */
+  /** Encuentra la imagen de este chat que nombran `referenciaEstilo` e `imagenesDelChat`. */
   findReference: ReferenceFinder;
+  /** Pone en la publicación las fotos del chat, en orden (CardMediaService.placePhotos). */
+  placePhotos(
+    cardId: string,
+    photos: readonly { photo: StyleReference; slot: string | null }[],
+  ): Promise<{ card: PublicationCardDto | null; placed: number; error: Error | null }>;
 }
 
 /** Por qué el borrador nació sin la imagen de la que debía tomar el estilo. */
@@ -50,12 +65,69 @@ export function droppedHashtags(input: CardToolInput): Pick<CardToolOutput, "has
 }
 
 /**
+ * Las fotos del chat que pidió, ya buscadas, y el input sin las que no están: sus
+ * lugares en `carouselImagePrompts` se van con ellas, para que cada foto quede en el
+ * slide que le toca.
+ */
+export async function photosFor(
+  input: CardToolInput,
+  findReference: ReferenceFinder,
+): Promise<{
+  input: CardToolInput;
+  found: FoundReference[];
+  problems: ImageReferenceProblem[];
+}> {
+  const refs = [...new Set(input.imagenesDelChat ?? [])];
+  if (refs.length === 0) return { input, found: [], problems: [] };
+  const results = await Promise.all(refs.map(findReference));
+  const found = results.filter((result) => typeof result !== "string");
+  const problems = results.filter((result) => typeof result === "string");
+  const prompts = input.carouselImagePrompts?.filter((_, i) => typeof results[i] !== "string");
+  return {
+    input: {
+      ...input,
+      imagenesDelChat: refs.filter((_, i) => typeof results[i] !== "string"),
+      ...(prompts ? { carouselImagePrompts: prompts } : {}),
+    },
+    found,
+    problems,
+  };
+}
+
+/** Un carrusel con fotos nace en la proporción de la portada, como al volverlo carrusel a mano. */
+export function withCoverAspect(
+  content: CardContent,
+  network: SocialNetwork,
+  cover: ImageAspectRatio | null | undefined,
+): CardContent {
+  if (content.archetype === "video_script" || !content.slides || !cover) return content;
+  const [width, height] = cover.split(":").map(Number) as [number, number];
+  return { ...content, slidesAspect: nearestAspect(width, height, IMAGE_ASPECT_OPTIONS[network]) };
+}
+
+/** El slide de cada foto: los primeros, hasta donde quepan. */
+export function photoSlots(content: CardContent, count: number): string[] {
+  const slides =
+    content.archetype === "video_script" ? [] : (content.slides?.map(({ id }) => id) ?? []);
+  return (slides.length > 0 ? slides : [FIRST_SLIDE_ID]).slice(0, count);
+}
+
+/**
  * Lo que lee el modelo de un borrador que creó: el output tal cual o, si algo de
  * lo que pidió no entró (el estilo de una imagen que no se encontró, más hashtags
  * que el tope), con qué decirle al creator. Se creó de todos modos: el texto es la
  * publicación, y rehacerla solo dejaría dos.
  */
-export function cardOutputForModel({ sinReferencia, hashtagsQuitados, ...card }: CardToolOutput) {
+export function cardOutputForModel({
+  sinReferencia,
+  hashtagsQuitados,
+  fotosQueFaltaron,
+  ...output
+}: CardToolOutput) {
+  // Las viejas viajan resumidas por la dieta (context-diet.ts), sin `content`.
+  const { content } = output as Partial<CardToolOutput>;
+  const imagen = output.imagen ?? (content && imageStateOf({ content, network: output.network }));
+  const card = { ...output, ...(imagen ? { imagen } : {}) };
   const avisos: string[] = [];
   if (sinReferencia) {
     const why = NO_STYLE_REFERENCE[sinReferencia] ?? STYLE_REFERENCE_NOT_FOUND;
@@ -70,6 +142,21 @@ export function cardOutputForModel({ sinReferencia, hashtagsQuitados, ...card }:
       `El borrador sí se creó, pero ${String(hashtagsQuitados)} de los hashtags no cupieron: el ` +
         `máximo por publicación son ${String(MAXIMO_HASHTAGS)}, contando los del texto. No lo ` +
         "crees otra vez. Si el creator pidió más, dile que ese es el tope.",
+    );
+  }
+  if (fotosQueFaltaron) {
+    const { motivos, sobraron } = fotosQueFaltaron;
+    avisos.push(
+      [
+        "El borrador sí se creó. No lo crees otra vez.",
+        ...motivos.map((motivo) => `Una de sus fotos no quedó: ${photoProblem(motivo)}.`),
+        ...(sobraron > 0
+          ? [
+              `${String(sobraron)} de sus fotos no cupieron: es el máximo de imágenes que acepta esa red por publicación.`,
+            ]
+          : []),
+        "Díselo al creator, y no digas que pusiste las que faltan.",
+      ].join(" "),
     );
   }
   return avisos.length > 0 ? { ...card, aviso: avisos.join(" ") } : card;
@@ -98,7 +185,12 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
           : null;
         const sinReferencia = typeof found === "string" ? found : null;
         const reference = typeof found === "string" ? null : (found?.target ?? null);
-        const content = withStyleReference(def.buildContent(input), reference);
+        const photos = await photosFor(input, deps.findReference);
+        const content = withCoverAspect(
+          withStyleReference(def.buildContent(photos.input), reference),
+          input.network,
+          photos.found[0]?.aspectRatio,
+        );
         // archetype se deriva de content.archetype dentro de insertCard —
         // nunca se pasa por separado, así es imposible que se desalineen.
         const card = await deps.dbService.runWithTenant(deps.userId, (tx) =>
@@ -111,6 +203,20 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
           }),
         );
         deps.turnCards.add(card.id);
+        // F12.9 PR6: sus fotos, si dijo que use esas. Después de crear la card: si
+        // alguna falla, el borrador ya está y se dice cuál faltó.
+        const slots = photoSlots(content, photos.found.length);
+        const placed =
+          slots.length > 0
+            ? await deps.placePhotos(
+                card.id,
+                slots.map((slot, i) => ({ photo: photos.found[i]!.target, slot })),
+              )
+            : null;
+        const failed = placed?.error ? slots.length - placed.placed : 0;
+        if (placed?.error) console.error("[cards] No se pudo poner una foto:", placed.error);
+        const motivos = [...photos.problems, ...Array<"error">(failed).fill("error")];
+        const sobraron = photos.found.length - slots.length;
         // content ya está calculado arriba (tipado, sin el roundtrip del
         // jsonb de vuelta) — viaja en el output de la tool para que el
         // frontend pinte la card sin fetch extra (ADR-006 addendum F3 PR3).
@@ -118,8 +224,11 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
           cardId: card.id,
           network: card.network,
           status: card.status,
-          content,
+          content: placed?.card?.content ?? content,
           ...(sinReferencia ? { sinReferencia } : {}),
+          ...(motivos.length > 0 || sobraron > 0
+            ? { fotosQueFaltaron: { motivos, sobraron } }
+            : {}),
           ...droppedHashtags(input),
         };
       },

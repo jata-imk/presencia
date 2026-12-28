@@ -1177,6 +1177,16 @@ que está en una publicación programada no se puede eliminar de
 Biblioteca, y si se elimina la de una ya publicada, su miniatura
 aquí pasa al ícono de su formato.
 
+### Con el asistente (F12.9)
+
+- Se puede pedir en el chat: «prográmalo mañana a las 7», «pásala
+  al viernes». Deja una tarjeta y queda programada con su botón
+  (`presencia-chat.md`, "Programar desde el chat"). Ya hecha,
+  «Ver en el Calendario» abre ese día.
+- Los avisos de choque son los del drawer: la misma red a la misma
+  hora, u otra a menos de 30 minutos.
+- Cancelar una programada se hace solo aquí.
+
 ### Con Configuración
 
 - Si una red social está desconectada, los links del

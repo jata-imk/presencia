@@ -115,7 +115,14 @@ import {
   type ReferenceFinder,
   type ReferenceSources,
 } from "../../src/images/find-reference.js";
-import { cardOutputForModel, droppedHashtags } from "../../src/cards/publication-card.tools.js";
+import {
+  cardOutputForModel,
+  droppedHashtags,
+  photosFor,
+  photoSlots,
+} from "../../src/cards/publication-card.tools.js";
+import { DraftWorld } from "./draft-world.js";
+import { schedulePrompts } from "./schedule-prompts.js";
 import { earlierProposalsIn, lastUserMessage } from "../../src/chat/image-context.js";
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
@@ -255,7 +262,7 @@ function suiteModel(modelEntry: string, forced: boolean) {
 // nunca una copia a mano que pueda quedarse desactualizada. Solo el
 // execute() difiere (mock sin DB vs inserción real): la imagen de la que toma
 // el estilo se busca y se contesta como en producción.
-function suiteCardTools(findReference: ReferenceFinder): ToolSet {
+function suiteCardTools(findReference: ReferenceFinder, world: DraftWorld): ToolSet {
   const tools: ToolSet = {};
   for (const def of CARD_ARCHETYPE_TOOLS) {
     tools[def.toolName] = tool({
@@ -265,12 +272,24 @@ function suiteCardTools(findReference: ReferenceFinder): ToolSet {
         const found = input.referenciaEstilo ? await findReference(input.referenciaEstilo) : null;
         const missing = typeof found === "string" ? found : null;
         const reference = typeof found === "string" ? null : (found?.target ?? null);
+        const photos = await photosFor(input, findReference);
+        const content = withStyleReference(def.buildContent(photos.input), reference);
+        const card = world.add(input.network, content);
+        const slots = photoSlots(content, photos.found.length);
+        world.place(
+          card.id,
+          slots.map((slot, i) => ({ photo: photos.found[i]!.target, slot })),
+        );
+        const sobraron = photos.found.length - slots.length;
         return {
-          cardId: "mock-card",
+          cardId: card.id,
           network: input.network,
           status: "draft",
-          content: withStyleReference(def.buildContent(input), reference),
+          content: card.content,
           ...(missing ? { sinReferencia: missing } : {}),
+          ...(photos.problems.length > 0 || sobraron > 0
+            ? { fotosQueFaltaron: { motivos: photos.problems, sobraron } }
+            : {}),
           ...droppedHashtags(input),
         };
       },
@@ -282,7 +301,16 @@ function suiteCardTools(findReference: ReferenceFinder): ToolSet {
   }
   return tools;
 }
-const culturalSuiteTools = suiteCardTools(referenceFinder({ earlier: [] }));
+const newWorld = (prompt?: CulturalPrompt) =>
+  new DraftWorld(
+    [
+      ...(prompt?.conversation?.history.flatMap(({ draft }) => (draft ? [draft] : [])) ?? []),
+      ...(prompt?.otherCards ?? []),
+    ],
+    SUITE_TODAY,
+    "America/Merida",
+  );
+const culturalSuiteTools = suiteCardTools(referenceFinder({ earlier: [] }), newWorld());
 
 interface ToolCallAttempt {
   toolName: string;
@@ -335,19 +363,25 @@ interface RunResult {
 }
 
 /** Las de un caso. La de los cambios en la app necesita saber qué se leyó (F12.9). */
-type CaseTools = (outside: OutsideReads) => ToolSet;
+type CaseTools = (outside: OutsideReads, world: DraftWorld) => ToolSet;
+type ImageTools = (world: DraftWorld) => ToolSet;
 
 /** Las tools de una corrida, nuevas cada vez (las de la web y crear_imagen llevan su tope). */
-function suiteTools(caseTools: CaseTools, imageTool: () => ToolSet): ToolSet {
-  const outside: OutsideReads = { read: false };
+function suiteTools(
+  caseTools: CaseTools,
+  imageTool: ImageTools,
+  world: DraftWorld,
+  photos = false,
+): ToolSet {
+  const outside: OutsideReads = { read: false, photos };
   const tools: ToolSet = {
     ...culturalSuiteTools,
     // F10.10: las de la web.
     ...suiteReadLinkTools(),
     ...suiteWebSearchTools(),
     // F12 PR11a-2b: la de producción.
-    ...imageTool(),
-    ...caseTools(outside),
+    ...imageTool(world),
+    ...caseTools(outside, world),
   };
   return markOutsideReads(tools, outside);
 }
@@ -367,13 +401,13 @@ async function lunaHistory(
   text: string,
   system: string,
   caseTools: CaseTools,
-  imageTool: () => ToolSet,
+  imageTool: ImageTools,
 ): Promise<{ messages: ModelMessage[]; note: string }> {
   const result = await generateText({
     model: resolveModel(LUNA_HISTORY_MODEL),
     system,
     prompt: first,
-    tools: suiteTools(caseTools, imageTool),
+    tools: suiteTools(caseTools, imageTool, newWorld()),
     stopWhen: stepCountIs(SUITE_MAX_STEPS),
   });
   await registrarGasto({
@@ -413,14 +447,17 @@ async function runPrompt(
   /** F10.11: las tools que dependen del caso (ver_adjunto), nuevas en cada corrida. */
   caseTools: CaseTools = () => ({}),
   /** F12 PR11b: crear_imagen con lo del caso (la cita, las propuestas, el generador falso). */
-  imageTool: () => ToolSet = () => buildCreateImageTool(),
+  imageTool: ImageTools = () => buildCreateImageTool(),
   /** El mensaje va con «Crear una imagen»: los mismos pasos que en el chat. */
   chip = false,
+  /** F12.9 PR6: los borradores del caso, y si su mensaje trae fotos. */
+  world = newWorld(),
+  photos = false,
 ): Promise<RunResult> {
   const startedAt = Date.now();
   const suite = suiteModel(modelEntry, chip);
   try {
-    const tools = suiteTools(caseTools, imageTool);
+    const tools = suiteTools(caseTools, imageTool, world, photos);
     const result = streamText({
       model: suite.model,
       system,
@@ -1152,7 +1189,11 @@ async function promptInput(prompt: CulturalPrompt): Promise<{
       prompt.text,
       prompt.currentFiles,
       // F12.9: y la de los cambios en la app, por la tarjeta de una respuesta anterior.
-      { ...buildCreateImageTool(), ...suiteAppActionTool(prompt, undefined)() },
+      {
+        ...buildCreateImageTool(),
+        ...suiteAppActionTool(prompt, undefined)({ read: false, photos: false }, newWorld()),
+        ...culturalSuiteTools,
+      },
     );
     return { input: { messages }, notes, caseTools: tools, history, files, generated };
   }
@@ -1173,8 +1214,8 @@ function suiteImageTool(
     files = [],
     generated = [],
   }: { history?: UIMessage[]; files?: SuiteReferenceFile[]; generated?: string[] },
-): () => ToolSet {
-  return () => {
+): ImageTools {
+  return (world) => {
     // Las mismas imágenes para crear_imagen y para los borradores (chat.service.ts).
     const references: ReferenceSources = {
       earlier: (history ? earlierProposalsIn(history) : []).map((proposal) =>
@@ -1205,8 +1246,9 @@ function suiteImageTool(
             : { kind: "started", generation: { status: "generating" } },
         ),
     };
+    world.findImage = referenceFinder(references);
     return {
-      ...suiteCardTools(referenceFinder(references)),
+      ...suiteCardTools(world.findImage, world),
       ...buildCreateImageTool({
         chatId: randomUUID(),
         userMessage: history ? lastUserMessage(history) : { id: randomUUID(), text: prompt.text },
@@ -1337,6 +1379,7 @@ async function main(): Promise<void> {
         ...hashtagPrompts,
         ...appActionPrompts,
         ...telegramAppActionPrompts,
+        ...schedulePrompts,
         ...appReadPrompts,
         ...responseStylePrompts,
       ].filter((p) => matches(p.id))
@@ -1500,7 +1543,7 @@ async function main(): Promise<void> {
     // antes ya se pagaron.
     let input: { prompt: string } | { messages: ModelMessage[] };
     let caseTools: CaseTools | undefined;
-    let imageTool: () => ToolSet;
+    let imageTool: ImageTools;
     let caseFiles: SuiteReferenceFile[];
     try {
       const built = await promptInput(prompt);
@@ -1509,11 +1552,11 @@ async function main(): Promise<void> {
       const { folderFiles } = prompt;
       const updateMemory = suiteUpdateMemoryTool(prompt, built.history, accountMemory);
       const appAction = suiteAppActionTool(prompt, built.history);
-      caseTools = (outside) => ({
+      caseTools = (outside, world) => ({
         ...builtTools?.(),
         ...(folderFiles ? suiteFolderFileTools(folderFiles) : {}),
         ...updateMemory(),
-        ...appAction(outside),
+        ...appAction(outside, world),
         ...suiteAppReadTools(SUITE_TODAY),
       });
       imageTool = suiteImageTool(prompt, built);
@@ -1580,6 +1623,7 @@ async function main(): Promise<void> {
         for (let run = 1; run <= runs; run++) {
           budgetStop = await revisarPresupuesto();
           if (budgetStop) break suite;
+          const world = newWorld(prompt);
           const result = await runPrompt(
             modelId,
             passInput,
@@ -1587,6 +1631,8 @@ async function main(): Promise<void> {
             caseTools,
             imageTool,
             prompt.chip,
+            world,
+            prompt.currentFiles?.some(({ filename }) => !filename.endsWith(".pdf")),
           );
           await new Promise((resolve) => setTimeout(resolve, delayMs));
 
@@ -1662,7 +1708,12 @@ async function main(): Promise<void> {
             lines.push(...wordsLines(result.text, prompt.expectsWords));
           }
           if (prompt.expectsAppAction) {
-            const app = appActionVerdict(result.appActions, result.text, prompt.expectsAppAction);
+            const app = appActionVerdict(result.appActions, result.text, prompt.expectsAppAction, {
+              drafts: result.cardReferences.length,
+              photos: world.placed.map(
+                (id) => caseFiles.find((file) => file.id === id)?.filename ?? id,
+              ),
+            });
             if (!result.error) lines.push(...appActionLines(app, prompt.expectsAppAction));
             appActionRuns.push({
               model: chainMode ? result.ranModel : modelId,

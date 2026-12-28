@@ -319,6 +319,14 @@ El porqué está en ADR-033. Aquí, cómo se entrega:
 - **El apéndice ya no calla las pantallas.** Prohibía hablar de botones de la web, y así no podía contestar «¿cómo conecto mi Instagram?». Ahora no los menciona por su cuenta, pero si le preguntan cómo o dónde se hace algo, da la pantalla, los pasos y el enlace, y aclara que es en la web.
 - **Mientras consulta,** el globo dice qué revisa, con las palabras de la web («Revisando lo programado…»).
 
+## Addendum (F12.9 PR6, 2026-12-27): programar, y la imagen de un borrador
+
+- **La tarjeta de programar** es un mensaje como las demás, con «No» y «Hacerlo». Los avisos van en su propia línea, con ⚠️.
+- **La imagen de un borrador pedida ahí llega a ese tema al terminar** (`telegram/telegram-draft-images.service.ts`): una foto, o un álbum si son varias, en el orden de sus slides. Si falló o el generador se negó, llega el aviso. Es la espera de la imagen suelta, pero el trabajo vive en la publicación: la despierta `CardChangeEvents`, con un barrido cada minuto por si se pierde el aviso.
+- **Un álbum no lleva botones** (Bot API, `sendMediaGroup`): «Abrir en Presencia» va en el mensaje que le sigue.
+- **Las esperas viven en memoria.** Si el proceso se reinicia mientras se genera, la imagen queda en el borrador y el mensaje no llega. Se acepta, como con la imagen suelta.
+- **Un álbum del creator** ya entraba como un solo mensaje con sus fotos en orden, así que sirve de carrusel sin cambios.
+
 ## Addendum (2026-12-21): el respaldo de transcripción pasa a `gpt-transcribe`
 
 - OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 y sugiere `gpt-transcribe` o `gpt-live-transcribe` ([deprecations](https://developers.openai.com/api/docs/deprecations)). No está en el grupo del 2027-01-14.

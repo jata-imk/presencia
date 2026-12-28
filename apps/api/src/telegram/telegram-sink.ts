@@ -10,7 +10,13 @@ import {
 } from "@presencia/shared";
 import type { TurnSink, TurnStream } from "../chat/turn-sink.js";
 import { copy } from "./telegram.copy.js";
-import { actionMessage, actionOf, doneLineWithLink, type ActionView } from "./telegram-actions.js";
+import {
+  actionMessage,
+  actionOf,
+  doneLineWithLink,
+  drawingCardOf,
+  type ActionView,
+} from "./telegram-actions.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -68,6 +74,8 @@ export interface TelegramSinkOptions {
     price: () => Promise<number | null>;
     /** Espera la foto de esa propuesta en este tema. Nunca lanza. */
     expect: (proposalId: string) => void;
+    /** Lo mismo con la imagen de un borrador. */
+    expectDraft: (cardId: string) => void;
   };
   /**
    * F12.9 PR2: los cambios en la app de la respuesta ya guardada. Se piden solo
@@ -276,6 +284,10 @@ export class TelegramSink implements TurnSink {
       await this.send(text, keyboard);
     }
     for (const card of progress.cards) await this.sendCard(card);
+    for (const action of actions) {
+      const cardId = drawingCardOf(action);
+      if (cardId) this.options.images?.expectDraft(cardId);
+    }
     const images = progress.images;
     let price: number | null | undefined;
     for (const image of images) {

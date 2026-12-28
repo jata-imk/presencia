@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   FIRST_SLIDE_ID,
+  missingImageRequest,
   type CardContent,
   type CardImageJob,
   type PublicationCardDto,
   type SocialNetwork,
 } from "@presencia/shared";
-import { missingImageRequest } from "./generate-request.js";
 import {
   batchPhase,
   describeAsIs,

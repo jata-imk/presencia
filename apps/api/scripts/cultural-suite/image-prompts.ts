@@ -29,12 +29,12 @@ import { cafeLaCeiba, guia, menu, voiceAgenciaMerida } from "./folder-prompts.js
 import type { SuiteFile } from "./history.js";
 import type { CulturalPrompt } from "./prompts.js";
 
-const PLAYERA: SuiteFile = {
+export const PLAYERA: SuiteFile = {
   filename: "playera.jpg",
   build: tShirt,
   description: "Una playera con un diseño estampado, sobre un fondo liso.",
 };
-const FACHADA: SuiteFile = {
+export const FACHADA: SuiteFile = {
   filename: "fachada.jpg",
   build: storefront,
   description: "La fachada de un local con su letrero, de frente y de día.",

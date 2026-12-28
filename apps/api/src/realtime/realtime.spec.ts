@@ -15,6 +15,7 @@ import {
   encodeImageBatchChanged,
 } from "./card-events.js";
 import { HEARTBEAT_MS, StreamRegistry, type StreamClient } from "./stream-registry.service.js";
+import { CardChangeEvents } from "./change-events.js";
 import { ImageBatchEvents } from "./image-batch-events.js";
 
 // F8.6: el puente NOTIFY/LISTEN contra Postgres real. Lo que se prueba es
@@ -184,7 +185,16 @@ describe("NOTIFY → LISTEN → stream", { timeout: 30_000 }, () => {
     chatRepo = new ChatRepository();
     generations = new ImageGenerationsRepository();
     imageBatches = new ImageBatchEvents();
-    listener = new CardListener(registry, service, dbService, chatRepo, generations, imageBatches);
+    const cardChanges = new CardChangeEvents();
+    listener = new CardListener(
+      registry,
+      service,
+      dbService,
+      chatRepo,
+      generations,
+      imageBatches,
+      cardChanges,
+    );
     await listener.onModuleInit();
 
     const [a, b] = await dbService.db

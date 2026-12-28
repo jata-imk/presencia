@@ -290,6 +290,23 @@ const styleReferenceInputSchema = z
   );
 
 /**
+ * F12.9 PR6: las fotos del chat que van EN la publicación, tal cual. El modelo
+ * las nombra por su id y el servidor las encuentra y las copia
+ * (publication-card.tools.ts): `assetIds` sigue fuera del input.
+ */
+const chatImagesInputSchema = z
+  .array(z.string())
+  .optional()
+  .describe(
+    "Solo si el creator dice que uses una imagen de este chat tal cual en la publicación («usa " +
+      "esta foto», «con estas tres haz un carrusel»): los ids de esas imágenes, en el orden en " +
+      "que las mandó o en el que diga. Una es la imagen de la publicación; dos o más, un " +
+      "carrusel que empieza por la portada. Si además quiere slides generados, escribe " +
+      "carouselImagePrompts con TODOS los slides, los de las fotos primero. Omítelo si mandó " +
+      "una foto sin decir para qué, o si solo quiere copiar su estilo.",
+  );
+
+/**
  * Los prompts del carrusel vueltos slides, con el tope de la red. Uno solo (o
  * ninguno) no es carrusel: queda como la imagen suelta de siempre.
  */
@@ -297,10 +314,15 @@ function withCarousel<C extends { imagePrompt?: string; assetIds: string[] }>(
   content: C,
   prompts: string[] | undefined,
   network: SocialNetwork,
+  /** Cuántas fotos del chat van en los primeros slides: tienen el suyo aunque no lo describa. */
+  photos = 0,
 ): C {
   // Cada slide acepta hasta 2000 caracteres: un prompt más largo se recorta
   // en vez de tumbar la card entera (el caption incluido).
-  const clean = (prompts ?? []).map((p) => p.trim().slice(0, 2000)).filter((p) => p.length > 0);
+  const clean = (prompts ?? [])
+    .map((p) => p.trim().slice(0, 2000))
+    .filter((p, i) => p.length > 0 || i < photos);
+  while (clean.length < photos) clean.push("");
   // El primero de la lista ES la portada, siempre; `imagePrompt` no se
   // antepone. Se probó anteponerlo cuando difería (review de PR5) y salía
   // peor: los modelos reescriben la portada con otras palabras, y eso metía
@@ -314,8 +336,11 @@ function withCarousel<C extends { imagePrompt?: string; assetIds: string[] }>(
   }
   return {
     ...content,
-    imagePrompt: capped[0],
-    slides: capped.map((imagePrompt) => ({ id: globalThis.crypto.randomUUID(), imagePrompt })),
+    ...(capped[0] ? { imagePrompt: capped[0] } : {}),
+    slides: capped.map((imagePrompt) => ({
+      id: globalThis.crypto.randomUUID(),
+      ...(imagePrompt ? { imagePrompt } : {}),
+    })),
   };
 }
 
@@ -371,6 +396,7 @@ const visualFirstToolInputSchema = visualFirstContentSchema
     hashtags: toolHashtagsSchema,
     carouselImagePrompts: carouselImagePromptsSchema,
     referenciaEstilo: styleReferenceInputSchema,
+    imagenesDelChat: chatImagesInputSchema,
   });
 type VisualFirstToolInput = z.infer<typeof visualFirstToolInputSchema>;
 
@@ -395,6 +421,7 @@ const textFirstToolInputSchema = textFirstContentSchema
     hashtags: toolHashtagsSchema,
     carouselImagePrompts: carouselImagePromptsSchema,
     referenciaEstilo: styleReferenceInputSchema,
+    imagenesDelChat: chatImagesInputSchema,
   });
 type TextFirstToolInput = z.infer<typeof textFirstToolInputSchema>;
 
@@ -405,6 +432,9 @@ export interface CardToolInput {
   hashtags: string[];
   /** Solo las que llevan imagen (visual y texto). */
   referenciaEstilo?: string;
+  /** Igual. A `buildContent` llegan solo las que se encontraron. */
+  imagenesDelChat?: string[];
+  carouselImagePrompts?: string[];
 }
 
 export interface CardArchetypeToolDefinition<
@@ -456,12 +486,13 @@ export const CARD_ARCHETYPE_TOOLS = [
       "un post listo para esas redes — no para lluvia de ideas.",
     networks: NETWORKS_BY_ARCHETYPE.visual_first,
     inputSchema: visualFirstToolInputSchema,
-    buildContent: ({ carouselImagePrompts, ...input }) =>
+    buildContent: ({ carouselImagePrompts, imagenesDelChat, ...input }) =>
       visualFirstContentSchema.parse(
         withCarousel(
           { ...withHashtagCap(input), archetype: "visual_first" as const, assetIds: [] },
           carouselImagePrompts,
           input.network,
+          imagenesDelChat?.length,
         ),
       ),
   }),
@@ -490,12 +521,13 @@ export const CARD_ARCHETYPE_TOOLS = [
       "esas redes — no para lluvia de ideas.",
     networks: NETWORKS_BY_ARCHETYPE.text_first,
     inputSchema: textFirstToolInputSchema,
-    buildContent: ({ carouselImagePrompts, ...input }) =>
+    buildContent: ({ carouselImagePrompts, imagenesDelChat, ...input }) =>
       textFirstContentSchema.parse(
         withCarousel(
           { ...withHashtagCap(input), archetype: "text_first" as const, assetIds: [] },
           carouselImagePrompts,
           input.network,
+          imagenesDelChat?.length,
         ),
       ),
   }),
@@ -525,6 +557,19 @@ export interface CardToolOutput {
    * 5 de los 10 que mandó y creaba la card otra vez, hasta siete en un turno.
    */
   hashtagsQuitados?: number;
+  /**
+   * F12.9 PR6: qué pasó con las fotos del chat que pidió poner. Para el modelo, y
+   * solo si alguna no quedó: las que sí están ya se ven en `content`.
+   */
+  fotosQueFaltaron?: {
+    /** Por qué, una por foto. `error`: se encontró y no se pudo poner. */
+    motivos: (ImageReferenceProblem | "error")[];
+    /** Las que no cupieron en el tope de la red. */
+    sobraron: number;
+  };
+  /** Solo en lo que lee el modelo: cómo va hoy su imagen y para cuándo está programada. */
+  imagen?: string;
+  programadaPara?: string;
 }
 
 // F6: ciclo de vida de la card (ADR-009 addendum) — programar, reprogramar,

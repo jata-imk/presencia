@@ -17,6 +17,7 @@ const accion = (status: AssistantActionStatus, over: Partial<ActionView> = {}): 
   status,
   result: null,
   link: null,
+  cardId: null,
   ...over,
 });
 const pintar = (action: ActionView) => {

@@ -14,6 +14,9 @@ const DE_FABRICA: ToolPermissionsDto["permissions"] = {
   abrir_chat: "ask",
   continuar_en_telegram: "ask",
   cambiar_meta: "ask",
+  programar_borrador: "ask",
+  generar_imagenes: "always",
+  poner_imagen: "always",
 };
 const api = (permissions = DE_FABRICA) => ({
   "/api/tool-permissions": { body: { permissions } satisfies ToolPermissionsDto },

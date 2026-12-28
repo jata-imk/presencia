@@ -1,11 +1,16 @@
 import {
   FIRST_SLIDE_ID,
   keepFilledSlides,
+  missingImageRequest,
   NETWORK_LABELS,
   NETWORKS_REQUIRING_MEDIA,
+  requestedImages,
   slidesOf,
+  undescribedSlides,
   type CardImageJob,
   type GenerateCardImageBody,
+  type GeneratorsConfig,
+  type ImageDraft,
   type PublicationCardDto,
 } from "@presencia/shared";
 import {
@@ -15,13 +20,6 @@ import {
   missingImages,
   type MissingImages,
 } from "./card-image.js";
-import type { ImageDraft } from "../../stores/image-draft-store.js";
-import {
-  missingImageRequest,
-  requestedImages,
-  undescribedSlides,
-  type GeneratorsConfig,
-} from "./generate-request.js";
 
 // Programar con imágenes pendientes (2026-12-24): qué le falta a cada card del
 // lote, qué se puede hacer con ella y cómo va. Puro: lo pintan el diálogo

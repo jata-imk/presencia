@@ -286,6 +286,8 @@ describe("ChatService · el turno por un TurnSink", () => {
         { forContext: () => Promise.resolve(new Map()), request: pedirAccion } as never,
         // F12.9 PR3: lo que se ve de la cuenta (app-views/).
         {} as never,
+        // F12.9 PR6: las fotos que el creator pide poner en un borrador.
+        {} as never,
       );
     };
   }, 30_000);

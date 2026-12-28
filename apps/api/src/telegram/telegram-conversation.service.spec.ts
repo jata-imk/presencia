@@ -194,6 +194,7 @@ function montar({
     attachments as never,
     transcription as never,
     images as never,
+    { expect: vi.fn() } as never,
     actions as never,
   );
   const avisos = () => api.sendMessage.mock.calls.map((c) => c[1]);

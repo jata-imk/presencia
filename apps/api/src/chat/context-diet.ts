@@ -47,6 +47,9 @@ export interface CompressedCardOutput {
   network: CardToolOutput["network"];
   status: CardToolOutput["status"];
   resumen: string;
+  /** Para poder programarla sin verla completa (F12.9 PR6). */
+  imagen?: string;
+  programadaPara?: string;
 }
 
 /**
@@ -75,11 +78,14 @@ export function compressToolOutputsForModel(history: UIMessage[], keepFull = 3):
       if (!toolOutputPart) return part;
       toCompress--;
       changed = true;
+      const { cardId, network, status, content, imagen, programadaPara } = toolOutputPart.output;
       const compressed: CompressedCardOutput = {
-        cardId: toolOutputPart.output.cardId,
-        network: toolOutputPart.output.network,
-        status: toolOutputPart.output.status,
-        resumen: summarizeCardContent(toolOutputPart.output.content),
+        cardId,
+        network,
+        status,
+        resumen: summarizeCardContent(content),
+        ...(imagen ? { imagen } : {}),
+        ...(programadaPara ? { programadaPara } : {}),
       };
       return { ...toolOutputPart, output: compressed };
     });
@@ -124,6 +130,9 @@ export function cardIdsIn(history: UIMessage[]): string[] {
 export interface LiveCard {
   content: CardToolOutput["content"];
   status: CardToolOutput["status"];
+  /** F12.9 PR6: cómo va su imagen y para cuándo está programada, dicho para el modelo. */
+  imagen?: string;
+  programadaPara?: string;
 }
 
 /**
@@ -150,13 +159,16 @@ export function withLiveCards(
       // `sinReferencia` y `hashtagsQuitados` son para el turno que creó la card:
       // ahí se lo dijo al creator. Después serían un aviso repetido, y quizá ya
       // eligió él la imagen o cambió los hashtags.
-      const output = {
+      const output: CardToolOutput = {
         ...toolOutputPart.output,
         content: current.content,
         status: current.status,
       };
       delete output.sinReferencia;
       delete output.hashtagsQuitados;
+      delete output.fotosQueFaltaron;
+      if (current.imagen) output.imagen = current.imagen;
+      if (current.programadaPara) output.programadaPara = current.programadaPara;
       return { ...toolOutputPart, output };
     });
     return changed ? { ...message, parts } : message;

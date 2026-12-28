@@ -186,10 +186,22 @@ export class CardsService {
     });
   }
 
+  /** F12.9 PR6: las publicaciones de un chat, o la que empieza con ese id (en cualquier chat). */
+  async candidates(userId: string, chatId: string, ref?: string): Promise<PublicationCardDto[]> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const rows = ref
+        ? await this.repo.findByIdPrefix(tx, ref)
+        : await this.repo.listByChat(tx, chatId);
+      return toDtos(tx, this.repo, rows);
+    });
+  }
+
+  /** `expected`: cómo estaba cuando se pidió. Si ya cambió, no se programa (F12.9 PR6). */
   async schedule(
     userId: string,
     cardId: string,
     body: ScheduleCardBody,
+    expected?: Pick<PublicationCardDto, "status" | "scheduledAt">,
   ): Promise<PublicationCardDto> {
     const scheduledAt = new Date(body.scheduledAt);
     if (scheduledAt.getTime() < Date.now() + MIN_LEAD_MS) {
@@ -212,6 +224,15 @@ export class CardsService {
         // abajo lo rechaza.
         const existing = await this.repo.lockById(tx, cardId);
         if (!existing) throw new NotFoundException("Esa publicación no existe.");
+        if (
+          expected &&
+          (existing.status !== expected.status ||
+            (existing.scheduledAt?.toISOString() ?? null) !== expected.scheduledAt)
+        ) {
+          throw new ConflictException(
+            "Esa publicación cambió desde que te dejé esta tarjeta. Revísala y pídemelo otra vez.",
+          );
+        }
         if (!SCHEDULABLE_STATUSES.has(existing.status)) {
           throw new ConflictException(
             `No se puede programar una publicación en estado "${existing.status}".`,
@@ -871,7 +892,7 @@ function rowToDto(row: CardRow): Omit<PublicationCardDto, "assetStyles" | "style
  * no va a terminar, y así la card deja volver a intentar (el candado de
  * `startImageJob` usa el mismo corte).
  */
-function imageJobFrom(raw: unknown): CardImageJob | null {
+export function imageJobFrom(raw: unknown): CardImageJob | null {
   if (typeof raw !== "object" || raw === null) return null;
   const job = raw as CardImageJob;
   const stale =
@@ -954,6 +975,13 @@ function assertHasMedia(card: CardRow): void {
 
 type ScheduleFailure = "rejected" | "ambiguous";
 
+/** No se sabe si el proveedor creó o movió el post (ADR-009): repetirlo podría duplicarlo. */
+export class AmbiguousScheduleException extends HttpException {
+  constructor() {
+    super(AMBIGUOUS_SCHEDULE_MESSAGE, HttpStatus.SERVICE_UNAVAILABLE);
+  }
+}
+
 const AMBIGUOUS_SCHEDULE_MESSAGE =
   "No pudimos confirmar la programación con el proveedor. Es posible que el post sí se haya creado — revísalo en tu panel de PostFast antes de reintentar, para no duplicarlo.";
 
@@ -1026,7 +1054,7 @@ function toHttpException(error: unknown, failure: ScheduleFailure = "rejected"):
   // proveedor antes de reintentar, para no arriesgar un post duplicado. El
   // resto de la traducción la comparte todo el que llame al puerto.
   if (failure === "ambiguous") {
-    return new HttpException(AMBIGUOUS_SCHEDULE_MESSAGE, HttpStatus.SERVICE_UNAVAILABLE);
+    return new AmbiguousScheduleException();
   }
   return toProviderHttpException(error);
 }

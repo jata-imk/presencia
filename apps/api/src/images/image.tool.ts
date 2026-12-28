@@ -253,8 +253,8 @@ export function buildCreateImageTool(
         "Propone una imagen suelta, sin publicación: un fondo, una portada, una ilustración o " +
         "una idea visual que el creator te pida. Por defecto no la genera: el creator ve tu " +
         'descripción y la proporción en el chat, puede editarlas, y la genera él con "Generar" ' +
-        "si quiere (gasta su cuota). No la uses para la imagen de un borrador: esa se genera " +
-        "desde el borrador. Escribe la descripción como lo que se debe ver (tema, composición, " +
+        "si quiere (gasta su cuota). No la uses para la imagen de un borrador: esa va con " +
+        "generar_imagenes, de hacer_en_presencia. Escribe la descripción como lo que se debe ver (tema, composición, " +
         "colores, luz), sin estilo de artista. Como máximo " +
         `${String(IMAGE_PROPOSALS_PER_TURN)} por mensaje, solo si te pide opciones. ` +
         "Si el creator te pide que la generes (una orden, o una pregunta amable como «¿me la " +

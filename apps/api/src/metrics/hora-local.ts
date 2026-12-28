@@ -70,6 +70,38 @@ export function fechaLocal(instante: Date, timezone: string): FechaLocal {
 }
 
 /**
+ * El instante de una fecha (`YYYY-MM-DD`) y una hora (`HH:MM`) en la zona del
+ * usuario, o `null` si alguna no existe. La hora que se salta al adelantar el
+ * reloj sale una hora después; la que se repite al atrasarlo, la primera.
+ */
+export function instanteLocal(dia: string, hora: string, timezone: string): Date | null {
+  const partes = /^(\d{1,2}):(\d{2})$/.exec(hora);
+  const enUtc = Date.parse(`${dia}T00:00:00Z`);
+  if (!partes || !/^\d{4}-\d{2}-\d{2}$/.test(dia) || Number.isNaN(enUtc)) return null;
+  const [h, m] = [Number(partes[1]), Number(partes[2])];
+  // `2026-02-31` no truena en todos los motores: se corre a marzo.
+  if (h > 23 || m > 59 || sumarDias(dia, 0) !== dia) return null;
+  const pedida = enUtc + (h * 60 + m) * 60_000;
+  const MEDIO_DIA = 12 * 60 * 60_000;
+  // El desfase de antes y el de después: solo son distintos si ese día cambia la hora.
+  const [antes, despues] = [pedida - MEDIO_DIA, pedida + MEDIO_DIA].map(
+    (cerca) => pedida - desfase(new Date(cerca), timezone),
+  ) as [number, number];
+  const cumple = (instante: number) => instante + desfase(new Date(instante), timezone) === pedida;
+  return new Date(cumple(antes) || !cumple(despues) ? antes : despues);
+}
+
+/** Cuánto hay que sumarle a UTC para tener la hora de esa zona, en ms. */
+function desfase(instante: Date, timezone: string): number {
+  const { dia, hora } = fechaLocal(instante, timezone);
+  const minuto = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone, minute: "2-digit" }).format(instante),
+  );
+  const local = Date.parse(`${dia}T00:00:00Z`) + (hora * 60 + minuto) * 60_000;
+  return local - Math.floor(instante.getTime() / 60_000) * 60_000;
+}
+
+/**
  * Suma días a un `YYYY-MM-DD` tratándolo como fecha de calendario, no instante.
  *
  * Vive junto a `fechaLocal` porque sus dos consumidores dependen de que hagan

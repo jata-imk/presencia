@@ -152,5 +152,20 @@ export const copy = {
   imageAlreadyGenerating: "Esa imagen ya se está generando.",
   imageAlreadyReady: "Esa imagen ya está lista.",
   imageGone: "Esa propuesta ya no existe en Presencia.",
+  // --- La imagen de un borrador que se pidió aquí (F12.9 PR6) ---
+  draftImageReady: (network: string, count: number) =>
+    count === 1
+      ? `La imagen de tu borrador de ${network} está lista, y ya quedó puesta.`
+      : `Las ${String(count)} imágenes de tu borrador de ${network} están listas, y ya quedaron puestas.`,
+  draftImagesMissing: (count: number) =>
+    count === 1
+      ? "Una no se pudo generar, y no se te cobró."
+      : `${String(count)} no se pudieron generar, y no se te cobraron.`,
+  draftImageNoPhoto: (network: string) =>
+    `La imagen de tu borrador de ${network} está lista, pero no pude mandarla aquí.`,
+  draftImageFailed: (network: string) =>
+    `No se pudo generar la imagen de tu borrador de ${network}. No se te cobró.`,
+  draftImageBlocked: (network: string) =>
+    `El generador no quiso crear la imagen de tu borrador de ${network}. Suele pasar con personajes conocidos, personas reales o contenido sensible. No se te cobró.`,
   imageRequestFailed: "No pude pedir tu imagen. Inténtalo en un momento.",
 };

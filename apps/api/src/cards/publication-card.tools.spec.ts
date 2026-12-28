@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CardContent, CardToolOutput, SocialNetwork } from "@presencia/shared";
+import {
+  FIRST_SLIDE_ID,
+  type CardContent,
+  type CardToolOutput,
+  type SocialNetwork,
+} from "@presencia/shared";
 import type { DbService } from "../db/db.service.js";
 import {
   referenceFinder,
@@ -7,7 +12,10 @@ import {
   type ReferenceAttachment,
 } from "../images/find-reference.js";
 import type { CardsRepository } from "./cards.repository.js";
-import { buildPublicationCardTools } from "./publication-card.tools.js";
+import {
+  buildPublicationCardTools,
+  type PublicationCardToolsDeps,
+} from "./publication-card.tools.js";
 
 // `referenciaEstilo` en las tools de borrador (2026-12-24): que el id se
 // resuelva contra este chat, y que uno que no está nunca se lleve el borrador.
@@ -40,6 +48,9 @@ const ANTES: EarlierProposal[] = [
 ];
 
 async function crear(input: Record<string, unknown>, toolName = "crear_borrador_visual") {
+  const placePhotos = vi.fn<PublicationCardToolsDeps["placePhotos"]>((_card, photos) =>
+    Promise.resolve({ card: null, placed: photos.length, error: null }),
+  );
   const insertCard = vi.fn((_tx: unknown, card: { network: SocialNetwork; content: CardContent }) =>
     Promise.resolve({ id: "card-1", network: card.network, status: "draft" }),
   );
@@ -56,6 +67,7 @@ async function crear(input: Record<string, unknown>, toolName = "crear_borrador_
       earlier: ANTES,
       findAttachment: (ref) => Promise.resolve(ADJUNTOS[ref] ?? null),
     }),
+    placePhotos,
   });
   const def = tools[toolName]!;
   const output = (await def.execute!(input, {
@@ -67,6 +79,8 @@ async function crear(input: Record<string, unknown>, toolName = "crear_borrador_
   expect(insertCard).toHaveBeenCalledTimes(1);
   return {
     output,
+    /** Las fotos que mandó poner, con su slide. */
+    puestas: placePhotos.mock.calls[0]?.[1] ?? [],
     saved: insertCard.mock.calls[0]![1].content,
     model: (model as { value: Record<string, unknown> }).value,
   };
@@ -92,7 +106,7 @@ describe("el tope de hashtags", () => {
     const { saved, output, model } = await crear({ ...VISUAL, hashtags: con(5) });
     expect(saved.hashtags).toHaveLength(5);
     expect(output).not.toHaveProperty("hashtagsQuitados");
-    expect(model).toEqual({ ...output });
+    expect(model).toEqual({ ...output, imagen: "todavía no la tiene" });
   });
 
   it("los escritos en el texto cuentan para el tope y no se repiten", async () => {
@@ -134,7 +148,7 @@ describe("referenciaEstilo", () => {
     expect(saved).toMatchObject({ assetIds: [], styleReference: { attachmentId: FOTO } });
     expect(saved).not.toHaveProperty("referenciaEstilo");
     expect(output.content).toEqual(saved);
-    expect(model).toEqual({ ...output });
+    expect(model).toEqual({ ...output, imagen: "todavía no la tiene" });
   });
 
   it("una generada en el chat, por su id corto, y también en un borrador de texto", async () => {
@@ -163,6 +177,45 @@ describe("referenciaEstilo", () => {
     const { saved, output, model } = await crear(VISUAL);
     expect(saved).not.toHaveProperty("styleReference");
     expect(output).not.toHaveProperty("sinReferencia");
-    expect(model).toEqual({ ...output });
+    expect(model).toEqual({ ...output, imagen: "todavía no la tiene" });
+  });
+});
+
+// F12.9 PR6: «usa esta foto». Que se guarde en su slide, y que una que no está se diga.
+describe("imagenesDelChat", () => {
+  it("una es la imagen de la publicación", async () => {
+    const { puestas, saved, output } = await crear({ ...VISUAL, imagenesDelChat: [FOTO] });
+    expect(puestas).toEqual([{ photo: { attachmentId: FOTO }, slot: FIRST_SLIDE_ID }]);
+    expect(saved).not.toHaveProperty("slides");
+    expect(output).not.toHaveProperty("fotosQueFaltaron");
+  });
+
+  it("sin fotos no pone nada", async () => {
+    expect((await crear(VISUAL)).puestas).toEqual([]);
+  });
+
+  it("varias son un carrusel en su orden, y lo que sobra queda descrito", async () => {
+    const { puestas, saved } = await crear({
+      ...VISUAL,
+      imagenesDelChat: [LISTA, FOTO],
+      carouselImagePrompts: ["Uno", "Dos", "Tres"],
+    });
+    const { slides } = saved as { slides: { id: string; imagePrompt?: string }[] };
+    expect(slides).toHaveLength(3);
+    expect(slides[2]!.imagePrompt).toBe("Tres");
+    expect(puestas).toEqual([
+      { photo: { assetId: ASSET }, slot: slides[0]!.id },
+      { photo: { attachmentId: FOTO }, slot: slides[1]!.id },
+    ]);
+  });
+
+  it("la que no se encuentra no se lleva el borrador, y el modelo lo sabe", async () => {
+    const { puestas, output, model } = await crear({
+      ...VISUAL,
+      imagenesDelChat: ["ffffffff-9999-4999-8999-999999999999", FOTO, EN_CURSO],
+    });
+    expect(puestas).toHaveLength(1);
+    expect(output.fotosQueFaltaron?.motivos).toEqual(["no-encontrada", "generando"]);
+    expect(model.aviso).toContain("No lo crees otra vez");
   });
 });

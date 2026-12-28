@@ -28,7 +28,8 @@ import { ProfileRepository } from "../profile/profile.repository.js";
 import { TranscriptionService } from "../transcription/transcription.service.js";
 import { copy } from "./telegram.copy.js";
 import type { ActionChoice } from "./telegram-action-callback.js";
-import { actionMessage, type ActionMessage } from "./telegram-actions.js";
+import { actionMessage, drawingCardOf, type ActionMessage } from "./telegram-actions.js";
+import { TelegramDraftImagesService } from "./telegram-draft-images.service.js";
 import {
   TELEGRAM_DOWNLOAD_MAX_BYTES,
   TelegramFileTooBigError,
@@ -193,6 +194,7 @@ export class TelegramConversationService {
     @Inject(AttachmentsService) private readonly attachments: AttachmentsService,
     @Inject(TranscriptionService) private readonly transcription: TranscriptionService,
     @Inject(TelegramImagesService) private readonly images: TelegramImagesService,
+    @Inject(TelegramDraftImagesService) private readonly draftImages: TelegramDraftImagesService,
     @Inject(AssistantActionsService) private readonly actions: AssistantActionsService,
   ) {}
 
@@ -741,6 +743,10 @@ export class TelegramConversationService {
         : this.actions.confirm(userId, actionId, choice === "always"));
       // Otro toque ya lo está haciendo, y ese es el que deja el mensaje como quedó.
       if (action.status === "running") return { toast: copy.actionRunning };
+      const drawing = drawingCardOf(action);
+      if (drawing) {
+        this.draftImages.expect({ userId, chatId: action.chatId, cardId: drawing, place });
+      }
       return { message: actionMessage(action, env.WEB_URL, action.chatId) };
     } catch (error) {
       if (error instanceof NotFoundException) {
@@ -869,6 +875,7 @@ export class TelegramConversationService {
         price: () => this.images.price(userId),
         expect: (proposalId) =>
           this.images.expect({ userId, chatId, requestId: proposalId, place }),
+        expectDraft: (cardId) => this.draftImages.expect({ userId, chatId, cardId, place }),
       },
       savedActions: async () => {
         const reply = (await this.chat.getMessages(userId, chatId)).at(-1);

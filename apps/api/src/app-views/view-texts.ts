@@ -145,7 +145,7 @@ const titleOf = (card: PublicationCardDto) =>
     .find((line) => line.trim()) ?? "Publicación sin texto";
 
 function cardLine(card: PublicationCardDto, folders: FolderNames): string {
-  return `${net(card.network)} · ${safeName(titleOf(card), 120)}${folderNote(card.chatId, folders)}`;
+  return `${net(card.network)} · ${safeName(titleOf(card), 120)}${folderNote(card.chatId, folders)} · id ${card.id.slice(0, 8)}`;
 }
 
 export function scheduledText(input: {

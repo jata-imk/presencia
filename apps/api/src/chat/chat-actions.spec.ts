@@ -88,7 +88,13 @@ async function account() {
         userId,
         chatId,
         { accion: "mover_chat", pedido: "Mueve este chat", ...input },
-        { messageId, ordered, accepted, regenerated },
+        {
+          messageId,
+          ordered,
+          accepted,
+          regenerated,
+          findImage: () => Promise.resolve("no-encontrada" as const),
+        },
       ),
   };
 }
@@ -156,6 +162,7 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
         unused,
         new ChatEvents(),
         service,
+        unused,
         unused,
       );
     wire = () => {
@@ -316,6 +323,9 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       abrir_chat: "ask",
       continuar_en_telegram: "ask",
       cambiar_meta: "ask",
+      programar_borrador: "ask",
+      generar_imagenes: "always",
+      poner_imagen: "always",
     };
     expect((await service.permissions(userId)).permissions).toEqual(allAsk);
     const saved = await service.updatePermissions(userId, {

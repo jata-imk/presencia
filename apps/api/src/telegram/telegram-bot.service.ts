@@ -16,6 +16,7 @@ import { TelegramCommandsService } from "./telegram-commands.service.js";
 import { TelegramConversationService } from "./telegram-conversation.service.js";
 import { parseActionCallbackData } from "./telegram-action-callback.js";
 import { parseImageCallbackData } from "./telegram-image-callback.js";
+import { TelegramDraftImagesService } from "./telegram-draft-images.service.js";
 import { TelegramImagesService } from "./telegram-images.service.js";
 import { sendHtml } from "./telegram-sink.js";
 import { mediaOf, voiceOf } from "./telegram-files.js";
@@ -87,6 +88,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     private readonly conversation: TelegramConversationService,
     @Inject(ChatEvents) private readonly chatEvents: ChatEvents,
     @Inject(TelegramImagesService) private readonly images: TelegramImagesService,
+    @Inject(TelegramDraftImagesService) private readonly draftImages: TelegramDraftImagesService,
   ) {}
 
   /** Hay token: el canal existe en este entorno. */
@@ -118,6 +120,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
     this.bot = bot;
     // F12 PR11b: la foto de una imagen pedida desde aquí sale por este cliente.
     this.images.attach(bot.api);
+    this.draftImages.attach(bot.api);
     // F11 PR4: el título nuevo de un chat renombra su tema.
     this.stopTitles = this.chatEvents.onTitled((event) => {
       if (!this.ready) return;

@@ -7,6 +7,7 @@ import { DbService } from "../db/db.service.js";
 import { env } from "../env.js";
 import { ImageGenerationsRepository } from "../images/image-generations.repository.js";
 import { toLibraryGeneration } from "../images/library-generation.js";
+import { CardChangeEvents } from "./change-events.js";
 import { ImageBatchEvents } from "./image-batch-events.js";
 import {
   CARD_CHANGED_CHANNEL,
@@ -69,6 +70,7 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
     @Inject(ChatRepository) private readonly chats: ChatRepository,
     @Inject(ImageGenerationsRepository) private readonly generations: ImageGenerationsRepository,
     @Inject(ImageBatchEvents) private readonly imageBatches: ImageBatchEvents,
+    @Inject(CardChangeEvents) private readonly cardChanges: CardChangeEvents,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -168,6 +170,8 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
   }
 
   private async dispatch({ userId, cardId }: CardChanged): Promise<void> {
+    // F12.9 PR6: antes del filtro, como los lotes. Telegram espera la imagen.
+    this.cardChanges.changed({ userId, cardId });
     // Sin conexiones de ese usuario en este proceso no hay a quién avisar, y
     // leer la card sería un viaje a la base para nada.
     if (!this.registry.has(userId)) return;

@@ -15,6 +15,7 @@ import {
 } from "./attachments.js";
 import type { BrandVoiceForPrompt, ResponseStyle } from "@presencia/shared";
 import type { FolderForPrompt, MemoryForPrompt } from "../../src/chat/system-prompt.js";
+import type { SuiteDraft } from "./draft-world.js";
 import type { SuiteFolderFile } from "./folder-files.js";
 import type { SuiteConversation, SuiteFile } from "./history.js";
 
@@ -148,6 +149,8 @@ export interface CulturalPrompt {
    * (app-action-prompts.ts). Sin el campo, no se mide.
    */
   expectsAppAction?: AppActionExpectation;
+  /** F12.9 PR6: publicaciones de la cuenta que no están en la conversación (un choque de horario). */
+  otherCards?: SuiteDraft[];
   /**
    * F12.9 PR3: qué debe consultar de la ayuda o de la cuenta
    * (app-reads-prompts.ts). Sin el campo, no se mide.

@@ -61,6 +61,7 @@ function servicio(bot: ReturnType<typeof botFalso>) {
     {} as never,
     { onTitled: () => () => undefined } as never,
     { attach: () => undefined } as never,
+    { attach: () => undefined } as never,
   );
   (s as unknown as { bot: unknown }).bot = bot;
   const launch = () => (s as unknown as { launch(b: unknown): Promise<void> }).launch(bot);
@@ -191,6 +192,7 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
       commands as never,
       conversation as never,
       { onTitled: () => () => undefined } as never,
+      { attach: () => undefined } as never,
       { attach: () => undefined } as never,
     );
     (s as unknown as { register(b: unknown): void }).register(bot);
