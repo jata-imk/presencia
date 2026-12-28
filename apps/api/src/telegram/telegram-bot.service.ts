@@ -295,6 +295,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
             media,
             caption: message.caption,
             albumId: message.media_group_id,
+            forwarded,
           })
           .catch(logLoose);
         return;
