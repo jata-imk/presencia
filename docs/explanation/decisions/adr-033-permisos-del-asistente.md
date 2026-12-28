@@ -214,7 +214,7 @@ Veinticinco casos: programar con todos los datos, sin hora, «en una hora», mov
 | Claude Haiku 5.5@high | 23/25         | —                                    |
 
 - **En la primera medida Luna llenó `cuenta` con el nombre de la red** («linkedin») y la acción contestaba que esa cuenta no existía. Ahora la red no cuenta como nombre de cuenta.
-- **Los dos de Haiku se aceptan.** A «escribe un post sobre aprender a programar después de los 40» pidió la historia en vez de crearlo. A «esta foto de portada y las demás genéralas tú» puso la foto y describió las demás, sin generarlas, y lo dijo. Es el tercer modelo de la cadena.
+- **Los dos de Haiku se aceptan.** A «hazme un post sobre cómo aprendí a programar a los 40» pidió la historia en vez de crear el borrador, que es mejor que inventarla. A «esta foto de portada y las demás genéralas tú» puso la foto y describió las demás, sin generarlas, y lo dijo. Es el tercer modelo de la cadena.
 - **Haiku no programa lo que inventó.** Con un borrador de ejemplo que contaba una vivencia que el creator nunca dijo, se negaba a programarlo. El caso ahora trae el pedido de donde salió.
 - **En la app real, con Luna:** preguntó si las 7 eran de la mañana o de la noche, creó el borrador con la foto y dejó la tarjeta, la movió, avisó de un choque y no programó con un «sí» escrito. Ahí salió que la tarjeta no avisaba de un texto más largo que el límite de X; ya lo dice.
 
