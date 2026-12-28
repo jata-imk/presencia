@@ -1,4 +1,4 @@
-import { MessagesSquare } from "lucide-react";
+import { Activity, MessagesSquare } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   APP_ACTION_NAMES,
@@ -22,6 +22,10 @@ import { useAutoguardado } from "../../lib/use-autoguardado.js";
 // de la tarjeta del chat, y el botón de Telegram.
 
 const RUTA = "/api/tool-permissions";
+
+/** Las que no son de los chats. Lo que no esté aquí sale en «Tus chats». */
+const DE_RITMO: readonly AppActionName[] = ["cambiar_meta"];
+const DE_CHATS = APP_ACTION_NAMES.filter((accion) => !DE_RITMO.includes(accion));
 
 export function HerramientasPage() {
   const [permisos, setPermisos] = useState<ToolPermissionsDto["permissions"] | null>(null);
@@ -50,6 +54,17 @@ export function HerramientasPage() {
     auto.programar(accion, { [accion]: modo }, { inmediato: true });
   }
 
+  const filas = (acciones: readonly AppActionName[], modos: ToolPermissionsDto["permissions"]) =>
+    acciones.map((accion) => (
+      <PermisoDeAccion
+        key={accion}
+        accion={accion}
+        modo={modos[accion]}
+        estado={auto.estado(accion)}
+        onCambiar={(modo) => cambiar(accion, modo)}
+      />
+    ));
+
   if (loadError) return <p className="text-sm text-error-fg">{loadError}</p>;
   if (!permisos) return <SkeletonDePagina />;
 
@@ -65,15 +80,10 @@ export function HerramientasPage() {
         archivo, te pregunta aunque hayas elegido Siempre.
       </NotaInfo>
       <Seccion icono={MessagesSquare} titulo="Tus chats" subtitulo="Para tenerlos en orden.">
-        {APP_ACTION_NAMES.map((accion) => (
-          <PermisoDeAccion
-            key={accion}
-            accion={accion}
-            modo={permisos[accion]}
-            estado={auto.estado(accion)}
-            onCambiar={(modo) => cambiar(accion, modo)}
-          />
-        ))}
+        {filas(DE_CHATS, permisos)}
+      </Seccion>
+      <Seccion icono={Activity} titulo="Tu ritmo" subtitulo="Lo que ves en Ritmo.">
+        {filas(DE_RITMO, permisos)}
       </Seccion>
       <p className="text-[12.5px] leading-relaxed text-fg-secondary">
         Borrar chats o carpetas, desconectar cuentas y cambiar tu plan solo lo haces tú, en su

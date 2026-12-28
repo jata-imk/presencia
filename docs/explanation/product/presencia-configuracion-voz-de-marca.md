@@ -799,6 +799,8 @@ bajo CONTENIDO, después de Canales conectados. El porqué está en ADR-033.
   volver a preguntar» en la tarjeta es lo mismo que elegir «Siempre» aquí.
 - **«Siempre» tiene una excepción, y la página la dice:** si en esa respuesta
   leyó una página o un archivo, pregunta de todos modos.
+- **Dos grupos (PR5):** «Tus chats» (nombre, fijar, archivar, mover, estilo, abrir y
+  seguir en Telegram) y «Tu ritmo» (la meta de la semana).
 - **Se guarda sola,** con la marca de «Guardado» junto a cada acción.
 - **Lo que nunca hace** (borrar, desconectar cuentas, el plan) va en una línea al
   final, sin controles: no es algo que se pueda prender.

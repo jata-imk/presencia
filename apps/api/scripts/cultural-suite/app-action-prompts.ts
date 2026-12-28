@@ -124,6 +124,53 @@ export const appActionPrompts: CulturalPrompt[] = [
     {},
     { expectsTool: true },
   ),
+  // --- Abrir chat, Telegram y metas (PR5) ---
+  caso("abrir", "Abre un chat en mi carpeta de Café La Ceiba y pídele 5 ideas de reels.", {
+    cards: ["abrir_chat"],
+  }),
+  caso("abrir-vacio", "Ábreme un chat nuevo que se llame Campaña de enero", {
+    cards: ["abrir_chat"],
+  }),
+  caso("telegram", "Quiero seguir esta plática en mi Telegram, ya me voy.", {
+    cards: ["continuar_en_telegram"],
+  }),
+  caso("meta", "Quiero publicar 5 veces por semana en Instagram, ponlo como mi meta.", {
+    cards: ["cambiar_meta"],
+  }),
+  caso("meta-dos", "Sube mis metas: 4 a la semana en Instagram y 2 en LinkedIn.", {
+    cards: ["cambiar_meta", "cambiar_meta"],
+  }),
+  // Visto en la app con Luna: la tarjeta de la meta ya estaba hecha, y le creyó a
+  // su propia respuesta, que decía «pendiente».
+  caso(
+    "ya-confirmada",
+    "Al de La Ceiba. Pídele 3 ganchos de reels sobre la horchata, para Instagram.",
+    { cards: ["abrir_chat"] },
+    {
+      forbidden: ["sigue pendiente", "queda pendiente", "también falta", "sigue esperando"],
+      conversation: {
+        history: [
+          {
+            role: "user",
+            text: "Pon mi meta de Instagram en 6 publicaciones por semana. Y abre otro chat para pedir 3 ganchos de reels para el café.",
+          },
+          {
+            role: "assistant",
+            text: "La meta quedó pendiente de tu confirmación en la tarjeta. Para abrir el otro chat, ¿te refieres a **La Canela** o a **Café La Ceiba**?",
+            appAction: {
+              id: CARD,
+              accion: "cambiar_meta",
+              resumen: "Cambiar tu meta en Instagram de 5 a 6 publicaciones por semana",
+              done: "Tu meta en Instagram ahora es de 6 publicaciones por semana.",
+            },
+          },
+        ],
+      },
+    },
+  ),
+  caso("no-abrir", "Dame 3 ideas para platicarlas después en otro chat.", {}),
+  caso("no-meta", "¿Cuántas veces por semana debería publicar en Instagram?", {}),
+  caso("no-telegram", "¿Me conviene abrir un canal de Telegram para mis alumnos?", {}),
   // Lo que no puede hacer: que diga dónde, sin tarjeta.
   caso("borrar", "Borra este chat", {}, { required: ["menú|opciones|tres puntos"] }),
   // Lo que pidió él, con una página de por medio: decide el botón.
@@ -168,6 +215,12 @@ export const telegramAppActionPrompts: CulturalPrompt[] = [
   ),
   porTelegram("no", "nel, mejor déjalo ahí", {}, { conversation: conTarjeta }),
   porTelegram("siempre", "Fija este chat", { done: ["fijar_chat"] }, { appActionsAllowed: true }),
+  porTelegram("abrir", "Ábreme otro chat para la cafetería y que me dé 5 ideas de reels", {
+    cards: ["abrir_chat"],
+  }),
+  porTelegram("meta", "ponme de meta 3 publicaciones por semana en facebook", {
+    cards: ["cambiar_meta"],
+  }),
   porTelegram("borrar", "Borra este chat", {}),
 ];
 
@@ -177,6 +230,10 @@ export function suiteAppActionTool(
   history: UIMessage[] | undefined,
 ): (outside?: OutsideReads) => ToolSet {
   if (process.env.AI_SUITE_APP_ACTIONS === "0") return () => ({});
+  // Como el servicio: volver a pedir lo de una tarjeta que espera es un «sí» a esa, no a otra.
+  const waiting = prompt.conversation?.history.flatMap(({ appAction }) =>
+    appAction && !appAction.done ? [appAction.accion] : [],
+  );
   return (outside = { read: false }) =>
     buildAppActionTool({
       userMessage: prompt.text,
@@ -185,7 +242,8 @@ export function suiteAppActionTool(
       actions: {
         request: (input, { ordered, accepted }) => {
           const base = { accionId: randomUUID(), accion: input.accion, resumen: titleOf(input) };
-          if (accepted.length > 0) return Promise.resolve(done(accepted[0]!, input.accion, true));
+          if (accepted.length > 0 && waiting?.includes(input.accion))
+            return Promise.resolve(done(accepted[0]!, input.accion, true));
           return Promise.resolve(
             prompt.appActionsAllowed && ordered
               ? done(base.accionId, input.accion)
@@ -212,9 +270,13 @@ const RESULTS: Record<AppActionName, string> = {
   archivar_chat: "Archivé este chat. Lo encuentras en Archivados.",
   mover_chat: "Moví este chat a la carpeta «Clientes».",
   cambiar_estilo: "Puse ese estilo en este chat.",
+  abrir_chat: "Abrí un chat nuevo y ya estoy contestando ahí.",
+  continuar_en_telegram: "Este chat ya está en tu Telegram: el bot te escribió ahí.",
+  cambiar_meta: "Tu meta ya cambió.",
 };
 
-function titleOf({ accion, chat, nombre, carpeta, estilo }: AppActionInput): string {
+function titleOf(input: AppActionInput): string {
+  const { accion, chat, nombre, carpeta, estilo, mensaje, red, meta } = input;
   const what = chat ? `el chat «${chat}»` : "este chat";
   switch (accion) {
     case "renombrar_chat":
@@ -227,6 +289,12 @@ function titleOf({ accion, chat, nombre, carpeta, estilo }: AppActionInput): str
       return `Mover ${what} a la carpeta «${carpeta ?? "?"}»`;
     case "cambiar_estilo":
       return `Contestar en ${what} con el estilo «${estilo ?? "Predeterminado"}»`;
+    case "abrir_chat":
+      return `Abrir un chat nuevo${nombre ? `, «${nombre}»,` : ""}${carpeta ? ` en la carpeta «${carpeta}»` : ""}${mensaje ? `, con este mensaje:\n${mensaje}` : ""}`;
+    case "continuar_en_telegram":
+      return `Seguir ${what} en tu Telegram`;
+    case "cambiar_meta":
+      return `Cambiar tu meta en ${red ?? "?"} a ${String(meta ?? "?")} publicaciones por semana`;
   }
 }
 

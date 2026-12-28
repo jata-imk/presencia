@@ -30,7 +30,7 @@ const CALENDAR = "[Calendario](/calendario)";
 
 export const HELP_TEXTS: Record<HelpTopic, string> = {
   chats: `Cada conversación es un chat. Están en la barra lateral: Fijados, Carpetas y Recientes.
-- Empezar uno: «Nuevo chat» ([Chats](/chats)).
+- Empezar uno: «Nuevo chat» ([Chats](/chats)). También se le puede pedir al asistente en un chat: «abre un chat en Clientes y pídele 5 ideas de reels». Al confirmar, empieza a contestar ahí mientras el creator hace otra cosa.
 - Fijar, Renombrar, Mover a carpeta, Archivar, Eliminar o Continuar en Telegram: el menú ⋯ («Más opciones») del chat.
 - Los archivados están en [Archivados](/chats/archivados) y vuelven con «Desarchivar». Sus publicaciones programadas salen igual.
 - Eliminar borra el chat y sus mensajes para siempre. Si tiene publicaciones programadas, primero hay que cancelarlas. Los borradores y lo publicado se quedan.
@@ -171,7 +171,7 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 - Cada tema del bot es un chat, y también se ve en la web.
 - Entran texto, notas de voz, fotos, PDF y archivos de texto.
 - Desde ahí se crean borradores y se generan imágenes. Editarlos y programarlos se hace en la web, con el botón «Abrir en Presencia».
-- Seguir ahí un chat de la web: menú ⋯ del chat › «Continuar en Telegram».
+- Seguir ahí un chat de la web: menú ⋯ del chat › «Continuar en Telegram», o pedírselo al asistente.
 - Desconectarlo: en la misma pantalla, o con /disconnect en el bot. Los chats se quedan.`,
 
   ritmo: `[Ritmo](/ritmo) es la estrategia: cuándo publicar y sobre qué.
@@ -184,7 +184,7 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 - «Modo» (Crecer, Mantener o Lanzar algo) es su objetivo; se cambia en ${VOICE}, en «Identidad y audiencia».`,
 
   metas_y_horarios: `Los dos están en [Ritmo](/ritmo).
-- Meta semanal: en «Cadencia objetivo por red», con − y + en cada red. Mientras no la cambie, se usa una sugerida.
+- Meta semanal: en «Cadencia objetivo por red», con − y + en cada red, o pidiéndosela al asistente («ponme 5 a la semana en Instagram»). Solo de redes conectadas. Mientras no la cambie, se usa una sugerida.
 - Mejores horarios: comparan cada franja del día contra el promedio del creator en esa red, con sus propias publicaciones. Con pocas publicaciones medidas todavía no se muestran; se desbloquean al publicar más. Algunas redes no comparten esos datos.
 - Los mismos horarios salen al programar y en el panel de cada día del ${CALENDAR}.
 - La racha cuenta días seguidos publicando.`,
@@ -219,10 +219,11 @@ Solo guarda imágenes: no videos ni documentos.`,
 - Si se acaba, lo ya programado sale igual; lo que usa IA espera a la renovación.
 - Hay planes Creator, Pro y Agencia, pero todavía no se puede cambiar de plan, comprar más cuota ni pagar desde la app. No des precios.`,
 
-  permisos_del_asistente: `Si el creator se lo pide en un chat, el asistente puede cambiar el nombre de un chat, fijarlo, archivarlo, moverlo de carpeta (y crear la carpeta) o cambiar su estilo de respuesta.
+  permisos_del_asistente: `Si el creator se lo pide en un chat, el asistente puede cambiar el nombre de un chat, fijarlo, archivarlo, moverlo de carpeta (y crear la carpeta), cambiar su estilo de respuesta, abrir un chat nuevo y mandarle un mensaje, seguir un chat en Telegram o cambiar la meta semanal de una red.
 - La primera vez deja una tarjeta para confirmar, con «No volver a preguntar».
 - En [Herramientas](/configuracion/herramientas) se elige para cada cosa: Siempre, Preguntar o Nunca.
 - Si en esa respuesta leyó una página o un archivo, pregunta aunque diga Siempre.
+- En un chat que abrió el asistente, lo que pide ese primer mensaje también pregunta siempre.
 - Consultar la cuenta o la ayuda no pide permiso: no cambia nada.
 - No puede programar ni publicar, borrar chats o carpetas, desconectar cuentas ni cambiar el plan. Eso lo hace el creator en su pantalla.`,
 

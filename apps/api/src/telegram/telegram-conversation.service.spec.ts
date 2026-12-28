@@ -535,6 +535,14 @@ describe("TelegramConversationService", () => {
     expect(t.avisos()).toContain(copy.stoppedBeforeStart);
   });
 
+  it("si lo detienen desde la web antes de que escriba algo, también lo dice (F12.9 PR5)", async () => {
+    const t = montar();
+    t.chat.streamChat.mockImplementationOnce(() => Promise.resolve());
+    await t.service.text(t.api, YO, TEMA, "hola");
+    await flush();
+    expect(t.avisos()).toContain(copy.stoppedBeforeStart);
+  });
+
   it("escribir en el tema de un chat archivado en la web lo desarchiva (review de cierre)", async () => {
     const t = montar();
     await t.service.text(t.api, YO, TEMA, "hola");

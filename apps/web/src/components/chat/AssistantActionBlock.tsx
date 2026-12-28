@@ -1,6 +1,13 @@
-import { Check, CircleAlert, CircleHelp, Loader2, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, CircleAlert, CircleHelp, Loader2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { APP_ACTIONS, type AppActionName, type AssistantActionStatus } from "@presencia/shared";
+import { Link } from "react-router";
+import {
+  actionLinkLabel,
+  APP_ACTIONS,
+  splitActionTitle,
+  type AppActionName,
+  type AssistantActionStatus,
+} from "@presencia/shared";
 import type { AppActionCard } from "../../lib/chat-types.js";
 import { useAssistantActionsStore } from "../../stores/assistant-actions-store.js";
 
@@ -19,11 +26,13 @@ const SECONDARY = `${BUTTON} border border-line bg-card text-brand enabled:hover
 const CARD = "w-full max-w-[460px] rounded-xl border border-line bg-card p-3 text-sm";
 
 export interface AssistantActionViewProps {
-  /** Lo que va a pasar, escrito por el servidor. */
+  /** Lo que va a pasar, escrito por el servidor. Lo de después de la primera línea es el detalle. */
   title: string;
   status: AssistantActionStatus;
   /** Lo que pasó, o por qué no se pudo. */
   result: string | null;
+  /** A dónde llevó la que ya se hizo: una ruta de aquí o una URL. */
+  link?: { href: string; label: string } | null;
   /** Completa «No volver a preguntar para …». Sin él, esa acción siempre pregunta. */
   alwaysLabel?: string;
   /** Un clic va en vuelo. */
@@ -36,9 +45,10 @@ export interface AssistantActionViewProps {
 
 /** La vista, sin store: las historias la pintan en cada estado. */
 export function AssistantActionView({
-  title,
+  title: fullTitle,
   status,
   result,
+  link,
   alwaysLabel,
   busy,
   ready,
@@ -46,10 +56,14 @@ export function AssistantActionView({
   onDecline,
 }: AssistantActionViewProps) {
   const [always, setAlways] = useState(false);
+  const { title, detail } = splitActionTitle(fullTitle);
 
   if (status === "done") {
     return (
-      <Line icon={<Check size={15} aria-hidden className="text-success" />}>{result ?? title}</Line>
+      <Line icon={<Check size={15} aria-hidden className="text-success" />}>
+        {result ?? title}
+        {link && <ResultLink {...link} />}
+      </Line>
     );
   }
   if (status === "declined") {
@@ -72,6 +86,11 @@ export function AssistantActionView({
   return (
     <section aria-label="Cambio en Presencia" className={`${CARD} flex flex-col gap-3`}>
       <p className="font-display font-semibold text-pretty break-words text-fg">{title}</p>
+      {detail && (
+        <p className="rounded-lg bg-secondary px-3 py-2 leading-normal break-words whitespace-pre-wrap text-fg">
+          {detail}
+        </p>
+      )}
       {status === "failed" && (
         <Notice role="alert" icon={<CircleAlert size={14} aria-hidden className="text-error-fg" />}>
           {result ?? "No se pudo hacer el cambio."}
@@ -123,6 +142,29 @@ export function AssistantActionView({
         )
       )}
     </section>
+  );
+}
+
+/** A dónde llevó el cambio. Lo de fuera de Presencia se abre en otra pestaña. */
+function ResultLink({ href, label }: { href: string; label: string }) {
+  const inside = href.startsWith("/");
+  const Icon = inside ? ArrowRight : ArrowUpRight;
+  const className =
+    "mt-1 flex w-fit items-center gap-1 rounded-sm py-1 font-display font-semibold text-brand hover:underline";
+  const content = (
+    <>
+      {label}
+      <Icon size={14} aria-hidden />
+    </>
+  );
+  return inside ? (
+    <Link to={href} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {content}
+    </a>
   );
 }
 
@@ -197,12 +239,14 @@ export function AssistantActionBlock({ chatId, card }: { chatId: string; card: A
   }, [running, chatId, revalidate]);
   // Una acción que esta versión no conoce (la pestaña quedó vieja) no la tumba.
   const action = APP_ACTIONS[card.accion] as (typeof APP_ACTIONS)[AppActionName] | undefined;
+  const href = today ? today.link : "enlace" in card ? card.enlace : null;
 
   return (
     <AssistantActionView
       title={today?.title ?? card.resumen}
       status={today?.status ?? BORN[card.estado]}
       result={today ? today.result : "resultado" in card ? card.resultado : null}
+      link={href ? { href, label: actionLinkLabel(card.accion) } : null}
       alwaysLabel={action?.allowsAlways ? action.label : undefined}
       busy={busy}
       ready={ready}

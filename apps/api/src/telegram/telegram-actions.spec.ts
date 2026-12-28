@@ -16,6 +16,7 @@ const accion = (status: AssistantActionStatus, over: Partial<ActionView> = {}): 
   title: "Archivar el chat «A & B»",
   status,
   result: null,
+  link: null,
   ...over,
 });
 const pintar = (action: ActionView) => {
@@ -68,6 +69,25 @@ describe("actionMessage", () => {
     });
     expect(pintar(accion("unknown")).botones).toEqual([ABRIR]);
     expect(pintar(accion("unknown")).text).toContain("no sé si el cambio quedó");
+  });
+
+  it("abrir un chat: enseña completo el mensaje que se manda, y luego el botón para abrirlo", () => {
+    const abrir = {
+      action: "abrir_chat",
+      title: "Abrir un chat nuevo, con este mensaje:\n5 ideas de reels <ya>",
+    };
+    expect(pintar(accion("pending", abrir)).text).toBe(
+      "<b>Abrir un chat nuevo, con este mensaje:</b>\n\n5 ideas de reels &lt;ya&gt;",
+    );
+    expect(pintar(accion("declined", abrir)).text).not.toContain("5 ideas");
+    const hecha = accion("done", { ...abrir, result: "Abrí un chat nuevo.", link: "/chats/c-2" });
+    expect(pintar(hecha)).toEqual({
+      text: "✓ Abrí un chat nuevo.",
+      botones: [["Abrir chat"], ABRIR],
+    });
+    // En dev Telegram no acepta botones a localhost: el enlace va en el texto.
+    const { text } = actionMessage(hecha, "http://localhost:5173", "chat-1");
+    expect(text).toContain('<a href="http://localhost:5173/chats/c-2">Abrir chat</a>');
   });
 
   it("una acción que esta versión no conoce no ofrece dejar de preguntar", () => {

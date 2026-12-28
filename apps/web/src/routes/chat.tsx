@@ -21,8 +21,9 @@ import { chatTransport } from "../lib/chat-transport.js";
 import { QuotaExhaustedModal } from "../components/QuotaExhaustedModal.js";
 import { ConfirmDeleteModal } from "../components/ui/ConfirmDeleteModal.js";
 import { fetchCardVersions } from "../lib/cards-api.js";
+import { apiFetch } from "../lib/api.js";
 import { parseApiErrorMessage, parseQuotaExhaustedError } from "../lib/chat-error.js";
-import { fetchChatMessages } from "../lib/chat-messages.js";
+import { fetchChatMessages, isAnswering, openChat } from "../lib/chat-messages.js";
 import {
   appActionCardOf,
   hasUnsettledAction,
@@ -50,21 +51,33 @@ import { Tooltip } from "../components/ui/Tooltip.js";
 /** Cuánto del texto que llega queda a la vista encima de una imagen alta: unas cuatro líneas. */
 const TEXT_ABOVE_IMAGE_PX = 120;
 
+/** Cada cuánto se revisa un turno que corre en otro lado, por si su aviso se perdió. */
+const ANSWERING_REFRESH_MS = 5_000;
+
 export function ChatPage() {
   const { id } = useParams<{ id: string }>();
-  const [initialMessages, setInitialMessages] = useState<ChatUIMessage[] | null>(null);
+  const [initial, setInitial] = useState<Awaited<ReturnType<typeof openChat>> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    setInitialMessages(null);
+    setInitial(null);
     setLoadError(null);
     if (!id) {
       setLoadError("No se pudo cargar el chat.");
       return;
     }
-    fetchChatMessages(id)
-      .then(setInitialMessages)
-      .catch(() => setLoadError("No se pudo cargar el chat."));
+    // Al pasar rápido de un chat a otro, lo del anterior puede llegar después.
+    let current = true;
+    openChat(id)
+      .then((opened) => {
+        if (current) setInitial(opened);
+      })
+      .catch(() => {
+        if (current) setLoadError("No se pudo cargar el chat.");
+      });
+    return () => {
+      current = false;
+    };
   }, [id]);
 
   if (loadError) {
@@ -77,18 +90,28 @@ export function ChatPage() {
       </main>
     );
   }
-  if (!id || initialMessages === null) {
+  if (!id || initial === null) {
     return <ChatLoading />;
   }
-  return <ChatView key={id} chatId={id} initialMessages={initialMessages} />;
+  return (
+    <ChatView
+      key={id}
+      chatId={id}
+      initialMessages={initial.messages}
+      initiallyAnswering={initial.answering}
+    />
+  );
 }
 
 function ChatView({
   chatId,
   initialMessages,
+  initiallyAnswering,
 }: {
   chatId: string;
   initialMessages: ChatUIMessage[];
+  /** El servidor ya le estaba contestando al abrirlo. */
+  initiallyAnswering: boolean;
 }) {
   const [input, setInput] = useState("");
   // «Buscar en la web» o «Crear una imagen» del menú ＋, solo para el próximo mensaje.
@@ -155,7 +178,13 @@ function ChatView({
   );
   const { messages, sendMessage, regenerate, stop, status, error, setMessages, clearError } =
     useChat({ chat });
-  const busy = status === "submitted" || status === "streaming";
+  const busyHere = status === "submitted" || status === "streaming";
+  // F12.9 PR5: el turno corre en otro lado (un chat que abrió el asistente, Telegram,
+  // o uno de aquí mismo del que se salió a media respuesta). Aquí no llega su texto:
+  // se ven los puntos y «Detener», y al terminar se relee.
+  const [answering, setAnswering] = useState(initiallyAnswering);
+  const busyElsewhere = answering && !busyHere && messages.at(-1)?.role === "user";
+  const busy = busyHere || busyElsewhere;
   // Auto-scroll (F10.6.2): el chat sigue a la respuesta SOLO si estabas en
   // el final. Antes bajaba en cada mensaje aunque estuvieras leyendo arriba.
   // `stick` es un ref (lo lee el ResizeObserver sin re-suscribirse) y
@@ -409,6 +438,48 @@ function ChatView({
     });
   }
   const toast = useToastStore((s) => s.show);
+  // Termina con el aviso de siempre (`chat_changed`, más abajo). Este repaso es por si
+  // se perdió: sin él, el chat se quedaría «respondiendo».
+  useEffect(() => {
+    if (!busyElsewhere) return;
+    let current = true;
+    const check = async () => {
+      if (await isAnswering(chatId)) return;
+      const saved = await fetchChatMessages(chatId);
+      if (!current) return;
+      setMessages(saved);
+      setAnswering(false);
+    };
+    const timer = setInterval(() => {
+      check().catch((err: unknown) => {
+        console.error("[chat] No se pudo revisar el turno en curso:", err);
+      });
+    }, ANSWERING_REFRESH_MS);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [busyElsewhere, chatId, setMessages]);
+  // Lo mismo que se pide al terminar un turno de aquí.
+  const wasElsewhere = useRef(busyElsewhere);
+  useEffect(() => {
+    const was = wasElsewhere.current;
+    wasElsewhere.current = busyElsewhere;
+    if (!was || busyElsewhere) return;
+    setAnswering(false);
+    refreshQuota();
+    void loadChatCards(chatId);
+    void useChatImageStore.getState().load(chatId);
+  }, [busyElsewhere, chatId, refreshQuota, loadChatCards]);
+  function stopTurn() {
+    if (!busyElsewhere) {
+      void stop();
+      return;
+    }
+    apiFetch<undefined>(`/api/chats/${chatId}/turn/stop`, { method: "POST" }).catch(() => {
+      toast({ title: "No se pudo detener", description: "Inténtalo de nuevo." });
+    });
+  }
   // Sin cuota para la nota de voz, que ni llegó a ser un turno. No es
   // `quotaExhaustedError`: aquel es el del último mensaje, y apaga sus acciones.
   const [voiceQuota, setVoiceQuota] = useState<QuotaStatusDto | null>(null);
@@ -732,7 +803,8 @@ function ChatView({
   }
 
   const lastMessage = messages.at(-1);
-  const showTyping = status === "submitted" && (!lastMessage || lastMessage.role !== "assistant");
+  const showTyping =
+    busyElsewhere || (status === "submitted" && (!lastMessage || lastMessage.role !== "assistant"));
 
   return (
     // El panel de publicación (F10.5) es hermano del chat: en escritorio lo
@@ -858,7 +930,7 @@ function ChatView({
               onChange={setInput}
               onSubmit={handleSubmit}
               busy={busy}
-              onStop={() => void stop()}
+              onStop={stopTurn}
               inputRef={composerRef}
               attachments={{
                 items: attachments.items,

@@ -15,7 +15,17 @@ import type { DbService as DbServiceType } from "../db/db.service.js";
 // por el túnel, en fila tardaban dos minutos.
 
 let dbService: DbServiceType;
-let wire: () => { registry: ActionRegistryType; service: ActionsServiceType };
+/** Lo que mandó `abrir_chat`, en lugar de correr el turno (chat.service.spec.ts lo corre). */
+interface Background {
+  sent: string[][];
+  noQuota: boolean;
+  fails: boolean;
+}
+let wire: () => {
+  registry: ActionRegistryType;
+  service: ActionsServiceType;
+  background: Background;
+};
 const usuarios: string[] = [];
 
 async function newUser(): Promise<string> {
@@ -30,7 +40,7 @@ async function newUser(): Promise<string> {
 /** Una cuenta nueva con un chat, y lo que hace falta para pedirle cosas. */
 async function account() {
   const userId = await newUser();
-  const { registry, service } = wire();
+  const { registry, service, background } = wire();
   const addChat = (title: string, over: Partial<typeof chats.$inferInsert> = {}) =>
     dbService.runWithTenant(userId, async (tx) => {
       const [chat] = await tx
@@ -52,6 +62,7 @@ async function account() {
     chatId,
     registry,
     service,
+    background,
     addChat,
     read,
     theChat: async () => (await read()).chats.find((chat) => chat.id === chatId)!,
@@ -66,13 +77,18 @@ async function account() {
       ),
     ask: (
       input: Partial<AppActionInput>,
-      { messageId = randomUUID(), ordered = true, accepted = [] as string[] } = {},
+      {
+        messageId = randomUUID(),
+        ordered = true,
+        accepted = [] as string[],
+        regenerated = false,
+      } = {},
     ): Promise<AppActionOutput> =>
       service.request(
         userId,
         chatId,
         { accion: "mover_chat", pedido: "Mueve este chat", ...input },
-        { messageId, ordered, accepted },
+        { messageId, ordered, accepted, regenerated },
       ),
   };
 }
@@ -149,8 +165,17 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
         new AssistantActionsRepository(),
         registry,
       );
-      new ChatActions(registry, chatServiceWith(service), foldersService).onModuleInit();
-      return { registry, service };
+      const background: Background = { sent: [], noQuota: false, fails: false };
+      const chatService = chatServiceWith(service);
+      chatService.lacksQuotaForTurn = () => Promise.resolve(background.noQuota);
+      chatService.sendInBackground = (_user, chat, text, timezone) => {
+        if (background.fails) return Promise.reject(new Error("sin modelo"));
+        background.sent.push([chat, text, timezone ?? ""]);
+        return Promise.resolve();
+      };
+      const profiles = { findById: () => Promise.resolve({ timezone: "America/Merida" }) };
+      new ChatActions(registry, chatService, foldersService, profiles as never).onModuleInit();
+      return { registry, service, background };
     };
   }, 30_000);
 
@@ -288,6 +313,9 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       archivar_chat: "ask",
       mover_chat: "ask",
       cambiar_estilo: "ask",
+      abrir_chat: "ask",
+      continuar_en_telegram: "ask",
+      cambiar_meta: "ask",
     };
     expect((await service.permissions(userId)).permissions).toEqual(allAsk);
     const saved = await service.updatePermissions(userId, {
@@ -520,6 +548,94 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
       });
       const old = await addChat("Viejo", { archivedAt: new Date() });
       expect(await ask({ accion: "fijar_chat", chat: old.title })).toMatchObject({
+        estado: "no_se_puede",
+      });
+    });
+  });
+
+  // F12.9 PR5
+  describe("abrir_chat", () => {
+    const IDEAS = "Dame 5 ideas de reels para el café.";
+
+    it("la tarjeta enseña el mensaje completo; al confirmar se abre una vez y se manda", async ({
+      t,
+    }) => {
+      const { userId, service, background, read, ask } = t;
+      const output = await ask({
+        accion: "abrir_chat",
+        nombre: "Reels del café",
+        carpeta: "Clientes",
+        mensaje: IDEAS,
+      });
+      expect(output).toMatchObject({
+        estado: "propuesta",
+        resumen: `Crear la carpeta «Clientes» y abrir ahí un chat nuevo, «Reels del café», con este mensaje:\n${IDEAS}`,
+      });
+      expect((await read()).chats).toHaveLength(1);
+
+      // Doble clic: un solo chat.
+      const id = idOf(output);
+      await Promise.all([service.confirm(userId, id), service.confirm(userId, id)]);
+      const after = await read();
+      expect(after.chats).toHaveLength(2);
+      const opened = after.chats.find((chat) => chat.title === "Reels del café")!;
+      expect(opened.folderId).toBe(after.folders[0]!.id);
+      expect(background.sent).toEqual([[opened.id, IDEAS, "America/Merida"]]);
+      expect(await service.confirm(userId, id)).toMatchObject({
+        status: "done",
+        link: `/chats/${opened.id}`,
+        result:
+          "Abrí el chat «Reels del café» en la carpeta «Clientes» y ya estoy contestando ahí.",
+      });
+    });
+
+    it("sin mensaje, solo se abre", async ({ t }) => {
+      const { userId, service, background, addFolder, read, ask } = t;
+      const folder = await addFolder("Clientes");
+      const output = await ask({ accion: "abrir_chat", carpeta: "clientes" });
+      expect(output).toMatchObject({ resumen: "Abrir un chat nuevo en la carpeta «Clientes»" });
+      expect(await service.confirm(userId, idOf(output))).toMatchObject({
+        result: "Abrí un chat nuevo en la carpeta «Clientes».",
+      });
+      expect((await read()).chats.filter((chat) => chat.folderId === folder.id)).toHaveLength(1);
+      expect(background.sent).toEqual([]);
+    });
+
+    it("sin cuota no crea nada; si el mensaje no sale, lo dice y no abre otro", async ({ t }) => {
+      const { userId, service, background, read, ask } = t;
+      const id = idOf(await ask({ accion: "abrir_chat", carpeta: "Clientes", mensaje: IDEAS }));
+      background.noQuota = true;
+      expect(await service.confirm(userId, id)).toMatchObject({ status: "failed", link: null });
+      const before = await read();
+      expect([before.chats.length, before.folders.length]).toEqual([1, 0]);
+
+      Object.assign(background, { noQuota: false, fails: true });
+      const done = await service.confirm(userId, id);
+      expect(done.status).toBe("done");
+      expect(done.result).toContain("no pude mandar el mensaje");
+      await service.confirm(userId, id);
+      expect((await read()).chats).toHaveLength(2);
+    });
+
+    it("rehacer la respuesta no abre otro, ni con «siempre»", async ({ t }) => {
+      const { background, allow, read, ask } = t;
+      await allow("always", "abrir_chat");
+      const messageId = randomUUID();
+      const input = { accion: "abrir_chat" as const, mensaje: IDEAS };
+      const first = await ask(input, { messageId });
+      expect(first).toMatchObject({ estado: "hecha" });
+      // Con las mismas palabras cae en la misma, ya hecha y con su enlace.
+      expect(await ask(input, { messageId, regenerated: true })).toEqual(first);
+      // Con otras, vuelve a preguntar.
+      expect(
+        await ask({ ...input, mensaje: `${IDEAS} Cortas.` }, { messageId, regenerated: true }),
+      ).toMatchObject({ estado: "propuesta" });
+      expect((await read()).chats).toHaveLength(2);
+      expect(background.sent).toHaveLength(1);
+    });
+
+    it("un mensaje que no cabe en la tarjeta no se acepta", async ({ t }) => {
+      expect(await t.ask({ accion: "abrir_chat", mensaje: "x".repeat(2_001) })).toMatchObject({
         estado: "no_se_puede",
       });
     });

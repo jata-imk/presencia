@@ -29,6 +29,8 @@ export interface AskedBy {
   ordered: boolean;
   /** Las tarjetas de la respuesta anterior, si su último mensaje puede confirmarlas. */
   accepted: readonly string[];
+  /** Se está rehaciendo la respuesta a ese mensaje («Reintentar», «Regenerar»). */
+  regenerated?: boolean;
 }
 
 const COULD_NOT = "No se pudo hacer el cambio. Inténtalo de nuevo.";
@@ -76,7 +78,9 @@ export class AssistantActionsService {
     );
     if (permission === "never") return { estado: "apagada" };
 
-    const prepared = await this.handler(input.accion).prepare({ userId, chatId }, input);
+    const handler = this.handler(input.accion);
+    const once = handler.once === true;
+    const prepared = await handler.prepare({ userId, chatId }, input);
     if (prepared.kind === "unchanged") return { estado: "igual", motivo: prepared.reason };
     if (prepared.kind === "invalid") return { estado: "no_se_puede", motivo: prepared.reason };
 
@@ -91,11 +95,20 @@ export class AssistantActionsService {
           userId,
           requestKey: requestKeyOf(asked.messageId, input.accion, data),
           title,
+          once,
         })),
     );
     // El modelo volvió a pedir lo que ya estaba en la tarjeta, en vez de confirmarla: es un sí.
     if (asked.accepted.includes(row.id)) return this.confirmByReply(userId, row.id);
-    if (permission === "always" && asked.ordered && APP_ACTIONS[input.accion].allowsAlways) {
+    // Al rehacerla, el modelo puede escribir otro mensaje y no caer en la misma fila:
+    // la que no se debe repetir vuelve a preguntar aunque tenga «siempre».
+    const again = once && asked.regenerated === true;
+    if (
+      permission === "always" &&
+      asked.ordered &&
+      !again &&
+      APP_ACTIONS[input.accion].allowsAlways
+    ) {
       return toOutput(await this.execute(userId, row.id, "always"));
     }
     return toOutput(row);
@@ -190,17 +203,17 @@ export class AssistantActionsService {
     });
     if (!claimed) return row;
 
-    let outcome: { status: "done" | "failed"; result: string };
+    let outcome: { status: "done" | "failed"; result: string; link: string | null };
     let changed: string[] = [];
     try {
       const done = await this.handler(row.action).run({ userId, chatId: row.chatId }, row.data);
-      outcome = { status: "done", result: done.result };
+      outcome = { status: "done", result: done.result, link: done.link ?? null };
       changed = done.chatIds;
     } catch (error) {
       // Lo que ya no existe o no se puede (404, 409) trae su propio motivo.
       const known = error instanceof HttpException && error.getStatus() < 500;
       if (!known) console.error(`[acciones] Falló ${row.action} (${id}):`, error);
-      outcome = { status: "failed", result: known ? error.message : COULD_NOT };
+      outcome = { status: "failed", result: known ? error.message : COULD_NOT, link: null };
     }
     const settled = await this.db.runWithTenant(userId, async (tx) => {
       const saved = await this.repo.settle(tx, id, outcome);
@@ -221,8 +234,8 @@ export class AssistantActionsService {
 const notFound = () => new NotFoundException("Esa acción ya no existe.");
 
 function toDto({ createdAt, ...row }: ActionRow): AssistantActionDto {
-  const { id, chatId, action, title, status, result } = row;
-  return { id, chatId, action, title, status, result, createdAt: createdAt.toISOString() };
+  const { id, chatId, action, title, status, result, link } = row;
+  return { id, chatId, action, title, status, result, link, createdAt: createdAt.toISOString() };
 }
 
 /** La fila como la guarda la parte del mensaje. */
@@ -230,7 +243,12 @@ function toOutput(row: ActionRow): AppActionOutput {
   const base = { accionId: row.id, accion: row.action as AppActionName, resumen: row.title };
   switch (row.status) {
     case "done":
-      return { estado: "hecha", ...base, resultado: row.result ?? row.title };
+      return {
+        estado: "hecha",
+        ...base,
+        resultado: row.result ?? row.title,
+        ...(row.link ? { enlace: row.link } : {}),
+      };
     case "failed":
       return { estado: "fallo", ...base, resultado: row.result ?? COULD_NOT };
     case "running":

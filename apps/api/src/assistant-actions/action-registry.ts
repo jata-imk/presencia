@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { AppActionInput, AppActionName } from "@presencia/shared";
 
 // El registro de lo que el asistente puede hacer (F12.9, ADR-033). Cada módulo
-// (hoy el chat; luego publicaciones, ritmo, Telegram) registra sus acciones al
+// (el chat, Ritmo, Telegram) registra sus acciones al
 // arrancar, y este módulo no importa a ninguno: así el chat puede usar una
 // acción de Telegram sin que los dos módulos se importen entre sí.
 
@@ -24,9 +24,16 @@ export interface ActionResult {
   result: string;
   /** Los chats que cambiaron, para avisar a las pestañas abiertas. */
   chatIds: string[];
+  /** A dónde llevó, para el botón de la tarjeta: una ruta de la web («/chats/…») o una URL. */
+  link?: string;
 }
 
 export interface ActionHandler<D = unknown> {
+  /**
+   * `prepare` no puede ver si ya se hizo (abrir un chat, mandar un mensaje):
+   * repetirla la haría otra vez. Rehacer la respuesta no la vuelve a hacer.
+   */
+  once?: boolean;
   /**
    * Convierte lo que pidió el modelo en los datos con que se ejecutará. Solo
    * lee: nunca cambia nada.

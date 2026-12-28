@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { responseStyleSchema } from "./response-style.js";
+import { socialNetworkSchema } from "./publication.js";
 
 // Lo que el asistente puede hacer dentro de Presencia (F12.9 PR1, ADR-033): una
 // sola tool, `hacer_en_presencia`, con una acción por valor. Por defecto no
@@ -22,6 +23,9 @@ export const APP_ACTIONS = {
   archivar_chat: { label: "archivar chats", allowsAlways: true },
   mover_chat: { label: "mover chats de carpeta", allowsAlways: true },
   cambiar_estilo: { label: "cambiar el estilo de respuesta de un chat", allowsAlways: true },
+  abrir_chat: { label: "abrir chats nuevos", allowsAlways: true },
+  continuar_en_telegram: { label: "seguir chats en Telegram", allowsAlways: true },
+  cambiar_meta: { label: "cambiar tus metas de la semana", allowsAlways: true },
 } as const satisfies Record<string, { label: string; allowsAlways: boolean }>;
 
 export type AppActionName = keyof typeof APP_ACTIONS;
@@ -29,6 +33,28 @@ export const APP_ACTION_NAMES = Object.keys(APP_ACTIONS) as [AppActionName, ...A
 
 /** Cuántos cambios puede pedir el asistente en un mensaje. */
 export const APP_ACTIONS_PER_TURN = 5;
+
+/** El tope del mensaje con que se abre un chat: cabe completo en la tarjeta, también en Telegram. */
+export const OPENING_MESSAGE_MAX = 2_000;
+
+/** El botón de una acción ya hecha que llevó a algún lado (`link`). */
+const LINK_LABELS: Partial<Record<string, string>> = {
+  abrir_chat: "Abrir chat",
+  continuar_en_telegram: "Abrir Telegram",
+} satisfies Partial<Record<AppActionName, string>>;
+export const actionLinkLabel = (action: string): string => LINK_LABELS[action] ?? "Abrir";
+
+/**
+ * El título de una acción: en la primera línea, lo que va a pasar; en las demás,
+ * lo que el creator tiene que leer completo antes de aceptar (el mensaje con que
+ * se abre un chat).
+ */
+export function splitActionTitle(title: string): { title: string; detail: string | null } {
+  const at = title.indexOf("\n");
+  return at === -1
+    ? { title, detail: null }
+    : { title: title.slice(0, at), detail: title.slice(at + 1).trim() || null };
+}
 
 /** Sin tope de largo útil aquí: lo que no cabe lo dice la acción, para que el modelo lo corrija. */
 const field = z.string().trim().max(500).optional();
@@ -45,6 +71,11 @@ export const appActionInputSchema = z.object({
   carpetaNueva: z.boolean().optional(),
   /** Cómo contesta el asistente en ese chat (cambiar_estilo). */
   estilo: responseStyleSchema.optional(),
+  /** Con qué empieza el chat nuevo (abrir_chat). */
+  mensaje: z.string().trim().max(10_000).optional(),
+  /** De qué red es la meta, y cuántas publicaciones por semana (cambiar_meta). */
+  red: socialNetworkSchema.optional(),
+  meta: z.number().optional(),
   /** Lo contrario: quitar de fijados, desarchivar, sacar de su carpeta, quitar el estilo. */
   quitar: z.boolean().optional(),
   /** El id corto de la tarjeta a la que el creator contestó que sí. */
@@ -72,6 +103,8 @@ export type AppActionOutput =
       accion: AppActionName;
       resumen: string;
       resultado: string;
+      /** A dónde llevó: el chat nuevo, el bot. */
+      enlace?: string;
       confirmada?: true;
     }
   | { estado: "igual" | "no_se_puede"; motivo: string }
@@ -126,6 +159,8 @@ export interface AssistantActionDto {
   status: AssistantActionStatus;
   /** Lo que pasó, o por qué no se pudo. */
   result: string | null;
+  /** A dónde lleva la que ya se hizo: una ruta de la web o una URL. */
+  link: string | null;
   createdAt: string;
 }
 

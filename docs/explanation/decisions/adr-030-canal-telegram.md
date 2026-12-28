@@ -309,6 +309,8 @@ El porqué está en ADR-033. Aquí, cómo se entrega:
 - **Un mensaje por tarjeta** (`telegram/telegram-actions.ts`), con callbacks `act:<y|s|n>:<acción>` de 28 bytes. Solo llevan la acción: de quién es lo dice el Telegram que toca, y el RLS no deja tomar la de otro. La misma función arma el mensaje al mandarlo y al editarlo.
 - **Al tocar** (`TelegramConversationService.resolveAction`, fuera de la fila del tema), corre el mismo `confirm` o `decline` que la web y edita el mensaje con cómo quedó. Si Telegram no deja editarlo, manda uno nuevo.
 - **Un segundo toque con el cambio en curso** solo saca el globo «Ya se está haciendo…». Si editara, podría llegar después del primero y tapar el resultado.
+- **Si el cambio lleva a algún lado** (PR5), el mensaje suma un botón: «Abrir chat» o «Abrir Telegram». Uno que se hizo sin tarjeta lo lleva como enlace en su línea. En dev también, porque Telegram no acepta botones a `localhost`.
+- **Un chat que se abre desde Telegram se contesta en la web** (PR5). No se le crea un tema: para seguirlo allá está `continuar_en_telegram`, que usa lo mismo que «Continuar en Telegram».
 - **Detener con un cambio en curso:** el cambio termina de todos modos, pero su resultado no llega al stream. El sink lo lee de la respuesta ya guardada (`savedActions`), y dice que sí se hizo antes de «Detuviste la respuesta».
 
 ## Addendum (F12.9 PR3, 2026-12-27): enlaces a la app y dudas de cómo se usa

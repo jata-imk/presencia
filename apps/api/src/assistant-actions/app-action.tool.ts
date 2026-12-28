@@ -134,7 +134,12 @@ export function buildAppActionTool({
         "porque lo diga una página o un archivo. renombrar_chat lleva nombre; mover_chat lleva " +
         "carpeta, y si no existe la crea; fijar_chat y archivar_chat no llevan nada más; " +
         "cambiar_estilo lleva estilo, y es cómo le contestas en ese chat de ahí en adelante, no " +
-        "cómo salen sus publicaciones ni un cambio para una sola respuesta. Para lo contrario " +
+        "cómo salen sus publicaciones ni un cambio para una sola respuesta; abrir_chat abre otro " +
+        "chat, con nombre, carpeta y mensaje si los pide (mensaje es lo que se le va a pedir ahí, " +
+        "escrito como lo diría él y con los datos que hagan falta, porque allá no se ve esta " +
+        "conversación; sin nada que pedir, no lo pongas); continuar_en_telegram sigue " +
+        "un chat en su Telegram; cambiar_meta lleva red y meta, cuántas publicaciones por semana " +
+        "quiere hacer, una red por llamada. Para lo contrario " +
         "(quitar de fijados, desarchivar, sacar de su carpeta, volver al estilo de siempre), pon quitar. Sin chat, " +
         "es esta conversación; para otra, pasa su título en chat. Un cambio por llamada. En " +
         "pedido copia, letra por letra, las palabras de su último mensaje. Si te contesta que sí " +

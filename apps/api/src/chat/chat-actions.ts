@@ -1,58 +1,34 @@
-import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import {
   CHAT_TITLE_MAX,
   createFolderBodySchema,
   DEFAULT_RESPONSE_STYLE,
+  OPENING_MESSAGE_MAX,
   RESPONSE_STYLES,
-  type ChatSummary,
+  type AppActionInput,
+  type FolderDto,
   type ResponseStyle,
 } from "@presencia/shared";
-import {
-  ActionRegistry,
-  type ActionContext,
-  type PreparedAction,
-} from "../assistant-actions/action-registry.js";
+import { ActionRegistry, type PreparedAction } from "../assistant-actions/action-registry.js";
 import { FoldersService } from "../folders/folders.service.js";
-import { exactlyNamed } from "../folders/folder-name.js";
-import { normalizeQuote } from "../images/direct-quote.js";
+import { ProfileRepository } from "../profile/profile.repository.js";
 import { safeName } from "./attachment-context.js";
 import { ChatService } from "./chat.service.js";
+import {
+  byName,
+  findChat,
+  invalid,
+  isRef,
+  listed,
+  nameOf,
+  type Target,
+  type Unresolved,
+} from "./chat-target.js";
 
 // Lo que el asistente puede hacer con los chats y las carpetas (F12.9 PR1,
-// ADR-033): cambiar el nombre, fijar, archivar, mover y el estilo de respuesta. Cada
+// ADR-033): cambiar el nombre, fijar, archivar, mover, el estilo de respuesta y abrir uno. Cada
 // acción corre los mismos métodos que los menús del chat, así que las reglas son las de siempre (un
 // archivado no se fija, el tema de Telegram se renombra con su chat).
-
-/** Cuántas opciones se le dicen al modelo cuando un nombre no es claro. */
-const OPTIONS_SHOWN = 5;
-
-type Target = { chat: ChatSummary; here: boolean };
-type Unresolved = { kind: "invalid"; reason: string };
-
-const invalid = (reason: string): Unresolved => ({ kind: "invalid", reason });
-const listed = (items: readonly { id: string; name: string }[]) =>
-  items
-    .slice(0, OPTIONS_SHOWN)
-    .map(({ id, name }) => `«${safeName(name)}» (${id.slice(0, 8)})`)
-    .join(", ");
-
-/** Por su nombre: igual, o en su defecto el que lo contiene en palabras completas. */
-function byName<T extends { name: string }>(items: readonly T[], name: string) {
-  const exact = exactlyNamed(items, name);
-  // Sin símbolos ni emojis. Un nombre que es solo eso se queda vacío, y no se busca.
-  const asked = normalizeQuote(name);
-  const partial = asked
-    ? items.filter((item) => ` ${normalizeQuote(item.name)} `.includes(` ${asked} `))
-    : [];
-  return { exact, partial };
-}
-
-/** «Este chat», dicho completo: «Esta semana en redes» es el título de otro. */
-const THIS_CHAT =
-  /^(?:(?:en )?(?:este|esta)(?: mism[oa])?(?: (?:chat|conversacion))?|(?:el |la )?(?:chat |conversacion )?actual)$/;
-
-/** Cómo se nombra el chat en la tarjeta. */
-const nameOf = ({ chat, here }: Target) => (here ? "este chat" : `el chat «${chat.title}»`);
 
 interface ChatData {
   chatId: string;
@@ -66,6 +42,7 @@ export class ChatActions implements OnModuleInit {
     @Inject(ActionRegistry) private readonly registry: ActionRegistry,
     @Inject(ChatService) private readonly chats: ChatService,
     @Inject(FoldersService) private readonly folders: FoldersService,
+    @Inject(ProfileRepository) private readonly profiles: ProfileRepository,
   ) {}
 
   onModuleInit(): void {
@@ -74,6 +51,7 @@ export class ChatActions implements OnModuleInit {
     this.registerArchive();
     this.registerMove();
     this.registerStyle();
+    this.registerOpen();
   }
 
   private registerRename(): void {
@@ -86,7 +64,7 @@ export class ChatActions implements OnModuleInit {
             `el nombre pasa de ${String(CHAT_TITLE_MAX)} caracteres. Propón uno más corto.`,
           );
         }
-        const target = await this.findChat(context, input.chat);
+        const target = await findChat(this.chats, context, input.chat);
         if ("kind" in target) return target;
         if (target.chat.title === title) {
           return { kind: "unchanged", reason: `ya se llama «${safeName(title)}».` };
@@ -109,7 +87,7 @@ export class ChatActions implements OnModuleInit {
     this.registry.register<ChatData & { on: boolean }>("fijar_chat", {
       prepare: async (context, input) => {
         const on = input.quitar !== true;
-        const target = await this.findChat(context, input.chat);
+        const target = await findChat(this.chats, context, input.chat);
         if ("kind" in target) return target;
         if ((target.chat.pinnedAt !== null) === on) {
           return { kind: "unchanged", reason: on ? "ya está fijado." : "no está fijado." };
@@ -137,7 +115,7 @@ export class ChatActions implements OnModuleInit {
     this.registry.register<ChatData & { on: boolean }>("archivar_chat", {
       prepare: async (context, input) => {
         const on = input.quitar !== true;
-        const target = await this.findChat(context, input.chat);
+        const target = await findChat(this.chats, context, input.chat);
         if ("kind" in target) return target;
         if ((target.chat.archivedAt !== null) === on) {
           return { kind: "unchanged", reason: on ? "ya está archivado." : "no está archivado." };
@@ -171,7 +149,7 @@ export class ChatActions implements OnModuleInit {
     this.registry.register<MoveData>("mover_chat", {
       prepare: async (context, input) => {
         const folders = await this.folders.listFolders(context.userId);
-        const target = await this.findChat(context, input.chat);
+        const target = await findChat(this.chats, context, input.chat);
         if ("kind" in target) return target;
         const current = folders.find((folder) => folder.id === target.chat.folderId);
         const what = nameOf(target);
@@ -185,30 +163,10 @@ export class ChatActions implements OnModuleInit {
           );
         }
 
-        const parsed = createFolderBodySchema.shape.name.safeParse(input.carpeta ?? "");
-        if (!parsed.success) {
-          return invalid(
-            input.carpeta
-              ? "el nombre de la carpeta es demasiado largo. Propón uno más corto."
-              : "falta la carpeta. Pregúntale a cuál.",
-          );
-        }
-        const name = parsed.data;
-        const { exact, partial } = byName(folders, name);
-        const byRef = folders.filter((folder) => isRef(name) && folder.id.startsWith(name));
-        const same = byRef.length > 0 ? byRef : exact;
-        if (same.length > 1) {
-          return invalid(
-            `hay varias carpetas con ese nombre: ${listed(same)}. Pregúntale cuál y pasa su id en carpeta.`,
-          );
-        }
-        const folder = same[0];
-        if (!folder && partial.length > 0 && input.carpetaNueva !== true) {
-          return invalid(
-            `no hay una carpeta «${safeName(name)}», pero sí ${listed(partial)}. Si es una de esas, ` +
-              "llama otra vez con su nombre completo. Si quiere una nueva, llama otra vez con carpetaNueva.",
-          );
-        }
+        if (!input.carpeta) return invalid("falta la carpeta. Pregúntale a cuál.");
+        const destination = findFolder(folders, input.carpeta, input.carpetaNueva);
+        if ("kind" in destination) return destination;
+        const { folder, name } = destination;
         if (folder && folder.id === target.chat.folderId) {
           return { kind: "unchanged", reason: `ya está en la carpeta «${safeName(folder.name)}».` };
         }
@@ -241,7 +199,7 @@ export class ChatActions implements OnModuleInit {
       prepare: async (context, input) => {
         const style = input.quitar === true ? null : input.estilo;
         if (style === undefined) return invalid("falta el estilo. Pregúntale cuál.");
-        const target = await this.findChat(context, input.chat);
+        const target = await findChat(this.chats, context, input.chat);
         if ("kind" in target) return target;
         if (target.chat.responseStyle === style) {
           return {
@@ -272,6 +230,76 @@ export class ChatActions implements OnModuleInit {
     });
   }
 
+  private registerOpen(): void {
+    // `folderId` null con `folderName`: la carpeta se crea al confirmar.
+    type OpenData = {
+      title: string | null;
+      folderId: string | null;
+      folderName: string | null;
+      message: string | null;
+    };
+    this.registry.register<OpenData>("abrir_chat", {
+      once: true,
+      prepare: async ({ userId }, input) => {
+        const title = input.nombre || null;
+        if (title && title.length > CHAT_TITLE_MAX) {
+          return invalid(
+            `el nombre pasa de ${String(CHAT_TITLE_MAX)} caracteres. Propón uno más corto.`,
+          );
+        }
+        const message = input.mensaje || null;
+        if (message && message.length > OPENING_MESSAGE_MAX) {
+          return invalid(
+            `el mensaje pasa de ${String(OPENING_MESSAGE_MAX)} caracteres. Escribe uno más corto.`,
+          );
+        }
+        const destination = input.carpeta
+          ? findFolder(await this.folders.listFolders(userId), input.carpeta, input.carpetaNueva)
+          : null;
+        if (destination && "kind" in destination) return destination;
+        const folder = destination?.folder;
+        const folderName = destination && (folder?.name ?? destination.name);
+
+        const what = title ? `un chat nuevo, «${title}»` : "un chat nuevo";
+        const where = folderName ? ` en la carpeta «${folderName}»` : "";
+        const heading =
+          folderName && !folder
+            ? `Crear la carpeta «${folderName}» y abrir ahí ${what}`
+            : `Abrir ${what}${title && where ? "," : ""}${where}`;
+        return {
+          kind: "ready",
+          data: { title, folderId: folder?.id ?? null, folderName, message },
+          // El creator autoriza ese texto: la tarjeta lo enseña completo.
+          title: message ? `${heading}, con este mensaje:\n${message}` : heading,
+        };
+      },
+      run: async ({ userId }, { title, folderId, folderName, message }) => {
+        // Antes de crear nada: un chat que no se puede contestar no sirve.
+        if (message && (await this.chats.lacksQuotaForTurn(userId))) {
+          throw new ConflictException(
+            "Ya no te alcanza la cuota de este mes para mandar el mensaje. No se abrió el chat.",
+          );
+        }
+        const named = title ? { title } : {};
+        const chat = await (folderId === null && folderName !== null
+          ? this.chats.createChatInFolderNamed(userId, folderName, title ?? undefined)
+          : this.chats.createChat(userId, { ...named, ...(folderId ? { folderId } : {}) }));
+        const opened = `Abrí ${title ? `el chat «${title}»` : "un chat nuevo"}${folderName ? ` en la carpeta «${folderName}»` : ""}`;
+        const done = { chatIds: [chat.id], link: `/chats/${chat.id}` };
+        if (!message) return { result: `${opened}.`, ...done };
+        try {
+          const timezone = (await this.profiles.findById(userId))?.timezone;
+          await this.chats.sendInBackground(userId, chat.id, message, timezone);
+        } catch (error) {
+          // El chat ya existe: reintentar abriría otro.
+          console.error(`[acciones] El chat ${chat.id} se abrió sin su mensaje:`, error);
+          return { result: `${opened}, pero no pude mandar el mensaje. Mándalo tú ahí.`, ...done };
+        }
+        return { result: `${opened} y ya estoy contestando ahí.`, ...done };
+      },
+    });
+  }
+
   private ready<D extends object>(
     { chat, here }: Target,
     data: D,
@@ -279,37 +307,32 @@ export class ChatActions implements OnModuleInit {
   ): PreparedAction<ChatData & D> {
     return { kind: "ready", data: { chatId: chat.id, here, ...data }, title };
   }
-
-  /** El chat que dijo el modelo: el de la conversación, o uno por su título o su id corto. */
-  private async findChat(
-    { userId, chatId }: ActionContext,
-    ref: string | undefined,
-  ): Promise<Target | Unresolved> {
-    const [open, archived] = await Promise.all([
-      this.chats.listChats(userId),
-      this.chats.listArchivedChats(userId),
-    ]);
-    const all = [...open, ...archived].map((chat) => ({ chat, id: chat.id, name: chat.title }));
-    const found = (chat: ChatSummary): Target => ({ chat, here: chat.id === chatId });
-
-    if (!ref || THIS_CHAT.test(normalizeQuote(ref))) {
-      const own = all.find((item) => item.id === chatId);
-      return own ? found(own.chat) : invalid("este chat ya no existe.");
-    }
-    if (isRef(ref)) {
-      const own = all.find((item) => item.id.startsWith(ref.toLowerCase()));
-      if (own) return found(own.chat);
-    }
-    const { exact, partial } = byName(all, ref);
-    const matches = exact.length > 0 ? exact : partial;
-    if (matches.length === 1) return found(matches[0]!.chat);
-    return invalid(
-      matches.length === 0
-        ? `no hay ningún chat que se llame «${safeName(ref)}». Pídele el nombre como aparece en su lista.`
-        : `hay varios chats con ese nombre: ${listed(matches)}. Pregúntale cuál y pasa su id en chat.`,
-    );
-  }
 }
 
-/** Un id corto (o completo), como los que se le dan al modelo. */
-const isRef = (text: string) => /^[0-9a-f]{8}(?:-|$)/i.test(text);
+/** La carpeta que dijo el modelo. Sin `folder`, es una nueva con ese nombre. */
+function findFolder(
+  folders: readonly FolderDto[],
+  ref: string,
+  isNew: AppActionInput["carpetaNueva"],
+): { folder: FolderDto | undefined; name: string } | Unresolved {
+  const parsed = createFolderBodySchema.shape.name.safeParse(ref);
+  if (!parsed.success) {
+    return invalid("el nombre de la carpeta es demasiado largo. Propón uno más corto.");
+  }
+  const name = parsed.data;
+  const { exact, partial } = byName(folders, name);
+  const byRef = folders.filter((folder) => isRef(name) && folder.id.startsWith(name));
+  const same = byRef.length > 0 ? byRef : exact;
+  if (same.length > 1) {
+    return invalid(
+      `hay varias carpetas con ese nombre: ${listed(same)}. Pregúntale cuál y pasa su id en carpeta.`,
+    );
+  }
+  if (same.length === 0 && partial.length > 0 && isNew !== true) {
+    return invalid(
+      `no hay una carpeta «${safeName(name)}», pero sí ${listed(partial)}. Si es una de esas, ` +
+        "llama otra vez con su nombre completo. Si quiere una nueva, llama otra vez con carpetaNueva.",
+    );
+  }
+  return { folder: same[0], name };
+}

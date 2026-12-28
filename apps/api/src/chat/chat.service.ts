@@ -20,6 +20,7 @@ import {
   readResponseStyle,
   type CardContent,
   type ChatSummary,
+  type ChatTurnDto,
   type CreateChatBody,
   type CreateImageRequest,
   type ImageAspectRatio,
@@ -100,7 +101,7 @@ import { forcedSearchStep } from "../web/force-search.js";
 import { buildWebSearchTool } from "../web/web-search.tool.js";
 import { WebSearchService } from "../web/web-search.service.js";
 import { DEFAULT_TIMEZONE, todayInstruction } from "./today.js";
-import type { TurnSink } from "./turn-sink.js";
+import { BackgroundTurnSink, type TurnSink } from "./turn-sink.js";
 import type { MessageChannel } from "./chat.repository.js";
 
 // Margen para: tool call + reintento tras input inválido + texto de cierre.
@@ -231,6 +232,10 @@ export class ChatService {
     if (sink.gone) onClose();
     const turn: TurnInFlight = {
       done,
+      stop: () => {
+        closed = true;
+        abortController.abort();
+      },
       // También con el flag: "close" llega un tick después de "finish", y en
       // medio un turno que ya terminó y se está guardando se tiene que esperar.
       closed: () => closed || sink.delivered,
@@ -251,6 +256,60 @@ export class ChatService {
       const chat = await this.repo.createChat(tx, userId, input);
       return toChatSummary({ ...chat, channels: [] });
     });
+  }
+
+  /** F12.9 PR5: un chat nuevo en una carpeta por su nombre, que se crea si no existe. */
+  createChatInFolderNamed(userId: string, name: string, title?: string): Promise<ChatSummary> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const folderId = await this.foldersService.findOrCreate(tx, userId, name);
+      const chat = await this.repo.createChat(tx, userId, { title, folderId });
+      return toChatSummary({ ...chat, channels: [] });
+    });
+  }
+
+  /** Si no alcanza la cuota para otro turno. Se pregunta antes de crear el chat. */
+  async lacksQuotaForTurn(userId: string): Promise<boolean> {
+    const short = await this.creditsService.quotaIfShort(userId, getRateCard().minimumTurnUnits);
+    return short !== null;
+  }
+
+  /**
+   * F12.9 PR5: manda un mensaje en un chat sin nadie conectado. Vuelve en cuanto el
+   * modelo empieza a contestar; falla si el mensaje no llegó a salir. Lo redactó el
+   * asistente: va marcado para que no autorice nada (forwarded.ts).
+   */
+  async sendInBackground(
+    userId: string,
+    chatId: string,
+    text: string,
+    timezone?: string,
+  ): Promise<void> {
+    const sink = new BackgroundTurnSink();
+    const message: UIMessage = {
+      id: randomUUID(),
+      role: "user",
+      parts: markForwarded([{ type: "text", text }]),
+    };
+    const turn = this.streamChat(userId, chatId, message, sink, { channel: "web", timezone });
+    // `streamChat` vuelve al empezar la entrega; si lo detienen antes, vuelve sin ella.
+    await Promise.race([sink.started, turn]);
+  }
+
+  /** Si hay un turno en curso en el chat, lo haya pedido esta pestaña o no. */
+  async turnState(userId: string, chatId: string): Promise<ChatTurnDto> {
+    await this.assertOwnChat(userId, chatId);
+    return { running: this.turnsInFlight.has(chatId) };
+  }
+
+  /** Detiene el turno en curso, como «Detener» en la pestaña que lo pidió. */
+  async stopTurn(userId: string, chatId: string): Promise<void> {
+    await this.assertOwnChat(userId, chatId);
+    this.turnsInFlight.get(chatId)?.stop();
+  }
+
+  private async assertOwnChat(userId: string, chatId: string): Promise<void> {
+    const chat = await this.dbService.runWithTenant(userId, (tx) => this.repo.getChat(tx, chatId));
+    if (!chat) throw new NotFoundException("Ese chat no existe.");
   }
 
   listChats(userId: string): Promise<ChatSummary[]> {
@@ -736,6 +795,7 @@ export class ChatService {
         // La respuesta nueva sale por donde se pidió el reintento.
         options.channel ?? "web",
         options.createImage ?? null,
+        true,
       );
     } catch (error) {
       turn.release();
@@ -766,6 +826,8 @@ export class ChatService {
     channel: MessageChannel = "web",
     /** «Crear una imagen» del menú ＋: este mensaje genera una (images/force-image.ts). */
     createImage: CreateImageRequest | null = null,
+    /** F12.9 PR5: se rehace la respuesta a un mensaje que ya se había contestado. */
+    regenerated = false,
   ): Promise<void> {
     const { abortController, release } = turn;
     // F12.5: «Recordar entre chats». En paralelo con lo que sigue; se espera
@@ -925,7 +987,11 @@ export class ChatService {
       proposed: proposedInLastReply(history),
       actions: {
         request: (input, words) =>
-          this.actions.request(userId, chatId, input, { ...words, messageId: asked?.id ?? "" }),
+          this.actions.request(userId, chatId, input, {
+            ...words,
+            messageId: asked?.id ?? "",
+            regenerated,
+          }),
         confirm: (actionId) => this.actions.confirmByReply(userId, actionId),
       },
       onStarted: (call) => appActionCalls.push({ ...call, toolName: APP_ACTION_TOOL_NAME }),
@@ -1471,6 +1537,8 @@ interface TurnInFlight {
   closed: () => boolean;
   /** Se dispara con el corte, aunque llegue antes del pipe. */
   abortController: AbortController;
+  /** Lo detiene quien no tiene la conexión (`stopTurn`). */
+  stop: () => void;
   release: () => void;
 }
 

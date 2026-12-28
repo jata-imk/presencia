@@ -96,7 +96,8 @@ const clean = (text: string) => safeName(text, 400);
 const TODAY: Record<AssistantActionStatus | "desconocido", string> = {
   pending: "sigue esperando que el creator confirme en la tarjeta; todavía no está hecho",
   running: "se está haciendo",
-  done: "hecho",
+  // «Aunque…»: su respuesta de entonces decía que faltaba confirmar, y le creía a ella.
+  done: "hecho: el creator ya la confirmó, aunque tu respuesta de entonces diga que falta",
   failed: "falló; puede reintentar en la tarjeta",
   unknown:
     "se cortó a la mitad y no se sabe si quedó; que lo revise antes de repetirlo, y no lo vuelvas a pedir tú",
@@ -139,7 +140,8 @@ export function appActionForModel(output: AppActionModelOutput): string {
         `Hecho: ${clean(output.resultado)} ` +
         (output.confirmada
           ? "El creator contestó que sí. Díselo en una frase."
-          : "El creator te dejó hacer esto sin preguntar. Díselo en una frase.")
+          : "El creator te dejó hacer esto sin preguntar. Díselo en una frase.") +
+        (output.enlace ? " Ya ve un botón para abrirlo: no pongas el enlace." : "")
       );
     case "fallo":
       return `No se hizo: ${clean(output.resultado)} Díselo; puede reintentar en la tarjeta.`;

@@ -31,6 +31,7 @@ const columns = {
   title: assistantActions.title,
   status: status.as("live_status"),
   result: assistantActions.result,
+  link: assistantActions.link,
   createdAt: assistantActions.createdAt,
 };
 
@@ -42,6 +43,7 @@ export interface ActionRow {
   title: string;
   status: AssistantActionStatus;
   result: string | null;
+  link: string | null;
   createdAt: Date;
 }
 
@@ -91,7 +93,7 @@ export class AssistantActionsRepository {
   /**
    * La acción pedida, esperando al creator. Si la respuesta se rehizo y ya había
    * una, vuelve a esperarlo: `prepare` acaba de ver que todavía hace falta. La
-   * que se está haciendo no se toca.
+   * que se está haciendo no se toca, ni la que ya se hizo si es de una sola vez.
    */
   async propose(
     tx: Tx,
@@ -102,18 +104,24 @@ export class AssistantActionsRepository {
       action: string;
       data: unknown;
       title: string;
+      once: boolean;
     },
   ): Promise<ActionRow> {
-    const inFlight = sql`${assistantActions.status} = 'running' and ${assistantActions.startedAt} >= now() - ${RUNNING_FOR}`;
+    const { once, ...values } = input;
+    // De una sola vez y cortada a la mitad: tampoco se repite, quizá sí quedó.
+    const keep = once
+      ? sql`${assistantActions.status} in ('running', 'done')`
+      : sql`${assistantActions.status} = 'running' and ${assistantActions.startedAt} >= now() - ${RUNNING_FOR}`;
     const [row] = await tx
       .insert(assistantActions)
-      .values(input)
+      .values(values)
       .onConflictDoUpdate({
         target: [assistantActions.chatId, assistantActions.requestKey],
         set: {
           title: input.title,
-          status: sql`case when ${inFlight} then ${assistantActions.status} else 'pending' end`,
-          result: null,
+          status: sql`case when ${keep} then ${assistantActions.status} else 'pending' end`,
+          result: sql`case when ${keep} then ${assistantActions.result} end`,
+          link: sql`case when ${keep} then ${assistantActions.link} end`,
         },
       })
       .returning({ id: assistantActions.id });
@@ -134,7 +142,7 @@ export class AssistantActionsRepository {
   ): Promise<ActionRow | undefined> {
     const [row] = await tx
       .update(assistantActions)
-      .set({ status: "running", authorizedBy, startedAt: sql`now()`, result: null })
+      .set({ status: "running", authorizedBy, startedAt: sql`now()`, result: null, link: null })
       .where(
         and(eq(assistantActions.id, id), inArray(assistantActions.status, ["pending", "failed"])),
       )
@@ -145,7 +153,7 @@ export class AssistantActionsRepository {
   async settle(
     tx: Tx,
     id: string,
-    outcome: { status: "done" | "failed"; result: string },
+    outcome: { status: "done" | "failed"; result: string; link: string | null },
   ): Promise<ActionRow | undefined> {
     await tx
       .update(assistantActions)

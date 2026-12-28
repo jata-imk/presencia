@@ -16,6 +16,7 @@ const action = (status: AssistantActionDto["status"], id = "a"): AssistantAction
   title: "Fijar este chat",
   status,
   result: null,
+  link: null,
   createdAt: "2026-12-27T18:00:00.000Z",
 });
 const store = () => useAssistantActionsStore.getState();

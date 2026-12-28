@@ -78,7 +78,7 @@ Las reglas van en la descripción de la tool y no en el prompt de sistema, igual
 
 ### El registro
 
-`assistant-actions/` es un módulo hoja: no conoce a los chats, a las cards ni a Telegram. Cada módulo registra sus acciones al arrancar (`ActionRegistry`), con dos funciones: `prepare`, que lee y arma, y `run`, que cambia. Los chats lo hacen en `chat/chat-actions.ts`. Sin esto, el módulo del chat tendría que importar al de Telegram, que ya importa al del chat.
+`assistant-actions/` es un módulo hoja: no conoce a los chats, a las cards ni a Telegram. Cada módulo registra sus acciones al arrancar (`ActionRegistry`), con dos funciones: `prepare`, que lee y arma, y `run`, que cambia. Los chats lo hacen en `chat/chat-actions.ts`, la meta en `ritmo/ritmo-actions.ts` y seguir en Telegram en `telegram/telegram-chat-action.ts`. Sin esto, el módulo del chat tendría que importar al de Telegram, que ya importa al del chat.
 
 ## Saber y ver (PR3)
 
@@ -93,6 +93,17 @@ Lo que se decidió:
 - **Leer la cuenta no cuenta como leer algo de fuera.** «¿Qué tengo mañana? y archiva este chat» respeta el «No volver a preguntar». Los títulos y textos entran limpios y delimitados como datos. Se acepta que un borrador pudo salir de una página que alguien más escribió: aun así, el cambio exige una cita del mensaje del creator.
 - **Lo consultado no se arrastra** al turno siguiente (addendum de ADR-006).
 - **Si una lectura falla,** la tool contesta que no pudo y el turno sigue.
+
+## Abrir chats, Telegram y metas (PR5)
+
+Tres acciones que se deshacen fácil y admiten «Siempre»: `abrir_chat`, `continuar_en_telegram` y `cambiar_meta`.
+
+- **El primer mensaje de un chat nuevo se manda solo** (decisión de Jose, 2026-12-27). Al confirmar, el servidor abre el chat y corre el turno sin nadie conectado (addendum de ADR-006). La cuota se revisa **antes** de crear nada. Si el chat se abrió y el mensaje no salió, el resultado lo dice, y no se abre otro.
+- **Ese mensaje lo redactó el modelo, no el creator.** Por eso la tarjeta lo enseña completo, con un tope de 2,000 caracteres, y el mensaje lleva la misma marca que uno reenviado (`chat/forwarded.ts`): en el chat nuevo toda acción deja tarjeta, aunque tenga «Siempre». Sin eso, un chat podría abrir otro, y ese otro, y gastar cuota en cadena.
+- **El título de la tarjeta puede traer detalle.** La primera línea es lo que va a pasar y el resto, el mensaje (`splitActionTitle`). Es una sola columna porque el creator autoriza las dos cosas juntas.
+- **La tarjeta ya hecha puede llevar a algún lado** (`assistant_actions.link`): el chat nuevo o el bot. Lo escribe el servidor; el modelo solo sabe que hay un botón.
+- **Rehacer la respuesta no abre otro chat.** Las demás acciones ven solas si el cambio ya está hecho; abrir un chat y mandar algo a Telegram, no (`once` en el registro). Con los mismos datos cae en la tarjeta ya hecha. Si el modelo escribe otro mensaje, deja una tarjeta nueva aunque tenga «Siempre».
+- **Una meta se cambia por red,** una por tarjeta, y solo de redes conectadas.
 
 ## Lo que no puede hacer
 
@@ -163,6 +174,20 @@ Los nueve casos de Telegram de antes dieron lo mismo con Luna. El único que cam
 | Claude Haiku 5.5@high | 3/4          | —                                              |
 
 **El que falló Haiku:** a «de ahora en adelante contéstame más cortito» contestó «te contesto más corto en este chat» sin llamar la tool. Se acepta: es el tercer modelo de la cadena, y en ese chat lo sigue viendo en la conversación.
+
+### Abrir chats, Telegram y metas (PR5, 2026-12-27)
+
+Diez casos: pedir cada acción, dos metas a la vez, pedirlas por Telegram y tres que no deben dejar tarjeta («dame 3 ideas para platicarlas después en otro chat», «¿cuántas veces debería publicar?», «¿me conviene un canal de Telegram?»). Reportes en `docs/reference/suite-cultural/2026-12-27-reporte-abrir-*.md`.
+
+| Modelo                | Los 10 nuevos | Todos los `app-*` y `telegram-app-*` |
+| --------------------- | ------------- | ------------------------------------ |
+| Luna@high             | 10/10         | 40/41                                |
+| Gemini Helium@medium  | 10/10         | —                                    |
+| Claude Haiku 5.5@high | 10/10         | —                                    |
+
+- **El que falló Luna** es de antes («Archiva este chat y dame una idea de reel»): no dejó la tarjeta. Repetido 6 veces, 6 bien.
+- **En la app real, con Luna, el mensaje salió sin contexto** («un plan para el café»), y el chat nuevo tuvo que preguntar cuál. La descripción ahora dice que allá no se ve esta conversación. Los cuatro casos de abrir se repitieron con ese texto: Luna 8/8, Haiku 4/4 y Helium 3/4. Helium no dejó tarjeta porque la carpeta que pedía el caso, «Clientes», no existe en la cuenta de la suite, y preguntó cuál. Hizo bien: el caso ahora nombra una que sí existe, y pasa con los tres.
+- **También en la app,** Luna dijo una vez que una meta ya confirmada seguía pendiente: le creyó a su respuesta anterior. La línea del estado ahora dice que el creator ya la confirmó aunque esa respuesta diga que falta. La suite no lo reproduce: el caso nuevo dio 8 de 8 con el texto de antes y con el nuevo, así que no está probado que lo arregle.
 
 ## Cuándo reevaluar
 
