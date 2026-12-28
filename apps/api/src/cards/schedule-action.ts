@@ -88,10 +88,11 @@ export class ScheduleAction implements OnModuleInit {
         { socialAccountId: data.socialAccountId, scheduledAt: data.scheduledAt },
         data.from,
       );
-      // La canceló mientras la red contestaba: `schedule` ya deshizo el post.
+      // La canceló mientras la red contestaba. `schedule` intentó deshacer el post, y
+      // no dice si pudo: sin «Reintentar», para no publicarlo dos veces.
       if (saved.status !== "scheduled") {
-        throw new ConflictException(
-          "La publicación cambió mientras la programaba, y no quedó programada. Revísala y pídemelo otra vez.",
+        throw new OutcomeUnknownError(
+          "La publicación cambió mientras la programaba, y ya no aparece programada. Revísala antes de pedirlo otra vez.",
         );
       }
     } catch (error) {

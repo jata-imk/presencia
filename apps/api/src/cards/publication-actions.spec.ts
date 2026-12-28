@@ -362,8 +362,8 @@ describe.concurrent("Acciones del asistente en las publicaciones", { timeout: 40
       return { providerRef: randomUUID() };
     });
     expect(await t.service.confirm(t.userId, idOf(await t.ask(MANANA)))).toMatchObject({
-      status: "failed",
-      result: expect.stringContaining("no quedó programada") as string,
+      status: "unknown",
+      result: expect.stringContaining("ya no aparece programada") as string,
     });
   });
 

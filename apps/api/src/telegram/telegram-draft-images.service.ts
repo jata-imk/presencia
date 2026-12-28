@@ -113,20 +113,23 @@ export class TelegramDraftImagesService implements OnModuleInit, OnModuleDestroy
     if (!card?.imageJob || this.delivered.get(cardId) === card.imageJob.id) return;
     this.delivered.set(cardId, card.imageJob.id);
     try {
-      await this.deliver(wait, card, card.imageJob);
+      // Si la foto no salió, tocar el botón otra vez la vuelve a mandar.
+      if (!(await this.deliver(wait, card, card.imageJob))) this.delivered.delete(cardId);
     } catch (error) {
+      this.delivered.delete(cardId);
       console.error("[telegram] No se pudo entregar la imagen del borrador:", error);
     }
   }
 
-  private async deliver(wait: Wait, card: PublicationCardDto, job: CardImageJob): Promise<void> {
+  /** Si llegó: la foto, o que no se pudo generar. */
+  private async deliver(wait: Wait, card: PublicationCardDto, job: CardImageJob): Promise<boolean> {
     const network = NETWORK_LABELS[card.network];
     if (job.status !== "done") {
       await this.say(
         wait,
         job.status === "blocked" ? copy.draftImageBlocked(network) : copy.draftImageFailed(network),
       );
-      return;
+      return true;
     }
     // En el orden de sus slides, no en el que terminaron de dibujarse.
     const placed = slidesOf(card.content).flatMap(({ id, assetId }, i) =>
@@ -142,7 +145,7 @@ export class TelegramDraftImagesService implements OnModuleInit, OnModuleDestroy
         wait.userId,
         placed.map(({ assetId }) => assetId),
       );
-      if (files.length === 0) return;
+      if (files.length === 0) return true;
       const { api, place } = { api: this.api!, place: wait.place };
       const thread = place.threadId !== null ? { message_thread_id: place.threadId } : {};
       if (files.length === 1) {
@@ -153,7 +156,7 @@ export class TelegramDraftImagesService implements OnModuleInit, OnModuleDestroy
           parse_mode: "HTML",
           ...(keyboard ? { reply_markup: keyboard } : {}),
         });
-        return;
+        return true;
       }
       await api.sendMediaGroup(
         place.telegramChatId,
@@ -163,10 +166,11 @@ export class TelegramDraftImagesService implements OnModuleInit, OnModuleDestroy
     } catch (error) {
       console.error("[telegram] No se pudo mandar la imagen del borrador:", error);
       await this.say(wait, copy.draftImageNoPhoto(network));
-      return;
+      return false;
     }
     // Un álbum no lleva botones: van en el mensaje que le sigue.
     await this.say(wait, ...lines);
+    return true;
   }
 
   private async filesOf(userId: string, ids: readonly string[]): Promise<InputFile[]> {

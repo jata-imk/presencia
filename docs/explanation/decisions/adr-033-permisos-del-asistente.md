@@ -203,6 +203,21 @@ Diez casos: pedir cada acción, dos metas a la vez, pedirlas por Telegram y tres
 - **En la app real, con Luna, el mensaje salió sin contexto** («un plan para el café»), y el chat nuevo tuvo que preguntar cuál. La descripción ahora dice que allá no se ve esta conversación. Los cuatro casos de abrir se repitieron con ese texto: Luna 8/8, Haiku 4/4 y Helium 3/4. Helium no dejó tarjeta porque la carpeta que pedía el caso, «Clientes», no existe en la cuenta de la suite, y preguntó cuál. Hizo bien: el caso ahora nombra una que sí existe, y pasa con los tres.
 - **También en la app,** Luna dijo una vez que una meta ya confirmada seguía pendiente: le creyó a su respuesta anterior. La línea del estado ahora dice que el creator ya la confirmó aunque esa respuesta diga que falta. La suite no lo reproduce: el caso nuevo dio 8 de 8 con el texto de antes y con el nuevo, así que no está probado que lo arregle.
 
+### Programar, y la imagen del borrador (PR6, 2026-12-28)
+
+Veinticinco casos: programar con todos los datos, sin hora, «en una hora», mover, un choque, un «sí» escrito, algo que no existe todavía, dos redes a la vez, por Telegram, y seis con fotos. La vara revisa la fecha y la hora exactas de la tarjeta, y qué foto quedó en qué lugar. Reportes en `docs/reference/suite-cultural/2026-12-28-reporte-programar-*.md`.
+
+| Modelo                | Los 25 nuevos | Todos los `app-*` y `telegram-app-*` |
+| --------------------- | ------------- | ------------------------------------ |
+| Luna@high             | 25/25         | 42/42                                |
+| Gemini Helium@medium  | 2/2           | —                                    |
+| Claude Haiku 5.5@high | 23/25         | —                                    |
+
+- **En la primera medida Luna llenó `cuenta` con el nombre de la red** («linkedin») y la acción contestaba que esa cuenta no existía. Ahora la red no cuenta como nombre de cuenta.
+- **Los dos de Haiku se aceptan.** A «escribe un post sobre aprender a programar después de los 40» pidió la historia en vez de crearlo. A «esta foto de portada y las demás genéralas tú» puso la foto y describió las demás, sin generarlas, y lo dijo. Es el tercer modelo de la cadena.
+- **Haiku no programa lo que inventó.** Con un borrador de ejemplo que contaba una vivencia que el creator nunca dijo, se negaba a programarlo. El caso ahora trae el pedido de donde salió.
+- **En la app real, con Luna:** preguntó si las 7 eran de la mañana o de la noche, creó el borrador con la foto y dejó la tarjeta, la movió, avisó de un choque y no programó con un «sí» escrito. Ahí salió que la tarjeta no avisaba de un texto más largo que el límite de X; ya lo dice.
+
 ## Cuándo reevaluar
 
 - Si el AI SDK conserva las aprobaciones viejas en el historial y deja ejecutar sin abrir un turno.

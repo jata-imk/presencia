@@ -59,9 +59,11 @@ export function pickCard(
     );
   }
   // Con las dos juntas no se adivina: «muévela» podría ser cualquiera.
-  const options = cards.filter(
-    ({ status }) => status === "draft" || (alsoScheduled && status === "scheduled"),
-  );
+  // Los borradores al final: `listed` enseña las últimas.
+  const options = [
+    ...(alsoScheduled ? cards.filter(({ status }) => status === "scheduled") : []),
+    ...cards.filter(({ status }) => status === "draft"),
+  ];
   if (options.length === 1 && !borrador) return options[0]!;
   if (options.length > 0) {
     return invalid(

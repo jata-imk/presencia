@@ -152,7 +152,12 @@ export function cardOutputForModel({
     avisos.push(
       [
         "El borrador sí se creó. No lo crees otra vez.",
-        ...motivos.map((motivo) => `Una de sus fotos no quedó: ${photoProblem(motivo)}.`),
+        ...[...new Set(motivos)].map((motivo) => {
+          const count = motivos.filter((other) => other === motivo).length;
+          const which =
+            count === 1 ? "Una de sus fotos no quedó" : `${String(count)} de sus fotos no quedaron`;
+          return `${which}: ${photoProblem(motivo)}.`;
+        }),
         ...(sobraron > 0
           ? [
               `${String(sobraron)} de sus fotos no cupieron: es el máximo de imágenes que acepta esa red por publicación.`,
@@ -194,6 +199,9 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
           input.network,
           photos.found[0]?.aspectRatio,
         );
+        // Antes de crearla: si esta lectura falla, no queda un borrador que el modelo repetiría.
+        const slots = photoSlots(content, photos.found.length);
+        const permission = slots.length > 0 ? await deps.photoPermission() : "always";
         // archetype se deriva de content.archetype dentro de insertCard —
         // nunca se pasa por separado, así es imposible que se desalineen.
         const card = await deps.dbService.runWithTenant(deps.userId, (tx) =>
@@ -208,8 +216,6 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
         deps.turnCards.add(card.id);
         // F12.9 PR6: sus fotos, si dijo que use esas. Después de crear la card: si
         // alguna falla, el borrador ya está y se dice cuál faltó.
-        const slots = photoSlots(content, photos.found.length);
-        const permission = slots.length > 0 ? await deps.photoPermission() : "always";
         const placed =
           slots.length > 0 && permission === "always"
             ? await deps.placePhotos(

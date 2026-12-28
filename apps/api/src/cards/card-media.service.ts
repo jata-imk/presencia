@@ -113,16 +113,21 @@ export class CardMediaService {
     photos: readonly { photo: StyleReference; slot: string | null }[],
     chatId: string,
   ): Promise<{ card: PublicationCardDto | null; placed: number; error: Error | null }> {
-    let card = await this.dbService.runWithTenant(userId, async (tx) => {
-      const row = await this.repo.findById(tx, cardId);
-      return row ? toDto(tx, this.repo, row) : null;
-    });
-    // La que se está generando taparía la foto al terminar.
-    if (card && isGenerating(card)) {
-      const error = new ConflictException(
-        "La imagen del borrador se está generando. Pídemelo otra vez cuando termine.",
-      );
-      return { card, placed: 0, error };
+    const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
+    let card: PublicationCardDto | null = null;
+    try {
+      card = await this.dbService.runWithTenant(userId, async (tx) => {
+        const row = await this.repo.findById(tx, cardId);
+        return row ? toDto(tx, this.repo, row) : null;
+      });
+      // La que se está generando taparía la foto al terminar.
+      if (card && isGenerating(card)) {
+        throw new ConflictException(
+          "La imagen del borrador se está generando. Pídemelo otra vez cuando termine.",
+        );
+      }
+    } catch (error) {
+      return { card, placed: 0, error: asError(error) };
     }
     let placed = 0;
     for (const { photo, slot } of photos) {
@@ -141,7 +146,7 @@ export class CardMediaService {
       } catch (error) {
         // El slide que se abrió para ella no se queda vacío: no dejaría programar.
         if (added) await this.deleteSlide(userId, cardId, added).catch(() => undefined);
-        return { card, placed, error: error instanceof Error ? error : new Error(String(error)) };
+        return { card, placed, error: asError(error) };
       }
     }
     return { card, placed, error: null };

@@ -67,9 +67,9 @@ const PROBLEMS: Partial<Record<PhotoProblem, string>> = {
   desconocida: "por una falla nuestra no se pudo consultar",
   error: "por una falla nuestra no se pudo poner",
   apagada:
-    "él apagó «Poner tus fotos en un borrador» en [Herramientas](/configuracion/herramientas). La puede poner él desde el borrador",
+    "él apagó «Poner tus fotos en un borrador» en [Herramientas](/configuracion/herramientas). Las puede poner él desde el borrador",
   preguntar:
-    "en Herramientas pidió que le preguntes antes. Pídela ahora con poner_imagen, que le deja la tarjeta",
+    "en Herramientas pidió que le preguntes antes. Pídelo ahora con poner_imagen, todas en una sola llamada y en su orden: le deja la tarjeta",
 };
 
 /** Por qué no se pudo usar una imagen del chat. */

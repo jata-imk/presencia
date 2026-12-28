@@ -164,6 +164,15 @@ describe("TelegramDraftImagesService", () => {
     expect(String(t.api.sendMessage.mock.calls[0]![1])).toContain(
       copy.draftImageNoPhoto("Instagram"),
     );
+    // Esa no llegó: el botón, otra vez, sí la manda.
+    t.service.expect({
+      userId: USER,
+      chatId: CHAT,
+      cardId: CARD,
+      place: { telegramChatId: 99, threadId: 7 },
+    });
+    await t.settle();
+    expect(t.api.sendPhoto).toHaveBeenCalledTimes(2);
     t.service.onModuleDestroy();
   });
 });

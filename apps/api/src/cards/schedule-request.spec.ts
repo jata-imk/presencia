@@ -294,6 +294,11 @@ describe("de qué publicación habla", () => {
     expect(pickCard([otra, programada], undefined, true)).toMatchObject({
       reason: expect.stringContaining("a1b2c3d4 (LinkedIn, programada") as string,
     });
+    // Muchas programadas no sacan al borrador de la lista.
+    const muchas = Array.from({ length: 9 }, () => programada);
+    expect(pickCard([otra, ...muchas], undefined, true)).toMatchObject({
+      reason: expect.stringContaining("b2c3d4e5") as string,
+    });
   });
 
   it("un texto que no es un id no elige nada, aunque haya una sola", () => {

@@ -224,6 +224,10 @@ describe("imagenesDelChat", () => {
     const preguntar = await con("ask");
     expect(preguntar.puestas).toEqual([]);
     expect(preguntar.model.aviso).toContain("poner_imagen");
+    // Un solo aviso para todas: una tarjeta por foto las pondría en el mismo slide.
+    const dos = await crear({ ...VISUAL, imagenesDelChat: [FOTO, LISTA] }, undefined, "ask");
+    expect(dos.model.aviso).toContain("2 de sus fotos no quedaron");
+    expect(String(dos.model.aviso).match(/poner_imagen/g)).toHaveLength(1);
   });
 
   it("la que no se encuentra no se lleva el borrador, y el modelo lo sabe", async () => {
