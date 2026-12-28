@@ -879,21 +879,19 @@ export class ChatService {
     // F12.7 PR7b: cambiar una entrada de la memoria si el creator se lo pide.
     // La tool revisa sus palabras; el servicio, qué puede cambiar este chat.
     const memory = await memorySummaryPromise;
+    const asked = lastUserMessage(history);
+    // Reenviado: quizá lo escribió otra persona, y sus palabras no autorizan nada.
+    const forwarded = history.some((message) => message.id === asked?.id && isForwarded(message));
     const updateMemoryTool = buildUpdateMemoryTool({
-      userMessage: lastUserMessage(history)?.text ?? null,
+      userMessage: forwarded ? null : (asked?.text ?? null),
       previousReply: previousReplyText(history),
       apply: (entrada, texto) => this.memorySummary.editFromChat(userId, chatId, entrada, texto),
     });
     // F12.9 (ADR-033): hacer un cambio en la app. La tool revisa las palabras del
     // creator; el servicio, el permiso, y casi siempre deja una tarjeta.
-    const asked = lastUserMessage(history);
     const appActionCalls: LateCall[] = [];
     const outside = {
-      read: history.some(
-        (message) =>
-          message.id === asked?.id &&
-          (attachmentIdsIn([message]).length > 0 || isForwarded(message)),
-      ),
+      read: forwarded || attachmentIdsIn(history.filter(({ id }) => id === asked?.id)).length > 0,
     };
     const appActionTool = buildAppActionTool({
       userMessage: asked?.text ?? null,
@@ -995,7 +993,9 @@ export class ChatService {
       // revisa la cuota y el tope, y nunca lanza.
       ...buildCreateImageTool({
         chatId,
-        userMessage: lastUserMessage(history),
+        // Un reenviado deja la propuesta con su botón. Con «Crear una imagen»
+        // prendido la pidió el creator, diga lo que diga el texto.
+        userMessage: forwarded && !createImage ? null : asked,
         ...references,
         chip: createImage,
         direct: {

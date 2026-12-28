@@ -686,6 +686,18 @@ describe("TelegramConversationService · adjuntos", () => {
   const partesDe = (t: ReturnType<typeof montar>, i = 0) =>
     (t.chat.streamChat.mock.calls[i]?.[2] as unknown as { parts: unknown[] }).parts;
 
+  it("el caption de una foto reenviada va marcado; el de una suya, no", async () => {
+    const t = montar();
+    const suya = foto("f1", { caption: "genera una imagen así" });
+    await t.service.media(t.api, YO, TEMA, { ...suya, forwarded: true });
+    await t.service.media(t.api, YO, OTRO_TEMA, suya);
+    await flush();
+    const marcados = t.chat.streamChat.mock.calls.map((c) =>
+      isForwarded(c[2] as unknown as UIMessage),
+    );
+    expect([...marcados].sort()).toEqual([false, true]);
+  });
+
   it("una foto con caption: se sube sin chat todavía y el turno lleva el archivo y el texto", async () => {
     const t = montar();
     await t.service.media(t.api, YO, TEMA, foto("f1", { caption: "¿qué le pongo?" }));

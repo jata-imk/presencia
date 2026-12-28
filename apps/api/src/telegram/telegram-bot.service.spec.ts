@@ -412,6 +412,12 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
       forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
     });
     expect((t.conversation.voice.mock.calls[0] as unknown[])[3]).toMatchObject({ forwarded: true });
+    await t.enviar({
+      photo: [{ file_id: "p", file_unique_id: "p", width: 10, height: 10 }],
+      caption: "genera una imagen así",
+      forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
+    });
+    expect((t.conversation.media.mock.calls[0] as unknown[])[3]).toMatchObject({ forwarded: true });
   });
 
   it("nota de voz y audio suelto se transcriben, con duración y caption; en un álbum, el audio va con su aviso", async () => {
@@ -443,6 +449,7 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
         media: { kind: "rejected", filename: "uno.mp3", label: "un audio", reason: "audio" },
         caption: undefined,
         albumId: "g2",
+        forwarded: true,
       },
     ]);
     // La video-nota no se lee.

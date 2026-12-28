@@ -91,6 +91,8 @@ export interface TelegramIncomingMedia {
   caption: string | undefined;
   /** `media_group_id`: las fotos de un álbum lo comparten. */
   albumId: string | undefined;
+  /** Lo reenvió: el caption quizá lo escribió otra persona (chat/forwarded.ts). */
+  forwarded?: boolean;
 }
 
 /** Lo que usa "Continuar en Telegram" (F11 PR7b): abrir el tema y escribir en él. */
@@ -575,11 +577,12 @@ export class TelegramConversationService {
       if (files.length === 0) return;
       const chatId = await this.chatFor(userId, place);
       if (preparing.stopped) return await this.reply(api, place, copy.stoppedBeforeStart);
+      const forwarded = items.some((i) => i.forwarded === true);
       // El mismo orden que el composer de la web: los archivos, luego el texto.
       const message: UIMessage = {
         id: randomUUID(),
         role: "user",
-        parts: [...files, ...(caption ? [{ type: "text" as const, text: caption }] : [])],
+        parts: [...files, ...(caption ? textParts(caption, forwarded) : [])],
       };
       // runTurn toma el lugar de `preparing` en el mismo tick: un "detener"
       // desde aquí ya para el turno.

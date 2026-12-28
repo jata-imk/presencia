@@ -2349,8 +2349,10 @@ sigue accesible desde la vista "Archivados".
   cambios en la app»).
 - **Elegir qué temas se recuerdan.** El Resumen de memoria
   (F12.7) anota solo, y se corrige o se quita entrada por
-  entrada (PR7). Reglas como "nunca anotes nada de mi
-  familia" quedan para V2.
+  entrada (PR7). Lo que el creator reenvía a Telegram no se
+  anota, porque quizá lo escribió otra persona: para que se
+  recuerde, tiene que decirlo con sus palabras. Reglas como
+  "nunca anotes nada de mi familia" quedan para V2.
 - **Modo voz interactivo (conversación bidireccional por
   audio).** En V1 solo transcripción de audio a texto.
 - **Reproducir una nota de voz.** El audio, de Telegram o

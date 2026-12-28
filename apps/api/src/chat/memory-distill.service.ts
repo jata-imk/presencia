@@ -11,6 +11,7 @@ import { FoldersService } from "../folders/folders.service.js";
 import { BossService } from "../jobs/boss.service.js";
 import { toUIMessage } from "./chat-summary.js";
 import { ChatRepository } from "./chat.repository.js";
+import { isForwarded } from "./forwarded.js";
 import {
   cleanOperations,
   DISTILL_MEMORY_SYSTEM,
@@ -145,9 +146,12 @@ export class MemoryDistillService {
     if (!last) return nothing;
     const readable = pending.flatMap(({ reply, said }): DistillExchange[] => {
       if (said?.role !== "user" || said.memorySkipped || reply.memorySkipped) return [];
+      // Lo reenviado quizá lo escribió otra persona: no se anota como suyo.
+      const user = toUIMessage(said);
+      if (isForwarded(user)) return [];
       // Por lo que dijo él y no por la respuesta, que se guarda después.
       if (prefs.forgottenAt && said.createdAt <= prefs.forgottenAt) return [];
-      return [{ user: toUIMessage(said), reply: toUIMessage(reply), at: reply.createdAt }];
+      return [{ user, reply: toUIMessage(reply), at: reply.createdAt }];
     });
     const exchanges = exchangesThatFit(readable);
     // Si no se leyó todo, hasta el último intercambio leído; si sí, hasta el
