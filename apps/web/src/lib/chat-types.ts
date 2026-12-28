@@ -26,6 +26,12 @@ import {
   type ViewAttachmentOutput,
   type ViewFolderFileInput,
   type ViewFolderFileOutput,
+  VIEW_APP_TOOL_NAME,
+  type ViewAppInput,
+  type ViewAppOutput,
+  HELP_TOOL_NAME,
+  type HelpInput,
+  type HelpOutput,
   WEB_SEARCH_TOOL_NAME,
   type WebSearchInput,
   type WebSearchOutput,
@@ -87,6 +93,12 @@ export type AppActionUITools = {
   [APP_ACTION_TOOL_NAME]: { input: AppActionInput; output: AppActionOutput };
 };
 
+/** F12.9 PR3: consultar la ayuda de Presencia o la cuenta del creator. Solo leen. */
+export type AppReadUITools = {
+  [HELP_TOOL_NAME]: { input: HelpInput; output: HelpOutput };
+  [VIEW_APP_TOOL_NAME]: { input: ViewAppInput; output: ViewAppOutput };
+};
+
 // F10.8.2: `metadata.status` marca una respuesta que se cortó o falló.
 export type ChatUIMessage = UIMessage<
   ChatMessageMetadata,
@@ -98,7 +110,8 @@ export type ChatUIMessage = UIMessage<
     AttachmentUITools &
     FolderFileUITools &
     ImageUITools &
-    AppActionUITools
+    AppActionUITools &
+    AppReadUITools
 >;
 export type CardToolPart = ToolUIPart<CardArchetypeUITools>;
 export type MemoryToolPart = ToolUIPart<MemoryUITools>;
@@ -107,6 +120,7 @@ export type WebToolPart = ToolUIPart<WebUITools>;
 export type ViewToolPart = ToolUIPart<AttachmentUITools & FolderFileUITools>;
 export type ImageToolPart = ToolUIPart<ImageUITools>;
 export type AppActionToolPart = ToolUIPart<AppActionUITools>;
+export type AppReadToolPart = ToolUIPart<AppReadUITools>;
 
 type ChatPart = ChatUIMessage["parts"][number];
 
@@ -204,6 +218,11 @@ export function imageProposalOf(
 
 export function isAppActionPart(part: ChatPart): part is AppActionToolPart {
   return part.type === `tool-${APP_ACTION_TOOL_NAME}`;
+}
+
+/** F12.9 PR3: una consulta a la ayuda o a la cuenta. Siempre es un paso. */
+export function isAppReadPart(part: ChatPart): part is AppReadToolPart {
+  return part.type === `tool-${HELP_TOOL_NAME}` || part.type === `tool-${VIEW_APP_TOOL_NAME}`;
 }
 
 /**

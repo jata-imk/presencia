@@ -16,5 +16,7 @@ import { AnaliticasService } from "./analiticas.service.js";
   imports: [MetricsModule, ChannelsModule, ProfileModule, BrandVoiceModule],
   controllers: [AnaliticasController],
   providers: [AnaliticasService],
+  // F12.9 PR3: el asistente contesta «¿cómo me fue?» con estos mismos números.
+  exports: [AnaliticasService],
 })
 export class AnaliticasModule {}

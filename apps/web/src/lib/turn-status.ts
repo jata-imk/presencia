@@ -4,6 +4,7 @@ import {
   imageProposalOf,
   imageStepVisible,
   isAppActionPart,
+  isAppReadPart,
   isCardToolPart,
   isImageToolPart,
   isMemoryToolPart,
@@ -100,6 +101,7 @@ export function replyContent(message: ChatUIMessage): ReplyContent {
         isMemoryToolPart(part) ||
         isWebToolPart(part) ||
         isViewToolPart(part) ||
+        isAppReadPart(part) ||
         (isMemoryUpdateToolPart(part) && memoryUpdateVisible(part)) ||
         (isImageToolPart(part) && (imageProposalOf(part) !== null || imageStepVisible(part))) ||
         // F12.9: la tarjeta de un cambio en la app, o su paso.

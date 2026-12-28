@@ -306,7 +306,7 @@ export type FileTag = "adjunto" | "archivo_de_carpeta";
  */
 export function insideTag(
   text: string,
-  tag: FileTag | "pagina" | "resultados" = "adjunto",
+  tag: FileTag | "pagina" | "resultados" | "cuenta_del_creator" = "adjunto",
 ): string {
   return text.replace(new RegExp(`<(\\/?)${tag}`, "gi"), `‹$1${tag}`);
 }

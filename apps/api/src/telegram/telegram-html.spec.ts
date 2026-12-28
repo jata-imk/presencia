@@ -10,7 +10,8 @@ import {
 // tiene (encabezados, listas, tablas) se traduce, y todo sale escapado y con
 // sus etiquetas cerradas, también a medias o cortado en varios mensajes.
 
-const html = (md: string) => telegramBlocks(md).join("\n\n");
+const WEB = "https://app.presencia.test";
+const html = (md: string) => telegramBlocks(md, WEB).join("\n\n");
 
 /** Cada etiqueta que se abre se cierra, en orden. */
 function balanced(text: string): boolean {
@@ -71,6 +72,14 @@ describe("telegramBlocks", () => {
     expect(html("> Lo dijo **ella**")).toBe("<blockquote>Lo dijo <b>ella</b></blockquote>");
   });
 
+  it("una pantalla de la app sale con la dirección completa; una inventada, como texto", () => {
+    expect(html("- Ve a [Canales conectados](/configuracion/canales)")).toBe(
+      `• Ve a <a href="${WEB}/configuracion/canales">Canales conectados</a>`,
+    );
+    expect(html("[Ver](/calendario?d=2026-12-28)")).toContain(`${WEB}/calendario?d=2026-12-28`);
+    expect(html("[Equipo](/configuracion/equipo) y [otro](//malo.test)")).toBe("Equipo y otro");
+  });
+
   it("el markdown a medias de un draft sale cerrado", () => {
     for (const md of ["**Hola", "Texto con `código", "```py\nprint(1)", "| A | B |\n|---"]) {
       expect(balanced(html(md))).toBe(true);
@@ -80,13 +89,13 @@ describe("telegramBlocks", () => {
 
 describe("toTelegramMessages", () => {
   it("lo corto va en un solo mensaje", () => {
-    expect(toTelegramMessages("Hola\n\n- uno")).toEqual(["Hola\n\n• uno"]);
+    expect(toTelegramMessages("Hola\n\n- uno", WEB)).toEqual(["Hola\n\n• uno"]);
   });
 
   it("lo largo se corta por bloques, cada mensaje cabe y es HTML válido", () => {
     const parrafo = `**Idea.** ${"Una oración más para alargar el texto. ".repeat(40)}`;
     const md = Array.from({ length: 8 }, () => parrafo).join("\n\n");
-    const messages = toTelegramMessages(md);
+    const messages = toTelegramMessages(md, WEB);
     expect(messages.length).toBeGreaterThan(1);
     for (const m of messages) {
       expect(m.length).toBeLessThanOrEqual(TELEGRAM_MESSAGE_LIMIT);
@@ -98,7 +107,7 @@ describe("toTelegramMessages", () => {
     const code = Array.from({ length: 400 }, (_, i) => `linea_${String(i)} = ${String(i)};`).join(
       "\n",
     );
-    const messages = toTelegramMessages(`\`\`\`\n${code}\n\`\`\``);
+    const messages = toTelegramMessages(`\`\`\`\n${code}\n\`\`\``, WEB);
     expect(messages.length).toBeGreaterThan(1);
     for (const m of messages) {
       expect(m.length).toBeLessThanOrEqual(TELEGRAM_MESSAGE_LIMIT);
@@ -111,7 +120,7 @@ describe("toTelegramMessages", () => {
     const code = Array.from({ length: 400 }, (_, i) => `"clave_${String(i)}": ${String(i)},`).join(
       "\n",
     );
-    const messages = toTelegramMessages(`${fence}json\n${code}\n${fence}`);
+    const messages = toTelegramMessages(`${fence}json\n${code}\n${fence}`, WEB);
     expect(messages.length).toBeGreaterThan(1);
     for (const m of messages) {
       expect(m.length).toBeLessThanOrEqual(TELEGRAM_MESSAGE_LIMIT);
@@ -122,7 +131,7 @@ describe("toTelegramMessages", () => {
 
   it("un párrafo enorme pierde el formato solo él, y no corta una entidad", () => {
     const md = `${"Tom & Jerry ".repeat(600)}`;
-    const messages = toTelegramMessages(md);
+    const messages = toTelegramMessages(md, WEB);
     for (const m of messages) {
       expect(m.length).toBeLessThanOrEqual(TELEGRAM_MESSAGE_LIMIT);
       expect(m).not.toMatch(/&(?!amp;)/);
@@ -132,11 +141,11 @@ describe("toTelegramMessages", () => {
 
 describe("toTelegramDraft", () => {
   it("cabe: el mismo HTML que el mensaje final", () => {
-    expect(toTelegramDraft("**Va**")).toBe("<b>Va</b>");
+    expect(toTelegramDraft("**Va**", WEB)).toBe("<b>Va</b>");
   });
 
   it("no cabe: el final del texto, plano y dentro del tope", () => {
-    const draft = toTelegramDraft(`**Inicio** ${"palabra ".repeat(1000)}fin`);
+    const draft = toTelegramDraft(`**Inicio** ${"palabra ".repeat(1000)}fin`, WEB);
     expect(draft.length).toBeLessThanOrEqual(TELEGRAM_MESSAGE_LIMIT);
     expect(draft.startsWith("…")).toBe(true);
     expect(draft.endsWith("fin")).toBe(true);

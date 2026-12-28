@@ -1,4 +1,6 @@
+import { internalPath } from "@presencia/shared";
 import type { Components } from "react-markdown";
+import { Link } from "react-router";
 import { CodeBlock } from "./CodeBlock.js";
 
 // Las piezas del markdown del chat, para las respuestas (MessageAI) y los
@@ -17,11 +19,14 @@ export const MARKDOWN_COMPONENTS: Components = {
     // `node` (el nodo hast) no es un atributo del DOM.
     const props = { ...input };
     delete props.node;
-    return props.href?.startsWith("#") ? (
-      <a {...props} />
-    ) : (
-      <a {...props} target="_blank" rel="noopener noreferrer" />
-    );
+    if (props.href?.startsWith("#")) return <a {...props} />;
+    // F12.9 PR3: el asistente enlaza pantallas de la app. Navegan sin recargar, y
+    // la respuesta que llega sigue llegando (chat.tsx). Una ruta que el modelo
+    // inventó se queda como texto.
+    const path = internalPath(props.href);
+    if (path) return <Link to={path}>{props.children}</Link>;
+    if (/^[/\\]/.test(props.href ?? "")) return <>{props.children}</>;
+    return <a {...props} target="_blank" rel="noopener noreferrer" />;
   },
   table: ({ children }) => (
     <div className="markdown-table">

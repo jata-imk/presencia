@@ -311,6 +311,12 @@ El porqué está en ADR-033. Aquí, cómo se entrega:
 - **Un segundo toque con el cambio en curso** solo saca el globo «Ya se está haciendo…». Si editara, podría llegar después del primero y tapar el resultado.
 - **Detener con un cambio en curso:** el cambio termina de todos modos, pero su resultado no llega al stream. El sink lo lee de la respuesta ya guardada (`savedActions`), y dice que sí se hizo antes de «Detuviste la respuesta».
 
+## Addendum (F12.9 PR3, 2026-12-27): enlaces a la app y dudas de cómo se usa
+
+- **El asistente escribe rutas** (`[Calendario](/calendario)`), las mismas para la web y Telegram. `telegram-html.ts` las completa con `WEB_URL`, que recibe del sink: sigue sin leer `env`. Una ruta que no existe en `APP_PATHS` (`packages/shared/src/app-links.ts`) queda como texto, sin enlace.
+- **El apéndice ya no calla las pantallas.** Prohibía hablar de botones de la web, y así no podía contestar «¿cómo conecto mi Instagram?». Ahora no los menciona por su cuenta, pero si le preguntan cómo o dónde se hace algo, da la pantalla, los pasos y el enlace, y aclara que es en la web.
+- **Mientras consulta,** el globo dice qué revisa, con las palabras de la web («Revisando lo programado…»).
+
 ## Addendum (2026-12-21): el respaldo de transcripción pasa a `gpt-transcribe`
 
 - OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 y sugiere `gpt-transcribe` o `gpt-live-transcribe` ([deprecations](https://developers.openai.com/api/docs/deprecations)). No está en el grupo del 2027-01-14.

@@ -31,6 +31,8 @@ import { AiService } from "../ai/ai.service.js";
 import { actionIdsIn, proposedInLastReply } from "../assistant-actions/action-context.js";
 import { buildAppActionTool, markOutsideReads } from "../assistant-actions/app-action.tool.js";
 import { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
+import { AppViewsService } from "../app-views/app-views.service.js";
+import { buildViewAppTool } from "../app-views/view-app.tool.js";
 import { AttachmentDigestService } from "../attachments/attachment-digest.service.js";
 import { digestDue } from "../attachments/attachment-digest.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
@@ -47,6 +49,7 @@ import { FolderFileDigestService } from "../folder-files/folder-file-digest.serv
 import { FolderFilesService } from "../folder-files/folder-files.service.js";
 import { buildViewFolderFileTool } from "../folder-files/view-folder-file.tool.js";
 import { FoldersService } from "../folders/folders.service.js";
+import { buildHelpTool } from "../help/help.tool.js";
 import { ImageGenerationService } from "../images/image-generation.service.js";
 import { referenceFinder, type ReferenceSources } from "../images/find-reference.js";
 import { forcedImageStep } from "../images/force-image.js";
@@ -173,6 +176,7 @@ export class ChatService {
     @Inject(FolderFileDigestService) private readonly folderFileDigests: FolderFileDigestService,
     @Inject(ChatEvents) private readonly events: ChatEvents,
     @Inject(AssistantActionsService) private readonly actions: AssistantActionsService,
+    @Inject(AppViewsService) private readonly appViews: AppViewsService,
   ) {}
 
   /**
@@ -1041,6 +1045,12 @@ export class ChatService {
       ...(folderFiles.length > 0 ? folderFileTool : {}),
       ...(offersMemoryUpdate({ memory, folder: layers.folder }) ? updateMemoryTool : {}),
       ...appActionTool,
+      // F12.9 PR3: cómo funciona Presencia y qué hay en la cuenta. Solo leen.
+      ...buildHelpTool(),
+      ...buildViewAppTool({
+        timezone,
+        read: (input) => this.appViews.read({ userId, chatId, timezone }, input),
+      }),
     };
     const tools = markOutsideReads(offered, outside);
 

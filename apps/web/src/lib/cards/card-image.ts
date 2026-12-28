@@ -5,7 +5,17 @@ import {
   formatBytes,
   isAssetUploadMimeType,
   type CardContent,
+  type MissingImages,
   type SocialNetwork,
+} from "@presencia/shared";
+
+// Qué imágenes le faltan a una card vive en shared (carousel.ts): también lo dice
+// el asistente (F12.9 PR3).
+export {
+  missingImageCount,
+  missingImages,
+  missingSlides,
+  type MissingImages,
 } from "@presencia/shared";
 
 /**
@@ -50,47 +60,6 @@ export function missingImageNote(network: SocialNetwork): string {
 export function effectiveImageJob(job: CardImageJob | null, now: number): CardImageJob | null {
   if (job?.status !== "generating") return job;
   return now - Date.parse(job.startedAt) > IMAGE_JOB_STALE_MS ? { ...job, status: "failed" } : job;
-}
-
-/**
- * F10.6: los slides (1-based) de un carrusel que todavía no tienen imagen.
- * Un carrusel a medias no se programa (la API lo rechaza): al programar, el
- * drawer pregunta si se generan o se quitan (missing-plan.ts).
- */
-export function missingSlides(content: CardContent): number[] {
-  if (content.archetype === "video_script" || !content.slides) return [];
-  return content.slides.flatMap((slide, i) => (slide.assetId ? [] : [i + 1]));
-}
-
-/**
- * Las imágenes que la card ya dice que lleva y todavía no tiene. En un
- * carrusel, cada slide sin imagen (la API no programa uno a medias, tenga
- * prompt o no); en una imagen suelta, la que trae `imagePrompt` y no se ha
- * generado. `null` si no le falta ninguna.
- *
- * `draftPrompt`: la descripción que el creator escribió en el editor y todavía
- * no está en la card (image-draft-store.ts). También es una imagen que espera.
- *
- * No dice CÓMO se va a llenar (generada, subida, traída de Biblioteca): eso
- * lo decide quien la muestra.
- */
-export type MissingImages =
-  { kind: "carousel"; slides: number[]; total: number } | { kind: "single" };
-
-export function missingImages(content: CardContent, draftPrompt?: string): MissingImages | null {
-  if (content.archetype === "video_script") return null;
-  if (content.slides) {
-    const slides = missingSlides(content);
-    return slides.length > 0 ? { kind: "carousel", slides, total: content.slides.length } : null;
-  }
-  const described = [content.imagePrompt, draftPrompt].some((prompt) => prompt?.trim());
-  return described && content.assetIds.length === 0 ? { kind: "single" } : null;
-}
-
-/** Cuántas imágenes faltan, para sumar las de varias cards. */
-export function missingImageCount(missing: MissingImages | null): number {
-  if (!missing) return 0;
-  return missing.kind === "carousel" ? missing.slides.length : 1;
 }
 
 /**

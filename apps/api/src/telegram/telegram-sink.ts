@@ -193,7 +193,9 @@ export class TelegramSink implements TurnSink {
     if (this.progress.version === this.drafted && !stale) return;
     const text = this.progress.text;
     const step = this.progress.currentStep;
-    const body = text ? toTelegramDraft(text, TELEGRAM_MESSAGE_LIMIT - 200) : "";
+    const body = text
+      ? toTelegramDraft(text, this.options.webUrl, TELEGRAM_MESSAGE_LIMIT - 200)
+      : "";
     const html = step ? `${body ? `${body}\n\n` : ""}<i>${escapeHtml(step)}</i>` : body;
     // Solo cuenta como mandada si salió: uno que se saltó se intenta en el
     // siguiente tick, aunque el turno no cambie (una tool larga).
@@ -241,7 +243,7 @@ export class TelegramSink implements TurnSink {
     // respuesta ya completa no la vuelve detenida.
     const stopped = progress.aborted || (this.goneFlag && progress.finishReason === null);
     const failed = progress.error !== null;
-    const messages = progress.text ? toTelegramMessages(progress.text) : [];
+    const messages = progress.text ? toTelegramMessages(progress.text, this.options.webUrl) : [];
 
     const sources = webSources({ parts: progress.sourceParts }).slice(0, SOURCES_SHOWN);
     if (sources.length > 0) {

@@ -1,18 +1,54 @@
-import type { HallazgoVozDto } from "./analiticas.js";
+import type {
+  AnaliticasHallazgoDto,
+  DiaDeLaSemana,
+  FormatoPublicado,
+  HallazgoVozDto,
+} from "./analiticas.js";
 import { NETWORK_LABELS } from "./post-text.js";
+import type { SocialNetwork } from "./publication.js";
 import type { DireccionDeRasgo, RasgoDeTexto } from "./rasgos-de-texto.js";
+import type { BaseDeCalculoDto } from "./ritmo.js";
 
 // Cómo se DICE un hallazgo (lore doc de Analíticas §5): en pasado, con su red
 // y su base, y sin causa ("tuvieron", nunca "funcionan mejor").
 //
-// El contrato de Analíticas manda números y no copy, y la mayoría de las
-// frases vive en la web (`lib/analiticas/formato.ts`). Las del hallazgo de voz
-// están aquí porque tienen dos lectores: la tarjeta de Analíticas y la
-// propuesta de Configuración › Voz de marca, cuyo `mensaje` escribe la API
-// (como el de «Aprender de mis ediciones»). Una sola frase para los dos.
+// El contrato de Analíticas manda números y no copy. Lo que se dice en más de un
+// lugar vive aquí: la tarjeta de Analíticas, la propuesta de Configuración › Voz de
+// marca (su `mensaje` lo escribe la API) y lo que el asistente contesta cuando le
+// preguntan por sus resultados (F12.9 PR3). Lo demás, en la web
+// (`lib/analiticas/formato.ts`).
 
 const entero = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
+const compacto = new Intl.NumberFormat("es-MX", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 const unDecimal = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 1 });
+
+/**
+ * "2,140" hasta 9,999; de ahí "48.2K" o "1.3M". `Intl` en es-MX escribe
+ * "48.2 k", y el diseño (y las redes) dicen "48.2K".
+ */
+export function numero(n: number): string {
+  if (Math.abs(n) < 10_000) return entero.format(n);
+  return compacto.format(n).replace(/\s?k$/i, "K").replace(/\s?M$/, "M");
+}
+
+/** El engagement en su unidad: "5.2%" con tasa, "86" + "por publicación" sin alcance. */
+export function textoEngagement(
+  base: BaseDeCalculoDto,
+  valor: number,
+): { numero: string; unidad: string | null } {
+  return base === "tasa"
+    ? { numero: `${unDecimal.format(valor * 100)}%`, unidad: null }
+    : { numero: numero(Math.round(valor)), unidad: "por publicación" };
+}
+
+/** Por qué una red no da números. Nunca "sigue publicando": no se desbloquea. */
+export function motivoNoReporta(red: SocialNetwork): string {
+  if (red === "linkedin") return "LinkedIn no comparte estadísticas de perfiles personales";
+  return `${NETWORK_LABELS[red]} no comparte estadísticas de tus publicaciones`;
+}
 
 /**
  * "31% más" o, desde el doble, "2.4 veces más" (lore doc §5). `diferenciaPct`
@@ -102,4 +138,103 @@ export function baseDeHallazgoDeVoz(hallazgo: HallazgoVozDto): string {
   const otro = dichoDe(hallazgo.rasgo, perdedor, hallazgo.corte);
   const total = hallazgo.nGanador + hallazgo.nPerdedor;
   return `Basado en ${String(total)} publicaciones de ${NETWORK_LABELS[hallazgo.network]} (${ganador.conteo(hallazgo.nGanador)}, ${otro.conteo(hallazgo.nPerdedor)})`;
+}
+
+/** Cómo se nombra cada formato publicado según dónde cae en la frase. */
+export const NOMBRE_FORMATO: Record<
+  FormatoPublicado,
+  {
+    /** "tus carruseles": como sujeto y como término de comparación. */
+    plural: string;
+    /** "8 carruseles" / "1 carrusel": la base entre paréntesis. */
+    conteo: (n: number) => string;
+    /** "un carrusel": lo que la propuesta pide hacer. */
+    propuesta: string;
+  }
+> = {
+  carrusel: {
+    plural: "tus carruseles",
+    conteo: (n) => `${String(n)} ${n === 1 ? "carrusel" : "carruseles"}`,
+    propuesta: "un carrusel",
+  },
+  imagen: {
+    plural: "tus publicaciones con una imagen",
+    conteo: (n) => `${String(n)} con una imagen`,
+    propuesta: "una publicación con imagen",
+  },
+  video: {
+    plural: "tus videos",
+    conteo: (n) => `${String(n)} ${n === 1 ? "video" : "videos"}`,
+    propuesta: "un video",
+  },
+  texto: {
+    plural: "tus publicaciones de solo texto",
+    conteo: (n) => `${String(n)} de solo texto`,
+    propuesta: "una publicación de solo texto",
+  },
+};
+
+// En plural: "lo que publicaste los martes", no "en martes" (lore doc de
+// Analíticas; review del PR 14).
+export const LOS_DIAS: Record<DiaDeLaSemana, string> = {
+  0: "los lunes",
+  1: "los martes",
+  2: "los miércoles",
+  3: "los jueves",
+  4: "los viernes",
+  5: "los sábados",
+  6: "los domingos",
+};
+
+export function fraseDeHallazgo(hallazgo: AnaliticasHallazgoDto): FraseDeHallazgo {
+  if (hallazgo.tipo === "voz") return fraseDeHallazgoDeVoz(hallazgo);
+  const red = NETWORK_LABELS[hallazgo.network];
+  const numero = `${textoDiferencia(hallazgo.diferenciaPct)} interacción`;
+  if (hallazgo.tipo === "formato") {
+    return {
+      antes: `En ${red}, ${NOMBRE_FORMATO[hallazgo.ganador].plural} tuvieron `,
+      numero,
+      despues: ` que ${NOMBRE_FORMATO[hallazgo.perdedor].plural}.`,
+    };
+  }
+  const { ganador } = hallazgo;
+  if (ganador === "fin_de_semana") {
+    return {
+      antes: `En ${red}, lo que publicaste en fin de semana tuvo `,
+      numero,
+      despues: " que lo de entre semana.",
+    };
+  }
+  if (ganador === "entre_semana") {
+    return {
+      antes: `En ${red}, lo que publicaste entre semana tuvo `,
+      numero,
+      despues: " que lo del fin de semana.",
+    };
+  }
+  return {
+    antes: `En ${red}, lo que publicaste ${LOS_DIAS[ganador.dia]} tuvo `,
+    numero,
+    despues: " que el resto de la semana.",
+  };
+}
+
+/** "Basado en 18 publicaciones de Instagram (8 carruseles, 10 de solo texto)". */
+export function baseDeHallazgo(hallazgo: AnaliticasHallazgoDto): string {
+  if (hallazgo.tipo === "voz") return baseDeHallazgoDeVoz(hallazgo);
+  const total = hallazgo.nGanador + hallazgo.nPerdedor;
+  const inicio = `Basado en ${String(total)} publicaciones de ${NETWORK_LABELS[hallazgo.network]}`;
+  if (hallazgo.tipo === "formato") {
+    const ganador = NOMBRE_FORMATO[hallazgo.ganador].conteo(hallazgo.nGanador);
+    const perdedor = NOMBRE_FORMATO[hallazgo.perdedor].conteo(hallazgo.nPerdedor);
+    return `${inicio} (${ganador}, ${perdedor})`;
+  }
+  const { ganador } = hallazgo;
+  const [nombreGanador, nombrePerdedor] =
+    ganador === "fin_de_semana"
+      ? ["en fin de semana", "entre semana"]
+      : ganador === "entre_semana"
+        ? ["entre semana", "en fin de semana"]
+        : [LOS_DIAS[ganador.dia], "el resto de la semana"];
+  return `${inicio} (${String(hallazgo.nGanador)} ${nombreGanador}, ${String(hallazgo.nPerdedor)} ${nombrePerdedor})`;
 }

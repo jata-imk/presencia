@@ -6,6 +6,7 @@ import {
   imageProposalOf,
   imageStepVisible,
   isAppActionPart,
+  isAppReadPart,
   isCardToolPart,
   isImageToolPart,
   isMemoryToolPart,
@@ -74,7 +75,8 @@ export function AssistantMessage({
 
   const blocks: Block[] = [];
   // F10.10: los pasos en una sola lista, en orden: buscar, leer, volver a ver
-  // un adjunto (F10.11), las cards y la imagen que no es bloque (PR 14 de F12).
+  // un adjunto (F10.11), consultar la ayuda o la cuenta (F12.9 PR3), las cards y
+  // la imagen que no es bloque (PR 14 de F12).
   const stepParts: StepPart[] = [];
   const memoryParts: MemoryToolPart[] = [];
   const streaming = isLast && streamingNow;
@@ -96,7 +98,7 @@ export function AssistantMessage({
       memoryParts.push(part);
       return;
     }
-    if (isWebToolPart(part) || isViewToolPart(part)) {
+    if (isWebToolPart(part) || isViewToolPart(part) || isAppReadPart(part)) {
       stepParts.push(part);
       return;
     }

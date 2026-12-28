@@ -1893,6 +1893,31 @@ más pudo dejar escrita una orden.
   acción se pone en Siempre, Preguntar o Nunca
   (`presencia-configuracion-voz-de-marca.md`, sección 16).
 
+### Lo que sabe y lo que ve de Presencia (F12.9)
+
+El creator puede preguntarle por la app como a alguien que ya
+la usa: «¿cómo conecto mi Instagram?», «¿qué tengo programado
+mañana?», «¿cuánta cuota me queda?», «¿cómo me fue este mes?».
+
+- **Cómo se usa.** Contesta con los pasos y el enlace a la
+  pantalla. Si algo no existe (cambiar de plan, generar video,
+  WhatsApp, invitar a un equipo), lo dice.
+- **Cómo va la cuenta.** Lee lo programado y lo que falló, los
+  borradores, los resultados, el ritmo y las metas, la cuota,
+  las redes conectadas y los chats. Solo lee: nunca pide
+  permiso, y un cambio sigue saliendo con su tarjeta.
+- **Toda la cuenta, también desde una carpeta.** Dice de qué
+  carpeta es cada cosa, igual que el Calendario.
+- **Sin datos no es cero.** Si la red no comparte sus números o
+  hay pocas publicaciones medidas, lo dice así.
+- **Se ve como un paso más:** «Revisé lo programado», «Consulté
+  la ayuda: Conectar redes».
+- **Los enlaces a la app** abren en la misma pestaña, y la
+  respuesta sigue llegando aunque te vayas. En Telegram abren la
+  web.
+
+El porqué está en ADR-033.
+
 ### El indicador de canales en chats recientes
 
 **Qué es:** Un ícono pequeño al lado del título de los chats

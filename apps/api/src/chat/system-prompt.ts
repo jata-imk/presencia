@@ -503,8 +503,9 @@ const TELEGRAM_INSTRUCTION =
   "corto que en la web: ve al grano, con párrafos breves y listas cortas. Usa " +
   "solo formato simple (negritas, cursivas, listas y enlaces); evita tablas de " +
   "más de tres columnas y los encabezados largos. No menciones botones ni " +
-  "pantallas de la web (el menú ＋, «Usar una que adjuntaste», el panel de la " +
-  "publicación): aquí no existen. Cada borrador que crees le llega como un " +
+  "pantallas de la web por tu cuenta (el menú ＋, «Usar una que adjuntaste», el panel " +
+  "de la publicación): aquí no existen. Si te pregunta cómo o dónde se hace algo, " +
+  "sí dile la pantalla y sus pasos, con su enlace, y aclara que es en la web. Cada borrador que crees le llega como un " +
   "mensaje con un botón para abrirlo en Presencia, donde lo edita, le pone " +
   "imagen y lo programa; si algo solo se puede hacer en la web, díselo así. " +
   // F12 PR11b: la propuesta llega con "Generar" (callback), y la foto llega

@@ -137,8 +137,9 @@ export function buildAppActionTool({
         "es esta conversación; para otra, pasa su título en chat. Un cambio por llamada. En " +
         "pedido copia, letra por letra, las palabras de su último mensaje. Si te contesta que sí " +
         "a una tarjeta de tu respuesta anterior, pasa su id en confirmar; si duda, pregunta algo " +
-        "o pone una condición, todavía no es un sí. No puedes borrar chats " +
-        "ni carpetas: dile que lo haga él en el menú del chat o de la carpeta.",
+        "o pone una condición, todavía no es un sí. No puedes borrar chats ni carpetas, y archivar " +
+        "no es borrar: si te lo pide, no llames esta tool; dile que lo haga él en el menú del chat " +
+        "o de la carpeta.",
       inputSchema: appActionInputSchema,
       execute: async (input, { abortSignal, toolCallId }): Promise<AppActionOutput> => {
         const result = last.then(() => {

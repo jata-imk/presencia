@@ -140,6 +140,7 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
         unused,
         new ChatEvents(),
         service,
+        unused,
       );
     wire = () => {
       const registry = new ActionRegistry();
