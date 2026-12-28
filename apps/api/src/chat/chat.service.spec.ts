@@ -703,6 +703,51 @@ describe("ChatService · el turno por un TurnSink", () => {
   );
 
   it(
+    "un mensaje en segundo plano se contesta, se cobra y no autoriza nada (F12.9 PR5)",
+    { timeout: 30_000 },
+    async () => {
+      const pedirAccion = vi.fn<(...args: unknown[]) => Promise<object>>(() =>
+        Promise.resolve({ estado: "igual", motivo: "ya está archivado." }),
+      );
+      const model = modeloQueArchiva();
+      const servicio = crear(model, undefined, undefined, pedirAccion);
+      await servicio.sendInBackground(userId, chatId, "Archiva este chat");
+      await hastaQueHaya(2);
+      const [mensaje, respuesta] = await filas();
+      expect(mensaje).toMatchObject({ role: "user", channel: "web" });
+      expect(respuesta).toMatchObject({ role: "assistant", status: "complete" });
+      expect(await cobros()).toHaveLength(1);
+      // Aunque la acción tenga «siempre»: lo escribió el asistente.
+      expect(pedirAccion.mock.calls[0]?.[3]).toMatchObject({ ordered: false, accepted: [] });
+      await vi.waitFor(async () =>
+        expect(await servicio.turnState(userId, chatId)).toEqual({ running: false }),
+      );
+    },
+  );
+
+  it(
+    "un turno que nadie ve se puede consultar y detener, solo su dueño (F12.9 PR5)",
+    { timeout: 30_000 },
+    async () => {
+      const servicio = crear(modeloQueSeQueda());
+      await servicio.sendInBackground(userId, chatId, "Dame ideas");
+      expect(await servicio.turnState(userId, chatId)).toEqual({ running: true });
+      const otro = randomUUID();
+      await expect(servicio.turnState(otro, chatId)).rejects.toThrow("Ese chat no existe.");
+      await expect(servicio.stopTurn(otro, chatId)).rejects.toThrow("Ese chat no existe.");
+      expect(await servicio.turnState(userId, chatId)).toEqual({ running: true });
+
+      await servicio.stopTurn(userId, chatId);
+      await hastaQueHaya(2);
+      expect((await filas())[1]).toMatchObject({ role: "assistant", status: "stopped" });
+      expect(await cobros()).toHaveLength(0);
+      await vi.waitFor(async () =>
+        expect(await servicio.turnState(userId, chatId)).toEqual({ running: false }),
+      );
+    },
+  );
+
+  it(
     "Recientes sabe por qué canales pasó cada chat, y renombrar o fijar no lo pierde (F11 PR7b)",
     { timeout: 30_000 },
     async () => {

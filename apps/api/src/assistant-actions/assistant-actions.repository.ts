@@ -31,6 +31,7 @@ const columns = {
   title: assistantActions.title,
   status: status.as("live_status"),
   result: assistantActions.result,
+  link: assistantActions.link,
   createdAt: assistantActions.createdAt,
 };
 
@@ -42,6 +43,7 @@ export interface ActionRow {
   title: string;
   status: AssistantActionStatus;
   result: string | null;
+  link: string | null;
   createdAt: Date;
 }
 
@@ -114,6 +116,7 @@ export class AssistantActionsRepository {
           title: input.title,
           status: sql`case when ${inFlight} then ${assistantActions.status} else 'pending' end`,
           result: null,
+          link: null,
         },
       })
       .returning({ id: assistantActions.id });
@@ -134,7 +137,7 @@ export class AssistantActionsRepository {
   ): Promise<ActionRow | undefined> {
     const [row] = await tx
       .update(assistantActions)
-      .set({ status: "running", authorizedBy, startedAt: sql`now()`, result: null })
+      .set({ status: "running", authorizedBy, startedAt: sql`now()`, result: null, link: null })
       .where(
         and(eq(assistantActions.id, id), inArray(assistantActions.status, ["pending", "failed"])),
       )
@@ -145,7 +148,7 @@ export class AssistantActionsRepository {
   async settle(
     tx: Tx,
     id: string,
-    outcome: { status: "done" | "failed"; result: string },
+    outcome: { status: "done" | "failed"; result: string; link: string | null },
   ): Promise<ActionRow | undefined> {
     await tx
       .update(assistantActions)

@@ -10,6 +10,7 @@ import { FolderFilesModule } from "../folder-files/folder-files.module.js";
 import { FoldersModule } from "../folders/folders.module.js";
 import { ImagesModule } from "../images/images.module.js";
 import { JobsModule } from "../jobs/jobs.module.js";
+import { ProfileModule } from "../profile/profile.module.js";
 import { WebModule } from "../web/web.module.js";
 import { CardRewriteController } from "./card-rewrite.controller.js";
 import { CardRewriteService } from "./card-rewrite.service.js";
@@ -45,6 +46,8 @@ import { MemoryService } from "./memory.service.js";
     // modelo. ImagesModule no importa ChatModule: sin ciclo.
     ImagesModule,
     JobsModule,
+    // F12.9 PR5: la zona del creator, para el chat que abre el asistente.
+    ProfileModule,
     WebModule,
   ],
   controllers: [ChatController, CardRewriteController, MemoryController],

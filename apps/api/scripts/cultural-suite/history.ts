@@ -52,8 +52,8 @@ export interface SuiteTurn {
     /** Pulido post-F12.7: ya se generó y está lista; de ella puede partir otra. */
     generated?: boolean;
   };
-  /** F12.9: una respuesta que dejó la tarjeta de un cambio en la app, sin confirmar. */
-  appAction?: { id: string; accion: AppActionName; resumen: string };
+  /** F12.9: una respuesta que dejó la tarjeta de un cambio en la app; con `done`, ya confirmada. */
+  appAction?: { id: string; accion: AppActionName; resumen: string; done?: string };
 }
 
 /** Un archivo como lo busca crear_imagen. */
@@ -139,8 +139,8 @@ export async function messagesWithHistory(
       });
     }
     if (turn.appAction) {
-      const { id, accion, resumen } = turn.appAction;
-      actions.set(id, { status: "pending", result: null });
+      const { id, accion, resumen, done } = turn.appAction;
+      actions.set(id, { status: done ? "done" : "pending", result: done ?? null });
       parts.unshift({
         type: `tool-${APP_ACTION_TOOL_NAME}`,
         toolCallId: `call-${id.slice(0, 8)}`,

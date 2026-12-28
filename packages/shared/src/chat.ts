@@ -101,6 +101,11 @@ export type ExternalChannel = Exclude<MessageChannel, "web">;
  * esos. `failed`: el proveedor o el turno fallaron. Lo que alcanzó a
  * escribirse se guarda en los dos casos.
  */
+/** GET /chats/:id/turn: si el servidor está contestando en ese chat, lo haya pedido quien lo haya pedido. */
+export interface ChatTurnDto {
+  running: boolean;
+}
+
 export const MESSAGE_STATUSES = ["complete", "stopped", "failed"] as const;
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 

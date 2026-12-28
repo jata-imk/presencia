@@ -20,6 +20,7 @@ import {
   renameChatBodySchema,
   responseStyleBodySchema,
   type ChatSummary,
+  type ChatTurnDto,
 } from "@presencia/shared";
 import type { Response } from "express";
 import { CurrentUser } from "../auth/current-user.decorator.js";
@@ -170,6 +171,18 @@ export class ChatController {
     }
 
     await this.chatService.streamChat(user.id, chatId, userMessage, sink, options);
+  }
+
+  /** F12.9 PR5: para abrir un chat al que se le está contestando desde otro lado. */
+  @Get(":id/turn")
+  turn(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<ChatTurnDto> {
+    return this.chatService.turnState(user.id, this.parseChatId(id));
+  }
+
+  @Post(":id/turn/stop")
+  @HttpCode(204)
+  stopTurn(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<void> {
+    return this.chatService.stopTurn(user.id, this.parseChatId(id));
   }
 
   private parseChatId(id: string): string {

@@ -190,17 +190,17 @@ export class AssistantActionsService {
     });
     if (!claimed) return row;
 
-    let outcome: { status: "done" | "failed"; result: string };
+    let outcome: { status: "done" | "failed"; result: string; link: string | null };
     let changed: string[] = [];
     try {
       const done = await this.handler(row.action).run({ userId, chatId: row.chatId }, row.data);
-      outcome = { status: "done", result: done.result };
+      outcome = { status: "done", result: done.result, link: done.link ?? null };
       changed = done.chatIds;
     } catch (error) {
       // Lo que ya no existe o no se puede (404, 409) trae su propio motivo.
       const known = error instanceof HttpException && error.getStatus() < 500;
       if (!known) console.error(`[acciones] Falló ${row.action} (${id}):`, error);
-      outcome = { status: "failed", result: known ? error.message : COULD_NOT };
+      outcome = { status: "failed", result: known ? error.message : COULD_NOT, link: null };
     }
     const settled = await this.db.runWithTenant(userId, async (tx) => {
       const saved = await this.repo.settle(tx, id, outcome);
@@ -221,8 +221,8 @@ export class AssistantActionsService {
 const notFound = () => new NotFoundException("Esa acción ya no existe.");
 
 function toDto({ createdAt, ...row }: ActionRow): AssistantActionDto {
-  const { id, chatId, action, title, status, result } = row;
-  return { id, chatId, action, title, status, result, createdAt: createdAt.toISOString() };
+  const { id, chatId, action, title, status, result, link } = row;
+  return { id, chatId, action, title, status, result, link, createdAt: createdAt.toISOString() };
 }
 
 /** La fila como la guarda la parte del mensaje. */
@@ -230,7 +230,12 @@ function toOutput(row: ActionRow): AppActionOutput {
   const base = { accionId: row.id, accion: row.action as AppActionName, resumen: row.title };
   switch (row.status) {
     case "done":
-      return { estado: "hecha", ...base, resultado: row.result ?? row.title };
+      return {
+        estado: "hecha",
+        ...base,
+        resultado: row.result ?? row.title,
+        ...(row.link ? { enlace: row.link } : {}),
+      };
     case "failed":
       return { estado: "fallo", ...base, resultado: row.result ?? COULD_NOT };
     case "running":

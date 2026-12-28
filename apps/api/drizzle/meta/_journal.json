@@ -617,6 +617,13 @@
       "when": 1798427828986,
       "tag": "0087_estilo_de_respuesta",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798430126381,
+      "tag": "0088_enlace_de_la_accion",
+      "breakpoints": true
     }
   ]
 }

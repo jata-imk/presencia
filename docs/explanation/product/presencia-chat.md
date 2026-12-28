@@ -1873,12 +1873,17 @@ final, «Ver mi Voz de marca».
 
 El creator le puede pedir al asistente que haga cosas en
 Presencia: «ponle Campaña de enero a este chat», «muévelo a
-Clientes», «archiva el de Navidad». Hoy son cinco, sobre
-este chat o sobre otro que nombre: cambiar el nombre, fijar,
-archivar, mover de carpeta (si la carpeta no existe, la
-crea) y el estilo de respuesta. También lo contrario: quitar
-de fijados, desarchivar, sacar de la carpeta y volver al
-estilo de siempre.
+Clientes», «archiva el de Navidad». Hoy son ocho:
+
+- **Sobre este chat o sobre otro que nombre:** cambiar el
+  nombre, fijar, archivar, mover de carpeta (si la carpeta no
+  existe, la crea), el estilo de respuesta y seguirlo en
+  Telegram. También lo contrario: quitar de fijados,
+  desarchivar, sacar de la carpeta y volver al estilo de
+  siempre.
+- **Abrir un chat nuevo,** con nombre, en una carpeta y con un
+  primer mensaje, si los pide.
+- **Cambiar la meta semanal** de una red conectada.
 
 **Casi nunca lo hace en el momento.** Deja una tarjeta debajo
 de su respuesta, con lo que va a pasar, escrito con los
@@ -1895,14 +1900,25 @@ preguntar solo si en esa respuesta leyó algo que el creator no
 escribió (una página, una búsqueda, un archivo): ahí alguien
 más pudo dejar escrita una orden.
 
-| Cómo va       | Qué se ve                                                         |
-| ------------- | ----------------------------------------------------------------- |
-| Por confirmar | El cambio, la casilla y los dos botones                           |
-| Hecho         | Una línea con palomita: «Moví este chat a la carpeta «Clientes».» |
-| Dijo que no   | Una línea tenue: «No se hizo: …»                                  |
-| Falló         | El motivo, «Reintentar» y «No»                                    |
-| Se cortó      | «No sé si el cambio quedó. Revísalo antes de pedirlo otra vez.»   |
+| Cómo va                     | Qué se ve                                                         |
+| --------------------------- | ----------------------------------------------------------------- |
+| Por confirmar               | El cambio, la casilla y los dos botones                           |
+| Hecho                       | Una línea con palomita: «Moví este chat a la carpeta «Clientes».» |
+| Hecho, y lleva a algún lado | La misma línea, con «Abrir chat →» o «Abrir Telegram ↗»           |
+| Dijo que no                 | Una línea tenue: «No se hizo: …»                                  |
+| Falló                       | El motivo, «Reintentar» y «No»                                    |
+| Se cortó                    | «No sé si el cambio quedó. Revísalo antes de pedirlo otra vez.»   |
 
+- **Un chat nuevo con mensaje contesta solo.** La tarjeta
+  enseña el mensaje completo, porque lo redacta el asistente y
+  el creator lo autoriza. Al confirmar se manda y se contesta
+  ahí, aunque nadie lo abra. Cuesta lo de un mensaje normal, y
+  sin cuota no se crea nada. Lo que pida ese mensaje siempre
+  deja tarjeta, aunque la acción tenga «No volver a preguntar».
+- **Abrirlo a media respuesta** enseña los puntos y «Detener»,
+  no «Reintentar»; el texto llega completo al terminar. Lo
+  mismo al abrir en la web un chat al que se le está
+  contestando por Telegram.
 - **No borra nada.** Ni chats ni carpetas: dice que se hace en
   el menú. La lista de lo que no puede hacer está en ADR-033.
 - **Si hay duda, pregunta.** Con dos chats que se llaman

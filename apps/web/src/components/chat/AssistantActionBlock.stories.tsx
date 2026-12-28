@@ -49,6 +49,16 @@ export const TituloLargo: Story = {
   },
 };
 
+/** El creator autoriza ese texto: se lee completo antes de aceptar. */
+export const AbrirChat: Story = {
+  name: "Por confirmar, abrir un chat con su mensaje",
+  args: {
+    title:
+      "Abrir un chat nuevo en la carpeta «Cliente: Café La Ceiba», con este mensaje:\nDame 5 ideas de reels para el café.\n\nQue salgan Rosa, la marquesita de cajeta y el patio, y que cada una se grabe en menos de una hora.",
+    alwaysLabel: "abrir chats nuevos",
+  },
+};
+
 export const Enviando: Story = { name: "Con el clic en camino", args: { busy: true } };
 
 /** Al recargar, antes de saber cómo va: sin botones que ya no sirvan. */
@@ -58,6 +68,24 @@ export const Cargando: Story = { name: "Antes de saber cómo va", args: { ready:
 export const Haciendose: Story = { name: "Haciéndose", args: { status: "running" } };
 
 export const Hecho: Story = { args: { status: "done", result: ACTION_RESULT } };
+
+export const HechoConEnlace: Story = {
+  name: "Hecho, con a dónde ir",
+  args: {
+    status: "done",
+    result: "Abrí un chat nuevo en la carpeta «Clientes» y ya estoy contestando ahí.",
+    link: { href: "/chats/chat-nuevo", label: "Abrir chat" },
+  },
+};
+
+export const HechoEnTelegram: Story = {
+  name: "Hecho, con enlace de fuera",
+  args: {
+    status: "done",
+    result: "Este chat ya está en tu Telegram: el bot te escribió ahí.",
+    link: { href: "https://t.me/presencia_bot", label: "Abrir Telegram" },
+  },
+};
 
 export const Fallo: Story = {
   name: "Falló",

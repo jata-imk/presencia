@@ -1699,6 +1699,8 @@ export const assistantActions = pgTable(
     // es cambiar el check, no ALTER TYPE.
     status: text("status").notNull().default("pending"),
     result: text("result"),
+    // A dónde llevó la que ya se hizo: el chat nuevo, el bot (0088).
+    link: text("link"),
     authorizedBy: text("authorized_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp("started_at", { withTimezone: true }),

@@ -10,7 +10,7 @@ import {
 } from "@presencia/shared";
 import type { TurnSink, TurnStream } from "../chat/turn-sink.js";
 import { copy } from "./telegram.copy.js";
-import { actionMessage, actionOf, doneLine, type ActionView } from "./telegram-actions.js";
+import { actionMessage, actionOf, doneLineWithLink, type ActionView } from "./telegram-actions.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -263,7 +263,10 @@ export class TelegramSink implements TurnSink {
     const actions = await this.appActions();
     const done = actions.filter((action) => action.status === "done");
     if (done.length > 0) {
-      appendBlock(messages, done.map((action) => `<i>${doneLine(action)}</i>`).join("\n"));
+      appendBlock(
+        messages,
+        done.map((action) => `<i>${doneLineWithLink(action, this.options.webUrl)}</i>`).join("\n"),
+      );
     }
 
     for (const html of messages) await this.send(html);

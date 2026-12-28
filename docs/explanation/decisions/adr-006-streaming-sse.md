@@ -621,3 +621,13 @@ Medido con 17 casos `estilo-*` (reportes `2026-12-27-reporte-estilo-*.md`): la m
 | Claude Haiku 5.5@high | 28      | 420         | 402                        | 34                               | 311                      |
 
 El mismo post con cada estilo dio borradores del mismo largo y registro en Luna y Helium. En la app real, con Luna, también. Es una corrida por caso.
+
+## Addendum (F12.9 PR5, 2026-12-27): un turno sin nadie conectado
+
+Al confirmar «abrir un chat nuevo» con un mensaje (ADR-033), el turno corre en segundo plano: `ChatService.sendInBackground`, con un `BackgroundTurnSink` que lee la respuesta hasta el final y no la manda a nadie. Es el mismo turno de siempre: guarda, cobra, titula y avisa con `chat_changed`. Vuelve en cuanto el modelo empieza, para que la tarjeta no espere la respuesta completa.
+
+**Un chat cuyo turno corre en otro lado ya no se ve «sin respuesta».** Pasaba también al abrir en la web uno al que Telegram le estaba contestando.
+
+- `GET /chats/:id/turn` dice si hay un turno en curso y `POST /chats/:id/turn/stop` lo detiene, los dos solo para su dueño. Salen de `turnsInFlight`, que vive en la memoria del proceso: hoy la API es uno solo. Con dos habría que pasarlo a la base.
+- La web pregunta solo si el último mensaje es del creator. Mientras corre, enseña los puntos y «Detener». El texto no llega de a poco: al terminar, `chat_changed` hace que se relea. Cada 5 segundos revisa, por si ese aviso se perdió.
+- **Si el servidor se reinicia a la mitad,** esa respuesta se pierde y el chat sale como sin respuesta, con Reintentar. No se cobra. Una cola lo evitaría, y para un mensaje que el creator puede repetir con un clic no lo vale.

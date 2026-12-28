@@ -197,7 +197,8 @@ describe("lo que ve el modelo", () => {
     const [line, unregistered] = seen(
       new Map([[CARD, { status: "done", result: "Moví este chat a la carpeta «Clientes»." }]]),
     );
-    expect(line).toContain("Estado hoy: hecho. Moví este chat");
+    expect(line).toContain("Estado hoy: hecho: el creator ya la confirmó");
+    expect(line).toContain("Moví este chat");
     expect(unregistered).toContain("no quedó tarjeta");
     expect(seen(new Map([[CARD, { status: "declined", result: null }]]))[0]).toContain(
       "dijo que no",

@@ -7,6 +7,7 @@ import { ImagesModule } from "../images/images.module.js";
 import { ProfileModule } from "../profile/profile.module.js";
 import { RealtimeModule } from "../realtime/realtime.module.js";
 import { TranscriptionModule } from "../transcription/transcription.module.js";
+import { TelegramChatAction } from "./telegram-chat-action.js";
 import { TelegramBotService } from "./telegram-bot.service.js";
 import { TelegramChatsController } from "./telegram-chats.controller.js";
 import { TelegramCommandsService } from "./telegram-commands.service.js";
@@ -47,6 +48,8 @@ import { TelegramWebhookController } from "./telegram-webhook.controller.js";
     TelegramConversationService,
     TelegramImagesService,
     TelegramBotService,
+    // F12.9 PR5: «continúa este chat en Telegram», pedido en el chat.
+    TelegramChatAction,
   ],
 })
 export class TelegramModule {}

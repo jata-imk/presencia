@@ -1,20 +1,25 @@
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from "grammy/types";
 import {
   APP_ACTIONS,
+  actionLinkLabel,
+  splitActionTitle,
   type AppActionName,
   type AppActionOutput,
   type AssistantActionDto,
 } from "@presencia/shared";
 import { copy } from "./telegram.copy.js";
-import { escapeHtml } from "./telegram-html.js";
+import { escapeAttr, escapeHtml } from "./telegram-html.js";
 import { actionCallbackData, type ActionChoice } from "./telegram-action-callback.js";
-import { withOpenButton } from "./telegram-sink.js";
+import { buttonUrlAllowed, withOpenButton } from "./telegram-sink.js";
 
 // F12.9 PR2 (ADR-033): la tarjeta de permiso en Telegram. El mismo mensaje sirve
 // para mandarla y para editarla cuando el creator toca un botón. Puro.
 
 /** Lo que hace falta de una acción para pintarla. */
-export type ActionView = Pick<AssistantActionDto, "id" | "action" | "title" | "status" | "result">;
+export type ActionView = Pick<
+  AssistantActionDto,
+  "id" | "action" | "title" | "status" | "result" | "link"
+>;
 
 export interface ActionMessage {
   text: string;
@@ -37,19 +42,35 @@ export function actionOf(output: AppActionOutput): ActionView | null {
     title: output.resumen,
     status: BORN[output.estado],
     result: "resultado" in output ? output.resultado : null,
+    link: "enlace" in output ? (output.enlace ?? null) : null,
   };
 }
 
 /** Lo que ya se hizo, en una línea (HTML). */
 export const doneLine = (action: ActionView) =>
-  escapeHtml(copy.actionDone(action.result ?? action.title));
+  escapeHtml(copy.actionDone(action.result ?? splitActionTitle(action.title).title));
+
+/** A dónde llevó: un chat de la web se abre con su URL completa. */
+const linkUrl = (link: string, webUrl: string) => (link.startsWith("/") ? webUrl + link : link);
+
+/** La línea de una que se hizo sin tarjeta, con su enlace en el texto. */
+export function doneLineWithLink(action: ActionView, webUrl: string): string {
+  const line = doneLine(action);
+  if (!action.link) return line;
+  const href = escapeAttr(linkUrl(action.link, webUrl));
+  return `${line} <a href="${href}">${escapeHtml(actionLinkLabel(action.action))}</a>`;
+}
 
 export function actionMessage(action: ActionView, webUrl: string, chatId: string): ActionMessage {
   const button = (text: string, choice: ActionChoice): InlineKeyboardButton => ({
     text,
     callback_data: actionCallbackData(choice, action.id),
   });
-  const title = `<b>${escapeHtml(action.title)}</b>`;
+  // El mensaje con que se abre un chat va completo: el creator autoriza ese texto.
+  const { title: heading, detail } = splitActionTitle(action.title);
+  const title = [`<b>${escapeHtml(heading)}</b>`, ...(detail ? [escapeHtml(detail)] : [])].join(
+    "\n\n",
+  );
   const build = (lines: string[], rows: InlineKeyboardButton[][] = []) =>
     withOpenButton(lines, rows, webUrl, chatId);
 
@@ -72,9 +93,16 @@ export function actionMessage(action: ActionView, webUrl: string, chatId: string
         [[button(copy.actionNo, "decline"), button(copy.retryButton, "confirm")]],
       );
     case "done":
+      if (action.link) {
+        const url = linkUrl(action.link, webUrl);
+        // En dev (localhost) Telegram no acepta el botón: va en el texto.
+        return buttonUrlAllowed(url)
+          ? build([doneLine(action)], [[{ text: actionLinkLabel(action.action), url }]])
+          : build([doneLineWithLink(action, webUrl)]);
+      }
       return build([doneLine(action)]);
     case "declined":
-      return build([escapeHtml(copy.actionDeclined(action.title))]);
+      return build([escapeHtml(copy.actionDeclined(heading))]);
     case "running":
       return build([title, escapeHtml(copy.actionRunning)]);
     case "unknown":

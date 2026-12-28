@@ -8,9 +8,10 @@ import {
 import type { DbService } from "../src/db/db.service.js";
 import { assistantActions, chats, folders, messages, toolPermissions } from "../src/db/schema.js";
 
-// F12.9: un chat con la tarjeta de «cambio en Presencia» en cada estado. Las dos
-// por confirmar funcionan de verdad (renombran y mueven este mismo chat), y la
-// que falló se puede reintentar. Se recrea en cada corrida; los permisos de «No
+// F12.9: un chat con la tarjeta de «cambio en Presencia» en cada estado. Las que
+// están por confirmar funcionan de verdad (renombran y mueven este mismo chat,
+// cambian la meta de Instagram y abren otro chat, que llama al modelo), y la que
+// falló se puede reintentar. Se recrea en cada corrida; los permisos de «No
 // volver a preguntar» se borran, para que las tarjetas vuelvan a salir.
 
 type Tx = Parameters<Parameters<DbService["runWithTenant"]>[1]>[0];
@@ -28,6 +29,7 @@ interface Turno {
   resumen: string;
   status: AssistantActionStatus;
   result?: string;
+  link?: string;
 }
 
 const TURNOS: Turno[] = [
@@ -64,6 +66,38 @@ const TURNOS: Turno[] = [
     data: { on: true },
     resumen: "Archivar este chat",
     status: "unknown",
+  },
+  {
+    pide: "Quiero seguir esta plática en mi Telegram",
+    contesta: "Te dejé la tarjeta para pasarla.",
+    accion: "continuar_en_telegram",
+    data: {},
+    resumen: "Seguir este chat en tu Telegram",
+    status: "done",
+    result: "Este chat ya está en tu Telegram: el bot te escribió ahí.",
+    link: "https://t.me",
+  },
+  {
+    pide: "Pon mi meta de Instagram en 6 por semana",
+    contesta: "Te dejé el cambio listo: confírmalo en la tarjeta.",
+    accion: "cambiar_meta",
+    data: { network: "instagram", meta: 6 },
+    resumen: "Cambiar tu meta en Instagram a 6 publicaciones por semana",
+    status: "pending",
+  },
+  {
+    pide: "Abre otro chat y pídele 5 ideas de reels para el café",
+    contesta: "Confírmalo y empiezo a contestar ahí.",
+    accion: "abrir_chat",
+    data: {
+      title: "Reels del café",
+      folderId: null,
+      folderName: null,
+      message: "Dame 5 ideas de reels para Café La Ceiba.",
+    },
+    resumen:
+      "Abrir un chat nuevo, «Reels del café», con este mensaje:\nDame 5 ideas de reels para Café La Ceiba.",
+    status: "pending",
   },
   {
     pide: "Ponle «Campaña de enero» a este chat",
@@ -113,6 +147,7 @@ export async function seedAcciones(tx: Tx, userId: string): Promise<number> {
         title: turno.resumen,
         status: turno.status,
         result: turno.result ?? null,
+        link: turno.link ?? null,
         createdAt: contestadoEn,
       })
       .returning({ id: assistantActions.id });
