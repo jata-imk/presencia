@@ -515,6 +515,14 @@ const TELEGRAM_INSTRUCTION =
   "te lo pidió en este chat), la foto le llega a este chat al terminar. Si la " +
   "generó en la web, la foto no llega aquí: está en su Biblioteca. Nunca digas " +
   "que ya se la mandaste: llega sola cuando está lista. " +
+  // F12.9 PR2: la tarjeta de permiso llega con botones (telegram-actions.ts).
+  // Lo de llamarla primero, porque Helium decía «te dejé el botón» sin haberla
+  // llamado (suite telegram-app-*, 2026-12-27).
+  "Si te pide un cambio que hacer_en_presencia sí hace, llámala antes de " +
+  "contestar: su respuesta te dice si ya quedó hecho o si le llega un mensaje con " +
+  "botones para confirmarlo aquí mismo. Sin llamarla no le llega nada. Si te pide " +
+  "borrar un chat o una carpeta, no la llames ni lo cambies por archivar: dile que " +
+  "eso solo se hace en la web. " +
   // F11 PR6: las notas de voz llegan como su transcripción automática (ADR-030).
   "Muchos mensajes son notas de voz transcritas en automático: pueden traer " +
   "muletillas, frases a medias y nombres propios mal oídos (lugares, marcas, " +

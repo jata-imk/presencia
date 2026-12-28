@@ -1,11 +1,14 @@
 import { HttpException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   APP_ACTIONS,
+  APP_ACTION_NAMES,
   type AppActionInput,
   type AppActionName,
   type AppActionOutput,
   type AssistantActionAuthorization,
   type AssistantActionDto,
+  type ToolPermissionsDto,
+  type UpdateToolPermissionsBody,
 } from "@presencia/shared";
 import { DbService } from "../db/db.service.js";
 import { ActionRegistry } from "./action-registry.js";
@@ -100,8 +103,13 @@ export class AssistantActionsService {
 
   /** El creator contestó que sí a la tarjeta. Las que siempre preguntan solo se hacen con su botón. */
   async confirmByReply(userId: string, id: string): Promise<AppActionOutput> {
-    const row = await this.db.runWithTenant(userId, (tx) => this.repo.findById(tx, id));
+    const { row, permission } = await this.db.runWithTenant(userId, async (tx) => {
+      const found = await this.repo.findById(tx, id);
+      return { row: found, permission: found && (await this.repo.permission(tx, found.action)) };
+    });
     if (!row) return { estado: "sin_permiso" };
+    // La apagó después de esta tarjeta. Su botón sí sirve: ahí lo hace el creator.
+    if (permission === "never") return { estado: "apagada" };
     if (row.status === "declined") {
       return {
         estado: "no_se_puede",
@@ -132,6 +140,31 @@ export class AssistantActionsService {
     return toDto(row);
   }
 
+  /** Configuración › Herramientas: el permiso de cada acción; sin guardar ninguno, se pregunta. */
+  async permissions(userId: string): Promise<ToolPermissionsDto> {
+    const saved = await this.db.runWithTenant(userId, (tx) => this.repo.permissions(tx));
+    const modes = new Map(saved.map(({ toolKey, mode }) => [toolKey, mode]));
+    return {
+      permissions: Object.fromEntries(
+        APP_ACTION_NAMES.map((name) => [name, modes.get(name) ?? "ask"]),
+      ) as ToolPermissionsDto["permissions"],
+    };
+  }
+
+  /** Cambia solo los que vienen. */
+  async updatePermissions(
+    userId: string,
+    { permissions }: UpdateToolPermissionsBody,
+  ): Promise<ToolPermissionsDto> {
+    await this.db.runWithTenant(userId, async (tx) => {
+      for (const name of APP_ACTION_NAMES) {
+        const mode = permissions[name];
+        if (mode) await this.repo.setPermission(tx, userId, name, mode);
+      }
+    });
+    return this.permissions(userId);
+  }
+
   /**
    * La hace una sola vez. Si otro clic ya la tomó, contesta con su estado de hoy.
    * El cambio corre en la transacción de su propio servicio, no en esta: si el
@@ -147,8 +180,11 @@ export class AssistantActionsService {
       const taken = await this.repo.claim(tx, id, by);
       const current = taken ?? (await this.repo.findById(tx, id));
       if (!current) throw notFound();
-      if (taken && always && APP_ACTIONS[taken.action as AppActionName].allowsAlways) {
-        await this.repo.setPermission(tx, userId, taken.action, "always");
+      // También si ya estaba hecha: por Telegram, quien confirmó con un «sí» todavía
+      // tiene el botón de «no volver a preguntar». A una que ya le dio «No», no.
+      const wanted = current.status !== "declined";
+      if (always && wanted && APP_ACTIONS[current.action as AppActionName].allowsAlways) {
+        await this.repo.setPermission(tx, userId, current.action, "always");
       }
       return { row: current, claimed: taken !== undefined };
     });

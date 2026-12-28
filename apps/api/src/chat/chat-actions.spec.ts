@@ -230,6 +230,19 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
     expect(await ask({ accion: "archivar_chat" })).toMatchObject({ estado: "propuesta" });
   });
 
+  it("«No volver a preguntar» se guarda aunque ya la hubiera confirmado con un «sí»", async ({
+    t,
+  }) => {
+    const { userId, service, read, ask } = t;
+    const done = idOf(await ask({ accion: "fijar_chat" }));
+    await service.confirmByReply(userId, done);
+    expect(await service.confirm(userId, done, true)).toMatchObject({ status: "done" });
+    const declined = idOf(await ask({ accion: "archivar_chat" }));
+    await service.decline(userId, declined);
+    await service.confirm(userId, declined, true);
+    expect((await read()).permissions).toMatchObject([{ toolKey: "fijar_chat", mode: "always" }]);
+  });
+
   it("con «siempre», lo que el creator no pidió deja la tarjeta", async ({ t }) => {
     const { theChat, allow, ask } = t;
     await allow("always", "archivar_chat");
@@ -244,6 +257,39 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
     await allow("never");
     expect(await ask({ carpeta: "Clientes" })).toEqual({ estado: "apagada" });
     expect((await read()).actions).toHaveLength(0);
+  });
+
+  it("los permisos se leen y se cambian, cada cuenta los suyos", async ({ t }) => {
+    const { userId, service, ask } = t;
+    const other = await newUser();
+    const ask4 = {
+      renombrar_chat: "ask",
+      fijar_chat: "ask",
+      archivar_chat: "ask",
+      mover_chat: "ask",
+    };
+    expect((await service.permissions(userId)).permissions).toEqual(ask4);
+    const saved = await service.updatePermissions(userId, {
+      permissions: { fijar_chat: "always", mover_chat: "never" },
+    });
+    expect(saved.permissions).toEqual({ ...ask4, fijar_chat: "always", mover_chat: "never" });
+    expect(await ask({ accion: "fijar_chat" })).toMatchObject({ estado: "hecha" });
+    expect((await service.permissions(other)).permissions).toEqual(ask4);
+
+    // Deshacer el «No volver a preguntar»: vuelve la tarjeta.
+    await service.updatePermissions(userId, { permissions: { fijar_chat: "ask" } });
+    expect(await ask({ accion: "fijar_chat", quitar: true })).toMatchObject({
+      estado: "propuesta",
+    });
+  });
+
+  it("«nunca» frena también un sí, pero no el botón", async ({ t }) => {
+    const { userId, service, allow, theChat, ask } = t;
+    const id = idOf(await ask({ accion: "archivar_chat" }));
+    await allow("never", "archivar_chat");
+    expect(await service.confirmByReply(userId, id)).toEqual({ estado: "apagada" });
+    expect((await theChat()).archivedAt).toBeNull();
+    expect(await service.confirm(userId, id)).toMatchObject({ status: "done" });
   });
 
   it("un sí confirma, también si el modelo la vuelve a pedir", async ({ t }) => {

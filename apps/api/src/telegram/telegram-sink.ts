@@ -1,9 +1,16 @@
 import type { UIMessage, UIMessageStreamOptions } from "ai";
 import type { Api } from "grammy";
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from "grammy/types";
-import { NETWORK_LABELS, buildPostText, generateButtonLabel, webSources } from "@presencia/shared";
+import {
+  NETWORK_LABELS,
+  buildPostText,
+  generateButtonLabel,
+  webSources,
+  type AppActionOutput,
+} from "@presencia/shared";
 import type { TurnSink, TurnStream } from "../chat/turn-sink.js";
 import { copy } from "./telegram.copy.js";
+import { actionMessage, actionOf, doneLine, type ActionView } from "./telegram-actions.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -30,7 +37,9 @@ import { TurnProgress, type TurnCard, type TurnImage } from "./telegram-turn.js"
 //   por imagen propuesta (F12 PR11a-2b; desde el PR11b con "Generar", que la
 //   genera aquí), y si se detuvo o falló, una nota con "Reintentar". Una
 //   imagen que se pidió sin clic (F12 PR11b) no lleva mensaje: su foto llega
-//   sola al terminar (telegram-images.service.ts).
+//   sola al terminar (telegram-images.service.ts). Un cambio en la app que
+//   espera al creator lleva su mensaje con botones, y uno ya hecho, su línea
+//   (F12.9 PR2, telegram-actions.ts).
 //
 // Detener: el botón del draft manda el update `stopped_message_generation`, y
 // TelegramConversationService llama a `stop()`. Para el turno es lo mismo que
@@ -60,6 +69,12 @@ export interface TelegramSinkOptions {
     /** Espera la foto de esa propuesta en este tema. Nunca lanza. */
     expect: (proposalId: string) => void;
   };
+  /**
+   * F12.9 PR2: los cambios en la app de la respuesta ya guardada. Se piden solo
+   * si el turno se cortó con uno en curso: ese termina de todos modos, y su
+   * resultado no llega al stream (`withLateOutputs`).
+   */
+  savedActions?: () => Promise<AppActionOutput[]>;
 }
 
 /** Un draft que no se refresca desaparece a los 30 s: se vuelve a mandar antes. */
@@ -242,8 +257,19 @@ export class TelegramSink implements TurnSink {
       const lines = updates.map((text) => `<i>${escapeHtml(copy.memoryUpdated(text))}</i>`);
       appendBlock(messages, lines.join("\n"));
     }
+    // F12.9 PR2: igual con un cambio en la app que ya se hizo.
+    const actions = await this.appActions();
+    const done = actions.filter((action) => action.status === "done");
+    if (done.length > 0) {
+      appendBlock(messages, done.map((action) => `<i>${doneLine(action)}</i>`).join("\n"));
+    }
 
     for (const html of messages) await this.send(html);
+    for (const action of actions) {
+      if (action.status === "done") continue;
+      const { text, keyboard } = actionMessage(action, this.options.webUrl, this.options.chatId);
+      await this.send(text, keyboard);
+    }
     for (const card of progress.cards) await this.sendCard(card);
     const images = progress.images;
     let price: number | null | undefined;
@@ -262,10 +288,32 @@ export class TelegramSink implements TurnSink {
       ? `<i>${copy.stoppedNote}</i>`
       : failed
         ? copy.turnFailed
-        : messages.length === 0 && progress.cards.length === 0 && images.length === 0
+        : messages.length === 0 &&
+            actions.length === 0 &&
+            progress.cards.length === 0 &&
+            images.length === 0
           ? copy.emptyReply
           : null;
     if (note) await this.send(note, this.retryKeyboard());
+  }
+
+  /** Una por acción, como quedó: si el modelo la pidió dos veces, cuenta la última. */
+  private async appActions(): Promise<ActionView[]> {
+    let outputs = this.progress.appActions;
+    if (this.progress.appActionCut && this.options.savedActions) {
+      try {
+        // Encima de lo que sí llegó: si la respuesta no se guardó, esto viene vacío.
+        outputs = [...outputs, ...(await this.options.savedActions())];
+      } catch (error) {
+        console.error("[telegram] No se pudo leer cómo quedó un cambio en la app:", error);
+      }
+    }
+    const byId = new Map<string, ActionView>();
+    for (const output of outputs) {
+      const action = actionOf(output);
+      if (action) byId.set(action.id, action);
+    }
+    return [...byId.values()];
   }
 
   private retryKeyboard(): InlineKeyboardMarkup {

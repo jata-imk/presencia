@@ -15,6 +15,9 @@ import {
   MAX_VOICE_SECONDS,
 } from "@presencia/shared";
 import { randomUUID } from "node:crypto";
+import { appActionOutputsIn } from "../assistant-actions/action-context.js";
+import { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
+import { markForwarded } from "../chat/forwarded.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import type { ChatTitled } from "../chat/chat-events.js";
 import { ChatRepository } from "../chat/chat.repository.js";
@@ -24,6 +27,8 @@ import { env } from "../env.js";
 import { ProfileRepository } from "../profile/profile.repository.js";
 import { TranscriptionService } from "../transcription/transcription.service.js";
 import { copy } from "./telegram.copy.js";
+import type { ActionChoice } from "./telegram-action-callback.js";
+import { actionMessage, type ActionMessage } from "./telegram-actions.js";
 import {
   TELEGRAM_DOWNLOAD_MAX_BYTES,
   TelegramFileTooBigError,
@@ -117,6 +122,20 @@ export interface TelegramIncomingVoice {
   voice: TelegramVoice;
   /** Un audio puede traer caption; una nota de voz, casi nunca. */
   caption: string | undefined;
+  /** La reenvió: quizá la grabó otra persona (chat/forwarded.ts). */
+  forwarded?: boolean;
+}
+
+function textParts(text: string, forwarded: boolean): UIMessage["parts"] {
+  const parts: UIMessage["parts"] = [{ type: "text", text }];
+  return forwarded ? markForwarded(parts) : parts;
+}
+
+/** Lo que pasó al tocar un botón de un cambio en la app: un globo, o el mensaje nuevo. */
+export interface ActionButtonOutcome {
+  toast?: string;
+  /** Cómo queda el mensaje. Sin él, se queda igual, con sus botones. */
+  message?: ActionMessage;
 }
 
 /** Un álbum que se está juntando. */
@@ -172,6 +191,7 @@ export class TelegramConversationService {
     @Inject(AttachmentsService) private readonly attachments: AttachmentsService,
     @Inject(TranscriptionService) private readonly transcription: TranscriptionService,
     @Inject(TelegramImagesService) private readonly images: TelegramImagesService,
+    @Inject(AssistantActionsService) private readonly actions: AssistantActionsService,
   ) {}
 
   /**
@@ -303,7 +323,14 @@ export class TelegramConversationService {
    * `await` antes de tomar su lugar en la fila. La promesa es para el bot, que
    * no la espera; nunca se rechaza.
    */
-  text(api: TelegramApi, from: TelegramFrom, place: TelegramPlace, text: string): Promise<void> {
+  text(
+    api: TelegramApi,
+    from: TelegramFrom,
+    place: TelegramPlace,
+    text: string,
+    /** Lo reenvió: quizá lo escribió otra persona (chat/forwarded.ts). */
+    forwarded = false,
+  ): Promise<void> {
     // Nunca lanza: el bot no lo espera (un rechazo suelto tumbaría el proceso
     // `app` entero, con la web y el SSE). Lo que falle se dice en el tema.
     // El lugar en la fila se toma ANTES de cualquier `await` (revisión del
@@ -316,7 +343,7 @@ export class TelegramConversationService {
       const message: UIMessage = {
         id: randomUUID(),
         role: "user",
-        parts: [{ type: "text", text }],
+        parts: textParts(text, forwarded),
       };
       await this.runTurn(api, place, userId, chatId, message.id, copy.chatGone, (sink, timezone) =>
         this.chat.streamChat(userId, chatId, message, sink, { channel: "telegram", timezone }),
@@ -392,7 +419,7 @@ export class TelegramConversationService {
     api: TelegramMediaApi,
     place: TelegramPlace,
     userId: string,
-    { voice, caption }: TelegramIncomingVoice,
+    { voice, caption, forwarded = false }: TelegramIncomingVoice,
   ): Promise<void> {
     // Antes de bajar nada: Telegram da la duración y el peso en el update.
     if (voice.seconds > MAX_VOICE_SECONDS) return this.reply(api, place, copy.voiceTooLong);
@@ -456,7 +483,7 @@ export class TelegramConversationService {
       const message: UIMessage = {
         id: messageId,
         role: "user",
-        parts: [{ type: "text", text: extra ? `${text}\n\n${extra}` : text }],
+        parts: textParts(extra ? `${text}\n\n${extra}` : text, forwarded),
       };
       // El turno, en un draft NUEVO (prueba en vivo del PR6): un draft se queda
       // donde nació. Con el mismo id que "Escuchando tu nota…", la respuesta se
@@ -691,6 +718,36 @@ export class TelegramConversationService {
     return this.images.generateFromButton(userId, chatId, proposalId, place);
   }
 
+  /**
+   * F12.9 PR2 (ADR-033): un botón de un cambio en la app (callback `act:`). Es el
+   * mismo clic que en la web, así que un segundo toque no lo hace dos veces.
+   * Fuera de la fila del tema, como `generateImage`. Nunca lanza.
+   */
+  async resolveAction(
+    api: TelegramApi,
+    from: TelegramFrom,
+    place: TelegramPlace,
+    choice: ActionChoice,
+    actionId: string,
+  ): Promise<ActionButtonOutcome> {
+    const userId = await this.resolveOrSay(api, from, place);
+    if (!userId) return {};
+    try {
+      const action = await (choice === "decline"
+        ? this.actions.decline(userId, actionId)
+        : this.actions.confirm(userId, actionId, choice === "always"));
+      // Otro toque ya lo está haciendo, y ese es el que deja el mensaje como quedó.
+      if (action.status === "running") return { toast: copy.actionRunning };
+      return { message: actionMessage(action, env.WEB_URL, action.chatId) };
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return { message: { text: escapeHtml(copy.actionGone), keyboard: undefined } };
+      }
+      console.error("[telegram] No se pudo resolver un cambio en la app:", error);
+      return { toast: copy.actionRequestFailed };
+    }
+  }
+
   /** De quién es este Telegram; si no está conectado o la base falla, lo dice y da null. */
   private async resolveOrSay(
     api: TelegramApi,
@@ -809,6 +866,10 @@ export class TelegramConversationService {
         price: () => this.images.price(userId),
         expect: (proposalId) =>
           this.images.expect({ userId, chatId, requestId: proposalId, place }),
+      },
+      savedActions: async () => {
+        const reply = (await this.chat.getMessages(userId, chatId)).at(-1);
+        return reply?.role === "assistant" ? appActionOutputsIn(reply) : [];
       },
     });
     const key = draftKey(place.telegramChatId, draftId);

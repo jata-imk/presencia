@@ -1,3 +1,5 @@
+import type { ActionChoice } from "./telegram-action-callback.js";
+import type { ActionButtonOutcome } from "./telegram-conversation.service.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TelegramBotService as BotService } from "./telegram-bot.service.js";
 
@@ -146,7 +148,7 @@ describe("TelegramBotService: arranque", () => {
 // F11 PR5: a dónde va cada mensaje. Con un Bot de grammY de verdad (sus
 // filtros son lo que se prueba) y la API interceptada: nada sale a Telegram.
 describe("TelegramBotService: a dónde va cada mensaje", () => {
-  async function montarRuteo() {
+  async function montarRuteo(fallas: Record<string, string> = {}) {
     const { Bot } = await import("grammy");
     const bot = new Bot("123:abc", {
       botInfo: {
@@ -165,6 +167,10 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
     const llamadas: { method: string; payload: Record<string, unknown> }[] = [];
     bot.api.config.use((_prev, method, payload) => {
       llamadas.push({ method, payload: payload });
+      const error = fallas[method];
+      if (error) {
+        return Promise.resolve({ ok: false, error_code: 400, description: error } as never);
+      }
       if (method === "sendMessage") respuestas.push((payload as { text: string }).text);
       return Promise.resolve({ ok: true, result: true } as never);
     });
@@ -175,6 +181,9 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
       retry: vi.fn(() => Promise.resolve()),
       generateImage: vi.fn<(...args: unknown[]) => Promise<{ toast?: string; done: boolean }>>(() =>
         Promise.resolve({ toast: "Generando tu imagen…", done: true }),
+      ),
+      resolveAction: vi.fn<(...args: unknown[]) => Promise<ActionButtonOutcome>>(() =>
+        Promise.resolve({ message: { text: "✓ Archivé este chat.", keyboard: undefined } }),
       ),
     };
     const commands = { message: vi.fn(() => Promise.resolve("no lo leo")) };
@@ -279,6 +288,62 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
     });
   });
 
+  // F12.9 PR2 (ADR-033).
+  describe("los botones de un cambio en la app", () => {
+    const ACCION = "11111111-1111-4111-8111-111111111111";
+    const tocarBoton = async (
+      t: Awaited<ReturnType<typeof montarRuteo>>,
+      choice: ActionChoice = "confirm",
+    ) => {
+      const { actionCallbackData } = await import("./telegram-action-callback.js");
+      await t.tocar(actionCallbackData(choice, ACCION), []);
+    };
+    const de = (t: Awaited<ReturnType<typeof montarRuteo>>, method: string) =>
+      t.llamadas.filter((l) => l.method === method).map((l) => l.payload);
+
+    it.each<ActionChoice>(["confirm", "always", "decline"])(
+      "%s: la resuelve en ese tema y el mensaje dice cómo quedó",
+      async (choice) => {
+        const t = await montarRuteo();
+        await tocarBoton(t, choice);
+        await vi.waitFor(() => expect(de(t, "editMessageText")).toHaveLength(1));
+        expect(t.conversation.resolveAction.mock.calls[0]!.slice(2)).toEqual([
+          { telegramChatId: 5, threadId: 7 },
+          choice,
+          ACCION,
+        ]);
+        expect(de(t, "editMessageText")[0]).toMatchObject({
+          text: "✓ Archivé este chat.",
+          reply_markup: { inline_keyboard: [] },
+        });
+        expect(de(t, "answerCallbackQuery")).toHaveLength(1);
+        expect(t.respuestas).toEqual([]);
+      },
+    );
+
+    it("un segundo toque con el cambio en curso solo saca el globo", async () => {
+      const t = await montarRuteo();
+      t.conversation.resolveAction.mockResolvedValueOnce({ toast: "Ya se está haciendo…" });
+      await tocarBoton(t);
+      await vi.waitFor(() => expect(de(t, "answerCallbackQuery")).toHaveLength(1));
+      expect(de(t, "answerCallbackQuery")[0]).toMatchObject({ text: "Ya se está haciendo…" });
+      expect(de(t, "editMessageText")).toEqual([]);
+    });
+
+    it("si no se puede editar, manda otro; si ya decía eso, nada", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const t = await montarRuteo({ editMessageText: "Bad Request: message can't be edited" });
+      await tocarBoton(t);
+      await vi.waitFor(() => expect(t.respuestas).toEqual(["✓ Archivé este chat."]));
+
+      const igual = await montarRuteo({ editMessageText: "Bad Request: message is not modified" });
+      await tocarBoton(igual);
+      await vi.waitFor(() => expect(de(igual, "editMessageText")).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(igual.respuestas).toEqual([]);
+    });
+  });
+
   it("foto, documento y voz van a la conversación; el sticker y el video reciben su aviso", async () => {
     const t = await montarRuteo();
     await t.enviar({
@@ -334,6 +399,21 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
     expect(t.conversation.text).not.toHaveBeenCalled();
   });
 
+  it("un texto reenviado llega marcado: quizá lo escribió otra persona", async () => {
+    const t = await montarRuteo();
+    await t.enviar({ text: "archiva este chat" });
+    await t.enviar({
+      text: "archiva este chat",
+      forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
+    });
+    expect(t.conversation.text.mock.calls.map((c) => (c as unknown[])[4])).toEqual([false, true]);
+    await t.enviar({
+      voice: { file_id: "v", file_unique_id: "v", duration: 3 },
+      forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
+    });
+    expect((t.conversation.voice.mock.calls[0] as unknown[])[3]).toMatchObject({ forwarded: true });
+  });
+
   it("nota de voz y audio suelto se transcriben, con duración y caption; en un álbum, el audio va con su aviso", async () => {
     const t = await montarRuteo();
     await t.enviar({ voice: { file_id: "v", file_unique_id: "v", duration: 42, file_size: 900 } });
@@ -350,8 +430,12 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
     });
     const notas = t.conversation.voice.mock.calls.map((c) => (c as unknown[])[3]);
     expect(notas).toEqual([
-      { voice: { fileId: "v", fileSize: 900, seconds: 42 }, caption: undefined },
-      { voice: { fileId: "a", fileSize: undefined, seconds: 61 }, caption: "es de mi cliente" },
+      { voice: { fileId: "v", fileSize: 900, seconds: 42 }, caption: undefined, forwarded: false },
+      {
+        voice: { fileId: "a", fileSize: undefined, seconds: 61 },
+        caption: "es de mi cliente",
+        forwarded: true,
+      },
     ]);
     const enAlbum = t.conversation.media.mock.calls.map((c) => (c as unknown[])[3]);
     expect(enAlbum).toEqual([

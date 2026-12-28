@@ -7,15 +7,17 @@ import {
 } from "@nestjs/common";
 import type { TelegramContinueDto } from "@presencia/shared";
 import { autoRetry } from "@grammyjs/auto-retry";
-import { Bot } from "grammy";
+import { Bot, GrammyError } from "grammy";
 import type { Message, Update } from "grammy/types";
 import { ChatEvents } from "../chat/chat-events.js";
 import { env } from "../env.js";
 import { TELEGRAM_COMMANDS } from "./telegram.copy.js";
 import { TelegramCommandsService } from "./telegram-commands.service.js";
 import { TelegramConversationService } from "./telegram-conversation.service.js";
+import { parseActionCallbackData } from "./telegram-action-callback.js";
 import { parseImageCallbackData } from "./telegram-image-callback.js";
 import { TelegramImagesService } from "./telegram-images.service.js";
+import { sendHtml } from "./telegram-sink.js";
 import { mediaOf, voiceOf } from "./telegram-files.js";
 import { isUserContent } from "./telegram-message.js";
 import type { TelegramPlace } from "./telegram-threads.repository.js";
@@ -33,7 +35,7 @@ import type { TelegramPlace } from "./telegram-threads.repository.js";
 // deploy dejaba el canal muerto hasta reiniciar el proceso).
 
 /**
- * Los updates que pedimos: los mensajes, el "Reintentar" (callback_query) y
+ * Los updates que pedimos: los mensajes, los botones (callback_query) y
  * el botón de detener de los drafts (F11 PR4).
  */
 const ALLOWED_UPDATES = ["message", "callback_query", "stopped_message_generation"] as const;
@@ -271,11 +273,15 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       }
       // Los demás avisos de servicio, tampoco (telegram-message.ts).
       if (!isUserContent(message)) return;
+      // Un archivo de audio cuenta igual: compartido desde otra app (el audio de
+      // un cliente en WhatsApp) llega sin `forward_origin`. La nota de voz que se
+      // graba aquí es `message.voice`.
+      const forwarded = message.forward_origin !== undefined || message.audio !== undefined;
       if (message.text !== undefined) {
         // Sin esperar: el turno corre aparte, y el bot sigue atendiendo
         // (también el botón de detener).
         void this.conversation
-          .text(ctx.api, ctx.from, placeOf(message), message.text)
+          .text(ctx.api, ctx.from, placeOf(message), message.text, forwarded)
           .catch(logLoose);
         return;
       }
@@ -298,7 +304,11 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       const voice = voiceOf(message);
       if (voice) {
         void this.conversation
-          .voice(ctx.api, ctx.from, placeOf(message), { voice, caption: message.caption })
+          .voice(ctx.api, ctx.from, placeOf(message), {
+            voice,
+            caption: message.caption,
+            forwarded,
+          })
           .catch(logLoose);
         return;
       }
@@ -308,13 +318,13 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       // F12 PR11b: "Generar" de una imagen propuesta. Sin esperar aquí (el
       // handler nunca espera): el globo llega cuando se pidió.
       const image = parseImageCallbackData(ctx.callbackQuery.data);
-      const imageMessage = ctx.callbackQuery.message;
-      if (image && imageMessage) {
+      const message = ctx.callbackQuery.message;
+      if (image && message) {
         void (async () => {
           const outcome = await this.conversation.generateImage(
             ctx.api,
             ctx.from,
-            placeOf(imageMessage),
+            placeOf(message),
             image.chatId,
             image.proposalId,
           );
@@ -324,7 +334,7 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
           // Pedida: "Generar" se va (un segundo toque no cobra otra) y los
           // demás botones ("Abrir en Presencia") se quedan.
           if (outcome.done) {
-            const rows = imageMessage.reply_markup?.inline_keyboard ?? [];
+            const rows = message.reply_markup?.inline_keyboard ?? [];
             const kept = rows
               .map((row) =>
                 row.filter(
@@ -340,9 +350,39 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
         })().catch(logLoose);
         return;
       }
+      // F12.9 PR2: los botones de un cambio en la app. El mensaje pasa a decir
+      // cómo quedó.
+      const action = parseActionCallbackData(ctx.callbackQuery.data);
+      if (action && message) {
+        void (async () => {
+          const place = placeOf(message);
+          const { toast, message: next } = await this.conversation.resolveAction(
+            ctx.api,
+            ctx.from,
+            place,
+            action.choice,
+            action.actionId,
+          );
+          await ctx.answerCallbackQuery(toast ? { text: toast } : undefined).catch(() => undefined);
+          if (!next) return;
+          try {
+            await ctx.editMessageText(next.text, {
+              parse_mode: "HTML",
+              link_preview_options: { is_disabled: true },
+              // Sin botones, vacío: así se quitan los que tenía.
+              reply_markup: next.keyboard ?? { inline_keyboard: [] },
+            });
+          } catch (error) {
+            // Dos toques que dejan lo mismo.
+            if (error instanceof GrammyError && /not modified/i.test(error.description)) return;
+            console.warn("[telegram] No se pudo editar el mensaje de un cambio:", error);
+            await sendHtml(ctx.api, place, next.text, next.keyboard);
+          }
+        })().catch(logLoose);
+        return;
+      }
       await ctx.answerCallbackQuery().catch(() => undefined);
       const match = RETRY_DATA.exec(ctx.callbackQuery.data);
-      const message = ctx.callbackQuery.message;
       if (!match || !message) return;
       // El botón se va: un segundo toque no regenera otra vez.
       await ctx

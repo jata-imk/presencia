@@ -42,6 +42,11 @@ function isActionPart(part: UIMessage["parts"][number]): part is ActionPart {
 const actionIdOf = (output: AppActionOutput): string | null =>
   "accionId" in output ? output.accionId : null;
 
+/** Lo que contestó cada cambio en la app de un mensaje, en orden. */
+export function appActionOutputsIn(message: UIMessage): AppActionOutput[] {
+  return message.parts.flatMap((part) => (isActionPart(part) ? [part.output] : []));
+}
+
 /** Las acciones que citan los mensajes, sin repetir. */
 export function actionIdsIn(messages: readonly UIMessage[]): string[] {
   const ids = messages.flatMap((message) =>
@@ -145,11 +150,15 @@ export function appActionForModel(output: AppActionModelOutput): string {
     case "sin_permiso":
       return (
         "No se confirmó: lo que copiaste en pedido no está en su último mensaje, la tarjeta no " +
-        "es de tu respuesta anterior, o en este mensaje leíste algo que él no escribió. Si la " +
-        "quiere, que le dé «Hacerlo» en la tarjeta."
+        "es de tu respuesta anterior, o en este mensaje leíste algo que él no escribió. Si él sí " +
+        "te contestó que sí y copiaste otra cosa, vuelve a llamar con las palabras de su último " +
+        "mensaje en pedido. Si no, que le dé «Hacerlo» en la tarjeta."
       );
     case "apagada":
-      return "No se puede: el creator apagó esta acción para ti. Díselo y no insistas.";
+      return (
+        "No se puede: el creator apagó esta acción para ti. Díselo, y que puede volver a " +
+        "prenderla en Configuración › Herramientas. No insistas."
+      );
     case "limite":
       return (
         `No se registró: ya pediste ${String(APP_ACTIONS_PER_TURN)} cambios en este mensaje, el ` +

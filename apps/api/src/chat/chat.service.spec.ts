@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { aiUsageEvents, chats, creditLedger, messages, users } from "../db/schema.js";
 import type { DbService as DbServiceType } from "../db/db.service.js";
 import type { ChatService as ChatServiceType } from "./chat.service.js";
+import { markForwarded } from "./forwarded.js";
 import type { TurnSink, TurnStream } from "./turn-sink.js";
 import { ChatEvents } from "./chat-events.js";
 
@@ -74,6 +75,36 @@ function modeloQueSeQueda() {
   });
 }
 
+/** Pide archivar el chat en cada paso, hasta el tope de pasos del turno. */
+const modeloQueArchiva = () =>
+  new MockLanguageModelV4({
+    provider: "openai",
+    modelId: "mock-chat",
+    doStream: () =>
+      Promise.resolve({
+        stream: new ReadableStream<LanguageModelV4StreamPart>({
+          start(controller) {
+            const parts: LanguageModelV4StreamPart[] = [
+              { type: "stream-start", warnings: [] },
+              {
+                type: "tool-call",
+                toolCallId: "t",
+                toolName: "hacer_en_presencia",
+                input: JSON.stringify({ accion: "archivar_chat", pedido: "Archiva este chat" }),
+              },
+              {
+                type: "finish",
+                finishReason: { unified: "tool-calls", raw: "tool_calls" },
+                usage: USAGE,
+              },
+            ];
+            for (const part of parts) controller.enqueue(part);
+            controller.close();
+          },
+        }),
+      }),
+  });
+
 /**
  * El sink de las pruebas: lee el turno como lo hará Telegram (con
  * `toUIMessageStream`, sin HTTP) y puede "irse" a media respuesta, como el
@@ -118,7 +149,7 @@ let crear: (
   folderFiles?: object,
   memoria?: MemoriaDePrueba,
   /** F12.9: lo que contesta el servicio de acciones a la tool. */
-  pedirAccion?: () => Promise<object>,
+  pedirAccion?: (...args: unknown[]) => Promise<object>,
 ) => ChatServiceType;
 /** F12.7 PR7b: la memoria del turno; sin ella, prendida y sin leer. */
 interface MemoriaDePrueba {
@@ -694,34 +725,7 @@ describe("ChatService · el turno por un TurnSink", () => {
     async () => {
       const sink = new SinkDePrueba();
       const hecha = { estado: "hecha", accionId: randomUUID(), accion: "archivar_chat" };
-      const pide = new MockLanguageModelV4({
-        provider: "openai",
-        modelId: "mock-chat",
-        doStream: () =>
-          Promise.resolve({
-            stream: new ReadableStream<LanguageModelV4StreamPart>({
-              start(controller) {
-                const parts: LanguageModelV4StreamPart[] = [
-                  { type: "stream-start", warnings: [] },
-                  {
-                    type: "tool-call",
-                    toolCallId: "t",
-                    toolName: "hacer_en_presencia",
-                    input: JSON.stringify({ accion: "archivar_chat", pedido: "Archiva este chat" }),
-                  },
-                  {
-                    type: "finish",
-                    finishReason: { unified: "tool-calls", raw: "tool_calls" },
-                    usage: USAGE,
-                  },
-                ];
-                for (const part of parts) controller.enqueue(part);
-                controller.close();
-              },
-            }),
-          }),
-      });
-      await crear(pide, undefined, undefined, async () => {
+      await crear(modeloQueArchiva(), undefined, undefined, async () => {
         sink.irse();
         await new Promise((r) => setTimeout(r, 300));
         return hecha;
@@ -732,6 +736,38 @@ describe("ChatService · el turno por un TurnSink", () => {
       expect(reply!.parts).toContainEqual(
         expect.objectContaining({ toolCallId: "t", state: "output-available", output: hecha }),
       );
+    },
+  );
+
+  it(
+    "un mensaje reenviado no autoriza un cambio, tampoco al reintentarlo desde la web",
+    { timeout: 30_000 },
+    async () => {
+      const pedidos: unknown[] = [];
+      const pedir = (...args: unknown[]) => {
+        pedidos.push((args[3] as { ordered: boolean }).ordered);
+        return Promise.resolve({ estado: "igual", motivo: "ya estaba" });
+      };
+      const enviar = async (message: UIMessage) => {
+        const antes = pedidos.length;
+        const sink = new SinkDePrueba();
+        await crear(modeloQueArchiva(), undefined, undefined, pedir).streamChat(
+          userId,
+          chatId,
+          message,
+          sink,
+        );
+        await vi.waitFor(() => expect(sink.delivered).toBe(true), { timeout: 8_000 });
+        await hastaQueHaya(2);
+        return pedidos[antes];
+      };
+      const mensaje = userMsg("Archiva este chat");
+      expect(await enviar({ ...mensaje, parts: markForwarded(mensaje.parts) })).toBe(false);
+      // La web reenvía el mismo id y el mismo texto, sin la marca.
+      expect(await enviar(mensaje)).toBe(false);
+      // Editado, ya lo escribió el creator.
+      const editado = "Archiva este chat, por favor";
+      expect(await enviar({ ...mensaje, parts: [{ type: "text", text: editado }] })).toBe(true);
     },
   );
 

@@ -1,10 +1,21 @@
-import { BadRequestException, Body, Controller, Get, Inject, Param, Post } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Post,
+} from "@nestjs/common";
 import {
   assistantActionIdParamSchema,
   chatIdParamSchema,
   confirmAssistantActionBodySchema,
+  updateToolPermissionsBodySchema,
   type AssistantActionDto,
   type AssistantActionsDto,
+  type ToolPermissionsDto,
 } from "@presencia/shared";
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { SessionUser } from "../auth/auth.js";
@@ -43,6 +54,22 @@ export class AssistantActionsController {
   @Post("assistant-actions/:id/decline")
   decline(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<AssistantActionDto> {
     return this.actions.decline(user.id, this.parseId(id));
+  }
+
+  // Configuración › Herramientas (F12.9 PR2).
+  @Get("tool-permissions")
+  permissions(@CurrentUser() user: SessionUser): Promise<ToolPermissionsDto> {
+    return this.actions.permissions(user.id);
+  }
+
+  @Patch("tool-permissions")
+  updatePermissions(
+    @CurrentUser() user: SessionUser,
+    @Body() body: unknown,
+  ): Promise<ToolPermissionsDto> {
+    const parsed = updateToolPermissionsBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Ese permiso no es válido.");
+    return this.actions.updatePermissions(user.id, parsed.data);
   }
 
   private parseId(id: string): string {

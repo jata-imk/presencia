@@ -1,4 +1,5 @@
 import type { UIMessageChunk } from "ai";
+import type { AppActionOutput } from "@presencia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TurnStream } from "../chat/turn-sink.js";
 import { copy } from "./telegram.copy.js";
@@ -550,6 +551,94 @@ describe("TelegramSink · detener y el ritmo del draft", () => {
     end();
     await entrega;
     expect(enviados(api)).toEqual(["Respuesta completa"]);
+  });
+
+  // F12.9 PR2 (ADR-033).
+  describe("un cambio en la app", () => {
+    const ACCION = "11111111-1111-4111-8111-111111111111";
+    const base = {
+      accionId: ACCION,
+      accion: "archivar_chat" as const,
+      resumen: "Archivar este chat",
+    };
+    const hecha = { estado: "hecha" as const, ...base, resultado: "Archivé este chat." };
+    const pedir = (id: string, output?: unknown): UIMessageChunk[] => [
+      { type: "tool-input-start", toolCallId: id, toolName: "hacer_en_presencia" },
+      ...(output ? [{ type: "tool-output-available" as const, toolCallId: id, output }] : []),
+    ];
+    function montar(savedActions?: () => Promise<AppActionOutput[]>) {
+      const api = apiFalsa();
+      const s = new TelegramSink({
+        api,
+        place: { telegramChatId: 99, threadId: 7 },
+        chatId: "chat-1",
+        userMessageId: USER_MESSAGE,
+        draftId: 42,
+        webUrl: "https://presencia.example",
+        savedActions,
+      });
+      const { stream, push, end } = streamControlado();
+      const correr = async (...chunks: UIMessageChunk[]) => {
+        const entrega = s.deliver(stream, {});
+        for (const c of chunks) push(c);
+        end();
+        await entrega;
+      };
+      return { api, s, correr };
+    }
+
+    it("la tarjeta va en su mensaje con botones, una vez aunque la pida dos", async () => {
+      const { api, correr } = montar();
+      const propuesta = { estado: "propuesta", ...base };
+      await correr(...pedir("a", propuesta), ...pedir("b", propuesta));
+      // Sola, tampoco es una respuesta vacía.
+      expect(enviados(api)).toEqual(["<b>Archivar este chat</b>"]);
+      const { reply_markup } = api.sendMessage.mock.calls[0]![2] as {
+        reply_markup: { inline_keyboard: { text: string }[][] };
+      };
+      expect(reply_markup.inline_keyboard.flat().map((b) => b.text)).toEqual([
+        "No",
+        "Hacerlo",
+        "Hacerlo y no volver a preguntar",
+        "Abrir en Presencia",
+      ]);
+    });
+
+    it("lo que ya se hizo es una línea de la respuesta", async () => {
+      const { api, correr } = montar();
+      await correr(...texto("t1", "Listo."), ...pedir("a", hecha));
+      expect(enviados(api)).toEqual(["Listo.\n\n<i>✓ Archivé este chat.</i>"]);
+    });
+
+    it("sin tarjeta (ya estaba así), no manda nada más", async () => {
+      const saved = vi.fn(() => Promise.resolve([]));
+      const { api, correr } = montar(saved);
+      await correr(...texto("t1", "Ya estaba."), ...pedir("a", { estado: "igual", motivo: "x" }));
+      expect(enviados(api)).toEqual(["Ya estaba."]);
+      expect(saved).not.toHaveBeenCalled();
+    });
+
+    it("detenida con el cambio en curso: dice que sí se hizo", async () => {
+      const { api, correr } = montar(() => Promise.resolve([hecha]));
+      await correr(...pedir("a"), { type: "abort" });
+      expect(enviados(api)).toEqual([
+        "<i>✓ Archivé este chat.</i>",
+        "<i>Detuviste la respuesta.</i>",
+      ]);
+    });
+
+    it("si la respuesta no se guardó, lo que ya se había hecho se dice igual", async () => {
+      const { api, correr } = montar(() => Promise.resolve([]));
+      await correr(...pedir("a", hecha), ...pedir("b"), { type: "abort" });
+      expect(enviados(api)[0]).toContain("✓ Archivé este chat.");
+    });
+
+    it("si no se puede leer cómo quedó, la nota sale igual", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { api, correr } = montar(() => Promise.reject(new Error("sin base")));
+      await correr(...pedir("a"), { type: "abort" });
+      expect(enviados(api)).toEqual(["<i>Detuviste la respuesta.</i>"]);
+    });
   });
 
   it("después de detener no sale ni un draft más", async () => {

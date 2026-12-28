@@ -9,6 +9,7 @@ import {
   Plug,
   TrendingUp,
   User,
+  Wrench,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -63,6 +64,8 @@ const GROUPS: NavGroup[] = [
       { label: "Estilo visual", to: "/configuracion/estilo-visual", icon: Images },
       { label: "Plantillas", to: "/configuracion/plantillas", icon: FileText },
       { label: "Canales conectados", to: "/configuracion/canales", icon: Plug },
+      // F12.9: qué puede cambiar el asistente sin preguntar.
+      { label: "Herramientas", to: "/configuracion/herramientas", icon: Wrench },
     ],
   },
   {
