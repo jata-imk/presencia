@@ -27,6 +27,7 @@ import {
   type TelegramLinkState,
 } from "@presencia/shared";
 import { safeName } from "../chat/attachment-context.js";
+import { N_MINIMO_RED } from "../metrics/engagement.js";
 
 // Lo que el asistente lee cuando consulta la cuenta (F12.9 PR3, ADR-033): el
 // estado de cada pantalla en pocas líneas. Puro: recibe lo mismo que pinta la web y
@@ -113,10 +114,12 @@ export function accountText(input: {
   const named = ({ network, displayName }: ChannelAccountDto) =>
     `${net(network)}${displayName ? ` (${safeName(displayName, 80)})` : ""}`;
   const active = accounts.filter((account) => account.status === "active");
-  // Una red que se volvió a conectar deja atrás su cuenta vieja: esa no se avisa.
-  const broken = [...accounts.filter((a) => a.status === "error"), ...disconnected].filter(
-    (account) => !active.some((a) => a.network === account.network),
-  );
+  const broken = [
+    // Con error se avisa siempre: puede haber otra cuenta sana en la misma red.
+    ...accounts.filter((account) => account.status === "error"),
+    // Una red que se volvió a conectar deja atrás su cuenta vieja: esa no se avisa.
+    ...disconnected.filter((account) => !active.some((a) => a.network === account.network)),
+  ];
   return [
     `Plan ${TIERS[quota.tier]}. Le queda ${String(quota.percentRemaining)}% de su cuota, unas ` +
       `${plural(quota.publicationsRemaining, "publicación", "publicaciones")} más. Se renueva el ` +
@@ -171,7 +174,7 @@ export function scheduledText(input: {
         ];
   if (late.length > 0) {
     lines.push(
-      "Ya pasó su hora y falta que la red confirme si salieron:",
+      `Ya pasó su hora y falta que la red confirme si salieron: ${String(late.length)}${late.length > BEST_SHOWN ? ` (van las ${String(BEST_SHOWN)} más recientes)` : ""}.`,
       ...late.slice(-BEST_SHOWN).map(line),
     );
   }
@@ -235,7 +238,8 @@ export function resultsText(input: {
   const { summary, posts, findings, timezone } = input;
   const days = summary.periodoDias;
   const where = summary.red ? ` en ${net(summary.red)}` : "";
-  const link = `[Analíticas](/analiticas?periodo=${String(days)}${summary.red ? `&red=${summary.red}` : ""})`;
+  const screen = `/analiticas?periodo=${String(days)}${summary.red ? `&red=${summary.red}` : ""}`;
+  const link = `[Analíticas](${screen})`;
   if (!summary.hayPublicaciones) {
     return `Todavía no ha publicado nada desde Presencia, así que no hay resultados. Pantalla: ${link}.`;
   }
@@ -279,7 +283,7 @@ export function resultsText(input: {
       "Las que mejor rindieron, contra su promedio en esa red:",
       ...best.map((post) => {
         const { day, month } = partsIn(new Date(post.publishedAt), timezone);
-        return `- ${signed(post.lift ?? 0)} · ${net(post.network)} · ${quoted(post.titulo)} · ${day!} ${month!} · [ver](/analiticas?post=${post.cardId})`;
+        return `- ${signed(post.lift ?? 0)} · ${net(post.network)} · ${quoted(post.titulo)} · ${day!} ${month!} · [ver](${screen}&post=${post.cardId})`;
       }),
     );
   } else {
@@ -312,16 +316,28 @@ function slotsLine({ network, modo, celdas, nTotal }: RitmoHorariosDto): string 
     case "no_reporta":
       return `- ${net(network)}: ${motivoNoReporta(network)}, así que no hay horarios`;
     case "poca":
-      return `- ${net(network)}: solo ${plural(nTotal, "publicación", "publicaciones")}; todavía no alcanza para recomendar horarios`;
+      // Con publicaciones de sobra también sale «poca»: ninguna hora junta bastantes, o
+      // nadie interactuó. Ahí «solo 28» sería una causa falsa.
+      return nTotal < N_MINIMO_RED
+        ? `- ${net(network)}: solo ${plural(nTotal, "publicación medida", "publicaciones medidas")}; todavía no alcanza para recomendar horarios`
+        : `- ${net(network)}: ${String(nTotal)} publicaciones medidas, pero muy repartidas entre horarios o con muy pocas interacciones para recomendar uno`;
     case "full": {
       const best = celdas
         .filter((cell) => (cell.lift ?? 0) > 0)
+        // El promedio de una franja es el mismo en todos sus días: cuenta una vez. Si no,
+        // llenaría los tres lugares y parecería que hay evidencia por día.
+        .filter(
+          (cell, i, all) =>
+            !cell.heredado || i === all.findIndex((c) => c.heredado && c.franja === cell.franja),
+        )
         // Un número propio pesa más que el prestado de la franja.
         .sort((a, b) => (b.lift ?? 0) - (a.lift ?? 0) || Number(a.heredado) - Number(b.heredado))
         .slice(0, SLOTS_SHOWN);
       if (best.length === 0) return `- ${net(network)}: ningún horario destaca sobre los demás`;
       const slot = (cell: (typeof best)[number]) =>
-        `${LOS_DIAS[cell.diaSemana as DiaDeLaSemana]} de ${FRANJAS[cell.franja]!.etiqueta} h (${signed(cell.lift ?? 0)}${cell.heredado ? ", promedio de esa franja en todos los días" : ""})`;
+        cell.heredado
+          ? `de ${FRANJAS[cell.franja]!.etiqueta} h, sin un día en particular (${signed(cell.lift ?? 0)}, promedio de esa franja en todos los días)`
+          : `${LOS_DIAS[cell.diaSemana as DiaDeLaSemana]} de ${FRANJAS[cell.franja]!.etiqueta} h (${signed(cell.lift ?? 0)})`;
       return `- ${net(network)}: ${best.map(slot).join(", ")}`;
     }
   }

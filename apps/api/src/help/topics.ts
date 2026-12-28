@@ -33,14 +33,14 @@ export const HELP_TEXTS: Record<HelpTopic, string> = {
 - Los archivados están en [Archivados](/chats/archivados) y vuelven con «Desarchivar». Sus publicaciones programadas salen igual.
 - Eliminar borra el chat y sus mensajes para siempre. Si tiene publicaciones programadas, primero hay que cancelarlas. Los borradores y lo publicado se quedan.
 - Buscar en chats, mensajes, carpetas y publicaciones: «Buscar…» arriba, o Ctrl K.
-- Un mensaje ya enviado se puede cambiar con «Editar».`,
+- El último mensaje que mandó el creator se puede cambiar con «Editar»; los anteriores, no.`,
 
   borradores: `Un borrador nace en el chat, al pedir una publicación para una red. Llega como tarjeta: al abrirla se ve en el panel como quedaría en la red.
 - Cambiar el texto: pestaña «Editar» del panel (Ctrl+E), o «Pide un cambio a este borrador…» para que lo haga la IA. También se puede pedir en el chat.
 - Ninguna versión se pierde: están junto al texto (v1, v2…), con «Comparar» y «Restaurar».
 - Llevarlo a otra red: «Adaptar a otra red».
 - Los que no tienen fecha están en el panel «Borradores» del ${CALENDAR}.
-- Solo se editan borradores. Para cambiar una programada, primero «Cancelar programación»: vuelve a borrador.
+- Se editan los borradores y las que fallaron. Para cambiar una programada, primero «Cancelar programación»: vuelve a borrador.
 - Un borrador no se puede borrar por separado todavía; no estorba ni se publica solo.`,
 
   imagenes: `Dos caminos:
@@ -73,7 +73,7 @@ Logo, colores de marca y plantillas visuales dicen «Próximamente»: todavía n
 - Buscar en internet: menú ＋ › «Buscar en la web», o pedírselo. La respuesta trae sus fuentes.
 - Para no adjuntar lo mismo en cada chat, los archivos se guardan en una carpeta.`,
 
-  notas_de_voz: `En el chat, el micrófono («Grabar una nota de voz») graba hasta ${VOICE_MINUTES} minutos. Al enviarla se transcribe y sale como mensaje, sin paso de revisión; si algo quedó mal, el mensaje se corrige con «Editar».
+  notas_de_voz: `En el chat, el micrófono («Grabar una nota de voz») graba hasta ${VOICE_MINUTES} minutos. Al enviarla se transcribe y sale como mensaje, sin paso de revisión; si algo quedó mal, se corrige con «Editar» mientras sea el último mensaje.
 - «Descartar» la borra sin mandarla.
 - Si el navegador dice que el micrófono está bloqueado, hay que permitirlo en los permisos del sitio.
 - Por Telegram también se mandan notas de voz y audios, de hasta ${VOICE_MINUTES} minutos.
@@ -141,6 +141,7 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 
   publicacion_fallida: `En el ${CALENDAR} y en su chat aparece como «Falló». Al abrirla se ve el motivo.
 - Lo más común es que la red se haya desconectado: se arregla en ${CHANNELS}.
+- Si el problema es el texto o la imagen, se puede editar ahí mismo, sin cancelar nada.
 - Luego, «Reintentar» en la publicación y elegir una hora nueva.
 - Si el aviso dice que no se pudo confirmar, conviene revisar primero en la red si sí salió, para no duplicarla.
 - Una que ya pasó su hora y sigue como programada está esperando la confirmación de la red; suele tardar unos minutos.`,

@@ -42,12 +42,17 @@ describe("las vistas de la cuenta", () => {
         renewsAt: NOW.toISOString(),
         state: "ok",
       } as never,
-      accounts: [{ ...account, status: "active" }],
+      accounts: [
+        { ...account, status: "active" },
+        { ...account, displayName: "La del cliente", status: "error" },
+      ],
       disconnected: [{ ...account, displayName: "Vieja", status: "disconnected" }],
       telegram: { state: "connected", username: "nube" },
       timezone: TIMEZONE,
     });
     expect(text).not.toContain("Vieja");
+    // La que tiene un error sí se avisa, aunque otra de la misma red esté bien.
+    expect(text).toContain("por reconectar: Instagram (La del cliente).");
     expect(text).toContain("Telegram: conectado (@nube).");
   });
 
@@ -93,7 +98,20 @@ describe("las vistas de la cuenta", () => {
     });
     expect(text).toContain("30 días: 34 (van las 20 más próximas).");
     expect(count(text, "Futura")).toBe(SCHEDULED_SHOWN);
-    expect(text).toMatch(/Ya pasó su hora[^\n]*\n[^\n]*La que ya pasó/);
+    expect(text).toMatch(/Ya pasó su hora[^\n]*: 1\.\n[^\n]*La que ya pasó/);
+
+    const late = Array.from({ length: 8 }, (_, i) =>
+      card(i, "x", `Tarde ${String(i)}`, { status: "scheduled", at: at(-10) }),
+    );
+    expect(
+      scheduledText({
+        cards: late,
+        folders: none,
+        network: undefined,
+        now: NOW,
+        timezone: TIMEZONE,
+      }),
+    ).toContain("confirme si salieron: 8 (van las 5 más recientes).");
   });
 
   it("programadas y borradores: vacías lo dicen, con la red pedida", () => {
@@ -139,6 +157,12 @@ describe("las vistas de la cuenta", () => {
     expect(all).toContain("(2 menos que en el periodo anterior)");
   });
 
+  it("resultados: el enlace de cada publicación abre el periodo y la red que se consultaron", () => {
+    expect(sampleView({ que: "resultados", red: "instagram", periodo: "90" }, NOW)).toMatch(
+      /\[ver\]\(\/analiticas\?periodo=90&red=instagram&post=/,
+    );
+  });
+
   it("resultados: sin publicaciones, nunca o solo en el periodo", () => {
     const base = {
       periodoDias: 7 as const,
@@ -172,19 +196,50 @@ describe("las vistas de la cuenta", () => {
     expect(text).toContain("los jueves de 18–21 h (+41%)");
     expect(text).toContain("promedio de esa franja en todos los días");
     expect(text).not.toContain("-30");
-    expect(text).toContain("Facebook: solo 4 publicaciones");
+    expect(text).toContain("Facebook: solo 4 publicaciones medidas");
     expect(text).toContain("Facebook: 0 de 3 (meta sugerida");
   });
 
+  const summary = {
+    cadencia: { dias: [], total: 0, rachaActual: 1, mejorRacha: 1 },
+    modo: "mantener" as const,
+    modoSugerido: true,
+    objetivos: [],
+    redesConectadas: [],
+    timezone: TIMEZONE,
+  };
+
+  it("ritmo: el promedio de una franja sale una vez, sin inventarle un día", () => {
+    const inherited = (franja: number, lift: number) =>
+      Array.from({ length: 7 }, (_, diaSemana) => ({
+        diaSemana,
+        franja,
+        n: 1,
+        intensidad: 1,
+        lift,
+        heredado: true,
+      }));
+    const text = rhythmText({
+      summary,
+      slots: [slots("instagram", { celdas: [...inherited(6, 40), ...inherited(3, 30)] })],
+      network: undefined,
+    });
+    expect(count(text, "18–21 h")).toBe(1);
+    expect(count(text, "sin un día en particular")).toBe(2);
+    expect(text).not.toMatch(/los (lunes|martes|miércoles) de/);
+  });
+
+  it("ritmo: con publicaciones de sobra, la falta de horarios no se achaca al total", () => {
+    const text = rhythmText({
+      summary,
+      slots: [slots("instagram", { modo: "poca", nTotal: 28 })],
+      network: undefined,
+    });
+    expect(text).toContain("28 publicaciones medidas, pero muy repartidas");
+    expect(text).not.toContain("solo 28");
+  });
+
   it("ritmo: la red que no reporta no promete horarios", () => {
-    const summary = {
-      cadencia: { dias: [], total: 0, rachaActual: 1, mejorRacha: 1 },
-      modo: "mantener" as const,
-      modoSugerido: true,
-      objetivos: [],
-      redesConectadas: [],
-      timezone: TIMEZONE,
-    };
     const text = rhythmText({
       summary,
       slots: [slots("linkedin", { modo: "no_reporta" }), slots("x", { modo: "cold" })],
