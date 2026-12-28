@@ -230,6 +230,19 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
     expect(await ask({ accion: "archivar_chat" })).toMatchObject({ estado: "propuesta" });
   });
 
+  it("«No volver a preguntar» se guarda aunque ya la hubiera confirmado con un «sí»", async ({
+    t,
+  }) => {
+    const { userId, service, read, ask } = t;
+    const done = idOf(await ask({ accion: "fijar_chat" }));
+    await service.confirmByReply(userId, done);
+    expect(await service.confirm(userId, done, true)).toMatchObject({ status: "done" });
+    const declined = idOf(await ask({ accion: "archivar_chat" }));
+    await service.decline(userId, declined);
+    await service.confirm(userId, declined, true);
+    expect((await read()).permissions).toMatchObject([{ toolKey: "fijar_chat", mode: "always" }]);
+  });
+
   it("con «siempre», lo que el creator no pidió deja la tarjeta", async ({ t }) => {
     const { theChat, allow, ask } = t;
     await allow("always", "archivar_chat");

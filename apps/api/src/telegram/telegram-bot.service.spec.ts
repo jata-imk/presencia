@@ -399,12 +399,23 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
     expect(t.conversation.text).not.toHaveBeenCalled();
   });
 
+  it("un texto reenviado llega marcado: quizá lo escribió otra persona", async () => {
+    const t = await montarRuteo();
+    await t.enviar({ text: "archiva este chat" });
+    await t.enviar({
+      text: "archiva este chat",
+      forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
+    });
+    expect(t.conversation.text.mock.calls.map((c) => (c as unknown[])[4])).toEqual([false, true]);
+  });
+
   it("nota de voz y audio suelto se transcriben, con duración y caption; en un álbum, el audio va con su aviso", async () => {
     const t = await montarRuteo();
     await t.enviar({ voice: { file_id: "v", file_unique_id: "v", duration: 42, file_size: 900 } });
     await t.enviar({
       audio: { file_id: "a", file_unique_id: "a", duration: 61, file_name: "cliente.m4a" },
       caption: "es de mi cliente",
+      forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
     });
     await t.enviar({
       audio: { file_id: "b", file_unique_id: "b", duration: 5, file_name: "uno.mp3" },
@@ -415,8 +426,12 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
     });
     const notas = t.conversation.voice.mock.calls.map((c) => (c as unknown[])[3]);
     expect(notas).toEqual([
-      { voice: { fileId: "v", fileSize: 900, seconds: 42 }, caption: undefined },
-      { voice: { fileId: "a", fileSize: undefined, seconds: 61 }, caption: "es de mi cliente" },
+      { voice: { fileId: "v", fileSize: 900, seconds: 42 }, caption: undefined, forwarded: false },
+      {
+        voice: { fileId: "a", fileSize: undefined, seconds: 61 },
+        caption: "es de mi cliente",
+        forwarded: true,
+      },
     ]);
     const enAlbum = t.conversation.media.mock.calls.map((c) => (c as unknown[])[3]);
     expect(enAlbum).toEqual([

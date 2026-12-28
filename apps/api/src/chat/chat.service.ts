@@ -34,6 +34,7 @@ import { AssistantActionsService } from "../assistant-actions/assistant-actions.
 import { AttachmentDigestService } from "../attachments/attachment-digest.service.js";
 import { digestDue } from "../attachments/attachment-digest.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
+import { isForwarded, markForwarded } from "./forwarded.js";
 import { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
 import { CardsRepository } from "../cards/cards.repository.js";
 import { buildPublicationCardTools } from "../cards/publication-card.tools.js";
@@ -458,6 +459,7 @@ export class ChatService {
           let resentVoiceSeconds: number | null = null;
           let resentChannel: MessageRow["channel"] | null = null;
           let resentMemorySkipped = false;
+          let resentForwarded = false;
           if (all.some((m) => m.id === userMessage.id)) {
             const last = lastTurnOf(all, userMessage.id);
             // Un mensaje viejo con el mismo id, o el turno sigue corriendo: un
@@ -483,6 +485,8 @@ export class ChatService {
               // F12.7: lo que se olvidó al eliminar su carpeta, o se dijo con
               // la memoria apagada, sigue sin recordarse.
               resentMemorySkipped = old.memorySkipped;
+              // Reenviado de otra persona: reintentarlo no lo vuelve suyo.
+              resentForwarded = isForwarded(toUIMessage(old));
             }
             await this.dropStaleReply(tx, last.staleReply);
             await this.repo.deleteMessage(tx, userMessage.id);
@@ -505,7 +509,7 @@ export class ChatService {
             chatId,
             userId,
             role: "user",
-            parts: attached.parts,
+            parts: resentForwarded ? markForwarded(attached.parts) : attached.parts,
             channel: resentChannel ?? channel,
             voiceSeconds: options.voiceSeconds ?? resentVoiceSeconds,
             // Dicho con la memoria apagada: se marca aquí y no solo en el job
@@ -885,7 +889,11 @@ export class ChatService {
     const asked = lastUserMessage(history);
     const appActionCalls: LateCall[] = [];
     const outside = {
-      read: attachmentIdsIn(history.filter(({ id }) => id === asked?.id)).length > 0,
+      read: history.some(
+        (message) =>
+          message.id === asked?.id &&
+          (attachmentIdsIn([message]).length > 0 || isForwarded(message)),
+      ),
     };
     const appActionTool = buildAppActionTool({
       userMessage: asked?.text ?? null,

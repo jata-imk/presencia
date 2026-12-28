@@ -62,7 +62,7 @@ const READS_OUTSIDE: ReadonlySet<string> = new Set([
   VIEW_FOLDER_FILE_TOOL_NAME,
 ]);
 
-/** Si en este turno entró algo que el creator no escribió. Empieza en `true` si su mensaje trae archivos. */
+/** Si en este turno entró algo que el creator no escribió. Empieza en `true` si su mensaje trae archivos o es reenviado. */
 export interface OutsideReads {
   read: boolean;
 }

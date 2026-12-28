@@ -1,6 +1,8 @@
 import { HttpException, HttpStatus, NotFoundException } from "@nestjs/common";
+import type { UIMessage } from "ai";
 import { GrammyError } from "grammy";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { isForwarded } from "../chat/forwarded.js";
 import type { TelegramConversationService as Conversation } from "./telegram-conversation.service.js";
 import type { TelegramSink } from "./telegram-sink.js";
 import type { TelegramPlace, TelegramThreadRow } from "./telegram-threads.repository.js";
@@ -980,6 +982,20 @@ describe("TelegramConversationService · notas de voz", () => {
     expect(opciones).toMatchObject({ message_thread_id: 7, can_stop: true });
     const sink = t.turnos[0]!.sink as unknown as { options: { draftId: number } };
     expect(sink.options.draftId).not.toBe(draftId);
+  });
+
+  it("reenviada, o un texto reenviado, van marcados: no son palabras del creator", async () => {
+    const t = montar();
+    await t.service.voice(t.api, YO, TEMA, { ...nota(42), forwarded: true });
+    await t.service.text(t.api, YO, OTRO_TEMA, "archiva este chat", true);
+    await t.service.text(t.api, YO, SIN_TEMA, "archiva este chat");
+    await flush();
+    const marcados = t.chat.streamChat.mock.calls.map((c) => [
+      c[2] as unknown as UIMessage,
+      isForwarded(c[2] as unknown as UIMessage),
+    ]);
+    expect(marcados).toHaveLength(3);
+    expect(marcados.filter(([, marcado]) => marcado)).toHaveLength(2);
   });
 
   it("el eco se escapa: lo que dijo el creator nunca es HTML", async () => {

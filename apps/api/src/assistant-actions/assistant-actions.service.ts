@@ -180,8 +180,11 @@ export class AssistantActionsService {
       const taken = await this.repo.claim(tx, id, by);
       const current = taken ?? (await this.repo.findById(tx, id));
       if (!current) throw notFound();
-      if (taken && always && APP_ACTIONS[taken.action as AppActionName].allowsAlways) {
-        await this.repo.setPermission(tx, userId, taken.action, "always");
+      // También si ya estaba hecha: por Telegram, quien confirmó con un «sí» todavía
+      // tiene el botón de «no volver a preguntar». A una que ya le dio «No», no.
+      const wanted = current.status !== "declined";
+      if (always && wanted && APP_ACTIONS[current.action as AppActionName].allowsAlways) {
+        await this.repo.setPermission(tx, userId, current.action, "always");
       }
       return { row: current, claimed: taken !== undefined };
     });

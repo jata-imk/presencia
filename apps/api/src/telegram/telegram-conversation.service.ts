@@ -17,6 +17,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { appActionOutputsIn } from "../assistant-actions/action-context.js";
 import { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
+import { markForwarded } from "../chat/forwarded.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import type { ChatTitled } from "../chat/chat-events.js";
 import { ChatRepository } from "../chat/chat.repository.js";
@@ -121,6 +122,13 @@ export interface TelegramIncomingVoice {
   voice: TelegramVoice;
   /** Un audio puede traer caption; una nota de voz, casi nunca. */
   caption: string | undefined;
+  /** La reenvió: quizá la grabó otra persona (chat/forwarded.ts). */
+  forwarded?: boolean;
+}
+
+function textParts(text: string, forwarded: boolean): UIMessage["parts"] {
+  const parts: UIMessage["parts"] = [{ type: "text", text }];
+  return forwarded ? markForwarded(parts) : parts;
 }
 
 /** Lo que pasó al tocar un botón de un cambio en la app: un globo, o el mensaje nuevo. */
@@ -315,7 +323,14 @@ export class TelegramConversationService {
    * `await` antes de tomar su lugar en la fila. La promesa es para el bot, que
    * no la espera; nunca se rechaza.
    */
-  text(api: TelegramApi, from: TelegramFrom, place: TelegramPlace, text: string): Promise<void> {
+  text(
+    api: TelegramApi,
+    from: TelegramFrom,
+    place: TelegramPlace,
+    text: string,
+    /** Lo reenvió: quizá lo escribió otra persona (chat/forwarded.ts). */
+    forwarded = false,
+  ): Promise<void> {
     // Nunca lanza: el bot no lo espera (un rechazo suelto tumbaría el proceso
     // `app` entero, con la web y el SSE). Lo que falle se dice en el tema.
     // El lugar en la fila se toma ANTES de cualquier `await` (revisión del
@@ -328,7 +343,7 @@ export class TelegramConversationService {
       const message: UIMessage = {
         id: randomUUID(),
         role: "user",
-        parts: [{ type: "text", text }],
+        parts: textParts(text, forwarded),
       };
       await this.runTurn(api, place, userId, chatId, message.id, copy.chatGone, (sink, timezone) =>
         this.chat.streamChat(userId, chatId, message, sink, { channel: "telegram", timezone }),
@@ -404,7 +419,7 @@ export class TelegramConversationService {
     api: TelegramMediaApi,
     place: TelegramPlace,
     userId: string,
-    { voice, caption }: TelegramIncomingVoice,
+    { voice, caption, forwarded = false }: TelegramIncomingVoice,
   ): Promise<void> {
     // Antes de bajar nada: Telegram da la duración y el peso en el update.
     if (voice.seconds > MAX_VOICE_SECONDS) return this.reply(api, place, copy.voiceTooLong);
@@ -468,7 +483,7 @@ export class TelegramConversationService {
       const message: UIMessage = {
         id: messageId,
         role: "user",
-        parts: [{ type: "text", text: extra ? `${text}\n\n${extra}` : text }],
+        parts: textParts(extra ? `${text}\n\n${extra}` : text, forwarded),
       };
       // El turno, en un draft NUEVO (prueba en vivo del PR6): un draft se queda
       // donde nació. Con el mismo id que "Escuchando tu nota…", la respuesta se

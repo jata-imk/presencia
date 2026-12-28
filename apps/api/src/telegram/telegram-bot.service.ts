@@ -273,11 +273,12 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       }
       // Los demás avisos de servicio, tampoco (telegram-message.ts).
       if (!isUserContent(message)) return;
+      const forwarded = message.forward_origin !== undefined;
       if (message.text !== undefined) {
         // Sin esperar: el turno corre aparte, y el bot sigue atendiendo
         // (también el botón de detener).
         void this.conversation
-          .text(ctx.api, ctx.from, placeOf(message), message.text)
+          .text(ctx.api, ctx.from, placeOf(message), message.text, forwarded)
           .catch(logLoose);
         return;
       }
@@ -300,7 +301,11 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       const voice = voiceOf(message);
       if (voice) {
         void this.conversation
-          .voice(ctx.api, ctx.from, placeOf(message), { voice, caption: message.caption })
+          .voice(ctx.api, ctx.from, placeOf(message), {
+            voice,
+            caption: message.caption,
+            forwarded,
+          })
           .catch(logLoose);
         return;
       }

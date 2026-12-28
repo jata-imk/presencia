@@ -302,7 +302,8 @@ export class TelegramSink implements TurnSink {
     let outputs = this.progress.appActions;
     if (this.progress.appActionCut && this.options.savedActions) {
       try {
-        outputs = await this.options.savedActions();
+        // Encima de lo que sí llegó: si la respuesta no se guardó, esto viene vacío.
+        outputs = [...outputs, ...(await this.options.savedActions())];
       } catch (error) {
         console.error("[telegram] No se pudo leer cómo quedó un cambio en la app:", error);
       }

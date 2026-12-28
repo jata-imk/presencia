@@ -627,6 +627,12 @@ describe("TelegramSink · detener y el ritmo del draft", () => {
       ]);
     });
 
+    it("si la respuesta no se guardó, lo que ya se había hecho se dice igual", async () => {
+      const { api, correr } = montar(() => Promise.resolve([]));
+      await correr(...pedir("a", hecha), ...pedir("b"), { type: "abort" });
+      expect(enviados(api)[0]).toContain("✓ Archivé este chat.");
+    });
+
     it("si no se puede leer cómo quedó, la nota sale igual", async () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const { api, correr } = montar(() => Promise.reject(new Error("sin base")));
