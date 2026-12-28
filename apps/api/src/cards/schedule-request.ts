@@ -1,7 +1,9 @@
 import {
+  buildPostText,
   joinActionTitle,
   missingImages,
   NETWORK_LABELS,
+  NETWORK_TEXT_LIMITS,
   NETWORKS_REQUIRING_MEDIA,
   type AppActionInput,
   type CardStatus,
@@ -247,6 +249,9 @@ export async function scheduleProposal({
   const sameTime = others.filter((other) => clashes(other, card, at));
   const close = others.filter((other) => !sameTime.includes(other));
   const network = NETWORK_LABELS[card.network];
+  // El panel y el cajón de programar también lo avisan, sin impedirlo: X Premium admite más.
+  const limit = NETWORK_TEXT_LIMITS[card.network];
+  const over = buildPostText(card.content).length - limit;
   const where = `${network}${account.displayName ? ` (${safeName(account.displayName, 60)})` : ""}`;
   const said = (other: PublicationCardDto) => `«${excerptOf(other.content, 50)}»`;
   return {
@@ -271,6 +276,11 @@ export async function scheduleProposal({
       warnings: [
         ...(generating ? ["Su imagen se está generando: confírmala cuando la veas."] : []),
         ...(textOnly ? ["Sale solo con texto, sin imagen."] : []),
+        ...(over > 0
+          ? [
+              `Se pasa por ${over} caracteres del límite de ${network} (${limit.toLocaleString("es-MX")}).`,
+            ]
+          : []),
         ...(sameTime.length > 0
           ? [`Ya tienes otra en ${network} a esa misma hora: ${said(sameTime[0]!)}.`]
           : []),

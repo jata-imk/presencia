@@ -107,6 +107,17 @@ Tres acciones que se deshacen fácil y admiten «Siempre»: `abrir_chat`, `conti
 - **Rehacer la respuesta no abre otro chat.** Las demás acciones ven solas si el cambio ya está hecho; abrir un chat y mandar algo a Telegram, no (`once` en el registro). Con los mismos datos cae en la tarjeta ya hecha. Si el modelo escribe otro mensaje, deja una tarjeta nueva aunque tenga «Siempre».
 - **Una meta se cambia por red,** una por tarjeta, y solo de redes conectadas.
 
+## Programar, y la imagen del borrador (PR6)
+
+Tres acciones: `programar_borrador`, `generar_imagenes` y `poner_imagen`.
+
+- **Programar siempre lleva botón.** Publica algo a nombre del creator, así que no admite «Siempre» y un «sí» escrito no alcanza (`allowsAlways: false`). Es una tarjeta por red, y la misma sirve para mover una ya programada. Cancelar sigue siendo solo en la pantalla.
+- **Si la publicación no existe todavía, primero pregunta** (decisión de Jose, 2026-12-27): en un solo mensaje, lo que falta (red, día, hora) y si hace todo o entrega el borrador para que él lo revise. Si ya dio los datos y es solo texto o mandó su foto, va directo a la tarjeta.
+- **La fecha la calcula el servidor.** El modelo no sabe qué hora es: manda fecha y hora locales, o `enMinutos`, y el servidor las convierte con la zona del perfil. Si la hora ya pasó, el motivo dice cuál es la actual.
+- **Al confirmar se revisa otra vez.** La tarjeta pudo esperar días. Si la publicación cambió, si falta su imagen o si apareció un choque que la tarjeta no decía, falla con su motivo y no programa (`expected`, addendum de ADR-009). Si el proveedor no contestó con claridad, queda en duda y sin «Reintentar», para no publicar dos veces.
+- **Generar la imagen viene en «Siempre» de fábrica** y gasta cuota. Vuelve a preguntar si en ese turno leyó una página o un documento, o si el mensaje es reenviado. La tarjeta dice cuántas imágenes son y qué parte del mes gastan.
+- **Su foto tal cual no pide permiso** (decisión de Jose, 2026-12-27): no gasta, no publica y se cambia en el mismo borrador. Solo entra si él dijo que la use; «con el estilo de esta» es otra cosa. Una foto nueva entra al crear el borrador (`imagenesDelChat`, addendum de ADR-005) o con `poner_imagen` si ya existe.
+
 ## Lo que no puede hacer
 
 Borrar chats o carpetas, desconectar cuentas, cancelar algo programado, el plan y el pago, la seguridad, vincular Telegram o una red, y compartir un chat. Para eso dice dónde se hace. Son cambios sin vuelta atrás o de la cuenta, y una tarjeta con un botón los volvería demasiado fáciles de aceptar sin leer.

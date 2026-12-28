@@ -1957,7 +1957,8 @@ preguntar»: es lo único de aquí que sale al público.
   hace en el Calendario.
 - **Avisos en la tarjeta,** sin impedir confirmar: otra
   publicación en esa red a la misma hora, otra a menos de 30
-  minutos, que sale solo con texto, o que su imagen se está
+  minutos, que sale solo con texto, que se pasa del límite de
+  caracteres de la red, o que su imagen se está
   generando.
 - **Al confirmar se revisa otra vez.** Si la publicación cambió,
   le falta su imagen o apareció un choque que la tarjeta no

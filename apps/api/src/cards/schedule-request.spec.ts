@@ -94,6 +94,17 @@ describe("programar_borrador: qué deja en la tarjeta", () => {
     });
   });
 
+  it("avisa si el texto se pasa del límite de la red, con sus hashtags", async () => {
+    const x = (body: string) =>
+      card({ network: "x", content: { ...TEXTO, body, hashtags: ["barro"] } as CardContent });
+    const accounts = [account("x")];
+    const de = async (body: string) =>
+      ready(await propose(MANANA, { of: x(body), accounts })).warnings;
+    // «\n\n#barro» son 8.
+    expect(await de("a".repeat(272))).toEqual(["Sale solo con texto, sin imagen."]);
+    expect(await de("a".repeat(322))).toContain("Se pasa por 50 caracteres del límite de X (280).");
+  });
+
   it("«en una hora» se cuenta desde ahora", async () => {
     const { data, title } = ready(await propose({ enMinutos: 60 }));
     expect(title).toContain("miércoles 28 de octubre, 13:00");
