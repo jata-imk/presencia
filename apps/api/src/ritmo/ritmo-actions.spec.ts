@@ -21,7 +21,10 @@ function setup() {
   new RitmoActions(registry, ritmo as unknown as RitmoService).onModuleInit();
   const handler = registry.get("cambiar_meta")!;
   const prepare = (input: Partial<AppActionInput>) =>
-    handler.prepare(CONTEXT, { accion: "cambiar_meta", pedido: "", ...input });
+    handler.prepare(
+      { ...CONTEXT, findImage: () => Promise.resolve("no-encontrada" as const) },
+      { accion: "cambiar_meta", pedido: "", ...input },
+    );
   return { handler, prepare, guardarMeta };
 }
 

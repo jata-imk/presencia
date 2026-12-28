@@ -156,6 +156,8 @@ async function main() {
     sumar(at, g.script, g.provider, g.model, g.task, {
       entrada: g.inputTokens,
       salida: g.outputTokens,
+      cacheada: g.cachedInputTokens,
+      pasos: g.stepsCount,
       imagenes: g.imagesCount,
       busquedas: g.searchQueries,
       audioSegundos: g.audioSeconds,

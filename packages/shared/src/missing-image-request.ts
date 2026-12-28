@@ -1,15 +1,26 @@
+import { carouselAspect, missingImages } from "./carousel.js";
 import {
-  carouselAspect,
   IMAGE_ASPECT_OPTIONS,
   jobGenerator,
   startingGenerator,
-  type CarouselSlide,
   type GenerateCardImageBody,
+  type ImageAspectRatio,
   type ImagesConfigDto,
-  type PublicationCardDto,
-} from "@presencia/shared";
-import type { ImageDraft } from "../../stores/image-draft-store.js";
-import { missingImages } from "./card-image.js";
+} from "./images.js";
+import type { ImageStyle } from "./image-styles.js";
+import type { CarouselSlide, PublicationCardDto } from "./publication.js";
+
+// Vivía en la web. Está aquí desde F12.9 PR6 para que el panel, el drawer y el
+// asistente pidan exactamente lo mismo.
+
+/** Lo que se eligió para la siguiente imagen y la card todavía no dice. */
+export interface ImageDraft {
+  prompt?: string;
+  aspectRatio?: ImageAspectRatio;
+  style?: ImageStyle;
+  /** El id del que se eligió en el selector (`startingGenerator`). */
+  generator?: string;
+}
 
 /** Lo que hace falta de la configuración para saber con cuál se genera. */
 export type GeneratorsConfig = Pick<ImagesConfigDto, "generators" | "defaultGenerator">;
@@ -36,8 +47,8 @@ export function undescribedSlides(slides: readonly CarouselSlide[]): number[] {
 /**
  * Lo que se le pide a la API para generar las imágenes que le faltan a la card:
  * los slides sin imagen, o la imagen suelta que describe. Null si no hay nada
- * que pedir. Lo usan el botón de la card y «Generar y programar» del drawer,
- * para que las dos pidan lo mismo.
+ * que pedir. Lo usan el botón de la card, «Generar y programar» del drawer y el
+ * asistente.
  *
  * `draft`: lo que el creator ya eligió en el editor sin generar todavía. Sin
  * estilo elegido va el del último trabajo; y si tampoco hay, no se manda y la

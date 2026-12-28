@@ -828,8 +828,9 @@ imagen grande arriba (en aspect ratio real de la red: 4:5 o
   - **Si ya no está** (se borró de Biblioteca, o el chat se eliminó),
     la card lo dice y no deja generar hasta elegir otra o quitarla.
     Nunca sale una imagen con otro estilo en su lugar.
-  - **No es poner la foto en la publicación.** Para eso sigue «Usar
-    una que adjuntaste».
+  - **No es poner la foto en la publicación.** Para eso está «Usar
+    una que adjuntaste», o decirle al asistente «usa esta foto»
+    (F12.9, «Programar desde el chat»).
   - **No en esta versión:** más de una referencia, los archivos de la
     carpeta, pasar al estilo de la referencia las imágenes que la card
     ya tiene («Aplicar a las N imágenes» sigue siendo de los estilos
@@ -1873,7 +1874,7 @@ final, «Ver mi Voz de marca».
 
 El creator le puede pedir al asistente que haga cosas en
 Presencia: «ponle Campaña de enero a este chat», «muévelo a
-Clientes», «archiva el de Navidad». Hoy son ocho:
+Clientes», «archiva el de Navidad». Hoy son once:
 
 - **Sobre este chat o sobre otro que nombre:** cambiar el
   nombre, fijar, archivar, mover de carpeta (si la carpeta no
@@ -1884,6 +1885,9 @@ Clientes», «archiva el de Navidad». Hoy son ocho:
 - **Abrir un chat nuevo,** con nombre, en una carpeta y con un
   primer mensaje, si los pide.
 - **Cambiar la meta semanal** de una red conectada.
+- **Con un borrador:** programarlo o moverlo de hora, generar
+  la imagen que le falta y ponerle las fotos que mandó. Tienen
+  sus propias reglas («Programar desde el chat», abajo).
 
 **Casi nunca lo hace en el momento.** Deja una tarjeta debajo
 de su respuesta, con lo que va a pasar, escrito con los
@@ -1924,7 +1928,7 @@ más pudo dejar escrita una orden.
 - **Si hay duda, pregunta.** Con dos chats que se llaman
   parecido, o una carpeta casi igual a la que nombró, pregunta
   cuál antes de dejar la tarjeta.
-- **Hasta 5 cambios por mensaje.** Cada uno es su tarjeta.
+- **Hasta 8 cambios por mensaje.** Cada uno es su tarjeta.
 - **En Telegram,** la tarjeta es un mensaje con «No»,
   «Hacerlo» y «Hacerlo y no volver a preguntar». Al tocar uno,
   ese mismo mensaje dice cómo quedó. También vale contestar que
@@ -1932,6 +1936,64 @@ más pudo dejar escrita una orden.
 - **Cambiar de opinión:** en Configuración › Herramientas, cada
   acción se pone en Siempre, Preguntar o Nunca
   (`presencia-configuracion-voz-de-marca.md`, sección 16).
+
+### Programar desde el chat (F12.9)
+
+«Prográmalo mañana a las 7 de la noche» deja una tarjeta con la
+red, la cuenta, el día y la hora, el inicio del texto y con qué
+imagen sale. **Queda programada solo con el botón «Hacerlo».**
+Un «sí» escrito no alcanza, y no existe «No volver a
+preguntar»: es lo único de aquí que sale al público.
+
+- **Una tarjeta por red.** «En LinkedIn y en Threads» son dos.
+- **Si todavía no existe, primero pregunta,** en un solo mensaje:
+  lo que falte (red, día, hora) y cómo lo quiere. O él hace todo
+  (texto, hashtags, imagen) y lo deja listo para confirmar, o
+  entrega el borrador y el creator lo revisa y lo programa. Si ya
+  dijo red, día y hora y es solo texto, no repregunta.
+- **Sin hora,** sugiere el mejor horario de su Ritmo, si hay datos.
+- **Mover** una ya programada usa la misma tarjeta («del jueves
+  a las 19:00 al viernes a las 9:00»). Cancelarla, no: eso se
+  hace en el Calendario.
+- **Avisos en la tarjeta,** sin impedir confirmar: otra
+  publicación en esa red a la misma hora, otra a menos de 30
+  minutos, que sale solo con texto, que se pasa del límite de
+  caracteres de la red, o que su imagen se está
+  generando.
+- **Al confirmar se revisa otra vez.** Si la publicación cambió,
+  le falta su imagen o apareció un choque que la tarjeta no
+  decía, no programa y dice por qué.
+- **Si la red no contesta,** la tarjeta queda en duda y sin
+  botones: repetirla podría publicar dos veces.
+
+**La imagen que le falta.** «Genérale su imagen» empieza en ese
+momento y gasta cuota, como pedir una imagen suelta. Deja
+tarjeta, con cuántas son y qué porcentaje del mes gastan, si en
+esa respuesta leyó una página o un documento, o si el mensaje es
+reenviado. Sin imagen y sin haber dicho qué hacer, no hay
+tarjeta de programar: pregunta.
+
+**Sus fotos, tal cual.** «Usa esta foto», con una o varias:
+
+- **En un borrador nuevo,** nace con ellas. Dos o más son un
+  carrusel, en el orden en que las mandó y desde la portada,
+  salvo que diga otro. Si pidió más slides que fotos, los demás
+  quedan descritos, para generarlos.
+- **En uno que ya existe,** la pone en su lugar; en un carrusel,
+  en los slides vacíos, o en el que diga.
+- **No pregunta ni gasta cuota:** se ve en el borrador y ahí se
+  cambia. Programar la enseña otra vez: «Con tu foto «taza.jpg»».
+- **Solo si lo dice.** «Con el estilo de esta» copia el estilo y
+  no la pone. Una foto sin decir para qué no entra a la
+  publicación: pregunta.
+
+**En Telegram,** la tarjeta lleva «No» y «Hacerlo». Un álbum
+sirve de carrusel. La imagen que se pidió ahí llega a ese tema al
+terminar, y un carrusel llega como álbum.
+
+**No en esta versión:** cambiar el texto de un borrador que ya
+existe, y poner una imagen de Biblioteca que no esté en ese chat
+(sigue «Usar de Biblioteca»).
 
 ### Lo que sabe y lo que ve de Presencia (F12.9)
 

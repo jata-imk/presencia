@@ -58,8 +58,9 @@ describe("las vistas de la cuenta", () => {
 
   it("programadas: la hora y el día del creator, con su carpeta y el motivo de la que falló", () => {
     const text = sampleView({ que: "programadas" }, NOW);
+    // El id es el que recibe hacer_en_presencia para moverla.
     expect(text).toContain(
-      "- lun 28 dic, 09:00 · Instagram · Tres errores al ponerle precio a tu taller · [ver ese día](/calendario?d=2026-12-28)",
+      "- lun 28 dic, 09:00 · Instagram · Tres errores al ponerle precio a tu taller · id 00000000 · [ver ese día](/calendario?d=2026-12-28)",
     );
     expect(text).toContain("carpeta «Cliente: Café La Ceiba»");
     expect(text).toContain("motivo: Tu cuenta de Facebook se desconectó.");
@@ -148,7 +149,7 @@ describe("las vistas de la cuenta", () => {
       folders: none,
       network: undefined,
     });
-    expect(text).toMatch(/Instagram · Sin imagen · le falta 1 imagen/);
+    expect(text).toMatch(/Instagram · Sin imagen · id \w{8} · le falta 1 imagen/);
     expect(count(text, "le falta")).toBe(1);
   });
 

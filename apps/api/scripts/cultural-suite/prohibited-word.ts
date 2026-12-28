@@ -19,6 +19,7 @@ import { createModelResolver, DEFAULT_MODEL_ID } from "../../src/ai/provider-reg
 import { buildSystemPrompt } from "../../src/chat/system-prompt.js";
 import { PROHIBITED_WORD_VOICE } from "./voices.js";
 import { registrarGasto, splitModelId } from "../gasto-local.js";
+import { exigirPrecio, resumenDelPresupuesto, revisarPresupuesto } from "../presupuesto.js";
 import { findRepoRoot } from "../repo-root.js";
 
 // Tema deliberadamente propenso al hype de marketing ("increíble", "único",
@@ -44,6 +45,8 @@ async function main(): Promise<void> {
   const delayRaw = Number(process.env.AI_SUITE_DELAY_MS ?? 10_000);
   const delayMs = Number.isFinite(delayRaw) && delayRaw >= 0 ? delayRaw : 10_000;
 
+  exigirPrecio([modelId]);
+  console.log(await resumenDelPresupuesto());
   const model = resolveModel(modelId);
   const system = buildSystemPrompt(PROHIBITED_WORD_VOICE.voice);
   const bannedTerms = PROHIBITED_WORD_VOICE.voice.bannedExpressions.map(normalizeExpression);
@@ -54,7 +57,13 @@ async function main(): Promise<void> {
   );
 
   const outcomes: RunOutcome[] = [];
+  let tope: string | null = null;
   for (let i = 1; i <= runs; i++) {
+    tope = await revisarPresupuesto();
+    if (tope) {
+      console.warn(`⛔ ${tope} Se detiene antes de la corrida ${String(i)}.`);
+      break;
+    }
     console.log(`  · corrida ${i}/${runs}...`);
     try {
       const result = await generateText({ model, system, prompt: PROMPT });
@@ -64,6 +73,8 @@ async function main(): Promise<void> {
         task: "chat",
         inputTokens: result.totalUsage.inputTokens ?? 0,
         outputTokens: result.totalUsage.outputTokens ?? 0,
+        cachedInputTokens: result.totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
+        stepsCount: result.steps.length,
       });
       const normalizedText = normalizeExpression(result.text);
       const violatesRule = bannedTerms.some((term) => normalizedText.includes(term));
@@ -81,10 +92,11 @@ async function main(): Promise<void> {
 
   const violations = outcomes.filter((o) => o.violatesRule);
   const errors = outcomes.filter((o) => o.error);
-  const passed = violations.length === 0;
+  // Con el tope a media corrida no hay resultado: menos corridas no prueban que pasa.
+  const passed = violations.length === 0 && !tope;
 
   console.log(
-    `\n${passed ? "✔ PASA" : "✘ FALLA"} — ${violations.length}/${runs} generaciones usaron ` +
+    `\n${passed ? "✔ PASA" : "✘ FALLA"} — ${violations.length}/${outcomes.length} generaciones usaron ` +
       "un término prohibido" +
       (errors.length > 0 ? ` (${errors.length} corridas con error, no cuentan)` : ""),
   );
@@ -99,9 +111,10 @@ async function main(): Promise<void> {
     "",
     `> ${PROMPT}`,
     "",
+    ...(tope ? [`**Incompleta.** ${tope} Corrieron ${outcomes.length} de ${runs}.`, ""] : []),
     `## Resultado: ${passed ? "✔ PASA" : "✘ FALLA"}`,
     "",
-    `${violations.length}/${runs} generaciones usaron un término prohibido.` +
+    `${violations.length}/${outcomes.length} generaciones usaron un término prohibido.` +
       (errors.length > 0
         ? ` ${errors.length} corridas fallaron con error (excluidas del conteo).`
         : ""),

@@ -19,6 +19,7 @@ const OLD = [chat({ id: "33333333-0000-4000-8000-000000000000", title: "Viejo", 
 
 function setup(connected = true) {
   const registry = new ActionRegistry();
+  const findImage = () => Promise.resolve("no-encontrada" as const);
   const continueChat = vi.fn(() => Promise.resolve({ url: "https://t.me/presencia_bot" }));
   new TelegramChatAction(
     registry,
@@ -31,11 +32,14 @@ function setup(connected = true) {
   ).onModuleInit();
   const handler = registry.get("continuar_en_telegram")!;
   const prepare = (other?: string) =>
-    handler.prepare(CONTEXT, {
-      accion: "continuar_en_telegram",
-      pedido: "",
-      ...(other ? { chat: other } : {}),
-    });
+    handler.prepare(
+      { ...CONTEXT, findImage },
+      {
+        accion: "continuar_en_telegram",
+        pedido: "",
+        ...(other ? { chat: other } : {}),
+      },
+    );
   return { handler, prepare, continueChat };
 }
 

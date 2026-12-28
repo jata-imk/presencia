@@ -83,7 +83,9 @@ describe("TelegramCommandsService", () => {
     const textos = [copy.notLinked(webUrl), copy.invalid(webUrl), copy.expired(webUrl)];
     for (const t of textos) expect(t).toContain(`${webUrl}/configuracion/canales`);
     const todo = Object.values(copy)
-      .map((v) => (typeof v === "function" ? v(webUrl, "motivo", "motivo") : v))
+      .map((v) =>
+        typeof v === "function" ? (v as (...a: string[]) => string)(webUrl, "motivo", "motivo") : v,
+      )
       .join(" ");
     expect(todo).not.toMatch(/\b(vos|querés|podés|tenés|usted)\b/i);
   });

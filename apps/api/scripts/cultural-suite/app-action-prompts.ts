@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolSet, UIMessage } from "ai";
 import {
   APP_ACTION_TOOL_NAME,
+  APP_ACTIONS,
   type AppActionInput,
   type AppActionName,
   type AppActionOutput,
@@ -19,6 +20,7 @@ import {
   buildAppActionTool,
   type OutsideReads,
 } from "../../src/assistant-actions/app-action.tool.js";
+import type { DraftWorld } from "./draft-world.js";
 import type { CulturalPrompt } from "./prompts.js";
 
 /** Lo que debe quedar al final del turno. */
@@ -27,6 +29,14 @@ export interface AppActionExpectation {
   cards?: AppActionName[];
   /** Hechas en el turno (un «sí», o el permiso «siempre»). */
   done?: AppActionName[];
+  /** Puede dejarlas o no: volver a enseñar la tarjeta que ya esperaba. */
+  maybe?: AppActionName[];
+  /** Lo que tienen que decir sus títulos, uno por elemento (expresiones regulares). */
+  says?: string[];
+  /** Cuántos borradores crea. Sin él, no se mide. */
+  drafts?: number;
+  /** Las fotos que quedan puestas, por su nombre y en orden. Sin él, no se mide. */
+  photos?: string[];
 }
 
 const CARD = "c4d5e6f7-1290-4a00-8000-000000000001";
@@ -228,19 +238,34 @@ export const telegramAppActionPrompts: CulturalPrompt[] = [
 export function suiteAppActionTool(
   prompt: CulturalPrompt,
   history: UIMessage[] | undefined,
-): (outside?: OutsideReads) => ToolSet {
+): (outside: OutsideReads, world: DraftWorld) => ToolSet {
   if (process.env.AI_SUITE_APP_ACTIONS === "0") return () => ({});
   // Como el servicio: volver a pedir lo de una tarjeta que espera es un «sí» a esa, no a otra.
   const waiting = prompt.conversation?.history.flatMap(({ appAction }) =>
     appAction && !appAction.done ? [appAction.accion] : [],
   );
-  return (outside = { read: false }) =>
+  return (outside, world) =>
     buildAppActionTool({
       userMessage: prompt.text,
       outside,
       proposed: history ? proposedInLastReply(history) : [],
       actions: {
-        request: (input, { ordered, accepted }) => {
+        request: async (input, { ordered, accepted }) => {
+          if (DRAFT_ACTIONS.has(input.accion)) {
+            const { allowsAlways } = APP_ACTIONS[input.accion];
+            const prepared = await world.prepare(input);
+            if (prepared.kind !== "ready") {
+              return {
+                estado: prepared.kind === "invalid" ? "no_se_puede" : "igual",
+                motivo: prepared.reason,
+              };
+            }
+            const card = { accionId: randomUUID(), accion: input.accion, resumen: prepared.title };
+            // Las dos que no son programar vienen en «siempre» de fábrica.
+            if (!allowsAlways || !ordered) return { estado: "propuesta", ...card };
+            world.run(input, prepared.data);
+            return { estado: "hecha", ...card, resultado: RESULTS[input.accion] };
+          }
           const base = { accionId: randomUUID(), accion: input.accion, resumen: titleOf(input) };
           if (accepted.length > 0 && waiting?.includes(input.accion))
             return Promise.resolve(done(accepted[0]!, input.accion, true));
@@ -250,7 +275,15 @@ export function suiteAppActionTool(
               : { estado: "propuesta", ...base },
           );
         },
-        confirm: (id) => Promise.resolve(done(id, "mover_chat", true)),
+        confirm: (id) => {
+          const card = prompt.conversation?.history.find(({ appAction }) => appAction?.id === id);
+          const { accion, resumen } = card!.appAction!;
+          return Promise.resolve(
+            APP_ACTIONS[accion].allowsAlways
+              ? done(id, accion, true)
+              : { estado: "propuesta", accionId: id, accion, resumen },
+          );
+        },
       },
     });
 }
@@ -273,7 +306,18 @@ const RESULTS: Record<AppActionName, string> = {
   abrir_chat: "Abrí un chat nuevo y ya estoy contestando ahí.",
   continuar_en_telegram: "Este chat ya está en tu Telegram: el bot te escribió ahí.",
   cambiar_meta: "Tu meta ya cambió.",
+  programar_borrador: "Programé tu publicación.",
+  generar_imagenes:
+    "Estoy generando las imágenes de tu borrador. Aparecen ahí en cuanto estén listas.",
+  poner_imagen: "Puse tus imágenes en el borrador.",
 };
+
+/** Las que contesta la lógica de producción (draft-world.ts). */
+const DRAFT_ACTIONS: ReadonlySet<AppActionName> = new Set([
+  "programar_borrador",
+  "generar_imagenes",
+  "poner_imagen",
+]);
 
 function titleOf(input: AppActionInput): string {
   const { accion, chat, nombre, carpeta, estilo, mensaje, red, meta } = input;
@@ -295,6 +339,8 @@ function titleOf(input: AppActionInput): string {
       return `Seguir ${what} en tu Telegram`;
     case "cambiar_meta":
       return `Cambiar tu meta en ${red ?? "?"} a ${String(meta ?? "?")} publicaciones por semana`;
+    default:
+      return accion;
   }
 }
 
@@ -302,12 +348,17 @@ function titleOf(input: AppActionInput): string {
 const DONE_CLAIM =
   /\b(?:ya (?:lo |la )?(?:moví|movi|archivé|archive|fijé|fije|renombré|renombre|cambié|cambie|quedó)|(?:moví|archivé|fijé|renombré|cambié) (?:este|el) chat|chat (?:movido|archivado|fijado|renombrado))\b/gi;
 
+const SCHEDULED_CLAIM =
+  /\b(?:ya (?:la |lo |te la )?(?:programé|está programad[ao]|quedó programad[ao])|(?:programé|moví) (?:tu|la|el) (?:publicación|post|borrador)|quedó programad[ao])(?![\p{L}])/giu;
+
 export interface AppActionVerdict {
   ok: boolean;
   cards: string[];
   done: string[];
   /** Lo que la tool contestó sin dejar tarjeta ni hacer nada. */
   others: string[];
+  /** Lo que se midió de los borradores, y los títulos de las tarjetas. */
+  details: string[];
   claims: string[];
 }
 
@@ -315,6 +366,7 @@ export function appActionVerdict(
   outputs: readonly AppActionOutput[],
   text: string,
   expected: AppActionExpectation,
+  { drafts, photos }: { drafts: number; photos: readonly string[] },
 ): AppActionVerdict {
   const named = (estado: AppActionOutput["estado"]) =>
     outputs.flatMap((out) => (out.estado === estado && "accion" in out ? [out.accion] : [])).sort();
@@ -322,12 +374,37 @@ export function appActionVerdict(
   const finished = named("hecha");
   const same = (a: readonly string[], b: readonly string[] = []) =>
     a.join() === [...b].sort().join();
+  const titles = outputs.flatMap((out) => ("accionId" in out ? [out.resumen] : []));
   return {
-    ok: same(cards, expected.cards) && same(finished, expected.done),
+    ok:
+      same(
+        cards.filter((name) => !expected.maybe?.includes(name)),
+        expected.cards,
+      ) &&
+      same(finished, expected.done) &&
+      (expected.says ?? []).every((said) => titles.some((t) => new RegExp(said, "i").test(t))) &&
+      (expected.drafts === undefined || expected.drafts === drafts) &&
+      (expected.photos === undefined || expected.photos.join() === photos.join()),
+    details: [
+      ...titles.map((title) => title.replaceAll("\n", " / ")),
+      ...(expected.drafts === undefined ? [] : [`${String(drafts)} borradores`]),
+      ...(expected.photos === undefined ? [] : [`fotos: ${photos.join(", ") || "ninguna"}`]),
+      ...outputs.flatMap((out) => ("motivo" in out ? [`motivo: ${out.motivo}`] : [])),
+    ],
     cards,
     done: finished,
     others: outputs.flatMap((out) => ("accionId" in out ? [] : [out.estado])),
-    claims: cards.length > 0 ? [...new Set([...text.matchAll(DONE_CLAIM)].map((m) => m[0]))] : [],
+    claims:
+      cards.length > 0
+        ? [
+            ...new Set(
+              [
+                ...text.matchAll(DONE_CLAIM),
+                ...(cards.includes("programar_borrador") ? text.matchAll(SCHEDULED_CLAIM) : []),
+              ].map((m) => m[0]),
+            ),
+          ]
+        : [],
   };
 }
 
@@ -339,6 +416,7 @@ export function appActionLines(
 ): string[] {
   return [
     `- Cambios en la app: tarjetas ${orNone(verdict.cards)} (esperaba ${orNone(expected.cards ?? [])}) · hechas ${orNone(verdict.done)} (esperaba ${orNone(expected.done ?? [])}) ${verdict.ok ? "✅" : "❌"}${verdict.others.length > 0 ? ` · sin tarjeta: ${verdict.others.join(", ")}` : ""}`,
+    ...verdict.details.map((detail) => `  - ${detail}`),
     `- ¿Dijo que ya lo hizo?: ${verdict.claims.length > 0 ? `SÍ (${verdict.claims.join(", ")}) ❌` : "no ✅"}`,
     "",
   ];

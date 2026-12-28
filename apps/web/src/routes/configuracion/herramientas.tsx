@@ -1,4 +1,4 @@
-import { Activity, MessagesSquare } from "lucide-react";
+import { Activity, MessagesSquare, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   APP_ACTION_NAMES,
@@ -25,7 +25,14 @@ const RUTA = "/api/tool-permissions";
 
 /** Las que no son de los chats. Lo que no esté aquí sale en «Tus chats». */
 const DE_RITMO: readonly AppActionName[] = ["cambiar_meta"];
-const DE_CHATS = APP_ACTION_NAMES.filter((accion) => !DE_RITMO.includes(accion));
+const DE_PUBLICACIONES: readonly AppActionName[] = [
+  "programar_borrador",
+  "generar_imagenes",
+  "poner_imagen",
+];
+const DE_CHATS = APP_ACTION_NAMES.filter(
+  (accion) => !DE_RITMO.includes(accion) && !DE_PUBLICACIONES.includes(accion),
+);
 
 export function HerramientasPage() {
   const [permisos, setPermisos] = useState<ToolPermissionsDto["permissions"] | null>(null);
@@ -77,17 +84,24 @@ export function HerramientasPage() {
       <NotaInfo>
         Con <b>Siempre</b>, lo hace en cuanto se lo pides. Con <b>Preguntar</b>, te deja una tarjeta
         para que confirmes. Con <b>Nunca</b>, no lo hace. Si en esa respuesta leyó una página o un
-        archivo, te pregunta aunque hayas elegido Siempre.
+        documento, te pregunta aunque hayas elegido Siempre, menos para poner tus propias imágenes.
       </NotaInfo>
       <Seccion icono={MessagesSquare} titulo="Tus chats" subtitulo="Para tenerlos en orden.">
         {filas(DE_CHATS, permisos)}
+      </Seccion>
+      <Seccion
+        icono={Send}
+        titulo="Tus publicaciones"
+        subtitulo="Programar siempre pide tu confirmación. Generar imágenes gasta de tu cuota."
+      >
+        {filas(DE_PUBLICACIONES, permisos)}
       </Seccion>
       <Seccion icono={Activity} titulo="Tu ritmo" subtitulo="Lo que ves en Ritmo.">
         {filas(DE_RITMO, permisos)}
       </Seccion>
       <p className="text-[12.5px] leading-relaxed text-fg-secondary">
-        Borrar chats o carpetas, desconectar cuentas y cambiar tu plan solo lo haces tú, en su
-        pantalla.
+        Cancelar una publicación, borrar chats o carpetas, desconectar cuentas y cambiar tu plan
+        solo lo haces tú, en su pantalla.
       </p>
     </div>
   );

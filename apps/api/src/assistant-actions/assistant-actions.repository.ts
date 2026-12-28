@@ -90,6 +90,16 @@ export class AssistantActionsRepository {
     return row;
   }
 
+  /** Lo que dice la tarjeta puede cambiar aunque pida lo mismo: el texto del borrador, un aviso. */
+  async retitle(tx: Tx, id: string, title: string): Promise<ActionRow | undefined> {
+    const [row] = await tx
+      .update(assistantActions)
+      .set({ title })
+      .where(and(eq(assistantActions.id, id), eq(assistantActions.status, "pending")))
+      .returning(columns);
+    return row;
+  }
+
   /**
    * La acción pedida, esperando al creator. Si la respuesta se rehizo y ya había
    * una, vuelve a esperarlo: `prepare` acaba de ver que todavía hace falta. La
@@ -153,7 +163,7 @@ export class AssistantActionsRepository {
   async settle(
     tx: Tx,
     id: string,
-    outcome: { status: "done" | "failed"; result: string; link: string | null },
+    outcome: { status: "done" | "failed" | "unknown"; result: string; link: string | null },
   ): Promise<ActionRow | undefined> {
     await tx
       .update(assistantActions)
@@ -171,13 +181,13 @@ export class AssistantActionsRepository {
       );
   }
 
-  /** El permiso guardado; sin ninguno, se pregunta. */
-  async permission(tx: Tx, toolKey: string): Promise<ToolPermissionMode> {
+  /** El permiso guardado, si eligió alguno. */
+  async permission(tx: Tx, toolKey: string): Promise<ToolPermissionMode | undefined> {
     const [row] = await tx
       .select({ mode: toolPermissions.mode })
       .from(toolPermissions)
       .where(eq(toolPermissions.toolKey, toolKey));
-    return (row?.mode as ToolPermissionMode | undefined) ?? "ask";
+    return row?.mode as ToolPermissionMode | undefined;
   }
 
   /** Todos los que guardó. Uno de una acción que ya no existe también sale. */

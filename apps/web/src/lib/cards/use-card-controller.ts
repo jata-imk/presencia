@@ -3,14 +3,17 @@ import {
   assetContentUrl,
   attachmentContentUrl,
   carouselAspect,
+  describedEmptySlides,
   FIRST_SLIDE_ID,
   IMAGE_ASPECT_OPTIONS,
   IMAGE_JOB_STALE_MS,
   imageStyleDef,
   jobGenerator,
+  missingImageRequest,
   NETWORK_LABELS,
   NETWORK_MAX_IMAGES,
   repeatableGenerator,
+  requestedImages,
   startingGenerator,
   styleReferenceOf,
   styleReferencesFor,
@@ -54,7 +57,6 @@ import {
 import { cuotaAgotadaDe } from "../cuota-agotada.js";
 import { useImagesConfig } from "../use-images-config.js";
 import { effectiveImageJob, imageFileProblem } from "./card-image.js";
-import { describedEmptySlides, missingImageRequest, requestedImages } from "./generate-request.js";
 import { planMissing } from "./missing-plan.js";
 import { useCard, useCardsStore, useChatCards } from "../../stores/cards-store.js";
 import {
@@ -760,7 +762,7 @@ export function useCardController(
         }
       : undefined;
 
-  // Lo mismo que pide «Generar y programar» del drawer (generate-request.ts).
+  // Lo mismo que pide «Generar y programar» del drawer (missingImageRequest).
   // El estilo es el del chip, que se ve al lado del botón.
   const chosen: ImageDraft = { ...draft, ...(lastStyle ? { style: lastStyle } : {}) };
   const gaps =

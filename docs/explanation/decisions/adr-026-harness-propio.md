@@ -247,3 +247,12 @@ Límites que se aceptan, porque fallan hacia preguntar de más:
 
 - **Confirmar un reenviado sin repetir el dato** («sí, ese es mi horario, recuérdalo») no garantiza que se anote: el resumen lee ese «sí» y su respuesta, no el reenviado. Pasárselo con una etiqueta dejaría la protección en manos del modelo, y habría que medirlo.
 - **Lo que el creator escribe junto a un archivo de audio** va en el mismo texto que la transcripción, así que tampoco cuenta como suyo: la imagen queda propuesta y la memoria pregunta.
+
+## Addendum (F12.9 PR6, 2026-12-27): generar la imagen de un borrador sin otro clic
+
+`generar_imagenes` pide las imágenes que le faltan a un borrador con el mismo `ImageGenerationService.request` de su botón, y **gasta cuota sin otro clic si el creator lo pidió.** Es la misma regla que la imagen directa: el modelo decide si lo pidió, y el servidor comprueba la cita. Lo que cambia es de dónde sale el permiso: es una acción con «Siempre» de fábrica (ADR-033), así que se puede apagar en Configuración › Herramientas.
+
+- **Deja tarjeta, con cuántas son y qué porcentaje gastan,** si en esa respuesta leyó una página o un documento, o si el mensaje es reenviado. Una foto en el mensaje no la obliga: «esta de portada y las demás genéralas tú» es un solo pedido.
+- **Rehacer la respuesta no genera otra vez** (`once`), y nunca se gastan más de las que decía la tarjeta.
+- **Pide lo mismo que el panel:** `missingImageRequest` vive en `packages/shared` y la usan los dos.
+- **`CardChangeEvents`:** el aviso de que una card cambió llega también a quien no es una pestaña. Telegram lo usa para mandar la imagen al terminar (ADR-030).

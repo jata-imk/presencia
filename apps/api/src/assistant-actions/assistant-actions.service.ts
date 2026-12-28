@@ -2,16 +2,19 @@ import { HttpException, Inject, Injectable, NotFoundException } from "@nestjs/co
 import {
   APP_ACTIONS,
   APP_ACTION_NAMES,
+  defaultPermission,
   type AppActionInput,
   type AppActionName,
   type AppActionOutput,
   type AssistantActionAuthorization,
   type AssistantActionDto,
+  type ToolPermissionMode,
   type ToolPermissionsDto,
   type UpdateToolPermissionsBody,
 } from "@presencia/shared";
-import { DbService } from "../db/db.service.js";
-import { ActionRegistry } from "./action-registry.js";
+import { DbService, type Tx } from "../db/db.service.js";
+import type { ReferenceFinder } from "../images/find-reference.js";
+import { ActionRegistry, OutcomeUnknownError } from "./action-registry.js";
 import type { LiveAction } from "./action-context.js";
 import { AssistantActionsRepository, type ActionRow } from "./assistant-actions.repository.js";
 import { requestKeyOf } from "./request-key.js";
@@ -31,6 +34,8 @@ export interface AskedBy {
   accepted: readonly string[];
   /** Se está rehaciendo la respuesta a ese mensaje («Reintentar», «Regenerar»). */
   regenerated?: boolean;
+  /** Las imágenes de este chat, para la acción que las pone en una publicación. */
+  findImage: ReferenceFinder;
 }
 
 const COULD_NOT = "No se pudo hacer el cambio. Inténtalo de nuevo.";
@@ -74,30 +79,32 @@ export class AssistantActionsService {
     asked: AskedBy,
   ): Promise<AppActionOutput> {
     const permission = await this.db.runWithTenant(userId, (tx) =>
-      this.repo.permission(tx, input.accion),
+      this.permission(tx, input.accion),
     );
     if (permission === "never") return { estado: "apagada" };
 
     const handler = this.handler(input.accion);
     const once = handler.once === true;
-    const prepared = await handler.prepare({ userId, chatId }, input);
+    const prepared = await handler.prepare({ userId, chatId, findImage: asked.findImage }, input);
     if (prepared.kind === "unchanged") return { estado: "igual", motivo: prepared.reason };
     if (prepared.kind === "invalid") return { estado: "no_se_puede", motivo: prepared.reason };
 
     const { data, title } = prepared;
     const wanted = { chatId, action: input.accion, data };
-    const row = await this.db.runWithTenant(
-      userId,
-      async (tx) =>
-        (await this.repo.findPending(tx, wanted)) ??
-        (await this.repo.propose(tx, {
-          ...wanted,
-          userId,
-          requestKey: requestKeyOf(asked.messageId, input.accion, data),
-          title,
-          once,
-        })),
-    );
+    const row = await this.db.runWithTenant(userId, async (tx) => {
+      const pending = await this.repo.findPending(tx, wanted);
+      if (pending) {
+        if (pending.title === title) return pending;
+        return (await this.repo.retitle(tx, pending.id, title)) ?? pending;
+      }
+      return this.repo.propose(tx, {
+        ...wanted,
+        userId,
+        requestKey: requestKeyOf(asked.messageId, input.accion, data),
+        title,
+        once,
+      });
+    });
     // El modelo volvió a pedir lo que ya estaba en la tarjeta, en vez de confirmarla: es un sí.
     if (asked.accepted.includes(row.id)) return this.confirmByReply(userId, row.id);
     // Al rehacerla, el modelo puede escribir otro mensaje y no caer en la misma fila:
@@ -118,7 +125,7 @@ export class AssistantActionsService {
   async confirmByReply(userId: string, id: string): Promise<AppActionOutput> {
     const { row, permission } = await this.db.runWithTenant(userId, async (tx) => {
       const found = await this.repo.findById(tx, id);
-      return { row: found, permission: found && (await this.repo.permission(tx, found.action)) };
+      return { row: found, permission: found && (await this.permission(tx, found.action)) };
     });
     if (!row) return { estado: "sin_permiso" };
     // La apagó después de esta tarjeta. Su botón sí sirve: ahí lo hace el creator.
@@ -153,15 +160,20 @@ export class AssistantActionsService {
     return toDto(row);
   }
 
-  /** Configuración › Herramientas: el permiso de cada acción; sin guardar ninguno, se pregunta. */
+  /** Configuración › Herramientas: el permiso de cada acción; sin guardar ninguno, el de fábrica. */
   async permissions(userId: string): Promise<ToolPermissionsDto> {
     const saved = await this.db.runWithTenant(userId, (tx) => this.repo.permissions(tx));
     const modes = new Map(saved.map(({ toolKey, mode }) => [toolKey, mode]));
     return {
       permissions: Object.fromEntries(
-        APP_ACTION_NAMES.map((name) => [name, modes.get(name) ?? "ask"]),
+        APP_ACTION_NAMES.map((name) => [name, modes.get(name) ?? defaultPermission(name)]),
       ) as ToolPermissionsDto["permissions"],
     };
+  }
+
+  /** El de una sola acción, para quien la hace por otro camino. */
+  permissionOf(userId: string, action: AppActionName): Promise<ToolPermissionMode> {
+    return this.db.runWithTenant(userId, (tx) => this.permission(tx, action));
   }
 
   /** Cambia solo los que vienen. */
@@ -176,6 +188,10 @@ export class AssistantActionsService {
       }
     });
     return this.permissions(userId);
+  }
+
+  private async permission(tx: Tx, action: string): Promise<ToolPermissionMode> {
+    return (await this.repo.permission(tx, action)) ?? defaultPermission(action as AppActionName);
   }
 
   /**
@@ -203,7 +219,7 @@ export class AssistantActionsService {
     });
     if (!claimed) return row;
 
-    let outcome: { status: "done" | "failed"; result: string; link: string | null };
+    let outcome: { status: "done" | "failed" | "unknown"; result: string; link: string | null };
     let changed: string[] = [];
     try {
       const done = await this.handler(row.action).run({ userId, chatId: row.chatId }, row.data);
@@ -212,8 +228,13 @@ export class AssistantActionsService {
     } catch (error) {
       // Lo que ya no existe o no se puede (404, 409) trae su propio motivo.
       const known = error instanceof HttpException && error.getStatus() < 500;
+      const unknown = error instanceof OutcomeUnknownError;
       if (!known) console.error(`[acciones] Falló ${row.action} (${id}):`, error);
-      outcome = { status: "failed", result: known ? error.message : COULD_NOT, link: null };
+      outcome = {
+        status: unknown ? "unknown" : "failed",
+        result: known || unknown ? error.message : COULD_NOT,
+        link: null,
+      };
     }
     const settled = await this.db.runWithTenant(userId, async (tx) => {
       const saved = await this.repo.settle(tx, id, outcome);
@@ -234,13 +255,35 @@ export class AssistantActionsService {
 const notFound = () => new NotFoundException("Esa acción ya no existe.");
 
 function toDto({ createdAt, ...row }: ActionRow): AssistantActionDto {
-  const { id, chatId, action, title, status, result, link } = row;
-  return { id, chatId, action, title, status, result, link, createdAt: createdAt.toISOString() };
+  const { id, chatId, action, title, status, result, link, data } = row;
+  return {
+    id,
+    chatId,
+    action,
+    title,
+    status,
+    result,
+    link,
+    cardId: cardIdOf(data),
+    createdAt: createdAt.toISOString(),
+  };
+}
+
+/** Las acciones sobre una publicación guardan su id en `cardId`. */
+function cardIdOf(data: unknown): string | null {
+  const { cardId } = (data ?? {}) as { cardId?: unknown };
+  return typeof cardId === "string" ? cardId : null;
 }
 
 /** La fila como la guarda la parte del mensaje. */
 function toOutput(row: ActionRow): AppActionOutput {
-  const base = { accionId: row.id, accion: row.action as AppActionName, resumen: row.title };
+  const cardId = cardIdOf(row.data);
+  const base = {
+    accionId: row.id,
+    accion: row.action as AppActionName,
+    resumen: row.title,
+    ...(cardId ? { cardId } : {}),
+  };
   switch (row.status) {
     case "done":
       return {
@@ -253,7 +296,11 @@ function toOutput(row: ActionRow): AppActionOutput {
       return { estado: "fallo", ...base, resultado: row.result ?? COULD_NOT };
     case "running":
     case "unknown":
-      return { estado: "en_duda", ...base, resultado: "No se sabe si el cambio quedó." };
+      return {
+        estado: "en_duda",
+        ...base,
+        resultado: row.result ?? "No se sabe si el cambio quedó.",
+      };
     default:
       return { estado: "propuesta", ...base };
   }

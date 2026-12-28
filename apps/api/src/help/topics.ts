@@ -38,7 +38,7 @@ export const HELP_TEXTS: Record<HelpTopic, string> = {
 - El último mensaje que mandó el creator se puede cambiar con «Editar»; los anteriores, no.`,
 
   borradores: `Un borrador nace en el chat, al pedir una publicación para una red. Llega como tarjeta: al abrirla se ve en el panel como quedaría en la red.
-- Cambiar el texto: pestaña «Editar» del panel (Ctrl+E), o «Pide un cambio a este borrador…» para que lo haga la IA. También se puede pedir en el chat.
+- Cambiar el texto: pestaña «Editar» del panel (Ctrl+E), o «Pide un cambio a este borrador…» para que lo haga la IA.
 - Ninguna versión se pierde: están junto al texto (v1, v2…), con «Comparar» y «Restaurar».
 - Llevarlo a otra red: «Adaptar a otra red».
 - Los que no tienen fecha están en el panel «Borradores» del ${CALENDAR}.
@@ -46,7 +46,7 @@ export const HELP_TEXTS: Record<HelpTopic, string> = {
 - Un borrador no se puede borrar por separado todavía; no estorba ni se publica solo.`,
 
   imagenes: `Dos caminos:
-- Para una publicación: en el panel del borrador, «Generar imagen». También «Subir la mía», «Usar una que adjuntaste» o «Usar de Biblioteca». Subir o reusar no gasta cuota; generar sí, y el botón dice cuánto.
+- Para una publicación: en el panel del borrador, «Generar imagen», «Subir la mía», «Usar una que adjuntaste» o «Usar de Biblioteca». O pedírselo al asistente: «genera la imagen de ese borrador», o mandarle fotos con «usa estas»: las pone tal cual y en ese orden. Subir o reusar no gasta cuota; generar sí.
 - Suelta, sin publicación: menú ＋ del chat › «Crear una imagen», pedírsela al asistente, o «Generar imagen» en [Biblioteca](/biblioteca).
 Ya con imagen: «Pide un cambio a la imagen» la ajusta (otro fondo, más luz), «Generar de nuevo» hace otra desde cero y «Versiones» guarda las anteriores. Se le puede poner texto alternativo.
 En «Con el estilo de:» se elige una imagen para copiarle el estilo.
@@ -70,7 +70,7 @@ Logo, colores de marca y plantillas visuales dicen «Próximamente»: todavía n
 
   adjuntos_y_enlaces: `En el chat, menú ＋ › «Subir fotos y archivos», o arrastrarlos o pegarlos. Hasta ${String(ATTACHMENTS_PER_MESSAGE)} por mensaje y ${mb(ATTACHMENT_MAX_BYTES)} cada uno: imágenes (JPG, PNG, WebP, GIF), PDF, .md, .txt, .csv y .json. No entran Word, Excel ni video.
 - El asistente los lee, y puede volver a abrirlos más adelante en ese chat.
-- Una foto adjunta sirve para una publicación con «Usar una que adjuntaste».
+- Una foto adjunta sirve para una publicación: «usa esta foto» en el mensaje, o «Usar una que adjuntaste» en el borrador.
 - Enlaces: al pegar uno en el mensaje, el asistente lee la página. No puede leer las que piden iniciar sesión.
 - Buscar en internet: menú ＋ › «Buscar en la web», o pedírselo. La respuesta trae sus fuentes.
 - Para no adjuntar lo mismo en cada chat, los archivos se guardan en una carpeta.`,
@@ -133,7 +133,7 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 - También se arrastra un borrador a un día del ${CALENDAR} (en computadora).
 - No hay un botón de publicar en este momento: se programa para dentro de unos minutos.
 - Instagram necesita imagen. Si falta alguna, ofrece «Generar y programar».
-- El asistente no programa por el creator: deja el borrador listo.`,
+- Pidiéndoselo al asistente: «prográmalo mañana a las 7 de la noche». Deja una tarjeta con la red, la fecha y los avisos; queda programada al tocar «Hacerlo», nunca antes.`,
 
   calendario: `El ${CALENDAR} muestra lo programado y lo publicado, por Mes, Semana o Día. No crea contenido: eso nace en el chat.
 - Tocar un día abre su panel con las publicaciones y sus mejores horarios; «Crear para este día» empieza un chat.
@@ -143,8 +143,8 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 - «Hoy», o la tecla T, regresa al día de hoy.`,
 
   mover_o_cancelar_programadas: `Solo mientras no ha salido.
-- Cambiar día u hora: abrir la publicación, en el ${CALENDAR} o en su chat, y «Reprogramar». En computadora también se arrastra a otro día y conserva su hora.
-- Quitarla: «Cancelar programación». Vuelve a borrador, no se borra.
+- Cambiar día u hora: abrir la publicación, en el ${CALENDAR} o en su chat, y «Reprogramar». En computadora también se arrastra a otro día y conserva su hora. O pedírselo al asistente («pásala al viernes a las 9») y confirmar su tarjeta.
+- Quitarla: «Cancelar programación». Vuelve a borrador, no se borra. El asistente no la cancela.
 - Cambiarle el texto o la imagen: primero «Cancelar programación», editar y volver a programar.
 - Si va en varias redes, el panel del día tiene «Reprogramar todas» y «Cancelar todas».
 - Una ya publicada no se edita ni se borra desde Presencia: se hace en la red.`,
@@ -170,7 +170,7 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 2. Se abre el bot: tocar «Iniciar». El enlace dura ${String(TELEGRAM_LINK_TTL_MINUTES)} minutos. Si Telegram está en otro dispositivo, ahí mismo hay un QR.
 - Cada tema del bot es un chat, y también se ve en la web.
 - Entran texto, notas de voz, fotos, PDF y archivos de texto.
-- Desde ahí se crean borradores y se generan imágenes. Editarlos y programarlos se hace en la web, con el botón «Abrir en Presencia».
+- Desde ahí se crean borradores, se generan imágenes, se usan las fotos que mande y se programa: el asistente deja la tarjeta con «Hacerlo». Editar el texto se hace en la web, con «Abrir en Presencia».
 - Seguir ahí un chat de la web: menú ⋯ del chat › «Continuar en Telegram», o pedírselo al asistente.
 - Desconectarlo: en la misma pantalla, o con /disconnect en el bot. Los chats se quedan.`,
 
@@ -219,13 +219,14 @@ Solo guarda imágenes: no videos ni documentos.`,
 - Si se acaba, lo ya programado sale igual; lo que usa IA espera a la renovación.
 - Hay planes Creator, Pro y Agencia, pero todavía no se puede cambiar de plan, comprar más cuota ni pagar desde la app. No des precios.`,
 
-  permisos_del_asistente: `Si el creator se lo pide en un chat, el asistente puede cambiar el nombre de un chat, fijarlo, archivarlo, moverlo de carpeta (y crear la carpeta), cambiar su estilo de respuesta, abrir un chat nuevo y mandarle un mensaje, seguir un chat en Telegram o cambiar la meta semanal de una red.
+  permisos_del_asistente: `Si el creator se lo pide en un chat, el asistente puede cambiar el nombre de un chat, fijarlo, archivarlo, moverlo de carpeta (y crear la carpeta), cambiar su estilo de respuesta, abrir un chat nuevo y mandarle un mensaje, seguir un chat en Telegram, cambiar la meta semanal de una red, programar o mover una publicación, generar la imagen de un borrador y ponerle sus fotos.
 - La primera vez deja una tarjeta para confirmar, con «No volver a preguntar».
 - En [Herramientas](/configuracion/herramientas) se elige para cada cosa: Siempre, Preguntar o Nunca.
-- Si en esa respuesta leyó una página o un archivo, pregunta aunque diga Siempre.
+- Programar siempre se confirma con el botón. Generar la imagen y poner sus fotos vienen en Siempre.
+- Si en esa respuesta leyó una página o un documento, pregunta aunque diga Siempre, menos para poner sus fotos.
 - En un chat que abrió el asistente, lo que pide ese primer mensaje también pregunta siempre.
 - Consultar la cuenta o la ayuda no pide permiso: no cambia nada.
-- No puede programar ni publicar, borrar chats o carpetas, desconectar cuentas ni cambiar el plan. Eso lo hace el creator en su pantalla.`,
+- No puede cancelar una programada, borrar chats o carpetas, desconectar cuentas ni cambiar el plan. Eso lo hace el creator en su pantalla.`,
 
   cuenta_y_apariencia: `- Nombre y zona horaria: [Mi perfil](/configuracion/mi-perfil). Con la zona se programan las publicaciones y se leen los mejores horarios.
 - Tema claro, oscuro o el del sistema: [Apariencia](/configuracion/apariencia). Se guarda en ese navegador.

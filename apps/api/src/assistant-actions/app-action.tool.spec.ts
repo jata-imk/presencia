@@ -28,8 +28,13 @@ const proposal = (accionId = CARD): AppActionOutput => ({
   resumen: "Mover este chat a la carpeta «Clientes»",
 });
 
-function setup(userMessage: string | null, proposed: string[] = [], hasAttachments = false) {
-  const outside = { read: hasAttachments };
+function setup(
+  userMessage: string | null,
+  proposed: string[] = [],
+  hasAttachments = false,
+  photos = false,
+) {
+  const outside = { read: hasAttachments, photos };
   const request = vi.fn<AppActionGateway["request"]>(() => Promise.resolve(proposal()));
   const onStarted = vi.fn();
   const confirm = vi.fn((): Promise<AppActionOutput> =>
@@ -112,6 +117,35 @@ describe("hacer_en_presencia: la tool", () => {
     const { request, run } = setup(pedido, [], true);
     await run({ accion: "archivar_chat", pedido });
     expect(request.mock.calls[0]![1].ordered).toBe(false);
+  });
+
+  it.each([
+    ["generar_imagenes", true],
+    ["poner_imagen", true],
+    ["archivar_chat", false],
+    ["programar_borrador", false],
+  ] as const)("con una foto en su mensaje, %s: suyo=%s", async (accion, ordered) => {
+    const pedido = "Usa esta foto y haz lo que te digo";
+    const { request, run } = setup(pedido, [CARD], false, true);
+    await run({ accion, pedido });
+    // Un «sí» junto con una foto no confirma nada: ella pudo traer el texto.
+    expect(request.mock.calls[0]![1]).toEqual({ ordered, accepted: [] });
+  });
+
+  it("si leyó una página, generar pregunta y poner su foto no", async () => {
+    const pedido = "Pon esta foto y genera lo demás";
+    const { request, run, use } = setup(pedido);
+    await use("leer_enlace");
+    await run({ accion: "generar_imagenes", pedido });
+    await run({ accion: "poner_imagen", pedido });
+    expect(request.mock.calls.map(([, asked]) => asked.ordered)).toEqual([false, true]);
+  });
+
+  it("lo que no pidió él (un reenviado) no genera ni pone nada solo", async () => {
+    const { request, run } = setup(null);
+    await run({ accion: "generar_imagenes", pedido: "genera" });
+    await run({ accion: "poner_imagen", pedido: "pon esta" });
+    expect(request.mock.calls.map(([, asked]) => asked.ordered)).toEqual([false, false]);
   });
 
   it("buscar en su memoria no cuenta", async () => {

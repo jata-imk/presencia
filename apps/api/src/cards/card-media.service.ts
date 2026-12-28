@@ -44,6 +44,7 @@ import { normalizeImage } from "../assets/image-normalize.js";
 import { DbService } from "../db/db.service.js";
 import { CardsRepository, EDITABLE_CARD_STATUSES, type CardRow } from "./cards.repository.js";
 import { toDto } from "./cards.service.js";
+import { isGenerating } from "./draft-target.js";
 
 // La imagen de una card (F10): subir la propia hoy, generar e iterar después.
 // Aparte de CardsService, que ya carga con el ciclo de vida de la publicación
@@ -74,14 +75,17 @@ export class CardMediaService {
   /**
    * F10.9: "Usar una que adjuntaste". La imagen del chat se copia a `assets`
    * (la de la card sobrevive al chat y es material de Biblioteca; el adjunto
-   * muere con el chat) y sigue el mismo camino que una subida. El modelo no
-   * llega aquí: lo elige el creator (ADR-005).
+   * muere con el chat) y sigue el mismo camino que una subida. Desde F12.9 PR6
+   * también llega aquí el asistente, si el creator le dijo que use esa foto
+   * (`placePhotos`, ADR-005).
    */
   async attachFromAttachment(
     userId: string,
     cardId: string,
     attachmentId: string,
     slideId?: string,
+    /** El chat donde la mandó, si no es el de la card. */
+    fromChatId?: string,
   ): Promise<PublicationCardDto> {
     const card = await this.dbService.runWithTenant(userId, (tx) => this.repo.findById(tx, cardId));
     if (!card) throw new NotFoundException("No encontramos esa publicación.");
@@ -90,12 +94,93 @@ export class CardMediaService {
     this.assertCanChangeImage(card);
     // Solo una de este chat: el selector no ofrece otras, y una card sin chat
     // no tiene de dónde.
-    const image = card.chatId
-      ? await this.attachments.sentImage(userId, attachmentId, card.chatId)
-      : null;
+    const chatId = fromChatId ?? card.chatId;
+    const image = chatId ? await this.attachments.sentImage(userId, attachmentId, chatId) : null;
     if (!image) throw new NotFoundException("Esa imagen ya no está en este chat.");
     return this.attachUpload(userId, cardId, image.data, image.filename, slideId, {
       fromAttachmentId: attachmentId,
+    });
+  }
+
+  /**
+   * F12.9 PR6: las imágenes de un chat que el creator pidió poner, una por una y en
+   * orden. `slot` null agrega un slide al final. Se detiene en la primera que falla:
+   * las que ya entraron se quedan, y quien llama dice cuántas fueron.
+   */
+  async placePhotos(
+    userId: string,
+    cardId: string,
+    photos: readonly { photo: StyleReference; slot: string | null }[],
+    chatId: string,
+  ): Promise<{ card: PublicationCardDto | null; placed: number; error: Error | null }> {
+    const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
+    let card: PublicationCardDto | null = null;
+    try {
+      card = await this.dbService.runWithTenant(userId, async (tx) => {
+        const row = await this.repo.findById(tx, cardId);
+        return row ? toDto(tx, this.repo, row) : null;
+      });
+      // La que se está generando taparía la foto al terminar.
+      if (card && isGenerating(card)) {
+        throw new ConflictException(
+          "La imagen del borrador se está generando. Pídemelo otra vez cuando termine.",
+        );
+      }
+    } catch (error) {
+      return { card, placed: 0, error: asError(error) };
+    }
+    let placed = 0;
+    for (const { photo, slot } of photos) {
+      let added: string | undefined;
+      try {
+        if (slot === null) {
+          card = await this.addSlide(userId, cardId, {});
+          added = slidesOf(card.content).at(-1)!.id;
+        }
+        const slideId = slot ?? added;
+        card =
+          "attachmentId" in photo
+            ? await this.attachFromAttachment(userId, cardId, photo.attachmentId, slideId, chatId)
+            : await this.useFromLibrary(userId, cardId, photo.assetId, slideId);
+        placed += 1;
+      } catch (error) {
+        // El slide que se abrió para ella no se queda vacío: no dejaría programar.
+        if (added) await this.deleteSlide(userId, cardId, added).catch(() => undefined);
+        return { card, placed, error: asError(error) };
+      }
+    }
+    return { card, placed, error: null };
+  }
+
+  /** Si la publicación ya lleva todas esas imágenes. */
+  async alreadyHas(
+    userId: string,
+    { assetIds }: CardContent,
+    photos: readonly StyleReference[],
+  ): Promise<boolean> {
+    if (assetIds.length < photos.length) return false;
+    const rows = await this.assetsOf(userId, assetIds);
+    return photos.every((photo) =>
+      rows.some(({ id, metadata }) => {
+        const { fromAttachmentId, croppedFrom } = metadata as AssetMetadata;
+        return "attachmentId" in photo
+          ? fromAttachmentId === photo.attachmentId
+          : id === photo.assetId || croppedFrom === photo.assetId;
+      }),
+    );
+  }
+
+  /** El nombre del archivo, si la imagen la subió el creator. */
+  async ownPhotoName(userId: string, assetId: string): Promise<string | null> {
+    const [row] = await this.assetsOf(userId, [assetId]);
+    if (row?.source !== "uploaded") return null;
+    return (row.metadata as AssetMetadata).originalName ?? null;
+  }
+
+  private assetsOf(userId: string, ids: readonly string[]): Promise<AssetRow[]> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const rows = await Promise.all(ids.map((id) => this.assets.find(tx, id)));
+      return rows.filter((row) => row !== undefined);
     });
   }
 

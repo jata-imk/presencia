@@ -81,10 +81,10 @@ describe("buildSystemPrompt — sin voz", () => {
   it("propone imágenes sueltas con la tool y nunca dice que ya las generó", () => {
     expect(BASE_SYSTEM_PROMPT).toContain("crear_imagen");
     expect(BASE_SYSTEM_PROMPT).toContain("Proponer no es generar");
-    expect(BASE_SYSTEM_PROMPT).toContain("La imagen de un borrador se genera desde el borrador");
+    expect(BASE_SYSTEM_PROMPT).toContain("La imagen de un borrador no va con crear_imagen");
     expect(BASE_SYSTEM_PROMPT).toContain("propón dos como máximo");
     // La regla de la foto del creator en un borrador sigue.
-    expect(BASE_SYSTEM_PROMPT).toContain("nunca digas que ya la pusiste");
+    expect(BASE_SYSTEM_PROMPT).toContain("Di que quedó puesta solo si la herramienta lo dice");
   });
 
   // F12 PR11b: la excepción va DESPUÉS de "Proponer no es generar", que no
@@ -339,12 +339,12 @@ describe("buildSystemPrompt — tope defensivo de ejemplos de referencia", () =>
   it("nunca incluye más de 2 ejemplos aunque el objeto traiga más", () => {
     const prompt = buildSystemPrompt(
       makeVoice({
-        referenceExamples: [{ text: "uno" }, { text: "dos" }, { text: "tres" }],
+        referenceExamples: [{ text: "uno" }, { text: "dos" }, { text: "sobrante" }],
       }),
     );
     const occurrences = prompt.split("<ejemplo_de_referencia>").length - 1;
     expect(occurrences).toBe(2);
-    expect(prompt).not.toContain("tres");
+    expect(prompt).not.toContain("sobrante");
   });
 });
 

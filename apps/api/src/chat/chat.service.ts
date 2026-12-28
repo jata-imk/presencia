@@ -43,7 +43,11 @@ import { AttachmentsService } from "../attachments/attachments.service.js";
 import { isForwarded, markForwarded } from "./forwarded.js";
 import { BrandVoiceService } from "../brand-voice/brand-voice.service.js";
 import { CardsRepository } from "../cards/cards.repository.js";
+import { CardMediaService } from "../cards/card-media.service.js";
+import { imageJobFrom } from "../cards/cards.service.js";
+import { imageStateOf } from "../cards/draft-target.js";
 import { buildPublicationCardTools } from "../cards/publication-card.tools.js";
+import { longDateTime } from "../cards/schedule-request.js";
 import { CreditsService } from "../credits/credits.service.js";
 import { chargeUsageOf, getRateCard } from "../credits/rate-card.js";
 import { DbService, type Tx } from "../db/db.service.js";
@@ -181,6 +185,7 @@ export class ChatService {
     @Inject(ChatEvents) private readonly events: ChatEvents,
     @Inject(AssistantActionsService) private readonly actions: AssistantActionsService,
     @Inject(AppViewsService) private readonly appViews: AppViewsService,
+    @Inject(CardMediaService) private readonly media: CardMediaService,
   ) {}
 
   /**
@@ -671,6 +676,7 @@ export class ChatService {
   private async loadLiveCardsByIds(
     userId: string,
     ids: string[],
+    timezone: string,
   ): Promise<Map<string, LiveCard> | null> {
     if (ids.length === 0) return new Map();
     try {
@@ -678,7 +684,25 @@ export class ChatService {
         this.cardsRepo.findContentByIds(tx, ids),
       );
       return new Map(
-        rows.map((row) => [row.id, { content: row.content as CardContent, status: row.status }]),
+        rows.map((row) => {
+          const content = row.content as CardContent;
+          return [
+            row.id,
+            {
+              content,
+              status: row.status,
+              imagen: imageStateOf({
+                content,
+                network: row.network,
+                imageJob: imageJobFrom(row.imageJob),
+              }),
+              // Sin ella, «muévela a las 8» no sabría qué día es.
+              ...(row.status === "scheduled" && row.scheduledAt
+                ? { programadaPara: longDateTime(row.scheduledAt, timezone) }
+                : {}),
+            },
+          ];
+        }),
       );
     } catch (error) {
       console.error("[chat] No se pudo leer el contenido vivo de las cards:", error);
@@ -875,7 +899,7 @@ export class ChatService {
     // completa.
     const [liveCards, attachmentRows, webReadRows, imageGenerations, folderFiles, liveActions] =
       await Promise.all([
-        this.loadLiveCardsByIds(userId, cardIdsForContext(history, summary)),
+        this.loadLiveCardsByIds(userId, cardIdsForContext(history, summary), timezone),
         // F10.9: las filas de los adjuntos de la ventana (sin bytes todavía).
         this.attachments.forContext(userId, attachmentIdsForContext(history, summary)),
         // F10.10: las de las páginas leídas, de una sola vez.
@@ -978,11 +1002,13 @@ export class ChatService {
     // F12.9 (ADR-033): hacer un cambio en la app. La tool revisa las palabras del
     // creator; el servicio, el permiso, y casi siempre deja una tarjeta.
     const appActionCalls: LateCall[] = [];
-    const outside = {
-      read: forwarded || attachmentIdsIn(history.filter(({ id }) => id === asked?.id)).length > 0,
-    };
+    const attached = attachmentIdsIn(history.filter(({ id }) => id === asked?.id));
+    // Una que no se pudo leer cuenta como documento: lo prudente es preguntar.
+    const isPhoto = (id: string) => attachmentRows?.get(id)?.kind === "image";
+    const outside = { read: !attached.every(isPhoto), photos: attached.some(isPhoto) };
     const appActionTool = buildAppActionTool({
-      userMessage: asked?.text ?? null,
+      // Reenviado: sus palabras pueden ser de otro, así que decide el botón.
+      userMessage: forwarded ? null : (asked?.text ?? null),
       outside,
       proposed: proposedInLastReply(history),
       actions: {
@@ -991,6 +1017,7 @@ export class ChatService {
             ...words,
             messageId: asked?.id ?? "",
             regenerated,
+            findImage: findReference,
           }),
         confirm: (actionId) => this.actions.confirmByReply(userId, actionId),
       },
@@ -1035,6 +1062,7 @@ export class ChatService {
       // Solo los enviados en este chat: un id de otro chat no se encuentra.
       findAttachment: (ref) => this.attachments.findForReference(userId, chatId, ref),
     };
+    const findReference = referenceFinder(references);
     const offered: ToolSet = {
       ...buildPublicationCardTools({
         userId,
@@ -1043,7 +1071,9 @@ export class ChatService {
         cardsRepository: this.cardsRepo,
         turnCards,
         groupId,
-        findReference: referenceFinder(references),
+        findReference,
+        placePhotos: (cardId, photos) => this.media.placePhotos(userId, cardId, photos, chatId),
+        photoPermission: () => this.actions.permissionOf(userId, "poner_imagen"),
       }),
       // F10.8: la memoria entre chats. El modelo la llama cuando el creator
       // alude a otra conversación (system-prompt.ts dice cuándo); busca en

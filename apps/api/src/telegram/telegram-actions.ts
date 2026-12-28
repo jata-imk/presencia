@@ -18,7 +18,7 @@ import { buttonUrlAllowed, withOpenButton } from "./telegram-sink.js";
 /** Lo que hace falta de una acción para pintarla. */
 export type ActionView = Pick<
   AssistantActionDto,
-  "id" | "action" | "title" | "status" | "result" | "link"
+  "id" | "action" | "title" | "status" | "result" | "link" | "cardId"
 >;
 
 export interface ActionMessage {
@@ -43,12 +43,17 @@ export function actionOf(output: AppActionOutput): ActionView | null {
     status: BORN[output.estado],
     result: "resultado" in output ? output.resultado : null,
     link: "enlace" in output ? (output.enlace ?? null) : null,
+    cardId: "cardId" in output ? (output.cardId ?? null) : null,
   };
 }
 
+/** El borrador cuya imagen se está dibujando por esta acción: Telegram espera la foto. */
+export const drawingCardOf = ({ action, status, cardId }: ActionView): string | null =>
+  action === "generar_imagenes" && status === "done" ? cardId : null;
+
 /** Lo que ya se hizo, en una línea (HTML). */
 export const doneLine = (action: ActionView) =>
-  escapeHtml(copy.actionDone(action.result ?? splitActionTitle(action.title).title));
+  escapeHtml(copy.actionDone(action.result ?? splitActionTitle(action.title, action.action).title));
 
 /** A dónde llevó: un chat de la web se abre con su URL completa. */
 const linkUrl = (link: string, webUrl: string) => (link.startsWith("/") ? webUrl + link : link);
@@ -67,10 +72,12 @@ export function actionMessage(action: ActionView, webUrl: string, chatId: string
     callback_data: actionCallbackData(choice, action.id),
   });
   // El mensaje con que se abre un chat va completo: el creator autoriza ese texto.
-  const { title: heading, detail } = splitActionTitle(action.title);
-  const title = [`<b>${escapeHtml(heading)}</b>`, ...(detail ? [escapeHtml(detail)] : [])].join(
-    "\n\n",
-  );
+  const { title: heading, detail, warnings } = splitActionTitle(action.title, action.action);
+  const title = [
+    `<b>${escapeHtml(heading)}</b>`,
+    ...(detail ? [escapeHtml(detail)] : []),
+    ...warnings.map((warning) => `⚠️ ${escapeHtml(warning)}`),
+  ].join("\n\n");
   const build = (lines: string[], rows: InlineKeyboardButton[][] = []) =>
     withOpenButton(lines, rows, webUrl, chatId);
 
@@ -106,6 +113,6 @@ export function actionMessage(action: ActionView, webUrl: string, chatId: string
     case "running":
       return build([title, escapeHtml(copy.actionRunning)]);
     case "unknown":
-      return build([title, escapeHtml(copy.actionUnknown)]);
+      return build([title, escapeHtml(action.result ?? copy.actionUnknown)]);
   }
 }

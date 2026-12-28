@@ -263,13 +263,18 @@ export class CardsRepository {
   async findContentByIds(
     tx: Tx,
     ids: string[],
-  ): Promise<Pick<CardRow, "id" | "content" | "status">[]> {
+  ): Promise<
+    Pick<CardRow, "id" | "content" | "status" | "network" | "scheduledAt" | "imageJob">[]
+  > {
     if (ids.length === 0) return [];
     return tx
       .select({
         id: publicationCards.id,
         content: publicationCards.content,
         status: publicationCards.status,
+        network: publicationCards.network,
+        scheduledAt: publicationCards.scheduledAt,
+        imageJob: publicationCards.imageJob,
       })
       .from(publicationCards)
       .where(inArray(publicationCards.id, ids));
@@ -635,6 +640,15 @@ export class CardsRepository {
       .returning();
     if (row) await notifyChanged(tx, [row]);
     return row;
+  }
+
+  /** F12.9 PR6: el id corto con que el modelo nombra una publicación. Dos bastan para saber que no es claro. */
+  async findByIdPrefix(tx: Tx, prefix: string): Promise<CardRow[]> {
+    return tx
+      .select()
+      .from(publicationCards)
+      .where(sql`starts_with(${publicationCards.id}::text, ${prefix.toLowerCase()})`)
+      .limit(2);
   }
 
   async listByChat(tx: Tx, chatId: string): Promise<CardRow[]> {

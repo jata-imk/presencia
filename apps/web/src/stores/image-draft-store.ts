@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { ImageAspectRatio, ImageStyle, PublicationCardDto } from "@presencia/shared";
+import type {
+  ImageAspectRatio,
+  ImageDraft,
+  ImageStyle,
+  PublicationCardDto,
+} from "@presencia/shared";
 
 // Lo que el creator ya eligió en el editor para la siguiente imagen de una card
 // y todavía no viaja a ningún lado: el estilo y el generador de sus chips y, en
@@ -19,13 +24,7 @@ interface StoredDraft {
   generator?: string;
 }
 
-export interface ImageDraft {
-  prompt?: string;
-  aspectRatio?: ImageAspectRatio;
-  style?: ImageStyle;
-  /** El id del que eligió en el selector (`startingGenerator` en shared). */
-  generator?: string;
-}
+export type { ImageDraft };
 
 interface ImageDraftState {
   byCard: Record<string, StoredDraft>;

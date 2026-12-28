@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { AppActionInput, AppActionName } from "@presencia/shared";
+import type { ReferenceFinder } from "../images/find-reference.js";
 
 // El registro de lo que el asistente puede hacer (F12.9, ADR-033). Cada módulo
 // (el chat, Ritmo, Telegram) registra sus acciones al
@@ -10,6 +11,12 @@ export interface ActionContext {
   userId: string;
   /** El chat donde se pidió. */
   chatId: string;
+}
+
+/** Lo que además hay al prepararla: el turno del chat. */
+export interface PrepareContext extends ActionContext {
+  /** Encuentra una imagen de este chat por su id: una que mandó el creator o una generada aquí. */
+  findImage: ReferenceFinder;
 }
 
 export type PreparedAction<D> =
@@ -38,7 +45,7 @@ export interface ActionHandler<D = unknown> {
    * Convierte lo que pidió el modelo en los datos con que se ejecutará. Solo
    * lee: nunca cambia nada.
    */
-  prepare(context: ActionContext, input: AppActionInput): Promise<PreparedAction<D>>;
+  prepare(context: PrepareContext, input: AppActionInput): Promise<PreparedAction<D>>;
   /**
    * Lo hace, con el mismo servicio que usa la pantalla. Puede correr días
    * después de `prepare`: lo que ya no existe se lanza como HttpException, y su
@@ -46,6 +53,13 @@ export interface ActionHandler<D = unknown> {
    */
   run(context: ActionContext, data: D): Promise<ActionResult>;
 }
+
+/**
+ * Lo pidió a alguien de fuera y no se sabe si quedó (la red contestó a medias).
+ * La tarjeta queda en `unknown`, sin «Reintentar»: repetirla podría duplicarla. Su
+ * mensaje es el que ve el creator.
+ */
+export class OutcomeUnknownError extends Error {}
 
 @Injectable()
 export class ActionRegistry {

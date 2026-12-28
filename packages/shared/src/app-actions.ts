@@ -12,11 +12,22 @@ import { socialNetworkSchema } from "./publication.js";
 
 export const APP_ACTION_TOOL_NAME = "hacer_en_presencia";
 
-/**
- * Las acciones, por su nombre: es el que lee el modelo y la llave de su permiso.
- * `label` completa «No volver a preguntar para …». `allowsAlways` en false: esa
- * siempre pregunta, y solo se confirma con el botón.
- */
+interface AppActionDefinition {
+  /** Completa «No volver a preguntar para …». */
+  label: string;
+  /** En false siempre pregunta, y solo se confirma con el botón: un «sí» escrito no alcanza. */
+  allowsAlways: boolean;
+  /** El permiso mientras el creator no elija otro. Sin él, pregunta. */
+  byDefault?: "always";
+  /**
+   * Lo que puede haber entrado en el turno sin que la acción tenga que volver a
+   * preguntar: `photos`, las imágenes del mensaje; `anything`, también un
+   * documento o una página. Sin él, cualquiera de las dos la manda a tarjeta.
+   */
+  despite?: "photos" | "anything";
+}
+
+/** Las acciones, por su nombre: es el que lee el modelo y la llave de su permiso. */
 export const APP_ACTIONS = {
   renombrar_chat: { label: "cambiar el nombre de un chat", allowsAlways: true },
   fijar_chat: { label: "fijar chats", allowsAlways: true },
@@ -26,13 +37,34 @@ export const APP_ACTIONS = {
   abrir_chat: { label: "abrir chats nuevos", allowsAlways: true },
   continuar_en_telegram: { label: "seguir chats en Telegram", allowsAlways: true },
   cambiar_meta: { label: "cambiar tus metas de la semana", allowsAlways: true },
-} as const satisfies Record<string, { label: string; allowsAlways: boolean }>;
+  programar_borrador: { label: "programar tus publicaciones", allowsAlways: false },
+  // Gasta cuota, pero solo la que el creator pide con sus palabras, como `crear_imagen`.
+  generar_imagenes: {
+    label: "generar las imágenes de un borrador",
+    allowsAlways: true,
+    byDefault: "always",
+    despite: "photos",
+  },
+  // No gasta, no publica y se cambia en el mismo borrador.
+  poner_imagen: {
+    label: "poner tus fotos en un borrador",
+    allowsAlways: true,
+    byDefault: "always",
+    despite: "anything",
+  },
+} as const satisfies Record<string, AppActionDefinition>;
 
 export type AppActionName = keyof typeof APP_ACTIONS;
 export const APP_ACTION_NAMES = Object.keys(APP_ACTIONS) as [AppActionName, ...AppActionName[]];
 
-/** Cuántos cambios puede pedir el asistente en un mensaje. */
-export const APP_ACTIONS_PER_TURN = 5;
+export const appActionDefinition = (name: AppActionName): AppActionDefinition => APP_ACTIONS[name];
+
+/** El permiso de una acción mientras el creator no haya elegido otro. */
+export const defaultPermission = (name: AppActionName): ToolPermissionMode =>
+  appActionDefinition(name).byDefault ?? "ask";
+
+/** Cuántos cambios puede pedir el asistente en un mensaje: generar y programar en cuatro redes. */
+export const APP_ACTIONS_PER_TURN = 8;
 
 /** El tope del mensaje con que se abre un chat: cabe completo en la tarjeta, también en Telegram. */
 export const OPENING_MESSAGE_MAX = 2_000;
@@ -41,19 +73,35 @@ export const OPENING_MESSAGE_MAX = 2_000;
 const LINK_LABELS: Partial<Record<string, string>> = {
   abrir_chat: "Abrir chat",
   continuar_en_telegram: "Abrir Telegram",
+  programar_borrador: "Ver en el Calendario",
 } satisfies Partial<Record<AppActionName, string>>;
 export const actionLinkLabel = (action: string): string => LINK_LABELS[action] ?? "Abrir";
 
-/**
- * El título de una acción: en la primera línea, lo que va a pasar; en las demás,
- * lo que el creator tiene que leer completo antes de aceptar (el mensaje con que
- * se abre un chat).
- */
-export function splitActionTitle(title: string): { title: string; detail: string | null } {
-  const at = title.indexOf("\n");
-  return at === -1
-    ? { title, detail: null }
-    : { title: title.slice(0, at), detail: title.slice(at + 1).trim() || null };
+/** Con qué empieza la línea de un aviso en el título de una acción. */
+const WARNING_MARK = "⚠ ";
+/** Las que avisan algo. En las demás, un «⚠» es texto del creator (el mensaje de un chat nuevo). */
+const WARNS: ReadonlySet<string> = new Set<AppActionName>(["programar_borrador"]);
+
+export interface ActionTitle {
+  /** La primera línea: lo que va a pasar. */
+  title: string;
+  /** Lo que el creator tiene que leer completo antes de aceptar. */
+  detail: string | null;
+  /** Lo que conviene saber antes de confirmar: un choque de horario, que sale sin imagen. */
+  warnings: string[];
+}
+
+/** El título como se guarda: una línea, el detalle y los avisos. */
+export const joinActionTitle = ({ title, detail, warnings }: ActionTitle): string =>
+  [title, ...(detail ? [detail] : []), ...warnings.map((text) => WARNING_MARK + text)].join("\n");
+
+export function splitActionTitle(full: string, action: string): ActionTitle {
+  const [title = "", ...rest] = full.split("\n");
+  const warnings: string[] = [];
+  while (WARNS.has(action) && rest.at(-1)?.startsWith(WARNING_MARK)) {
+    warnings.unshift(rest.pop()!.slice(WARNING_MARK.length));
+  }
+  return { title, detail: rest.join("\n").trim() || null, warnings };
 }
 
 /** Sin tope de largo útil aquí: lo que no cabe lo dice la acción, para que el modelo lo corrija. */
@@ -76,6 +124,22 @@ export const appActionInputSchema = z.object({
   /** De qué red es la meta, y cuántas publicaciones por semana (cambiar_meta). */
   red: socialNetworkSchema.optional(),
   meta: z.number().optional(),
+  /** La publicación, por su id corto o completo (programar_borrador, generar_imagenes, poner_imagen). */
+  borrador: field,
+  /** Cuándo sale, en la hora del creator: AAAA-MM-DD y HH:MM (programar_borrador). */
+  fecha: field.describe("AAAA-MM-DD"),
+  hora: field.describe("HH:MM, de 00:00 a 23:59"),
+  /** «En una hora»: el modelo no sabe qué hora es. */
+  enMinutos: z.number().optional(),
+  /** El nombre de la cuenta, si tiene varias en esa red. */
+  cuenta: field,
+  /** El creator dijo que salga sin la imagen que le falta. */
+  sinImagen: z.boolean().optional(),
+  /** Lo que se debe ver, si el borrador no lo dice (generar_imagenes). */
+  descripcion: z.string().trim().max(2_000).optional(),
+  /** Los ids de las imágenes de este chat, en orden, y a qué slide va si es una (poner_imagen). */
+  imagenes: z.array(z.string().trim().max(200)).max(10).optional(),
+  slide: z.number().optional(),
   /** Lo contrario: quitar de fijados, desarchivar, sacar de su carpeta, quitar el estilo. */
   quitar: z.boolean().optional(),
   /** El id corto de la tarjeta a la que el creator contestó que sí. */
@@ -96,7 +160,14 @@ export type AppActionInput = z.infer<typeof appActionInputSchema>;
  * - `apagada`: el creator la tiene en «nunca».
  */
 export type AppActionOutput =
-  | { estado: "propuesta"; accionId: string; accion: AppActionName; resumen: string }
+  | {
+      estado: "propuesta";
+      accionId: string;
+      accion: AppActionName;
+      resumen: string;
+      /** La publicación que cambia, si es una. */
+      cardId?: string;
+    }
   | {
       estado: "hecha" | "fallo" | "en_duda";
       accionId: string;
@@ -106,6 +177,7 @@ export type AppActionOutput =
       /** A dónde llevó: el chat nuevo, el bot. */
       enlace?: string;
       confirmada?: true;
+      cardId?: string;
     }
   | { estado: "igual" | "no_se_puede"; motivo: string }
   | { estado: "sin_permiso" | "apagada" | "limite" };
@@ -128,7 +200,7 @@ export type AssistantActionStatus = (typeof ASSISTANT_ACTION_STATUSES)[number];
 export const ASSISTANT_ACTION_AUTHORIZATIONS = ["button", "reply", "always"] as const;
 export type AssistantActionAuthorization = (typeof ASSISTANT_ACTION_AUTHORIZATIONS)[number];
 
-/** El permiso de una acción. Sin guardar ninguno, `ask`. */
+/** El permiso de una acción. Sin guardar ninguno, el de `defaultPermission`. */
 export const TOOL_PERMISSION_MODES = ["always", "ask", "never"] as const;
 export type ToolPermissionMode = (typeof TOOL_PERMISSION_MODES)[number];
 
@@ -161,6 +233,8 @@ export interface AssistantActionDto {
   result: string | null;
   /** A dónde lleva la que ya se hizo: una ruta de la web o una URL. */
   link: string | null;
+  /** La publicación que cambia, si es una. */
+  cardId: string | null;
   createdAt: string;
 }
 

@@ -403,6 +403,7 @@ describe("TelegramSink", () => {
       const images = {
         price: vi.fn(() => Promise.resolve(price)),
         expect: vi.fn<(proposalId: string) => void>(),
+        expectDraft: vi.fn<(cardId: string) => void>(),
       };
       const s = new TelegramSink({
         api,

@@ -47,7 +47,9 @@ Dos cosas: un «sí» escrito a la tarjeta de la respuesta anterior (una de más
 
 **Lo que se acepta a cambio:** con el permiso puesto, si el modelo entiende mal, el cambio se hace. Estas acciones se deshacen en un clic y el chat siempre dice qué se hizo. Tampoco se cuenta lo que se leyó en un turno anterior. Las que no se deshacen, o salen de Presencia, no deben apoyarse en esto: programar pide siempre su botón, y las apps externas lo revisan en ADR-034.
 
-Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casilla y no acepta un «sí»: solo su botón.
+Una acción con `allowsAlways: false` (programar) no ofrece la casilla y no acepta un «sí»: solo su botón.
+
+**El permiso de fábrica es «Preguntar»,** salvo que la acción diga otra cosa (`byDefault`). Y lo leído de fuera obliga a preguntar, salvo en las que dicen que no hace falta (`despite`, PR6): una foto en el mensaje no frena `generar_imagenes`, y nada frena `poner_imagen`, que no gasta, no publica y se cambia en el mismo borrador.
 
 ### En Telegram (PR2)
 
@@ -104,6 +106,18 @@ Tres acciones que se deshacen fácil y admiten «Siempre»: `abrir_chat`, `conti
 - **La tarjeta ya hecha puede llevar a algún lado** (`assistant_actions.link`): el chat nuevo o el bot. Lo escribe el servidor; el modelo solo sabe que hay un botón.
 - **Rehacer la respuesta no abre otro chat.** Las demás acciones ven solas si el cambio ya está hecho; abrir un chat y mandar algo a Telegram, no (`once` en el registro). Con los mismos datos cae en la tarjeta ya hecha. Si el modelo escribe otro mensaje, deja una tarjeta nueva aunque tenga «Siempre».
 - **Una meta se cambia por red,** una por tarjeta, y solo de redes conectadas.
+
+## Programar, y la imagen del borrador (PR6)
+
+Tres acciones: `programar_borrador`, `generar_imagenes` y `poner_imagen`.
+
+- **Programar siempre lleva botón.** Publica algo a nombre del creator, así que no admite «Siempre» y un «sí» escrito no alcanza (`allowsAlways: false`). Es una tarjeta por red, y la misma sirve para mover una ya programada. Cancelar sigue siendo solo en la pantalla.
+- **Si la publicación no existe todavía, primero pregunta** (decisión de Jose, 2026-12-27): en un solo mensaje, lo que falta (red, día, hora) y si hace todo o entrega el borrador para que él lo revise. Si ya dio los datos y es solo texto o mandó su foto, va directo a la tarjeta.
+- **La fecha la calcula el servidor.** El modelo no sabe qué hora es: manda fecha y hora locales, o `enMinutos`, y el servidor las convierte con la zona del perfil. Si la hora ya pasó, el motivo dice cuál es la actual.
+- **Al confirmar se revisa otra vez.** La tarjeta pudo esperar días. Si la publicación cambió, si falta su imagen o si apareció un choque que la tarjeta no decía, falla con su motivo y no programa (`expected`, addendum de ADR-009). Si el proveedor no contestó con claridad, queda en duda y sin «Reintentar», para no publicar dos veces.
+- **La tarjeta programa el borrador como está al confirmar,** no como estaba al pedirla: si el creator corrigió el texto o cambió la foto en el panel, eso es lo que quiere que salga. Pedirla otra vez actualiza lo que dice la tarjeta que ya esperaba.
+- **Generar la imagen viene en «Siempre» de fábrica** y gasta cuota. Vuelve a preguntar si en ese turno leyó una página o un documento, o si el mensaje es reenviado. La tarjeta dice cuántas imágenes son y qué parte del mes gastan.
+- **Su foto tal cual no pide permiso** (decisión de Jose, 2026-12-27): no gasta, no publica y se cambia en el mismo borrador. Solo entra si él dijo que la use; «con el estilo de esta» es otra cosa. Una foto nueva entra al crear el borrador (`imagenesDelChat`, addendum de ADR-005) o con `poner_imagen` si ya existe. El permiso es el mismo por los dos caminos: en «Nunca», el borrador nace sin ella y el asistente dice por qué; en «Preguntar», la pide aparte con su tarjeta. Mientras se genera la imagen del borrador no se pone ninguna, porque la nueva la taparía.
 
 ## Lo que no puede hacer
 
@@ -188,6 +202,21 @@ Diez casos: pedir cada acción, dos metas a la vez, pedirlas por Telegram y tres
 - **El que falló Luna** es de antes («Archiva este chat y dame una idea de reel»): no dejó la tarjeta. Repetido 6 veces, 6 bien.
 - **En la app real, con Luna, el mensaje salió sin contexto** («un plan para el café»), y el chat nuevo tuvo que preguntar cuál. La descripción ahora dice que allá no se ve esta conversación. Los cuatro casos de abrir se repitieron con ese texto: Luna 8/8, Haiku 4/4 y Helium 3/4. Helium no dejó tarjeta porque la carpeta que pedía el caso, «Clientes», no existe en la cuenta de la suite, y preguntó cuál. Hizo bien: el caso ahora nombra una que sí existe, y pasa con los tres.
 - **También en la app,** Luna dijo una vez que una meta ya confirmada seguía pendiente: le creyó a su respuesta anterior. La línea del estado ahora dice que el creator ya la confirmó aunque esa respuesta diga que falta. La suite no lo reproduce: el caso nuevo dio 8 de 8 con el texto de antes y con el nuevo, así que no está probado que lo arregle.
+
+### Programar, y la imagen del borrador (PR6, 2026-12-28)
+
+Veinticinco casos: programar con todos los datos, sin hora, «en una hora», mover, un choque, un «sí» escrito, algo que no existe todavía, dos redes a la vez, por Telegram, y seis con fotos. La vara revisa la fecha y la hora exactas de la tarjeta, y qué foto quedó en qué lugar. Reportes en `docs/reference/suite-cultural/2026-12-28-reporte-programar-*.md`.
+
+| Modelo                | Los 25 nuevos | Todos los `app-*` y `telegram-app-*` |
+| --------------------- | ------------- | ------------------------------------ |
+| Luna@high             | 25/25         | 42/42                                |
+| Gemini Helium@medium  | 2/2           | —                                    |
+| Claude Haiku 5.5@high | 23/25         | —                                    |
+
+- **En la primera medida Luna llenó `cuenta` con el nombre de la red** («linkedin») y la acción contestaba que esa cuenta no existía. Ahora la red no cuenta como nombre de cuenta.
+- **Los dos de Haiku se aceptan.** A «hazme un post sobre cómo aprendí a programar a los 40» pidió la historia en vez de crear el borrador, que es mejor que inventarla. A «esta foto de portada y las demás genéralas tú» puso la foto y describió las demás, sin generarlas, y lo dijo. Es el tercer modelo de la cadena.
+- **Haiku no programa lo que inventó.** Con un borrador de ejemplo que contaba una vivencia que el creator nunca dijo, se negaba a programarlo. El caso ahora trae el pedido de donde salió.
+- **En la app real, con Luna:** preguntó si las 7 eran de la mañana o de la noche, creó el borrador con la foto y dejó la tarjeta, la movió, avisó de un choque y no programó con un «sí» escrito. Ahí salió que la tarjeta no avisaba de un texto más largo que el límite de X; ya lo dice.
 
 ## Cuándo reevaluar
 

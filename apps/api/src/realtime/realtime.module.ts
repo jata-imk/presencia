@@ -3,6 +3,7 @@ import { CardsModule } from "../cards/cards.module.js";
 import { ChatRepository } from "../chat/chat.repository.js";
 import { ImageGenerationsRepository } from "../images/image-generations.repository.js";
 import { CardListener } from "./card-listener.service.js";
+import { CardChangeEvents } from "./change-events.js";
 import { ImageBatchEvents } from "./image-batch-events.js";
 import { StreamController } from "./stream.controller.js";
 import { StreamRegistry } from "./stream-registry.service.js";
@@ -23,8 +24,9 @@ import { StreamRegistry } from "./stream-registry.service.js";
     ChatRepository,
     ImageGenerationsRepository,
     ImageBatchEvents,
+    CardChangeEvents,
   ],
-  // F12 PR11b: el aviso en proceso de los lotes de imagen, para Telegram.
-  exports: [ImageBatchEvents],
+  // F12 PR11b: los avisos en proceso, para Telegram.
+  exports: [ImageBatchEvents, CardChangeEvents],
 })
 export class RealtimeModule {}

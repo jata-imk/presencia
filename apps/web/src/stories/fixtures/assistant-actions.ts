@@ -33,6 +33,7 @@ export const assistantAction = (
   status,
   result: status === "done" ? ACTION_RESULT : status === "failed" ? "Ese chat no existe." : null,
   link: null,
+  cardId: null,
   createdAt: "2026-12-27T18:00:00.000Z",
   ...over,
 });

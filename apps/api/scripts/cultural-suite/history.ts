@@ -14,9 +14,14 @@ import {
 } from "../../src/chat/attachment-context.js";
 import { loadSuiteAttachment } from "./attachments.js";
 import { suiteViewAttachmentTools, type ViewableFile } from "./view-attachment.js";
+import { imageStateOf } from "../../src/cards/draft-target.js";
+import { longDateTime } from "../../src/cards/schedule-request.js";
+import type { LiveCard } from "../../src/chat/context-diet.js";
+import type { SuiteDraft } from "./draft-world.js";
 import { assembleContext } from "../../src/chat/context-builder.js";
 import {
   APP_ACTION_TOOL_NAME,
+  CARD_ARCHETYPE_TOOLS,
   CREATE_IMAGE_TOOL_NAME,
   type AppActionName,
   type ImageAspectRatio,
@@ -54,6 +59,8 @@ export interface SuiteTurn {
   };
   /** F12.9: una respuesta que dejó la tarjeta de un cambio en la app; con `done`, ya confirmada. */
   appAction?: { id: string; accion: AppActionName; resumen: string; done?: string };
+  /** F12.9 PR6: un borrador que creó esa respuesta. */
+  draft?: SuiteDraft;
 }
 
 /** Un archivo como lo busca crear_imagen. */
@@ -104,6 +111,7 @@ export async function messagesWithHistory(
   const files: SuiteReferenceFile[] = [];
   const images = new Map<string, ReturnType<typeof proposalWith>>();
   const actions = new Map<string, LiveAction>();
+  const liveCards = new Map<string, LiveCard>();
 
   const partsOf = async (turn: SuiteTurn): Promise<UIMessage["parts"]> => {
     const parts: UIMessage["parts"] = [];
@@ -136,6 +144,25 @@ export async function messagesWithHistory(
           aspectRatio,
           proposedAt: "2026-12-02T18:00:00.000Z",
         },
+      });
+    }
+    if (turn.draft) {
+      const { id, network, content, status = "draft", scheduledAt } = turn.draft;
+      liveCards.set(id, {
+        content,
+        status,
+        imagen: imageStateOf({ content, network }),
+        ...(scheduledAt
+          ? { programadaPara: longDateTime(new Date(scheduledAt), "America/Merida") }
+          : {}),
+      });
+      const { toolName } = CARD_ARCHETYPE_TOOLS.find((def) => def.archetype === content.archetype)!;
+      parts.unshift({
+        type: `tool-${toolName}`,
+        toolCallId: `call-${id.slice(0, 8)}`,
+        state: "output-available",
+        input: {},
+        output: { cardId: id, network, status, content },
       });
     }
     if (turn.appAction) {
@@ -177,7 +204,7 @@ export async function messagesWithHistory(
   const context = assembleContext(
     history,
     summary,
-    new Map(),
+    liveCards,
     SUITE_CAP_TOKENS,
     rows,
     new Map(),

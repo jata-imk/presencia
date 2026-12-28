@@ -2,6 +2,7 @@ import { tool, type ToolSet } from "ai";
 import {
   APP_ACTION_TOOL_NAME,
   APP_ACTIONS_PER_TURN,
+  appActionDefinition,
   READ_LINK_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
@@ -62,9 +63,12 @@ const READS_OUTSIDE: ReadonlySet<string> = new Set([
   VIEW_FOLDER_FILE_TOOL_NAME,
 ]);
 
-/** Si en este turno entró algo que el creator no escribió. Empieza en `true` si su mensaje trae archivos o es reenviado. */
+/** Si en este turno entró algo que el creator no escribió. */
 export interface OutsideReads {
+  /** Una página, una búsqueda o un documento. Empieza en `true` si su mensaje trae un documento. */
   read: boolean;
+  /** Su mensaje trae imágenes. También pueden traer texto de otro, pero casi siempre son sus fotos. */
+  photos: boolean;
 }
 
 /**
@@ -96,6 +100,13 @@ function saidIn(quote: string, message: string): boolean {
   );
 }
 
+/** Si lo de fuera obliga a preguntar por esta acción (`despite`, app-actions.ts). */
+function comesFromOutside({ read, photos }: OutsideReads, action: AppActionInput["accion"]) {
+  const { despite } = appActionDefinition(action);
+  if (despite === "anything") return false;
+  return read || (photos && despite !== "photos");
+}
+
 export function buildAppActionTool({
   userMessage,
   outside,
@@ -109,8 +120,8 @@ export function buildAppActionTool({
   let last: Promise<unknown> = Promise.resolve();
 
   const perform = async (input: AppActionInput): Promise<AppActionOutput> => {
-    const his = userMessage !== null && saidIn(input.pedido, userMessage) && !outside.read;
-    const accepted = his ? proposed : [];
+    const said = userMessage !== null && saidIn(input.pedido, userMessage);
+    const accepted = said && !outside.read && !outside.photos ? proposed : [];
     if (input.confirmar) {
       const ref = input.confirmar.replace(/^\[|\]$/g, "").toLowerCase();
       const card = ref.length >= 8 ? accepted.find((id) => id.startsWith(ref)) : undefined;
@@ -118,7 +129,7 @@ export function buildAppActionTool({
     }
     if (registered >= APP_ACTIONS_PER_TURN) return { estado: "limite" };
     const output = await actions.request(input, {
-      ordered: his,
+      ordered: said && !comesFromOutside(outside, input.accion),
       accepted,
     });
     if ("accionId" in output) registered += 1;
@@ -139,7 +150,15 @@ export function buildAppActionTool({
         "escrito como lo diría él y con los datos que hagan falta, porque allá no se ve esta " +
         "conversación; sin nada que pedir, no lo pongas); continuar_en_telegram sigue " +
         "un chat en su Telegram; cambiar_meta lleva red y meta, cuántas publicaciones por semana " +
-        "quiere hacer, una red por llamada. Para lo contrario " +
+        "quiere hacer, una red por llamada. programar_borrador deja listo un borrador, o mueve " +
+        "una publicación ya programada, para que salga en fecha y hora (la hora de él; para «en " +
+        "una hora» pon enMinutos), una publicación por llamada: siempre la confirma él con el " +
+        "botón, un «sí» escrito no alcanza. generar_imagenes dibuja la imagen que le falta a un " +
+        "borrador, o todas las de su carrusel, y gasta su cuota: solo si te pidió hacerlas; si " +
+        "el borrador no dice qué imagen lleva, descríbela en descripcion. poner_imagen pone en " +
+        "un borrador las imágenes de este chat tal cual, con sus ids en imagenes: solo si te " +
+        "dijo que use esas. En las tres, borrador es el id de la publicación. Para cancelar una " +
+        "programada no hay acción: lo hace él en el Calendario. Para lo contrario " +
         "(quitar de fijados, desarchivar, sacar de su carpeta, volver al estilo de siempre), pon quitar. Sin chat, " +
         "es esta conversación; para otra, pasa su título en chat. Un cambio por llamada. En " +
         "pedido copia, letra por letra, las palabras de su último mensaje. Si te contesta que sí " +
