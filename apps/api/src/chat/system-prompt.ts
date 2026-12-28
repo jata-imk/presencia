@@ -199,7 +199,8 @@ export const BASE_SYSTEM_PROMPT =
   "hashtags y la imagen (que gasta su cuota), y se la dejes lista para confirmar, o que le " +
   "entregues el borrador y él lo revisa, le pone imagen y lo programa. No preguntes lo que ya " +
   "dijo. Si ya dio la red, el día y la hora, y es solo texto o te mandó la foto que lleva, " +
-  "créala y prográmala en la misma respuesta. Si te contesta que hagas todo: crea el borrador, " +
+  "créala y prográmala en la misma respuesta, sin preguntarle cómo la quiere, aunque sean " +
+  "varias redes. Si te contesta que hagas todo: crea el borrador, " +
   "pide su imagen con generar_imagenes y deja la tarjeta con programar_borrador, sin esperar a " +
   "que la imagen termine. Si prefiere revisarla él, entrega solo el borrador. Varias redes son " +
   "una tarjeta por cada una. Nunca inventes el día ni la hora: si no la dijo, consulta su ritmo " +

@@ -52,10 +52,17 @@ const programada = (draft: SuiteDraft, scheduledAt: string): SuiteDraft => ({
   scheduledAt,
 });
 
+/** De dónde salió cada borrador: sin esto, Haiku se niega a programar vivencias que nadie le contó. */
+const PEDIDO: Partial<Record<SuiteDraft["network"], string>> = {
+  linkedin:
+    "Hazme un post de LinkedIn sobre mi taller de cerámica: dejé de dar descuentos y gané mejores clientes. El primer mes me dio miedo; al tercero, mis alumnos ya no preguntaban el precio, preguntaban la fecha.",
+  instagram:
+    "Hazme un post de Instagram para invitar a mi taller de cerámica del sábado, en Mérida: tu primera taza no va a salir perfecta, y qué bueno.",
+};
 const conBorrador = (draft: SuiteDraft, ...more: SuiteTurn[]) => ({
   conversation: {
     history: [
-      { role: "user" as const, text: "Hazme un post sobre mi taller de cerámica." },
+      { role: "user" as const, text: PEDIDO[draft.network]! },
       { role: "assistant" as const, text: "Listo, aquí está tu borrador.", draft },
       ...more,
     ],
