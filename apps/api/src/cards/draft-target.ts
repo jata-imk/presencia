@@ -30,8 +30,8 @@ const listed = (cards: readonly PublicationCardDto[]) =>
   cards
     .slice(-OPTIONS_SHOWN)
     .map(
-      ({ id, network, content }) =>
-        `${id.slice(0, 8)} (${NETWORK_LABELS[network]}, «${excerptOf(content, 60)}»)`,
+      ({ id, network, status, content }) =>
+        `${id.slice(0, 8)} (${NETWORK_LABELS[network]}${status === "scheduled" ? ", programada" : ""}, «${excerptOf(content, 60)}»)`,
     )
     .join("; ");
 
@@ -58,9 +58,10 @@ export function pickCard(
         : "hay varias publicaciones que empiezan con ese id. Pásalo completo.",
     );
   }
-  const drafts = cards.filter(({ status }) => status === "draft");
-  const scheduled = alsoScheduled ? cards.filter(({ status }) => status === "scheduled") : [];
-  const options = drafts.length > 0 ? drafts : scheduled;
+  // Con las dos juntas no se adivina: «muévela» podría ser cualquiera.
+  const options = cards.filter(
+    ({ status }) => status === "draft" || (alsoScheduled && status === "scheduled"),
+  );
   if (options.length === 1 && !borrador) return options[0]!;
   if (options.length > 0) {
     return invalid(

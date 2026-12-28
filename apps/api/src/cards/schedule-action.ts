@@ -82,12 +82,18 @@ export class ScheduleAction implements OnModuleInit {
     );
     if (stale) throw new ConflictException(stale);
     try {
-      await this.cards.schedule(
+      const saved = await this.cards.schedule(
         userId,
         card.id,
         { socialAccountId: data.socialAccountId, scheduledAt: data.scheduledAt },
         data.from,
       );
+      // La canceló mientras la red contestaba: `schedule` ya deshizo el post.
+      if (saved.status !== "scheduled") {
+        throw new ConflictException(
+          "La publicación cambió mientras la programaba, y no quedó programada. Revísala y pídemelo otra vez.",
+        );
+      }
     } catch (error) {
       if (error instanceof AmbiguousScheduleException) {
         throw new OutcomeUnknownError(

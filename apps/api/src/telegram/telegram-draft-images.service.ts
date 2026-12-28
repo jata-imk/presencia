@@ -39,6 +39,8 @@ interface Wait {
 @Injectable()
 export class TelegramDraftImagesService implements OnModuleInit, OnModuleDestroy {
   private readonly waits = new Map<string, Wait>();
+  /** La última tanda entregada de cada borrador: un botón viejo no la manda otra vez. */
+  private readonly delivered = new Map<string, string>();
   private api: DraftImageApi | null = null;
   private off: (() => void) | null = null;
   private sweeper: ReturnType<typeof setInterval> | null = null;
@@ -108,7 +110,8 @@ export class TelegramDraftImagesService implements OnModuleInit, OnModuleDestroy
     if (this.waits.get(cardId) !== wait) return;
     this.waits.delete(cardId);
     // Lo borraron, o le pusieron otra imagen mientras tanto: no hay qué mandar.
-    if (!card?.imageJob) return;
+    if (!card?.imageJob || this.delivered.get(cardId) === card.imageJob.id) return;
+    this.delivered.set(cardId, card.imageJob.id);
     try {
       await this.deliver(wait, card, card.imageJob);
     } catch (error) {

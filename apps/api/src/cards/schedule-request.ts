@@ -222,7 +222,9 @@ export async function scheduleProposal({
   if ("kind" in when) return when;
 
   const generating = isGenerating(card);
-  const image = generating ? { textOnly: false } : imageCheck(card, input.sinImagen === true);
+  // Una ya programada sin imagen salía así: moverla no lo vuelve a preguntar.
+  const withoutImage = input.sinImagen === true || card.status === "scheduled";
+  const image = generating ? { textOnly: false } : imageCheck(card, withoutImage);
   const missing = "missing" in when ? `falta saber ${when.missing.join(" y ")}` : null;
   const problem = "problem" in image ? image.problem : null;
   if (missing || problem) {

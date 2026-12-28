@@ -213,6 +213,15 @@ describe("programar_borrador: lo que falta", () => {
     expect(ready(await propose({ ...MANANA, sinImagen: true }, { of })).data.textOnly).toBe(true);
   });
 
+  it("mover una que ya salía solo con texto no vuelve a preguntar por la imagen", async () => {
+    const of = card({
+      status: "scheduled",
+      scheduledAt: JUEVES_19,
+      content: { ...TEXTO, imagePrompt: "Un taller" } as CardContent,
+    });
+    expect(ready(await propose({ hora: "09:00" }, { of })).data.textOnly).toBe(true);
+  });
+
   it("en Instagram, sinImagen no alcanza", async () => {
     const of = card({ network: "instagram", content: VISUAL });
     expect(reason(await propose({ ...MANANA, sinImagen: true }, { of }))).toContain(
@@ -281,6 +290,10 @@ describe("de qué publicación habla", () => {
   it("una programada solo cuenta para quien la puede mover", () => {
     expect(pickCard([programada], undefined)).toMatchObject({ kind: "invalid" });
     expect(pickCard([programada], undefined, true)).toMatchObject({ status: "scheduled" });
+    // Con un borrador y una programada, «muévela» no dice cuál.
+    expect(pickCard([otra, programada], undefined, true)).toMatchObject({
+      reason: expect.stringContaining("a1b2c3d4 (LinkedIn, programada") as string,
+    });
   });
 
   it("un texto que no es un id no elige nada, aunque haya una sola", () => {

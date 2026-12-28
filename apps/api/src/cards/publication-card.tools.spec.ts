@@ -4,6 +4,7 @@ import {
   type CardContent,
   type CardToolOutput,
   type SocialNetwork,
+  type ToolPermissionMode,
 } from "@presencia/shared";
 import type { DbService } from "../db/db.service.js";
 import {
@@ -47,7 +48,11 @@ const ANTES: EarlierProposal[] = [
   },
 ];
 
-async function crear(input: Record<string, unknown>, toolName = "crear_borrador_visual") {
+async function crear(
+  input: Record<string, unknown>,
+  toolName = "crear_borrador_visual",
+  permiso: ToolPermissionMode = "always",
+) {
   const placePhotos = vi.fn<PublicationCardToolsDeps["placePhotos"]>((_card, photos) =>
     Promise.resolve({ card: null, placed: photos.length, error: null }),
   );
@@ -68,6 +73,7 @@ async function crear(input: Record<string, unknown>, toolName = "crear_borrador_
       findAttachment: (ref) => Promise.resolve(ADJUNTOS[ref] ?? null),
     }),
     placePhotos,
+    photoPermission: () => Promise.resolve(permiso),
   });
   const def = tools[toolName]!;
   const output = (await def.execute!(input, {
@@ -207,6 +213,17 @@ describe("imagenesDelChat", () => {
       { photo: { assetId: ASSET }, slot: slides[0]!.id },
       { photo: { attachmentId: FOTO }, slot: slides[1]!.id },
     ]);
+  });
+
+  it("con «Nunca» o «Preguntar» en Herramientas, el borrador nace sin ella y se dice", async () => {
+    const con = (permiso: ToolPermissionMode) =>
+      crear({ ...VISUAL, imagenesDelChat: [FOTO] }, undefined, permiso);
+    const nunca = await con("never");
+    expect(nunca.puestas).toEqual([]);
+    expect(nunca.model.aviso).toContain("Herramientas");
+    const preguntar = await con("ask");
+    expect(preguntar.puestas).toEqual([]);
+    expect(preguntar.model.aviso).toContain("poner_imagen");
   });
 
   it("la que no se encuentra no se lleva el borrador, y el modelo lo sabe", async () => {

@@ -563,7 +563,7 @@ export interface CardToolOutput {
    */
   fotosQueFaltaron?: {
     /** Por qué, una por foto. `error`: se encontró y no se pudo poner. */
-    motivos: (ImageReferenceProblem | "error")[];
+    motivos: (ImageReferenceProblem | "error" | "apagada" | "preguntar")[];
     /** Las que no cupieron en el tope de la red. */
     sobraron: number;
   };

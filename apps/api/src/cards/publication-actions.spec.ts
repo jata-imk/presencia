@@ -9,6 +9,7 @@ import {
   type AppActionInput,
   type AppActionOutput,
   type CardContent,
+  type CardImageJob,
   type SocialNetwork,
 } from "@presencia/shared";
 import type { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
@@ -52,6 +53,15 @@ const VISUAL = {
   imagePrompt: "Una taza",
   assetIds: [],
 } as CardContent;
+const generando = (): CardImageJob => ({
+  id: randomUUID(),
+  status: "generating",
+  kind: "generate",
+  aspectRatio: "4:5",
+  style: "foto",
+  assetIds: [],
+  startedAt: new Date().toISOString(),
+});
 const PNG = solidPng(40, 50, [200, 80, 120]);
 const MANANA = { fecha: "", hora: "19:00" };
 
@@ -329,15 +339,7 @@ describe.concurrent("Acciones del asistente en las publicaciones", { timeout: 40
   it("con la imagen a medias no programa; ya lista, la misma tarjeta sirve", async ({ t }) => {
     const cardId = await t.addCard(VISUAL, "instagram");
     await t.patchCard(cardId, {
-      imageJob: {
-        id: randomUUID(),
-        status: "generating",
-        kind: "generate",
-        aspectRatio: "4:5",
-        style: "photographic",
-        assetIds: [],
-        startedAt: new Date().toISOString(),
-      },
+      imageJob: generando(),
     });
     const id = idOf(await t.ask(MANANA));
     expect(await t.service.confirm(t.userId, id)).toMatchObject({
@@ -351,6 +353,27 @@ describe.concurrent("Acciones del asistente en las publicaciones", { timeout: 40
       estado: "hecha",
     });
     expect(await t.service.confirm(t.userId, id)).toMatchObject({ status: "done" });
+  });
+
+  it("si la cancela mientras la red contesta, no dice que quedó programada", async ({ t }) => {
+    const cardId = await t.addCard(TEXTO, "linkedin");
+    t.schedule.mockImplementation(async () => {
+      await t.patchCard(cardId, { status: "draft", scheduledAt: null });
+      return { providerRef: randomUUID() };
+    });
+    expect(await t.service.confirm(t.userId, idOf(await t.ask(MANANA)))).toMatchObject({
+      status: "failed",
+      result: expect.stringContaining("no quedó programada") as string,
+    });
+  });
+
+  it("pedirla otra vez con el texto ya cambiado actualiza la tarjeta", async ({ t }) => {
+    const cardId = await t.addCard(TEXTO, "linkedin");
+    const antes = await t.ask(MANANA);
+    await t.patchCard(cardId, { content: { ...TEXTO, body: "Otro inicio." } });
+    const despues = await t.ask(MANANA);
+    expect(idOf(despues)).toBe(idOf(antes));
+    expect(despues).toMatchObject({ resumen: expect.stringContaining("Otro inicio.") as string });
   });
 
   it("si la red no confirma, queda en duda y no se puede repetir", async ({ t }) => {
@@ -477,13 +500,29 @@ describe.concurrent("Acciones del asistente en las publicaciones", { timeout: 40
     await db.runWithTenant(t.userId, (tx) =>
       tx.delete(messageAttachments).where(eq(messageAttachments.id, otra)),
     );
+    // Hecha, y dice lo que faltó: «Reintentar» pondría otra vez la primera.
     expect(await t.service.confirm(t.userId, id)).toMatchObject({
-      status: "failed",
+      status: "done",
       result: expect.stringContaining("Puse 1 de 2") as string,
     });
     const { content } = await t.cardOf(cardId);
     expect(slidesOf(content).filter(({ assetId }) => !assetId)).toEqual([]);
     expect(content.assetIds).toHaveLength(1);
+  });
+
+  it("mientras se genera su imagen no pone la foto: al terminar la taparía", async ({ t }) => {
+    const cardId = await t.addCard(VISUAL, "instagram");
+    const pedir = { accion: "poner_imagen", imagenes: [await t.photo()] } as const;
+    const id = idOf(await t.ask({ ...pedir, imagenes: [...pedir.imagenes] }, { ordered: false }));
+    await t.patchCard(cardId, { imageJob: generando() });
+    expect(await t.service.confirm(t.userId, id)).toMatchObject({
+      status: "failed",
+      result: expect.stringContaining("se está generando") as string,
+    });
+    expect(await t.ask({ ...pedir, imagenes: [...pedir.imagenes] })).toMatchObject({
+      estado: "no_se_puede",
+    });
+    expect((await t.cardOf(cardId)).content.assetIds).toEqual([]);
   });
 
   it("a una programada no se le cambia la imagen", async ({ t }) => {

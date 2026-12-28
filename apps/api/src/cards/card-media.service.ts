@@ -44,6 +44,7 @@ import { normalizeImage } from "../assets/image-normalize.js";
 import { DbService } from "../db/db.service.js";
 import { CardsRepository, EDITABLE_CARD_STATUSES, type CardRow } from "./cards.repository.js";
 import { toDto } from "./cards.service.js";
+import { isGenerating } from "./draft-target.js";
 
 // La imagen de una card (F10): subir la propia hoy, generar e iterar después.
 // Aparte de CardsService, que ya carga con el ciclo de vida de la publicación
@@ -112,7 +113,17 @@ export class CardMediaService {
     photos: readonly { photo: StyleReference; slot: string | null }[],
     chatId: string,
   ): Promise<{ card: PublicationCardDto | null; placed: number; error: Error | null }> {
-    let card: PublicationCardDto | null = null;
+    let card = await this.dbService.runWithTenant(userId, async (tx) => {
+      const row = await this.repo.findById(tx, cardId);
+      return row ? toDto(tx, this.repo, row) : null;
+    });
+    // La que se está generando taparía la foto al terminar.
+    if (card && isGenerating(card)) {
+      const error = new ConflictException(
+        "La imagen del borrador se está generando. Pídemelo otra vez cuando termine.",
+      );
+      return { card, placed: 0, error };
+    }
     let placed = 0;
     for (const { photo, slot } of photos) {
       let added: string | undefined;

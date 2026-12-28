@@ -1073,6 +1073,7 @@ export class ChatService {
         groupId,
         findReference,
         placePhotos: (cardId, photos) => this.media.placePhotos(userId, cardId, photos, chatId),
+        photoPermission: () => this.actions.permissionOf(userId, "poner_imagen"),
       }),
       // F10.8: la memoria entre chats. El modelo la llama cuando el creator
       // alude a otra conversación (system-prompt.ts dice cuándo); busca en

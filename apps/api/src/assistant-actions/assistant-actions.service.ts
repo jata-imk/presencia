@@ -91,18 +91,20 @@ export class AssistantActionsService {
 
     const { data, title } = prepared;
     const wanted = { chatId, action: input.accion, data };
-    const row = await this.db.runWithTenant(
-      userId,
-      async (tx) =>
-        (await this.repo.findPending(tx, wanted)) ??
-        (await this.repo.propose(tx, {
-          ...wanted,
-          userId,
-          requestKey: requestKeyOf(asked.messageId, input.accion, data),
-          title,
-          once,
-        })),
-    );
+    const row = await this.db.runWithTenant(userId, async (tx) => {
+      const pending = await this.repo.findPending(tx, wanted);
+      if (pending) {
+        if (pending.title === title) return pending;
+        return (await this.repo.retitle(tx, pending.id, title)) ?? pending;
+      }
+      return this.repo.propose(tx, {
+        ...wanted,
+        userId,
+        requestKey: requestKeyOf(asked.messageId, input.accion, data),
+        title,
+        once,
+      });
+    });
     // El modelo volvió a pedir lo que ya estaba en la tarjeta, en vez de confirmarla: es un sí.
     if (asked.accepted.includes(row.id)) return this.confirmByReply(userId, row.id);
     // Al rehacerla, el modelo puede escribir otro mensaje y no caer en la misma fila:
@@ -167,6 +169,11 @@ export class AssistantActionsService {
         APP_ACTION_NAMES.map((name) => [name, modes.get(name) ?? defaultPermission(name)]),
       ) as ToolPermissionsDto["permissions"],
     };
+  }
+
+  /** El de una sola acción, para quien la hace por otro camino. */
+  permissionOf(userId: string, action: AppActionName): Promise<ToolPermissionMode> {
+    return this.db.runWithTenant(userId, (tx) => this.permission(tx, action));
   }
 
   /** Cambia solo los que vienen. */

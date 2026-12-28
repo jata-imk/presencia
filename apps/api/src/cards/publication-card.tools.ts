@@ -14,6 +14,7 @@ import {
   type PublicationCardDto,
   type SocialNetwork,
   type StyleReference,
+  type ToolPermissionMode,
 } from "@presencia/shared";
 import type { CardsRepository } from "./cards.repository.js";
 import type { DbService } from "../db/db.service.js";
@@ -45,6 +46,8 @@ export interface PublicationCardToolsDeps {
     cardId: string,
     photos: readonly { photo: StyleReference; slot: string | null }[],
   ): Promise<{ card: PublicationCardDto | null; placed: number; error: Error | null }>;
+  /** El permiso de `poner_imagen` en Herramientas: también vale para un borrador nuevo. */
+  photoPermission(): Promise<ToolPermissionMode>;
 }
 
 /** Por qué el borrador nació sin la imagen de la que debía tomar el estilo. */
@@ -206,8 +209,9 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
         // F12.9 PR6: sus fotos, si dijo que use esas. Después de crear la card: si
         // alguna falla, el borrador ya está y se dice cuál faltó.
         const slots = photoSlots(content, photos.found.length);
+        const permission = slots.length > 0 ? await deps.photoPermission() : "always";
         const placed =
-          slots.length > 0
+          slots.length > 0 && permission === "always"
             ? await deps.placePhotos(
                 card.id,
                 slots.map((slot, i) => ({ photo: photos.found[i]!.target, slot })),
@@ -215,7 +219,15 @@ export function buildPublicationCardTools(deps: PublicationCardToolsDeps): ToolS
             : null;
         const failed = placed?.error ? slots.length - placed.placed : 0;
         if (placed?.error) console.error("[cards] No se pudo poner una foto:", placed.error);
-        const motivos = [...photos.problems, ...Array<"error">(failed).fill("error")];
+        const motivos: NonNullable<CardToolOutput["fotosQueFaltaron"]>["motivos"] = [
+          ...photos.problems,
+          ...Array<"error">(failed).fill("error"),
+          ...(permission === "always"
+            ? []
+            : Array<"apagada" | "preguntar">(slots.length).fill(
+                permission === "never" ? "apagada" : "preguntar",
+              )),
+        ];
         const sobraron = photos.found.length - slots.length;
         // content ya está calculado arriba (tipado, sin el roundtrip del
         // jsonb de vuelta) — viaja en el output de la tool para que el

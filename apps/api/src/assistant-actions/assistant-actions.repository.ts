@@ -90,6 +90,16 @@ export class AssistantActionsRepository {
     return row;
   }
 
+  /** Lo que dice la tarjeta puede cambiar aunque pida lo mismo: el texto del borrador, un aviso. */
+  async retitle(tx: Tx, id: string, title: string): Promise<ActionRow | undefined> {
+    const [row] = await tx
+      .update(assistantActions)
+      .set({ title })
+      .where(and(eq(assistantActions.id, id), eq(assistantActions.status, "pending")))
+      .returning(columns);
+    return row;
+  }
+
   /**
    * La acción pedida, esperando al creator. Si la respuesta se rehizo y ya había
    * una, vuelve a esperarlo: `prepare` acaba de ver que todavía hace falta. La

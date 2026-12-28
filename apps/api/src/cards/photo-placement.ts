@@ -3,7 +3,7 @@ import {
   NETWORK_MAX_IMAGES,
   slidesOf,
   type CardContent,
-  type ImageReferenceProblem,
+  type CardToolOutput,
   type PublicationCardDto,
   type SocialNetwork,
   type StyleReference,
@@ -11,7 +11,7 @@ import {
 import type { PreparedAction } from "../assistant-actions/action-registry.js";
 import { invalid } from "../chat/chat-target.js";
 import type { ReferenceFinder } from "../images/find-reference.js";
-import { excerptOf } from "./draft-target.js";
+import { excerptOf, isGenerating } from "./draft-target.js";
 
 // Dónde va cada foto del chat en una publicación (F12.9 PR6, ADR-005). Puro.
 
@@ -58,16 +58,22 @@ export function slotsFor(
   return { slots };
 }
 
-const PROBLEMS: Partial<Record<ImageReferenceProblem | "error", string>> = {
+type PhotoProblem = NonNullable<CardToolOutput["fotosQueFaltaron"]>["motivos"][number];
+
+const PROBLEMS: Partial<Record<PhotoProblem, string>> = {
   ambigua: "hay varias con ese nombre en este chat y no se sabe cuál es",
   "sin-imagen": "esa propuesta no tiene una imagen lista",
   generando: "todavía se está generando",
   desconocida: "por una falla nuestra no se pudo consultar",
   error: "por una falla nuestra no se pudo poner",
+  apagada:
+    "él apagó «Poner tus fotos en un borrador» en [Herramientas](/configuracion/herramientas). La puede poner él desde el borrador",
+  preguntar:
+    "en Herramientas pidió que le preguntes antes. Pídela ahora con poner_imagen, que le deja la tarjeta",
 };
 
 /** Por qué no se pudo usar una imagen del chat. */
-export const photoProblem = (problem: ImageReferenceProblem | "error"): string =>
+export const photoProblem = (problem: PhotoProblem): string =>
   PROBLEMS[problem] ?? "no está en este chat (o no es una imagen, o ya se borró)";
 
 export interface PhotoData {
@@ -93,6 +99,11 @@ export async function photoProposal({
   if (card.status !== "draft" && card.status !== "failed") {
     return invalid(
       "esa publicación ya está programada o publicada. Para cambiarle la imagen, primero cancela él la programación en el Calendario.",
+    );
+  }
+  if (isGenerating(card)) {
+    return invalid(
+      "su imagen se está generando y al terminar taparía la foto. Dile que te la pida otra vez en cuanto la vea lista.",
     );
   }
   const photos: StyleReference[] = [];

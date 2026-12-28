@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { NETWORK_LABELS } from "@presencia/shared";
 import { ActionRegistry } from "../assistant-actions/action-registry.js";
 import { CardMediaService } from "./card-media.service.js";
@@ -44,9 +44,12 @@ export class DraftPhotoAction implements OnModuleInit {
         );
         if (error) {
           if (placed === 0) throw error;
-          throw new ConflictException(
-            `Puse ${String(placed)} de ${String(photos.length)} imágenes. Las demás no se pudieron: ponlas tú en el borrador.`,
-          );
+          // Hecha a medias, y lo dice: con «Reintentar» pondría otra vez las que ya entraron.
+          console.error("[cards] No se pudieron poner todas las fotos:", error);
+          return {
+            result: `Puse ${String(placed)} de ${String(photos.length)} imágenes. Las demás no se pudieron: ponlas tú en el borrador.`,
+            chatIds: [],
+          };
         }
         const network = card ? ` de ${NETWORK_LABELS[card.network]}` : "";
         return {

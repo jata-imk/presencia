@@ -30,7 +30,7 @@ const card = (status: string, content: object, slideIds?: string[]) =>
     id: CARD,
     network: "instagram",
     content: { ...VISUAL, ...content },
-    imageJob: { status, ...(slideIds ? { slideIds } : {}) },
+    imageJob: { id: "tanda-1", status, ...(slideIds ? { slideIds } : {}) },
   }) as unknown as PublicationCardDto;
 const GENERANDO = card("generating", { assetIds: [] });
 
@@ -96,6 +96,15 @@ describe("TelegramDraftImagesService", () => {
       }),
     );
     await t.changes(card("done", { assetIds: ["a"] }));
+    expect(t.api.sendPhoto).toHaveBeenCalledTimes(1);
+    // El botón de antes, tocado después: esa tanda ya llegó.
+    t.service.expect({
+      userId: USER,
+      chatId: CHAT,
+      cardId: CARD,
+      place: { telegramChatId: 99, threadId: 7 },
+    });
+    await t.settle();
     expect(t.api.sendPhoto).toHaveBeenCalledTimes(1);
     t.service.onModuleDestroy();
   });
