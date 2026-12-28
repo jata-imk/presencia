@@ -10,6 +10,7 @@ const DE_FABRICA: ToolPermissionsDto["permissions"] = {
   fijar_chat: "ask",
   archivar_chat: "ask",
   mover_chat: "ask",
+  cambiar_estilo: "ask",
 };
 const api = (permissions = DE_FABRICA) => ({
   "/api/tool-permissions": { body: { permissions } satisfies ToolPermissionsDto },

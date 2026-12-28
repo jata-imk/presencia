@@ -24,6 +24,7 @@ export const HELP_TOPICS = {
   estilo_visual: "Estilo visual",
   adjuntos_y_enlaces: "Adjuntos y enlaces",
   notas_de_voz: "Notas de voz",
+  estilo_de_respuesta: "Estilo de respuesta",
   carpetas: "Carpetas",
   archivos_de_carpeta: "Archivos de carpeta",
   memoria: "Memoria",

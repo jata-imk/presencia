@@ -204,6 +204,25 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
     expect((await read()).actions).toHaveLength(1);
   });
 
+  it("el estilo de respuesta se pone, se cambia y se quita", async ({ t }) => {
+    const { userId, service, theChat, ask } = t;
+    const style = (input: Partial<AppActionInput>) => ask({ accion: "cambiar_estilo", ...input });
+    expect(await style({})).toMatchObject({ estado: "no_se_puede" });
+    expect(await style({ quitar: true })).toMatchObject({ estado: "igual" });
+
+    const output = await style({ estilo: "conciso" });
+    expect(output).toMatchObject({ resumen: "Contestar en este chat con el estilo «Conciso»" });
+    expect((await theChat()).responseStyle).toBeNull();
+    expect(await service.confirm(userId, idOf(output))).toMatchObject({ status: "done" });
+    expect((await theChat()).responseStyle).toBe("conciso");
+    expect(await style({ estilo: "conciso" })).toMatchObject({ estado: "igual" });
+
+    const off = await style({ estilo: "conciso", quitar: true });
+    expect(off).toMatchObject({ resumen: "Volver al estilo «Predeterminado» en este chat" });
+    await service.confirm(userId, idOf(off));
+    expect((await theChat()).responseStyle).toBeNull();
+  });
+
   it("«No» la descarta, y rehacer la respuesta la vuelve a ofrecer", async ({ t }) => {
     const { userId, service, read, ask } = t;
     const messageId = randomUUID();
@@ -263,19 +282,20 @@ describe.concurrent("Acciones del asistente en los chats", { timeout: 40_000 }, 
   it("los permisos se leen y se cambian, cada cuenta los suyos", async ({ t }) => {
     const { userId, service, ask } = t;
     const other = await newUser();
-    const ask4 = {
+    const allAsk = {
       renombrar_chat: "ask",
       fijar_chat: "ask",
       archivar_chat: "ask",
       mover_chat: "ask",
+      cambiar_estilo: "ask",
     };
-    expect((await service.permissions(userId)).permissions).toEqual(ask4);
+    expect((await service.permissions(userId)).permissions).toEqual(allAsk);
     const saved = await service.updatePermissions(userId, {
       permissions: { fijar_chat: "always", mover_chat: "never" },
     });
-    expect(saved.permissions).toEqual({ ...ask4, fijar_chat: "always", mover_chat: "never" });
+    expect(saved.permissions).toEqual({ ...allAsk, fijar_chat: "always", mover_chat: "never" });
     expect(await ask({ accion: "fijar_chat" })).toMatchObject({ estado: "hecha" });
-    expect((await service.permissions(other)).permissions).toEqual(ask4);
+    expect((await service.permissions(other)).permissions).toEqual(allAsk);
 
     // Deshacer el «No volver a preguntar»: vuelve la tarjeta.
     await service.updatePermissions(userId, { permissions: { fijar_chat: "ask" } });

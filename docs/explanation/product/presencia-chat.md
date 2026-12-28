@@ -142,8 +142,7 @@ A medida que escribe, varias cosas pasan:
 2. La toolbar inferior del input muestra los botones disponibles:
    - ＋ un menú con lo que se agrega al mensaje: subir fotos y
      archivos (también con Ctrl/⌘+U) y el estilo de respuesta
-     (selector tipo Claude: Conciso, Explicativo, Creativo,
-     etc.). Desde F10.10 también "Buscar en la web", que pone
+     (ver "El estilo de respuesta"). Desde F10.10 también "Buscar en la web", que pone
      un chip quitable en la caja y obliga a buscar en ese
      mensaje (ver "Leer enlaces y buscar en la web"). Y desde el
      2026-12-26, "Crear una imagen", que genera una al enviar
@@ -1066,10 +1065,9 @@ El porqué técnico está en ADR-032.
 
 - **Grabar una nota de voz:** junto a Enviar. Se transcribe
   y se manda sola (ver "Las notas de voz").
-- **Estilo de respuesta:** selector tipo Claude (Conciso,
-  Explicativo, Creativo, etc.). Esto es DISTINTO de la voz
-  de marca del usuario (que es fija). El estilo es ad-hoc
-  por mensaje.
+- **Estilo de respuesta:** cómo te contesta el asistente en
+  ese chat. Es DISTINTO de la voz de marca (ver "El estilo
+  de respuesta").
 
 **El indicador de costo:** descartado (addendum ADR-012,
 2026-08-09) — un número crudo de créditos junto al input
@@ -1846,15 +1844,41 @@ llega, el chat lo sigue a él y no al final, para que una
 imagen alta no lo tape. En Telegram no existe: ahí la foto
 que llega ya es el aviso.
 
+### El estilo de respuesta (F12.9)
+
+En el menú ＋, «Estilo de respuesta» abre cinco opciones en el
+mismo menú: Predeterminado («Como Presencia te conoce»),
+Conciso («Respuestas directas y al punto»), Explicativo («Con
+contexto y razonamiento»), Creativo («Ideas fuera de la caja») y
+Profesional («Tono formal y estructurado»; sigue tuteando). Al
+final, «Ver mi Voz de marca».
+
+- **Solo cambia lo que el asistente le contesta al creator.** Los
+  borradores, los guiones y «Reescribir» salen siempre con la Voz
+  de marca (decisión de Jose, 2026-12-27).
+- **Se queda en ese chat hasta quitarlo.** Se ve como un chip junto
+  al ＋, con su ✕, y no se va al enviar, a diferencia de «Buscar
+  en la web» y «Crear una imagen». Los demás chats no cambian.
+- **Se puede elegir antes de empezar:** en la pantalla de chat
+  nuevo, el chat nace con él.
+- **El mensaje gana.** Con Conciso, «explícamelo a detalle» se
+  contesta a detalle, y al siguiente vuelve a lo breve.
+- **También por escrito,** en la web o por Telegram: «contéstame
+  más cortito en este chat» deja la tarjeta para cambiarlo. Pedir
+  algo corto una sola vez no la deja.
+- **En Telegram** vale igual, y manda sobre lo breve que suele ser
+  ahí.
+
 ### Los cambios en la app (F12.9)
 
 El creator le puede pedir al asistente que haga cosas en
 Presencia: «ponle Campaña de enero a este chat», «muévelo a
-Clientes», «archiva el de Navidad». Hoy son cuatro, sobre
+Clientes», «archiva el de Navidad». Hoy son cinco, sobre
 este chat o sobre otro que nombre: cambiar el nombre, fijar,
-archivar y mover de carpeta (si la carpeta no existe, la
-crea). También lo contrario: quitar de fijados, desarchivar y
-sacar de la carpeta.
+archivar, mover de carpeta (si la carpeta no existe, la
+crea) y el estilo de respuesta. También lo contrario: quitar
+de fijados, desarchivar, sacar de la carpeta y volver al
+estilo de siempre.
 
 **Casi nunca lo hace en el momento.** Deja una tarjeta debajo
 de su respuesta, con lo que va a pasar, escrito con los

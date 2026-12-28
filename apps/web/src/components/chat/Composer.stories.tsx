@@ -225,8 +225,8 @@ const crearImagen = (
 });
 
 /**
- * El ＋ abierto: subir archivos, «Crear una imagen», «Buscar en la web» y, deshabilitado con "Pronto", lo que todavía
- * no tiene backend. El menú va en un portal: "Lado a lado" no lo pinta en los
+ * El ＋ abierto: subir archivos, «Crear una imagen», «Buscar en la web» y «Estilo de
+ * respuesta». El menú va en un portal: "Lado a lado" no lo pinta en los
  * dos temas (ver preview.tsx), cada tema se revisa con su opción de la barra.
  */
 export const MenuAgregar: Story = {
@@ -235,6 +235,7 @@ export const MenuAgregar: Story = {
     ...conAdjuntos([]),
     webSearch: { on: false, onChange: fn() },
     createImage: crearImagen({ on: false }),
+    responseStyle: { value: null, onChange: fn() },
   },
   render: (args) => (
     <div className="max-w-[752px] pt-64">
@@ -292,6 +293,44 @@ export const CrearImagenConAdjuntos: Story = {
 };
 
 /** Con uno en la lista no hay nada que elegir. */
+/** F12.9 PR4: las opciones, dentro del mismo menú. */
+export const MenuEstilo: Story = {
+  name: "Menú ＋ · Estilo de respuesta",
+  args: {
+    ...MenuAgregar.args,
+    responseStyle: { value: "conciso", onChange: fn() },
+  },
+  render: (args) => (
+    <div className="max-w-[752px] pt-96">
+      <Composer {...args} />
+    </div>
+  ),
+  play: async (context) => {
+    await MenuAgregar.play?.(context);
+    const item = await within(document.body).findByRole("menuitem", {
+      name: /Estilo de respuesta/,
+    });
+    await userEvent.click(item);
+  },
+};
+
+/** El chip del estilo se queda en el chat; los otros dos se van al enviar. */
+export const EstiloDeRespuesta: Story = {
+  name: "Estilo de respuesta (chip)",
+  args: { ...conAdjuntos([]), responseStyle: { value: "explicativo", onChange: fn() } },
+};
+
+export const EstiloConLosDemas: Story = {
+  name: "Estilo de respuesta con otro chip · móvil",
+  args: {
+    ...conAdjuntos([IMAGEN, KIT_PDF]),
+    value: "Un atardecer en el malecón de Progreso",
+    createImage: crearImagen(),
+    responseStyle: { value: "profesional", onChange: fn() },
+  },
+  globals: { viewport: { value: "movil" } },
+};
+
 export const CrearImagenUnGenerador: Story = {
   name: "Crear una imagen · un solo generador",
   args: {

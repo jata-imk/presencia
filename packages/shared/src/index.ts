@@ -22,6 +22,7 @@ export * from "./post-text.js";
 export * from "./profile.js";
 export * from "./publication.js";
 export * from "./rasgos-de-texto.js";
+export * from "./response-style.js";
 export * from "./ritmo.js";
 export * from "./search.js";
 export * from "./telegram.js";

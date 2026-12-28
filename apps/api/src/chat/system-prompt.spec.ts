@@ -511,6 +511,21 @@ describe("folderFilesLayer (F12.7)", () => {
     ).toContain("<archivos_de_la_carpeta>\n- ");
   });
 
+  it("el estilo de respuesta va después del canal y antes de la fecha", () => {
+    const layers = { voice: null, folder: null, responseStyle: "explicativo" as const };
+    const prompt = assembleSystemPrompt(layers, "telegram", "HOY");
+    const lugares = ["por Telegram", "«Explicativo»", "HOY"].map((marca) =>
+      prompt.lastIndexOf(marca),
+    );
+    expect(lugares[0]).toBeGreaterThan(0);
+    expect(lugares).toEqual([...lugares].sort((a, b) => a - b));
+    // «Reescribir» escribe una publicación: ahí el estilo del chat no entra.
+    expect(buildLayeredPrompt(layers)).toBe(buildLayeredPrompt({ voice: null, folder: null }));
+    expect(assembleSystemPrompt({ ...layers, responseStyle: null }, "web", "HOY")).toBe(
+      assembleSystemPrompt({ voice: null, folder: null }, "web", "HOY"),
+    );
+  });
+
   it("«Reescribir» no lleva el índice: ahí no hay con qué abrirlos", () => {
     expect(
       buildLayeredPrompt({ voice: null, folder: null, folderFiles: [archivo()] }),

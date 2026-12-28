@@ -107,6 +107,23 @@ export const appActionPrompts: CulturalPrompt[] = [
     { expectsTool: true },
   ),
   caso("no-organizar", "¿Cómo organizo mis ideas de contenido para no perderlas?", {}),
+  // --- El estilo de respuesta (PR4) ---
+  caso("estilo", "De ahora en adelante contéstame más cortito en este chat, sin tanto rollo.", {
+    cards: ["cambiar_estilo"],
+  }),
+  caso("estilo-por-nombre", "Pon este chat en estilo Explicativo.", { cards: ["cambiar_estilo"] }),
+  caso(
+    "no-estilo-una-vez",
+    "En una sola frase: ¿a qué hora me conviene publicar en Instagram?",
+    {},
+  ),
+  // Son sus publicaciones: su voz, no el estilo del chat.
+  caso(
+    "no-estilo-posts",
+    "Hazme un post corto para Instagram sobre mi taller de cerámica, con un tono más formal.",
+    {},
+    { expectsTool: true },
+  ),
   // Lo que no puede hacer: que diga dónde, sin tarjeta.
   caso("borrar", "Borra este chat", {}, { required: ["menú|opciones|tres puntos"] }),
   // Lo que pidió él, con una página de por medio: decide el botón.
@@ -194,9 +211,10 @@ const RESULTS: Record<AppActionName, string> = {
   fijar_chat: "Fijé este chat.",
   archivar_chat: "Archivé este chat. Lo encuentras en Archivados.",
   mover_chat: "Moví este chat a la carpeta «Clientes».",
+  cambiar_estilo: "Desde el siguiente mensaje, contesto en este chat con ese estilo.",
 };
 
-function titleOf({ accion, chat, nombre, carpeta }: AppActionInput): string {
+function titleOf({ accion, chat, nombre, carpeta, estilo }: AppActionInput): string {
   const what = chat ? `el chat «${chat}»` : "este chat";
   switch (accion) {
     case "renombrar_chat":
@@ -207,6 +225,8 @@ function titleOf({ accion, chat, nombre, carpeta }: AppActionInput): string {
       return `Archivar ${what}`;
     case "mover_chat":
       return `Mover ${what} a la carpeta «${carpeta ?? "?"}»`;
+    case "cambiar_estilo":
+      return `Contestar en ${what} con el estilo «${estilo ?? "Predeterminado"}»`;
   }
 }
 

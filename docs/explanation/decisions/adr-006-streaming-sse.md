@@ -602,3 +602,22 @@ Lo que traen `ver_en_presencia` y `ayuda_presencia` (ADR-033) llega completo sol
 - El plan era recortarlo. Un calendario de ayer, aunque sea corto, da datos falsos; volver a leerlo es una consulta a la base y no cuesta un modelo.
 - Lo que el asistente contestó sí sigue en la conversación: «¿y el segundo?» se responde sin consultar otra vez.
 - La pantalla no cambia: el paso guardado conserva lo que se leyó.
+
+## Addendum (F12.9 PR4, 2026-12-27): el estilo de respuesta en el prompt
+
+El «Estilo de respuesta» del chat es una capa más del sistema (`responseStyleLayer`): va después del apéndice del canal y antes de la fecha. Sin estilo, el prompt queda igual que antes, byte por byte.
+
+- **Después del canal** porque Telegram pide mensajes cortos, y lo que el creator eligió para ese chat tiene que mandar sobre eso.
+- **Dice tres cosas además de cómo contestar:** que no toca lo que se escribe para publicar, que un pedido distinto en el mensaje gana, y que no se mencione.
+- **Solo la pone el turno del chat.** «Reescribir», los títulos y la compactación usan `buildLayeredPrompt`, que no la lleva.
+- **El estilo sale de la fila del chat,** leída en la misma transacción que el historial, y vale también al reintentar. La web espera a que un cambio de estilo se guarde antes de mandar el siguiente mensaje (`responseStyleSaved`): si no, saldría con el de antes.
+
+Medido con 17 casos `estilo-*` (reportes `2026-12-27-reporte-estilo-*.md`): la misma pregunta, en palabras.
+
+| Modelo                | Conciso | Explicativo | Conciso, pero pide detalle | Explicativo, pero pide una frase | Explicativo por Telegram |
+| --------------------- | ------- | ----------- | -------------------------- | -------------------------------- | ------------------------ |
+| Luna@high             | 43      | 176         | 488                        | 31                               | 110                      |
+| Gemini Helium@medium  | 55      | 559         | 487                        | 37                               | 343                      |
+| Claude Haiku 5.5@high | 28      | 420         | 402                        | 34                               | 311                      |
+
+El mismo post con cada estilo dio borradores del mismo largo y registro en Luna y Helium. En la app real, con Luna, también. Es una corrida por caso.

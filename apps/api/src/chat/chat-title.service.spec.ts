@@ -224,7 +224,8 @@ describe("ChatTitleService", { timeout: 30_000 }, () => {
   it("un chat creado con título es del creator: el automático no lo toca", async () => {
     const chatId = await dbService.runWithTenant(userId, async (tx) => {
       const { ChatRepository } = await import("./chat.repository.js");
-      return (await new ChatRepository().createChat(tx, userId, "Campaña Hanal Pixán")).id;
+      return (await new ChatRepository().createChat(tx, userId, { title: "Campaña Hanal Pixán" }))
+        .id;
     });
     const llamadas = { n: 0 };
     await crear("Post de marquesitas", llamadas).maybeTitle(userId, chatId, primerIntercambio);

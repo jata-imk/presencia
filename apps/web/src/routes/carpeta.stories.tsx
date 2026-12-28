@@ -44,6 +44,7 @@ const chat = (id: string, title: string, lastMessageAt: string): ChatSummary => 
   folderId: ID,
   archivedAt: null,
   pinnedAt: null,
+  responseStyle: null,
   lastMessageAt,
   createdAt: lastMessageAt,
   channels: [],

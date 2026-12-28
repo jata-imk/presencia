@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -115,7 +116,9 @@ function MenuItem({
   className,
   title,
   checked,
+  radio = false,
   keepOpen,
+  autoFocus = false,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -132,8 +135,15 @@ function MenuItem({
    * abierto para marcar la siguiente y ver la grilla cambiar detrás.
    */
   checked?: boolean;
-  /** No cerrar el menú al activar. Implícito cuando hay `checked`. */
+  /** Con `checked`: es una opción entre varias, y elegirla cierra el menú. */
+  radio?: boolean;
+  /** No cerrar el menú al activar. Implícito en una casilla. */
   keepOpen?: boolean;
+  /**
+   * Toma el foco al aparecer. Para un menú que cambia sus items sin cerrarse: el
+   * que se tocó ya no está, y sin foco adentro las flechas dejan de servir.
+   */
+  autoFocus?: boolean;
 }) {
   const { listRef, activeIndex, setActiveIndex, getItemProps, setOpen } = useMenuContext();
   const indexRef = useRef(-1);
@@ -145,7 +155,12 @@ function MenuItem({
   // hijos (orden del DOM, que es el orden real del menú).
   const setRef = useCallback(
     (node: HTMLAnchorElement | HTMLButtonElement | null) => {
-      if (!node) return;
+      if (!node) {
+        // Se fue sin que el menú se cerrara: su lugar queda vacío, y las flechas
+        // se lo saltan.
+        if (indexRef.current !== -1) listRef.current[indexRef.current] = null;
+        return;
+      }
       if (indexRef.current === -1) {
         indexRef.current = listRef.current.length;
         setIndex(indexRef.current);
@@ -155,11 +170,19 @@ function MenuItem({
     [listRef],
   );
 
+  useEffect(() => {
+    if (autoFocus) listRef.current[indexRef.current]?.focus();
+  }, [autoFocus, listRef]);
+
   const isCheckbox = checked !== undefined;
-  const staysOpen = keepOpen ?? isCheckbox;
+  const staysOpen = keepOpen ?? (isCheckbox && !radio);
 
   const sharedProps = {
-    role: isCheckbox ? ("menuitemcheckbox" as const) : ("menuitem" as const),
+    role: isCheckbox
+      ? radio
+        ? ("menuitemradio" as const)
+        : ("menuitemcheckbox" as const)
+      : ("menuitem" as const),
     "aria-checked": isCheckbox ? checked : undefined,
     title,
     tabIndex: activeIndex === index ? 0 : -1,
@@ -171,7 +194,7 @@ function MenuItem({
         onClick?.();
         if (!staysOpen) setOpen(false);
       },
-      onFocus: () => setActiveIndex(index),
+      onFocus: () => setActiveIndex(indexRef.current),
     }),
   };
 

@@ -420,6 +420,9 @@ export const chats = pgTable(
     // necesitaría una columna de posición aparte.
     pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    // F12.9 PR4: el «Estilo de respuesta»; null es el predeterminado. Texto y no
+    // enum: sumar o quitar un estilo no pide migración (`readResponseStyle`).
+    responseStyle: text("response_style"),
     // F12.7: hasta qué mensaje leyó este chat el Resumen de memoria; null si
     // nunca. Se escribe en SQL desde el `created_at` del mensaje: un Date de
     // JS pierde los microsegundos y el último se volvería a leer siempre.

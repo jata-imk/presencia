@@ -4,6 +4,7 @@ import {
   MEMORY_GENERAL_SECTION,
   MEMORY_PERSONAL_SECTION,
   MEMORY_TOOL_NAME,
+  RESPONSE_STYLES,
   UPDATE_MEMORY_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
   formalityZoneGuidance,
@@ -14,6 +15,7 @@ import {
   type BrandVoiceForPrompt,
   type FolderMemoryScope,
   type MemoryEntrySource,
+  type ResponseStyle,
 } from "@presencia/shared";
 // Solo una función de texto: no arrastra Nest ni la base a la suite.
 import { safeName } from "./attachment-context.js";
@@ -535,6 +537,40 @@ export function channelInstruction(channel: string): string | null {
   return channel === "telegram" ? TELEGRAM_INSTRUCTION : null;
 }
 
+/** Cómo contesta con cada estilo. */
+const STYLE_RULES: Record<ResponseStyle, string> = {
+  conciso:
+    "ve directo a la respuesta, sin introducción, sin repetir lo que pidió y sin cierre. Si una " +
+    "o dos frases alcanzan, que sean una o dos. Si son varias cosas, una línea por cada una.",
+  explicativo:
+    "además de la respuesta, da el porqué: qué conviene, por qué, y qué cambia según el caso, con " +
+    "un ejemplo cuando ayude. Si es un proceso, paso a paso. Más completo, sin relleno.",
+  creativo:
+    "busca ángulos que no sean los obvios (comparaciones, giros, mezclas de temas) y pon alguna " +
+    "opción arriesgada junto a la segura. Las ideas pueden ser atrevidas; los datos no se inventan.",
+  profesional:
+    "tono formal y estructurado: orden claro y frases completas, sin modismos, bromas ni emojis. " +
+    "Lo sigues tuteando.",
+};
+
+/**
+ * F12.9 PR4: el «Estilo de respuesta» del chat; null sin ninguno. Va después del
+ * apéndice del canal, que en Telegram pide mensajes cortos: lo que el creator
+ * eligió para este chat manda. Solo toca lo que se le contesta: un borrador sale
+ * con la Voz de marca (decisión de Jose, 2026-12-27).
+ */
+export function responseStyleLayer(style: ResponseStyle | null | undefined): string | null {
+  if (!style) return null;
+  return (
+    `El creator eligió el estilo de respuesta «${RESPONSE_STYLES[style].name}» para este chat: ` +
+    `${STYLE_RULES[style]} Manda sobre lo que se te dijo antes del largo y el tono de tus ` +
+    "mensajes. Es solo para lo que le contestas a él: las publicaciones, los guiones y todo texto " +
+    "que escribas para publicar siguen su voz y el largo que pide su red, como si este estilo no " +
+    "existiera. Si en su mensaje pide otra cosa (más detalle, más corto, otro tono), gana su " +
+    "mensaje. No menciones el estilo ni digas que lo estás siguiendo."
+  );
+}
+
 /**
  * F12.7: lo que una carpeta aporta al prompt de sus chats. Plano, como
  * BrandVoiceForPrompt, para que la suite cultural arme el mismo prompt.
@@ -564,6 +600,8 @@ export interface PromptLayers extends ChatRegister {
    * con «Recordar entre chats» apagada.
    */
   memory?: MemoryForPrompt | null;
+  /** «Estilo de respuesta» del chat (F12.9 PR4). Solo lo pone el turno del chat. */
+  responseStyle?: ResponseStyle | null;
 }
 
 /** Una entrada del Resumen de memoria. Plana, como FolderForPrompt. */
@@ -934,7 +972,8 @@ export function buildLayeredPrompt(layers: PromptLayers): string {
  * El sistema completo de un turno, en el orden del addendum F12.7 de ADR-006:
  * el prompt con la voz efectiva, el Resumen de memoria, la capa de la carpeta
  * (con su propia memoria) y el índice de sus archivos, qué hacer cuando algo
- * choca con lo que el creator escribió (PR7b), el apéndice del canal (si hay) y la fecha de hoy al final (today.ts dice por qué). Lo de la carpeta
+ * choca con lo que el creator escribió (PR7b), el apéndice del canal (si hay), el estilo de
+ * respuesta del chat (F12.9 PR4, si eligió uno) y la fecha de hoy al final (today.ts dice por qué). Lo de la carpeta
  * y la memoria solo cambian cuando el creator los edita o un chat queda
  * inactivo, así que van antes del canal y la fecha y la caché del proveedor
  * aguanta. Una sola forma de armarlo para el chat y la suite cultural, así la
@@ -946,6 +985,7 @@ export function assembleSystemPrompt(layers: PromptLayers, channel: string, toda
     folderFilesLayer(layers.folderFiles),
     memoryClashLayer(layers),
     channelInstruction(channel),
+    responseStyleLayer(layers.responseStyle),
     today,
   ]
     .filter((part): part is string => part !== null)

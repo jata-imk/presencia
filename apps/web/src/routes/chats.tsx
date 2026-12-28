@@ -9,7 +9,12 @@ import { useFileDrop } from "../lib/attachments/use-file-drop.js";
 import { ContextChip } from "../components/chat/ContextChip.js";
 import type { MessageInputHandle } from "../components/chat/MessageInput.js";
 import { SuggestionCard, SuggestionCardSkeleton } from "../components/chat/SuggestionCard.js";
-import { MAX_MESSAGE_CHARS, type QuotaStatusDto, type TrendSignal } from "@presencia/shared";
+import {
+  MAX_MESSAGE_CHARS,
+  type QuotaStatusDto,
+  type ResponseStyle,
+  type TrendSignal,
+} from "@presencia/shared";
 import { QuotaExhaustedModal } from "../components/QuotaExhaustedModal.js";
 import { useMessageExtras } from "../lib/use-message-extras.js";
 import { useTendencias } from "../lib/use-ritmo.js";
@@ -103,6 +108,8 @@ export function ChatsPage() {
   const [input, setInput] = useState("");
   // Lo prendido en el menú ＋ viaja al chat con el primer mensaje.
   const { composer: composerExtras, extras } = useMessageExtras(null);
+  // Como el chat todavía no existe, su estilo se guarda al crearlo.
+  const [responseStyle, setResponseStyle] = useState<ResponseStyle | null>(null);
   const [starting, setStarting] = useState(false);
   // Las tendencias del nicho, para las dos últimas tarjetas.
   const { tendencias, cargando: cargandoTendencias } = useTendencias();
@@ -207,7 +214,10 @@ export function ChatsPage() {
         setStarting(false);
         return;
       }
-      const chat = await createChat(undefined, target?.id);
+      const chat = await createChat({
+        folderId: target?.id,
+        responseStyle: responseStyle ?? undefined,
+      });
       void navigate(`/chats/${chat.id}`, {
         state: {
           initialPrompt: trimmed,
@@ -283,6 +293,7 @@ export function ChatsPage() {
               onRetry: attachments.retry,
             }}
             voice={voice}
+            responseStyle={{ value: responseStyle, onChange: setResponseStyle }}
             {...composerExtras}
           />
           {error && <p className="mt-2 text-center text-sm text-error">{error}</p>}

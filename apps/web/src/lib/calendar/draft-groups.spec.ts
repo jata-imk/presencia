@@ -19,6 +19,7 @@ const chat = (id: string, over: Partial<ChatSummary> = {}): ChatSummary => ({
   folderId: null,
   archivedAt: null,
   pinnedAt: null,
+  responseStyle: null,
   lastMessageAt: null,
   createdAt: "2026-12-01T10:00:00.000Z",
   channels: [],

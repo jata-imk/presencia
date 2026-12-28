@@ -610,6 +610,13 @@
       "when": 1798411561192,
       "tag": "0086_acciones_del_asistente",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798427828986,
+      "tag": "0087_estilo_de_respuesta",
+      "breakpoints": true
     }
   ]
 }

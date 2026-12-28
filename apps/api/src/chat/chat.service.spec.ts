@@ -673,11 +673,41 @@ describe("ChatService · el turno por un TurnSink", () => {
   });
 
   it(
+    "el estilo de respuesta entra al turno y al reintento, y solo a su chat (F12.9 PR4)",
+    { timeout: 30_000 },
+    async () => {
+      const model = modeloQueContesta("Va.");
+      const servicio = crear(model);
+      const conEstilo = await servicio.createChat(userId, { responseStyle: "creativo" });
+      expect(conEstilo.responseStyle).toBe("creativo");
+      const system = (call: number) => JSON.stringify(model.doStreamCalls[call]!.prompt[0]);
+
+      expect(await servicio.setResponseStyle(userId, chatId, "conciso")).toMatchObject({
+        responseStyle: "conciso",
+      });
+      const mensaje = userMsg("hola");
+      await servicio.streamChat(userId, chatId, mensaje, new SinkDePrueba());
+      await hastaQueHaya(2);
+      expect(system(0)).toContain("«Conciso»");
+
+      await servicio.setResponseStyle(userId, chatId, "explicativo");
+      await servicio.regenerateChat(userId, chatId, mensaje.id, new SinkDePrueba());
+      await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(2), { timeout: 5000 });
+      expect(system(1)).toContain("«Explicativo»");
+      await hastaQueHaya(2);
+
+      await expect(servicio.setResponseStyle(randomUUID(), chatId, "conciso")).rejects.toThrow(
+        "Ese chat no existe.",
+      );
+    },
+  );
+
+  it(
     "Recientes sabe por qué canales pasó cada chat, y renombrar o fijar no lo pierde (F11 PR7b)",
     { timeout: 30_000 },
     async () => {
       const servicio = crear(modeloQueContesta("Va."));
-      const soloWeb = await servicio.createChat(userId, "Solo web");
+      const soloWeb = await servicio.createChat(userId, { title: "Solo web" });
       expect(soloWeb.channels).toEqual([]);
       await servicio.streamChat(userId, chatId, userMsg("hola"), new SinkDePrueba(), {
         channel: "telegram",

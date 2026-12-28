@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { responseStyleSchema } from "./response-style.js";
 
 // Lo que el asistente puede hacer dentro de Presencia (F12.9 PR1, ADR-033): una
 // sola tool, `hacer_en_presencia`, con una acción por valor. Por defecto no
@@ -20,6 +21,7 @@ export const APP_ACTIONS = {
   fijar_chat: { label: "fijar chats", allowsAlways: true },
   archivar_chat: { label: "archivar chats", allowsAlways: true },
   mover_chat: { label: "mover chats de carpeta", allowsAlways: true },
+  cambiar_estilo: { label: "cambiar el estilo de respuesta de un chat", allowsAlways: true },
 } as const satisfies Record<string, { label: string; allowsAlways: boolean }>;
 
 export type AppActionName = keyof typeof APP_ACTIONS;
@@ -41,7 +43,9 @@ export const appActionInputSchema = z.object({
   carpeta: field,
   /** Crear la carpeta aunque exista otra parecida. */
   carpetaNueva: z.boolean().optional(),
-  /** Lo contrario: quitar de fijados, desarchivar, sacar de su carpeta. */
+  /** Cómo contesta el asistente en ese chat (cambiar_estilo). */
+  estilo: responseStyleSchema.optional(),
+  /** Lo contrario: quitar de fijados, desarchivar, sacar de su carpeta, quitar el estilo. */
   quitar: z.boolean().optional(),
   /** El id corto de la tarjeta a la que el creator contestó que sí. */
   confirmar: field,

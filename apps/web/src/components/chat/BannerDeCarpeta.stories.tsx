@@ -36,6 +36,7 @@ const conStores: Decorator = (Story, { parameters }) => {
         folderId: CARPETA.id,
         archivedAt: null,
         pinnedAt: null,
+        responseStyle: null,
         lastMessageAt: CARPETA.createdAt,
         createdAt: CARPETA.createdAt,
         channels: [],

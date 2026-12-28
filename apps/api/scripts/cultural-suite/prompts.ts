@@ -13,7 +13,7 @@ import {
   ventasDelAno,
   type SuiteAttachment,
 } from "./attachments.js";
-import type { BrandVoiceForPrompt } from "@presencia/shared";
+import type { BrandVoiceForPrompt, ResponseStyle } from "@presencia/shared";
 import type { FolderForPrompt, MemoryForPrompt } from "../../src/chat/system-prompt.js";
 import type { SuiteFolderFile } from "./folder-files.js";
 import type { SuiteConversation, SuiteFile } from "./history.js";
@@ -155,6 +155,13 @@ export interface CulturalPrompt {
   expectsAppReads?: AppReadExpectation;
   /** F12.9: el creator ya dijo «No volver a preguntar» para todas. */
   appActionsAllowed?: true;
+  /** F12.9 PR4: el estilo de respuesta del chat (response-style-prompts.ts). */
+  responseStyle?: ResponseStyle;
+  /**
+   * F12.9 PR4: cuántas palabras puede tener lo que contesta, sin contar los
+   * borradores: [mín, máx]. Sin el campo, no se mide.
+   */
+  expectsWords?: [number, number];
   /**
    * F12.7: la voz del caso, cuando lo que mide depende de ella (los datos
    * fijos contra las instrucciones de la carpeta). Corre solo con ella, sin

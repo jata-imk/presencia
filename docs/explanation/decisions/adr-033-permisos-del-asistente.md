@@ -152,6 +152,18 @@ Los nueve casos de Telegram de antes dieron lo mismo con Luna. El único que cam
 - **«Borra este chat» por Telegram:** con las tools nuevas, Luna dejó la tarjeta de archivar en 2 de 12 corridas; sin ellas, en ninguna de 10. La descripción de `hacer_en_presencia` ahora dice que archivar no es borrar y que no la llame: 21 de 21.
 - **En la app real,** con la cuenta de dev y Luna, los números coincidieron con los de cada pantalla. Salieron tres cosas que la suite no vio, ya corregidas: la vista callaba si no había fallado nada, y el modelo contestaba que no podía saberlo; faltaba el cambio contra el periodo anterior; y la ayuda daba a entender que la memoria de una carpeta siempre va aparte.
 
+### El estilo de respuesta (PR4, 2026-12-27)
+
+`cambiar_estilo` pone o quita el «Estilo de respuesta» de un chat. Es de las que se deshacen en un clic, así que admite «Siempre». Cuatro casos nuevos: pedirlo con sus palabras, pedirlo por su nombre, pedir algo corto una sola vez y pedir un post formal (los dos últimos no deben dejar tarjeta). Reportes en `docs/reference/suite-cultural/2026-12-27-reporte-estilo-*.md`.
+
+| Modelo                | Los 4 nuevos | Los `app-*` y `telegram-app-*`, con los nuevos |
+| --------------------- | ------------ | ---------------------------------------------- |
+| Luna@high             | 4/4          | 31/31                                          |
+| Gemini Helium@medium  | 4/4          | —                                              |
+| Claude Haiku 5.5@high | 3/4          | —                                              |
+
+**El que falló Haiku:** a «de ahora en adelante contéstame más cortito» contestó «te contesto más corto en este chat» sin llamar la tool. Se acepta: es el tercer modelo de la cadena, y en ese chat lo sigue viendo en la conversación.
+
 ## Cuándo reevaluar
 
 - Si el AI SDK conserva las aprobaciones viejas en el historial y deja ejecutar sin abrir un turno.

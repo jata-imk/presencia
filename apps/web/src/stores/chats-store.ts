@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { ChatSummary } from "@presencia/shared";
+import type { ChatSummary, CreateChatBody, ResponseStyle } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
 import { forgetImagesConfig } from "../lib/use-images-config.js";
 import { useFoldersStore } from "./folders-store.js";
@@ -62,6 +62,15 @@ function forgetStyleIfMoved(before: ChatSummary[] | null, after: ChatSummary[]):
   }
 }
 
+/**
+ * El último cambio de estilo de cada chat que va en camino. El siguiente mensaje lo
+ * espera (lib/chat-transport.ts): el servidor lee el estilo de la fila del chat, y
+ * uno mandado en seguida saldría con el de antes. Nunca se rechaza.
+ */
+const savingStyle = new Map<string, Promise<void>>();
+export const responseStyleSaved = (chatId: string): Promise<void> =>
+  savingStyle.get(chatId) ?? Promise.resolve();
+
 interface ChatsState {
   chats: ChatSummary[] | null;
   archivedChats: ChatSummary[] | null;
@@ -71,7 +80,12 @@ interface ChatsState {
   /** Igual que `refresh`, con los archivados. */
   refreshArchived: () => Promise<ChatSummary[] | null>;
   /** F12.7: con `folderId`, el chat nace dentro de la carpeta y usa su contexto. */
-  create: (title?: string, folderId?: string) => Promise<ChatSummary>;
+  create: (body?: CreateChatBody) => Promise<ChatSummary>;
+  /**
+   * F12.9 PR4: el estilo se ve elegido de inmediato, y vuelve al de antes si no se
+   * pudo guardar (lanza, para que quien llama lo diga).
+   */
+  setResponseStyle: (id: string, style: ResponseStyle | null) => Promise<void>;
   rename: (id: string, title: string) => Promise<ChatSummary>;
   moveToFolder: (id: string, folderId: string | null) => Promise<ChatSummary>;
   setPinned: (id: string, pinned: boolean) => Promise<ChatSummary>;
@@ -177,10 +191,10 @@ export const useChatsStore = create<ChatsState>()(
           return null;
         }
       },
-      create: async (title, folderId) => {
+      create: async (body = {}) => {
         const chat = await apiFetch<ChatSummary>("/api/chats", {
           method: "POST",
-          body: { title, folderId },
+          body,
         });
         // Sin duplicar: el aviso en vivo de este mismo chat pudo llegar antes.
         set(
@@ -188,8 +202,45 @@ export const useChatsStore = create<ChatsState>()(
           false,
           "chats/create",
         );
-        if (folderId) refreshFolderCounts();
+        if (body.folderId) refreshFolderCounts();
         return chat;
+      },
+      setResponseStyle: async (id, style) => {
+        const paint = (responseStyle: ResponseStyle | null) => {
+          const patch = (rows: ChatSummary[] | null) =>
+            rows?.map((c) => (c.id === id ? { ...c, responseStyle } : c)) ?? null;
+          set(
+            (state) => ({ chats: patch(state.chats), archivedChats: patch(state.archivedChats) }),
+            false,
+            "chats/setResponseStyle",
+          );
+        };
+        const { chats, archivedChats } = get();
+        const before =
+          [...(chats ?? []), ...(archivedChats ?? [])].find((c) => c.id === id)?.responseStyle ??
+          null;
+        paint(style);
+        // De uno en uno: dos cambios seguidos llegan en el orden en que se eligieron.
+        const request = responseStyleSaved(id).then(() =>
+          apiFetch<ChatSummary>(`/api/chats/${id}/response-style`, {
+            method: "PATCH",
+            body: { responseStyle: style },
+          }),
+        );
+        const saved = request.then(
+          () => undefined,
+          () => undefined,
+        );
+        savingStyle.set(id, saved);
+        try {
+          await request;
+        } catch (error) {
+          // Si ya eligió otro, ese manda.
+          if (savingStyle.get(id) === saved) paint(before);
+          throw error;
+        } finally {
+          if (savingStyle.get(id) === saved) savingStyle.delete(id);
+        }
       },
       rename: async (id, title) => {
         const updated = await apiFetch<ChatSummary>(`/api/chats/${id}`, {

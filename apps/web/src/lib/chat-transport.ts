@@ -1,4 +1,5 @@
 import { DefaultChatTransport, type UIMessage } from "ai";
+import { responseStyleSaved } from "../stores/chats-store.js";
 
 /**
  * El body de cada request al stream del chat: solo el último mensaje y el
@@ -31,6 +32,9 @@ export function lastMessageOnly({
 export function chatTransport(chatId: string): DefaultChatTransport<UIMessage> {
   return new DefaultChatTransport({
     api: `/api/chats/${chatId}/stream`,
-    prepareSendMessagesRequest: lastMessageOnly,
+    prepareSendMessagesRequest: async (options) => {
+      await responseStyleSaved(chatId);
+      return lastMessageOnly(options);
+    },
   });
 }
