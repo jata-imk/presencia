@@ -1,4 +1,5 @@
-import type { ModelMessage, UIMessage } from "ai";
+import { tool, type UIMessage } from "ai";
+import { z } from "zod";
 import { describe, expect, it, vi } from "vitest";
 import {
   APP_ACTION_TOOL_NAME,
@@ -12,7 +13,7 @@ import {
   proposedInLastReply,
   withLiveActions,
 } from "./action-context.js";
-import { buildAppActionTool, type AppActionGateway } from "./app-action.tool.js";
+import { buildAppActionTool, markOutsideReads, type AppActionGateway } from "./app-action.tool.js";
 
 // F12.9 PR1 (ADR-033): qué quiso decir el creator lo decide el modelo. La tool
 // revisa que lo haya dicho él y que no haya leído nada de fuera antes. Las frases
@@ -27,21 +28,8 @@ const proposal = (accionId = CARD): AppActionOutput => ({
   resumen: "Mover este chat a la carpeta «Clientes»",
 });
 
-/** Los mensajes del turno, con el resultado de una tool antes o después de lo que él escribió. */
-const reads = (toolName: string, when: "antes" | "en este turno" = "en este turno") => {
-  const read = [
-    {
-      role: "tool",
-      content: [
-        { type: "tool-result", toolCallId: "r", toolName, output: { type: "text", value: "" } },
-      ],
-    },
-  ] as ModelMessage[];
-  const asked: ModelMessage = { role: "user", content: "…" };
-  return when === "antes" ? [asked, ...read, asked] : [asked, ...read];
-};
-
 function setup(userMessage: string | null, proposed: string[] = [], hasAttachments = false) {
+  const outside = { read: hasAttachments };
   const request = vi.fn<AppActionGateway["request"]>(() => Promise.resolve(proposal()));
   const onStarted = vi.fn();
   const confirm = vi.fn((): Promise<AppActionOutput> =>
@@ -54,17 +42,23 @@ function setup(userMessage: string | null, proposed: string[] = [], hasAttachmen
   );
   const built = buildAppActionTool({
     userMessage,
-    hasAttachments,
+    outside,
     proposed,
     actions: { request, confirm },
     onStarted,
   })[APP_ACTION_TOOL_NAME]!;
-  const run = (input: Partial<AppActionInput>, messages: ModelMessage[] = []) =>
+  const options = { toolCallId: "t", messages: [], abortSignal: undefined, context: {} };
+  const run = (input: Partial<AppActionInput>) =>
     built.execute!(
       { accion: "mover_chat", carpeta: "Clientes", pedido: "", ...input },
-      { toolCallId: "t", messages, abortSignal: undefined, context: {} },
+      options,
     ) as Promise<AppActionOutput>;
-  return { request, confirm, run, onStarted };
+  /** El modelo usa otra tool en el mismo turno. */
+  const use = (name: string) => {
+    const other = tool({ inputSchema: z.object({}), execute: () => Promise.resolve("leído") });
+    return markOutsideReads({ [name]: other }, outside)[name]!.execute!({}, options) as unknown;
+  };
+  return { request, confirm, run, use, onStarted };
 }
 
 describe("hacer_en_presencia: la tool", () => {
@@ -99,16 +93,17 @@ describe("hacer_en_presencia: la tool", () => {
   });
 
   it.each(["leer_enlace", "buscar_en_web", "ver_adjunto", "ver_archivo_de_carpeta"])(
-    "después de %s decide el botón, también si contesta que sí",
-    async (toolName) => {
+    "con %s en la misma respuesta decide el botón, también si contesta que sí",
+    async (name) => {
       const pedido = "Sí, muévelo, y resume https://ejemplo.mx/nota";
-      const { request, confirm, run } = setup(pedido, [CARD]);
-      await run({ pedido }, reads(toolName));
+      const { request, confirm, run, use } = setup(pedido, [CARD]);
+      // Sin esperarla: el modelo puede pedir las dos a la vez.
+      const read = use(name);
+      await run({ pedido });
       expect(request.mock.calls[0]![1]).toEqual({ ordered: false, accepted: [] });
-      expect(await run({ pedido, confirmar: "a1b2c3d4" }, reads(toolName))).toEqual({
-        estado: "sin_permiso",
-      });
+      expect(await run({ pedido, confirmar: "a1b2c3d4" })).toEqual({ estado: "sin_permiso" });
       expect(confirm).not.toHaveBeenCalled();
+      expect(await read).toBe("leído");
     },
   );
 
@@ -119,12 +114,12 @@ describe("hacer_en_presencia: la tool", () => {
     expect(request.mock.calls[0]![1].ordered).toBe(false);
   });
 
-  it("no cuenta lo que leyó en otro turno, ni buscar en su memoria", async () => {
+  it("buscar en su memoria no cuenta", async () => {
     const pedido = "Archiva este chat";
-    const { request, run } = setup(pedido);
-    await run({ accion: "archivar_chat", pedido }, reads("leer_enlace", "antes"));
-    await run({ accion: "archivar_chat", pedido }, reads("buscar_en_memoria"));
-    expect(request.mock.calls.map(([, { ordered }]) => ordered)).toEqual([true, true]);
+    const { request, run, use } = setup(pedido);
+    await use("buscar_en_memoria");
+    await run({ accion: "archivar_chat", pedido });
+    expect(request.mock.calls[0]![1].ordered).toBe(true);
   });
 
   it.each([

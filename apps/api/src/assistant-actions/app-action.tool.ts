@@ -1,4 +1,4 @@
-import { tool, type ModelMessage, type ToolSet } from "ai";
+import { tool, type ToolSet } from "ai";
 import {
   APP_ACTION_TOOL_NAME,
   APP_ACTIONS_PER_TURN,
@@ -37,8 +37,8 @@ export interface AppActionGateway {
 export interface AppActionToolOptions {
   /** El texto del mensaje que contesta este turno. */
   userMessage: string | null;
-  /** Su mensaje trae archivos: es lo mismo que leerlos en este turno. */
-  hasAttachments?: boolean;
+  /** Lo que se leyó en este turno. Lo anota `markOutsideReads`. */
+  outside: OutsideReads;
   /** Las tarjetas de la respuesta anterior (action-context.ts, `proposedInLastReply`). */
   proposed: readonly string[];
   actions: AppActionGateway;
@@ -62,18 +62,29 @@ const READS_OUTSIDE: ReadonlySet<string> = new Set([
   VIEW_FOLDER_FILE_TOOL_NAME,
 ]);
 
-/** Si en este turno ya leyó algo de fuera: hay un resultado después del mensaje del creator. */
-function readOutside(messages: readonly ModelMessage[]): boolean {
-  const asked = messages.map((message) => message.role).lastIndexOf("user");
-  return messages
-    .slice(asked + 1)
-    .some(
-      (message) =>
-        message.role === "tool" &&
-        message.content.some(
-          (part) => part.type === "tool-result" && READS_OUTSIDE.has(part.toolName),
-        ),
-    );
+/** Si en este turno entró algo que el creator no escribió. Empieza en `true` si su mensaje trae archivos. */
+export interface OutsideReads {
+  read: boolean;
+}
+
+/**
+ * Las mismas tools, y las que leen de fuera lo anotan al empezar. Al empezar y no
+ * al terminar: si el modelo pide leer una página y archivar a la vez, la página
+ * todavía no pudo influir, pero el creator vería la tarjeta unas veces sí y otras
+ * no, según el orden del modelo.
+ */
+export function markOutsideReads(tools: ToolSet, outside: OutsideReads): ToolSet {
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, built]) => {
+      const { execute } = built;
+      if (!READS_OUTSIDE.has(name) || !execute) return [name, built];
+      const marked: typeof execute = (input, options) => {
+        outside.read = true;
+        return execute(input, options) as unknown;
+      };
+      return [name, { ...built, execute: marked }];
+    }),
+  );
 }
 
 /** Si la cita es de su mensaje. «Sí. Y dame otra idea»: «Sí» es más corta que lo que pide `quoteAppearsIn`. */
@@ -87,7 +98,7 @@ function saidIn(quote: string, message: string): boolean {
 
 export function buildAppActionTool({
   userMessage,
-  hasAttachments = false,
+  outside,
   proposed,
   actions,
   onStarted,
@@ -97,15 +108,8 @@ export function buildAppActionTool({
   // ver lo que dejó el primero (dos chats a la misma carpeta nueva).
   let last: Promise<unknown> = Promise.resolve();
 
-  const perform = async (
-    input: AppActionInput,
-    messages: readonly ModelMessage[],
-  ): Promise<AppActionOutput> => {
-    const his =
-      userMessage !== null &&
-      saidIn(input.pedido, userMessage) &&
-      !hasAttachments &&
-      !readOutside(messages);
+  const perform = async (input: AppActionInput): Promise<AppActionOutput> => {
+    const his = userMessage !== null && saidIn(input.pedido, userMessage) && !outside.read;
     const accepted = his ? proposed : [];
     if (input.confirmar) {
       const ref = input.confirmar.replace(/^\[|\]$/g, "").toLowerCase();
@@ -136,10 +140,10 @@ export function buildAppActionTool({
         "o pone una condición, todavía no es un sí. No puedes borrar chats " +
         "ni carpetas: dile que lo haga él en el menú del chat o de la carpeta.",
       inputSchema: appActionInputSchema,
-      execute: async (input, { abortSignal, toolCallId, messages }): Promise<AppActionOutput> => {
+      execute: async (input, { abortSignal, toolCallId }): Promise<AppActionOutput> => {
         const result = last.then(() => {
           abortSignal?.throwIfAborted();
-          return perform(input, messages);
+          return perform(input);
         });
         // Una que falla no detiene a las que siguen.
         last = result.catch(() => undefined);

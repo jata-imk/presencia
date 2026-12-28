@@ -112,6 +112,10 @@ import { earlierProposalsIn, lastUserMessage } from "../../src/chat/image-contex
 import { toTelegramMessages } from "../../src/telegram/telegram-html.js";
 import { todayInstruction } from "../../src/chat/today.js";
 import {
+  markOutsideReads,
+  type OutsideReads,
+} from "../../src/assistant-actions/app-action.tool.js";
+import {
   appActionLines,
   appActionPrompts,
   appActionTable,
@@ -309,17 +313,22 @@ interface RunResult {
   error?: string;
 }
 
+/** Las de un caso. La de los cambios en la app necesita saber qué se leyó (F12.9). */
+type CaseTools = (outside: OutsideReads) => ToolSet;
+
 /** Las tools de una corrida, nuevas cada vez (las de la web y crear_imagen llevan su tope). */
-function suiteTools(caseTools: () => ToolSet, imageTool: () => ToolSet): ToolSet {
-  return {
+function suiteTools(caseTools: CaseTools, imageTool: () => ToolSet): ToolSet {
+  const outside: OutsideReads = { read: false };
+  const tools: ToolSet = {
     ...culturalSuiteTools,
     // F10.10: las de la web.
     ...suiteReadLinkTools(),
     ...suiteWebSearchTools(),
     // F12 PR11a-2b: la de producción.
     ...imageTool(),
-    ...caseTools(),
+    ...caseTools(outside),
   };
+  return markOutsideReads(tools, outside);
 }
 
 // Post-F12.7: quien escribe el primer turno de los casos `historial-luna-*`.
@@ -336,7 +345,7 @@ async function lunaHistory(
   first: string,
   text: string,
   system: string,
-  caseTools: () => ToolSet,
+  caseTools: CaseTools,
   imageTool: () => ToolSet,
 ): Promise<{ messages: ModelMessage[]; note: string }> {
   const result = await generateText({
@@ -379,7 +388,7 @@ async function runPrompt(
   input: { prompt: string } | { messages: ModelMessage[] },
   system: string,
   /** F10.11: las tools que dependen del caso (ver_adjunto), nuevas en cada corrida. */
-  caseTools: () => ToolSet = () => ({}),
+  caseTools: CaseTools = () => ({}),
   /** F12 PR11b: crear_imagen con lo del caso (la cita, las propuestas, el generador falso). */
   imageTool: () => ToolSet = () => buildCreateImageTool(),
   /** El mensaje va con «Crear una imagen»: los mismos pasos que en el chat. */
@@ -1454,7 +1463,7 @@ async function main(): Promise<void> {
     // queda con el error en el reporte y la suite sigue: las corridas de
     // antes ya se pagaron.
     let input: { prompt: string } | { messages: ModelMessage[] };
-    let caseTools: (() => ToolSet) | undefined;
+    let caseTools: CaseTools | undefined;
     let imageTool: () => ToolSet;
     let caseFiles: SuiteReferenceFile[];
     try {
@@ -1464,11 +1473,11 @@ async function main(): Promise<void> {
       const { folderFiles } = prompt;
       const updateMemory = suiteUpdateMemoryTool(prompt, built.history, accountMemory);
       const appAction = suiteAppActionTool(prompt, built.history);
-      caseTools = () => ({
+      caseTools = (outside) => ({
         ...builtTools?.(),
         ...(folderFiles ? suiteFolderFileTools(folderFiles) : {}),
         ...updateMemory(),
-        ...appAction(),
+        ...appAction(outside),
       });
       imageTool = suiteImageTool(prompt, built);
       caseFiles = built.files ?? [];

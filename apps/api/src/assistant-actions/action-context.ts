@@ -120,8 +120,8 @@ export function appActionForModel(output: AppActionModelOutput): string {
     case "propuesta":
       return (
         `Tarjeta ${shortActionId(output.accionId)}: ${clean(output.resumen)}. Todavía NO está ` +
-        "hecho: el creator ve la tarjeta en el chat, con «Hacerlo» y «No», y solo pasa si él " +
-        "confirma. No digas que ya lo hiciste. Pídele en una frase que confirme, sin repetir lo " +
+        "hecho: el creator ve la tarjeta debajo de tu respuesta, con «Hacerlo» y «No», y solo " +
+        "pasa si él confirma. No digas que ya lo hiciste. Pídele en una frase que confirme, sin repetir lo " +
         "que dice la tarjeta."
       );
     case "hecha":

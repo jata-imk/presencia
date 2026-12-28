@@ -29,7 +29,7 @@ import { AiUsageService } from "../ai/ai-usage.service.js";
 import { RunTrace } from "../ai/run-trace.js";
 import { AiService } from "../ai/ai.service.js";
 import { actionIdsIn, proposedInLastReply } from "../assistant-actions/action-context.js";
-import { buildAppActionTool } from "../assistant-actions/app-action.tool.js";
+import { buildAppActionTool, markOutsideReads } from "../assistant-actions/app-action.tool.js";
 import { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
 import { AttachmentDigestService } from "../attachments/attachment-digest.service.js";
 import { digestDue } from "../attachments/attachment-digest.js";
@@ -110,6 +110,12 @@ import type { MessageChannel } from "./chat.repository.js";
 const MAX_AGENT_STEPS = 7;
 /** Cuánto espera la traza de un turno cortado a que termine la tool en curso. */
 const ABORTED_TRACE_GRACE_MS = 3_000;
+/**
+ * Cuánto espera un turno cortado a que termine un cambio en la app que ya corría
+ * (F12.9). Más que la traza, porque vencer aquí deja un cambio hecho que el chat
+ * no cuenta; y menos que TURN_WAIT_MS, para que el turno siguiente ya lo vea.
+ */
+const APP_ACTION_GRACE_MS = 8_000;
 /**
  * Cuánto espera un turno a que se termine de guardar el anterior del mismo
  * chat (F10.8.2). Guardar uno cortado tarda milisegundos; el tope es para no
@@ -878,9 +884,12 @@ export class ChatService {
     // creator; el servicio, el permiso, y casi siempre deja una tarjeta.
     const asked = lastUserMessage(history);
     const appActionCalls: LateCall[] = [];
+    const outside = {
+      read: attachmentIdsIn(history.filter(({ id }) => id === asked?.id)).length > 0,
+    };
     const appActionTool = buildAppActionTool({
       userMessage: asked?.text ?? null,
-      hasAttachments: attachmentIdsIn(history.filter(({ id }) => id === asked?.id)).length > 0,
+      outside,
       proposed: proposedInLastReply(history),
       actions: {
         request: (input, words) =>
@@ -928,7 +937,7 @@ export class ChatService {
       // Solo los enviados en este chat: un id de otro chat no se encuentra.
       findAttachment: (ref) => this.attachments.findForReference(userId, chatId, ref),
     };
-    const tools: ToolSet = {
+    const offered: ToolSet = {
       ...buildPublicationCardTools({
         userId,
         chatId,
@@ -1026,6 +1035,7 @@ export class ChatService {
       // Solo en la web: en Telegram la tarjeta todavía no tiene botones (PR2).
       ...(channel === "web" ? appActionTool : {}),
     };
+    const tools = markOutsideReads(offered, outside);
 
     // F10.10: la fecha de hoy va al final (today.ts dice por qué). F11: el
     // apéndice del canal va antes de ella; F12.7: la carpeta, antes del canal
@@ -1137,7 +1147,7 @@ export class ChatService {
       // F12.9: un cambio en la app que ya corría sí se hizo, y tiene que verse.
       const responseMessage = {
         ...reply,
-        parts: await withLateOutputs(reply.parts, appActionCalls, ABORTED_TRACE_GRACE_MS),
+        parts: await withLateOutputs(reply.parts, appActionCalls, APP_ACTION_GRACE_MS),
       };
       // Se ligan solo las cards que la respuesta guardada muestra: una cuya
       // tool quedó a medias (el saneado la quita) no se ve en el chat, aunque
