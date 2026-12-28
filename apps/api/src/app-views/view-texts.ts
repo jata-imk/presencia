@@ -2,6 +2,7 @@ import {
   FRANJAS,
   LOS_DIAS,
   MODO_ESTRATEGIA_META,
+  NETWORKS_REQUIRING_MEDIA,
   NETWORK_LABELS,
   baseDeHallazgo,
   buildPostText,
@@ -148,19 +149,18 @@ function cardLine(card: PublicationCardDto, folders: FolderNames): string {
 }
 
 export function scheduledText(input: {
-  /** Del rango entero: lo programado y lo que falló. */
-  cards: readonly PublicationCardDto[];
+  scheduled: readonly PublicationCardDto[];
+  /** De la que falló hace más a la más reciente. */
+  failed: readonly PublicationCardDto[];
   folders: FolderNames;
   network: SocialNetwork | undefined;
   now: Date;
   timezone: string;
 }): string {
-  const { cards, folders, network, now, timezone } = input;
+  const { scheduled, failed, folders, network, now, timezone } = input;
   const at = (card: PublicationCardDto) => new Date(card.scheduledAt ?? 0);
-  const scheduled = cards.filter((card) => card.status === "scheduled");
   const upcoming = scheduled.filter((card) => at(card) >= now);
   const late = scheduled.filter((card) => at(card) < now);
-  const failed = cards.filter((card) => card.status === "failed");
   const where = network ? ` en ${net(network)}` : "";
   const line = (card: PublicationCardDto) =>
     `- ${dateTimeIn(at(card), timezone)} · ${cardLine(card, folders)} · [ver ese día](/calendario?d=${dayIn(at(card), timezone)})`;
@@ -180,7 +180,7 @@ export function scheduledText(input: {
   }
   if (failed.length > 0) {
     lines.push(
-      `Fallaron en los últimos ${String(FAILED_DAYS_BACK)} días: ${String(failed.length)}${failed.length > BEST_SHOWN ? ` (van las ${String(BEST_SHOWN)} más recientes)` : ""}.`,
+      `Fallaron en los últimos ${String(FAILED_DAYS_BACK)} días: ${String(failed.length)}${failed.length > BEST_SHOWN ? ` (van las ${String(BEST_SHOWN)} más recientes)` : ""}. La fecha es para cuándo estaban programadas.`,
       ...failed
         .slice(-BEST_SHOWN)
         .map(
@@ -202,6 +202,12 @@ export function scheduledText(input: {
   return lines.join("\n");
 }
 
+/** Sin imagen no se puede programar ahí, aunque el borrador no describa ninguna. */
+const needsMedia = ({ network, content }: PublicationCardDto) =>
+  content.archetype === "visual_first" &&
+  NETWORKS_REQUIRING_MEDIA.has(network) &&
+  content.assetIds.length === 0;
+
 export function draftsText(input: {
   drafts: readonly PublicationCardDto[];
   folders: FolderNames;
@@ -214,7 +220,7 @@ export function draftsText(input: {
   return [
     `Borradores${where} sin programar: ${String(drafts.length)}${drafts.length > DRAFTS_SHOWN ? ` (van los ${String(DRAFTS_SHOWN)} más nuevos)` : ""}.`,
     ...drafts.slice(0, DRAFTS_SHOWN).map((card) => {
-      const missing = missingImageCount(missingImages(card.content));
+      const missing = missingImageCount(missingImages(card.content)) || (needsMedia(card) ? 1 : 0);
       return (
         `- ${cardLine(card, folders)}` +
         (missing > 0
@@ -247,6 +253,11 @@ export function resultsText(input: {
   if (publicaciones.total === 0) {
     return `No publicó nada${where} en los últimos ${String(days)} días. Pantalla: ${link}.`;
   }
+  // Un total vacío también es un periodo sin medir todavía: solo se culpa a la red si
+  // ninguna da alcance (la base es de interacciones justo cuando no lo da).
+  const noReach =
+    engagement.length > 0 &&
+    engagement.every(({ muestra, base }) => muestra === "no_reporta" || base === "interacciones");
   const versus = (pct: number | null) =>
     pct === null
       ? " (sin periodo anterior para comparar)"
@@ -259,7 +270,7 @@ export function resultsText(input: {
         : ""
     }`,
     alcance.total === null
-      ? "- Alcance: ninguna de sus redes lo reporta"
+      ? `- Alcance: ${noReach ? "ninguna de sus redes lo reporta" : "todavía sin datos en este periodo"}`
       : `- Alcance: ${numero(alcance.total)}${versus(alcance.cambioPct)}, sumando ${alcance.redes.map(net).join(", ")}`,
     interacciones.total === null
       ? "- Interacciones: sin datos"
@@ -287,10 +298,15 @@ export function resultsText(input: {
       }),
     );
   } else {
+    const enough = new Set(
+      engagement.filter(({ muestra }) => muestra === "suficiente").map(({ network }) => network),
+    );
     lines.push(
       posts.publicaciones.some((post) => post.lift !== null)
         ? "Ninguna rindió por encima de su promedio en este periodo."
-        : "Todavía no hay muestra para decir cuáles rindieron mejor (hacen falta 10 medidas en una red).",
+        : posts.publicaciones.some((post) => enough.has(post.network))
+          ? "Todavía no se sabe cuáles rindieron mejor: a las de este periodo les falta su medición de 24 horas."
+          : `Todavía no hay muestra para decir cuáles rindieron mejor (hacen falta ${String(N_MINIMO_RED)} medidas en una red que comparta sus números).`,
     );
   }
 

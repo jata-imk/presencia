@@ -1078,6 +1078,27 @@ export class CardsRepository {
   }
 
   /**
+   * F12.9: las que siguen en `failed` y fallaron desde `since`, la más vieja primero.
+   * Por cuándo fallaron y no por su fecha: una que el proveedor no confirmó falla al
+   * programarla, con su fecha todavía adelante. Las de antes de la columna no la traen
+   * y cuentan por su fecha.
+   */
+  async listFailedSince(tx: Tx, since: Date, network?: SocialNetwork): Promise<CardRow[]> {
+    const failedAt = sql`coalesce(${publicationCards.failedAt}, ${publicationCards.scheduledAt})`;
+    return tx
+      .select()
+      .from(publicationCards)
+      .where(
+        and(
+          eq(publicationCards.status, "failed"),
+          sql`${failedAt} >= ${since.toISOString()}::timestamptz`,
+          network ? eq(publicationCards.network, network) : undefined,
+        ),
+      )
+      .orderBy(asc(failedAt), asc(publicationCards.createdAt));
+  }
+
+  /**
    * F7: la bandeja de borradores del panel izquierdo — cards creadas en Chat
    * que todavía no tienen fecha. `scheduled_at IS NULL` además del estado:
    * cancelSchedule() devuelve la card a `draft` pero limpia scheduled_at, así

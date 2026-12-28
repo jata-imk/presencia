@@ -71,7 +71,8 @@ describe("las vistas de la cuenta", () => {
       at: new Date("2026-12-29T04:30:00Z"),
     });
     const text = scheduledText({
-      cards: [late],
+      scheduled: [late],
+      failed: [],
       folders: none,
       network: undefined,
       now: NOW,
@@ -90,7 +91,8 @@ describe("las vistas de la cuenta", () => {
       ),
     ];
     const text = scheduledText({
-      cards,
+      scheduled: cards,
+      failed: [],
       folders: none,
       network: undefined,
       now: NOW,
@@ -105,7 +107,8 @@ describe("las vistas de la cuenta", () => {
     );
     expect(
       scheduledText({
-        cards: late,
+        scheduled: late,
+        failed: [],
         folders: none,
         network: undefined,
         now: NOW,
@@ -116,7 +119,9 @@ describe("las vistas de la cuenta", () => {
 
   it("programadas y borradores: vacías lo dicen, con la red pedida", () => {
     const empty = { folders: none, network: "threads" as const };
-    expect(scheduledText({ cards: [], now: NOW, timezone: TIMEZONE, ...empty })).toContain(
+    expect(
+      scheduledText({ scheduled: [], failed: [], now: NOW, timezone: TIMEZONE, ...empty }),
+    ).toContain(
       "No hay nada programado en Threads en los próximos 30 días.\nNinguna falló en Threads",
     );
     expect(draftsText({ drafts: [card(1, "x", "Otro")], ...empty })).toBe(
@@ -130,6 +135,21 @@ describe("las vistas de la cuenta", () => {
     expect(text).toContain("sin programar: 34 (van los 15 más nuevos).");
     expect(count(text, "Idea")).toBe(DRAFTS_SHOWN);
     expect(sampleView({ que: "borradores" }, NOW)).toContain("le falta 1 imagen");
+  });
+
+  it("borradores: a uno de Instagram sin imagen le falta, aunque no describa ninguna", () => {
+    const draft = card(1, "instagram", "Sin imagen", { imagePrompt: "x" });
+    const content = { ...draft.content, imagePrompt: undefined };
+    const text = draftsText({
+      drafts: [
+        { ...draft, content },
+        { ...draft, content, network: "facebook" },
+      ],
+      folders: none,
+      network: undefined,
+    });
+    expect(text).toMatch(/Instagram · Sin imagen · le falta 1 imagen/);
+    expect(count(text, "le falta")).toBe(1);
   });
 
   it("un título con saltos de línea o etiquetas no se sale de su renglón", () => {
@@ -189,6 +209,43 @@ describe("las vistas de la cuenta", () => {
     expect(resultsText({ summary: { ...base, hayPublicaciones: true }, ...rest })).toContain(
       "No publicó nada en los últimos 7 días",
     );
+  });
+
+  it("resultados: lo que falta es tiempo, no muestra ni alcance de la red", () => {
+    const summary = {
+      periodoDias: 7 as const,
+      red: "instagram" as const,
+      ventanaReferenciaDias: 30,
+      hayPublicaciones: true,
+      publicaciones: { total: 1, cambio: null },
+      alcance: { total: null, cambioPct: null, redes: [] },
+      interacciones: { total: null, cambioPct: null },
+      engagement: [
+        {
+          network: "instagram" as const,
+          base: "tasa" as const,
+          muestra: "suficiente" as const,
+          valor: null,
+          cambio: null,
+        },
+      ],
+      ultimaMedicion: null,
+    };
+    const text = resultsText({
+      summary,
+      posts: {
+        periodoDias: 7,
+        red: "instagram",
+        publicaciones: [{ network: "instagram", lift: null }] as never,
+        mejores: [],
+        conceptos: [],
+      },
+      findings: { hallazgos: [] } as unknown as AnaliticasHallazgosDto,
+      timezone: TIMEZONE,
+    });
+    expect(text).toContain("Alcance: todavía sin datos en este periodo");
+    expect(text).toContain("les falta su medición de 24 horas");
+    expect(text).not.toContain("hacen falta 10");
   });
 
   it("ritmo: tres horarios, lo prestado de la franja se dice, y lo que rinde menos no sale", () => {

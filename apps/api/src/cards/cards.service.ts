@@ -19,6 +19,7 @@ import {
   type ScheduleCardBody,
   type ScheduleGroupBody,
   type ScheduleGroupResultItem,
+  type SocialNetwork,
 } from "@presencia/shared";
 import { randomUUID } from "node:crypto";
 import { isMissingObject } from "../assets/asset-storage.js";
@@ -161,6 +162,18 @@ export class CardsService {
     await this.maybeReconcile(userId);
     return this.dbService.runWithTenant(userId, async (tx) => {
       const rows = await this.repo.listByRange(tx, from, to, filters);
+      return toDtos(tx, this.repo, rows);
+    });
+  }
+
+  /** F12.9: lo que falló desde `since`, sin importar para cuándo estaba programado. */
+  async listFailedSince(
+    userId: string,
+    since: Date,
+    network?: SocialNetwork,
+  ): Promise<PublicationCardDto[]> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const rows = await this.repo.listFailedSince(tx, since, network);
       return toDtos(tx, this.repo, rows);
     });
   }

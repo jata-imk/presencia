@@ -78,16 +78,20 @@ export class AppViewsService {
     network: SocialNetwork | undefined,
   ): Promise<string> {
     const now = new Date();
-    const [cards, folders] = await Promise.all([
+    const since = new Date(now.getTime() - FAILED_DAYS_BACK * DAY_MS);
+    const [scheduled, folders] = await Promise.all([
       this.cards.listByRange(
         userId,
-        new Date(now.getTime() - FAILED_DAYS_BACK * DAY_MS),
+        since,
         new Date(now.getTime() + SCHEDULED_DAYS_AHEAD * DAY_MS),
-        { status: ["scheduled", "failed"], ...(network ? { network: [network] } : {}) },
+        { status: ["scheduled"], ...(network ? { network: [network] } : {}) },
       ),
       this.folderNames(userId),
     ]);
-    return scheduledText({ cards, folders, network, now, timezone });
+    // Después y no a la vez: leer el rango confirma con la red lo que quedó pendiente, y
+    // de ahí puede salir una que falló.
+    const failed = await this.cards.listFailedSince(userId, since, network);
+    return scheduledText({ scheduled, failed, folders, network, now, timezone });
   }
 
   private async drafts(

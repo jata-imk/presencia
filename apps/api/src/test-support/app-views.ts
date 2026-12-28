@@ -168,12 +168,14 @@ export function sampleView(
       });
     case "programadas":
       return scheduledText({
-        cards: only([
+        failed: only([
           card(1, "facebook", "Domingo de puertas abiertas en el taller", {
             status: "failed",
             at: at(-2, 18),
             error: "Tu cuenta de Facebook se desconectó. Vuelve a conectarla e inténtalo de nuevo.",
           }),
+        ]),
+        scheduled: only([
           card(2, "instagram", "Tres errores al ponerle precio a tu taller", {
             status: "scheduled",
             at: at(1, 9),

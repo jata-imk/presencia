@@ -1707,6 +1707,27 @@ describe("CardsService", () => {
       },
     );
 
+    it(
+      "F12.9: lo que falló se busca por cuándo falló, no por su fecha",
+      { timeout: 15_000 },
+      async () => {
+        // Falla al programarla, con su fecha a 40 días: fuera de cualquier rango cercano.
+        await dbService.runWithTenant(userA, (tx) =>
+          tx.execute(
+            sql`update publication_cards set status = 'failed', failed_at = now() where id = ${ids.outOfRange}`,
+          ),
+        );
+        const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+        const failedIds = async (userId: string, since: Date, network?: "linkedin" | "x") =>
+          (await service.listFailedSince(userId, since, network)).map((row) => row.id);
+
+        expect(await failedIds(userA, hourAgo)).toContain(ids.outOfRange);
+        expect(await failedIds(userA, hourAgo, "x")).not.toContain(ids.outOfRange);
+        expect(await failedIds(userA, new Date(Date.now() + 60 * 60 * 1000))).toEqual([]);
+        expect(await failedIds(userB, hourAgo)).not.toContain(ids.outOfRange);
+      },
+    );
+
     it("filtra por estado y por red", { timeout: 15_000 }, async () => {
       const scheduled = await service.listByRange(userA, WINDOW_FROM, WINDOW_TO, {
         status: ["scheduled"],
