@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatSummary } from "@presencia/shared";
 import { loadImagesConfig } from "../lib/use-images-config.js";
-import { useChatsStore } from "./chats-store.js";
+import { responseStyleSaved, useChatsStore } from "./chats-store.js";
 
 // Borrar o crear un chat llama a la API y recalcula las carpetas: ambos de
 // mentira, y espiados para ver qué se mandó.
@@ -26,6 +26,7 @@ const chat = (id: string, extra: Partial<ChatSummary> = {}): ChatSummary => ({
   folderId: null,
   archivedAt: null,
   pinnedAt: null,
+  responseStyle: null,
   lastMessageAt: "2026-11-02T10:00:00.000Z",
   createdAt: "2026-11-01T10:00:00.000Z",
   channels: [],
@@ -123,10 +124,10 @@ describe("chats-store · create en una carpeta", () => {
 
   it("manda el folderId y recalcula las carpetas", async () => {
     apiFetch.mockResolvedValueOnce(chat("n", { folderId: "f-1" }));
-    await useChatsStore.getState().create(undefined, "f-1");
+    await useChatsStore.getState().create({ folderId: "f-1" });
     expect(apiFetch).toHaveBeenCalledWith("/api/chats", {
       method: "POST",
-      body: { title: undefined, folderId: "f-1" },
+      body: { folderId: "f-1" },
     });
     expect(refreshFolders).toHaveBeenCalledOnce();
     expect(useChatsStore.getState().chats?.map((c) => c.id)).toEqual(["n", "a"]);
@@ -136,5 +137,72 @@ describe("chats-store · create en una carpeta", () => {
     apiFetch.mockResolvedValueOnce(chat("n"));
     await useChatsStore.getState().create();
     expect(refreshFolders).not.toHaveBeenCalled();
+  });
+});
+
+// F12.9 PR4: el estilo se ve en seguida, y el siguiente mensaje espera a que quede.
+describe("chats-store · setResponseStyle", () => {
+  const styleOf = () => useChatsStore.getState().chats?.[0]?.responseStyle;
+
+  beforeEach(() => {
+    apiFetch.mockReset();
+    useChatsStore.setState({ chats: [chat("a")], archivedChats: null });
+  });
+
+  it("se pinta de inmediato, y quien manda un mensaje espera a que se guarde", async () => {
+    let save: (value?: unknown) => void = () => undefined;
+    apiFetch.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+    const saving = useChatsStore.getState().setResponseStyle("a", "conciso");
+    expect(styleOf()).toBe("conciso");
+
+    let sent = false;
+    const sending = responseStyleSaved("a").then(() => (sent = true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent).toBe(false);
+    save();
+    await Promise.all([saving, sending]);
+    expect(sent).toBe(true);
+    expect(apiFetch).toHaveBeenCalledWith("/api/chats/a/response-style", {
+      method: "PATCH",
+      body: { responseStyle: "conciso" },
+    });
+  });
+
+  it("si falla, vuelve al de antes y no detiene el mensaje", async () => {
+    apiFetch.mockRejectedValueOnce(new Error("sin red"));
+    const saving = useChatsStore.getState().setResponseStyle("a", "conciso");
+    await expect(responseStyleSaved("a")).resolves.toBeUndefined();
+    await expect(saving).rejects.toThrow("sin red");
+    expect(styleOf()).toBeNull();
+  });
+
+  it("dos seguidos: se guardan en orden y queda el último, aunque el primero falle", async () => {
+    apiFetch.mockRejectedValueOnce(new Error("sin red")).mockResolvedValueOnce(undefined);
+    const first = useChatsStore.getState().setResponseStyle("a", "conciso");
+    const second = useChatsStore.getState().setResponseStyle("a", "creativo");
+    await expect(first).rejects.toThrow("sin red");
+    await second;
+    expect(styleOf()).toBe("creativo");
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("dos seguidos que fallan: vuelve al que tiene el servidor, no al primero", async () => {
+    apiFetch.mockRejectedValue(new Error("sin red"));
+    const first = useChatsStore.getState().setResponseStyle("a", "conciso");
+    const second = useChatsStore.getState().setResponseStyle("a", "creativo");
+    await expect(first).rejects.toThrow("sin red");
+    await expect(second).rejects.toThrow("sin red");
+    expect(styleOf()).toBeNull();
+  });
+
+  it("una fila leída antes de guardar no borra el estilo elegido", async () => {
+    let save: (value?: unknown) => void = () => undefined;
+    apiFetch.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+    const saving = useChatsStore.getState().setResponseStyle("a", "conciso");
+    useChatsStore.getState().applyRemote(chat("a"));
+    await new Promise((r) => setTimeout(r, 0));
+    save();
+    await saving;
+    expect(styleOf()).toBe("conciso");
   });
 });

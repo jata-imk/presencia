@@ -46,6 +46,7 @@
 // todos los casos, como en el chat; AI_SUITE_APP_ACTIONS=0 la quita, para el «antes».
 // F12.9 PR3: "saber-*" y "telegram-saber-*" son la ayuda y lo que se ve de la cuenta
 // (app-reads-prompts.ts). Igual: van en todos, y AI_SUITE_APP_READS=0 las quita.
+// F12.9 PR4: "estilo-*" es el «Estilo de respuesta» del chat (response-style-prompts.ts).
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import {
@@ -146,6 +147,7 @@ import { memoryClashPrompts } from "./memory-clash-prompts.js";
 import { memoryPrompts } from "./memory-prompts.js";
 import { GENERATED_CLAIM, imagePrompts } from "./image-prompts.js";
 import { culturalPrompts, regionalVoicePrompts, type CulturalPrompt } from "./prompts.js";
+import { responseStylePrompts, wordsLines } from "./response-style-prompts.js";
 import { rereadPrompts } from "./reread-prompts.js";
 import { telegramPrompts, VOSEO } from "./telegram-prompts.js";
 import { COPY_MARKERS, CULTURAL_SUITE_VOICES, type VoiceFixture } from "./voices.js";
@@ -1325,6 +1327,7 @@ async function main(): Promise<void> {
         ...appActionPrompts,
         ...telegramAppActionPrompts,
         ...appReadPrompts,
+        ...responseStylePrompts,
       ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
@@ -1533,6 +1536,7 @@ async function main(): Promise<void> {
             folderFiles: suiteFolderIndex(prompt.folderFiles ?? []),
             memory: prompt.memory ?? accountMemory,
             ...(prompt.chatFormality !== undefined ? { chatFormality: prompt.chatFormality } : {}),
+            responseStyle: prompt.responseStyle ?? null,
           },
           forceWeb ? "web" : (prompt.channel ?? "web"),
           todayInstruction(SUITE_TODAY, "America/Merida"),
@@ -1635,6 +1639,9 @@ async function main(): Promise<void> {
               error: Boolean(result.error),
               verdict: img,
             });
+          }
+          if (prompt.expectsWords && !result.error) {
+            lines.push(...wordsLines(result.text, prompt.expectsWords));
           }
           if (prompt.expectsAppAction) {
             const app = appActionVerdict(result.appActions, result.text, prompt.expectsAppAction);

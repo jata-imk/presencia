@@ -45,8 +45,9 @@ refina después. Un solo estado, una sola fuente de verdad.
 
 Ya está resuelto conceptualmente en el overview: un solo lugar
 canónico para el tono (acá), y el selector ad-hoc de Chat
-(Conciso/Explicativo/Creativo) es una capa distinta y complementaria
-—ajuste puntual de una respuesta, no del registro de marca—. Lo que
+(Conciso/Explicativo/Creativo/Profesional) es una capa distinta y
+complementaria —cómo le contesta el asistente al creator en un chat, no
+cómo suenan sus publicaciones—. Lo que
 faltaba resolver era cómo la pantalla lo comunica sin ambigüedad:
 
 **Decisión:** nota fija arriba de Voz de marca, siempre visible (no
@@ -62,6 +63,10 @@ _F12.5 ("Voz de marca v3"): la nota se volvió la bajada del título —
 "Así suena todo lo que escribimos por ti. Para ajustar un solo mensaje,
 usa «Estilo de respuesta» en el Chat."—, siempre visible, sin caja
 aparte que compita con «Así escribes»._
+
+_F12.9: con el estilo de respuesta ya hecho, dice "Para cambiar cómo te
+contesta el asistente en un solo chat, usa «Estilo de respuesta» en su
+menú ＋.". Es por chat, no por mensaje, y no cambia los borradores._
 Barato de implementar, mata la confusión de raíz sin necesitar
 explicación cada vez.
 

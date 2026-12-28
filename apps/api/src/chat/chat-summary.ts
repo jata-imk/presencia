@@ -1,5 +1,10 @@
 import type { UIMessage } from "ai";
-import type { ChatMessageMetadata, ChatSummary, MessageStatus } from "@presencia/shared";
+import {
+  readResponseStyle,
+  type ChatMessageMetadata,
+  type ChatSummary,
+  type MessageStatus,
+} from "@presencia/shared";
 import type { ChatWithChannels, MessageRow } from "./chat.repository.js";
 
 /**
@@ -16,6 +21,7 @@ export function toChatSummary(chat: ChatWithChannels): ChatSummary {
     pinnedAt: chat.pinnedAt?.toISOString() ?? null,
     lastMessageAt: chat.lastMessageAt?.toISOString() ?? null,
     createdAt: chat.createdAt.toISOString(),
+    responseStyle: readResponseStyle(chat.responseStyle),
     channels: chat.channels,
   };
 }

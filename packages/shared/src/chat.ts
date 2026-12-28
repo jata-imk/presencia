@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requestedGeneratorSchema } from "./images.js";
+import { responseStyleSchema, type ResponseStyle } from "./response-style.js";
 
 // Contratos del módulo de chat (F1). La conversación canónica vive en
 // la tabla messages; estos schemas cubren solo la superficie HTTP.
@@ -11,6 +12,8 @@ export const createChatBodySchema = z.object({
   title: z.string().trim().min(1).max(CHAT_TITLE_MAX).optional(),
   /** F12.7: «Nuevo chat en esta carpeta». Nace ahí, con su contexto desde el primer turno. */
   folderId: z.uuid().optional(),
+  /** F12.9 PR4: el estilo que se eligió antes de que el chat existiera. */
+  responseStyle: responseStyleSchema.optional(),
 });
 
 export type CreateChatBody = z.infer<typeof createChatBodySchema>;
@@ -35,6 +38,8 @@ export interface ChatSummary {
   pinnedAt: string | null;
   lastMessageAt: string | null;
   createdAt: string;
+  /** F12.9 PR4: cómo contesta el asistente aquí; null es el predeterminado. */
+  responseStyle: ResponseStyle | null;
   /**
    * F11 PR7b: los canales que no son la web por los que pasó el chat (algún
    * mensaje suyo entró o salió por ahí), sin repetir. Recientes los marca con

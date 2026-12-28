@@ -16,7 +16,13 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import type { ExternalChannel, FolderMemoryScope, MessageStatus } from "@presencia/shared";
+import type {
+  CreateChatBody,
+  ExternalChannel,
+  FolderMemoryScope,
+  MessageStatus,
+  ResponseStyle,
+} from "@presencia/shared";
 import {
   chatSummaries,
   chats,
@@ -64,9 +70,8 @@ export class ChatRepository {
   async createChat(
     tx: Tx,
     userId: string,
-    title?: string,
-    /** F12.7: la carpeta donde nace; quien llama ya validó que es del tenant. */
-    folderId?: string,
+    /** `folderId`: quien llama ya validó que es del tenant. */
+    { title, folderId, responseStyle }: CreateChatBody = {},
   ): Promise<ChatRow> {
     const [chat] = await tx
       .insert(chats)
@@ -75,6 +80,7 @@ export class ChatRepository {
         userId,
         ...(title ? { title, titleSource: "user" as const } : {}),
         ...(folderId ? { folderId } : {}),
+        ...(responseStyle ? { responseStyle } : {}),
       })
       .returning();
     if (!chat) throw new Error("No se pudo crear el chat");
@@ -569,6 +575,17 @@ export class ChatRepository {
       .where(eq(chats.id, chatId))
       .returning();
     if (!chat) throw new Error("No se pudo fijar/desfijar el chat");
+    return chat;
+  }
+
+  async setResponseStyle(tx: Tx, chatId: string, style: ResponseStyle | null): Promise<ChatRow> {
+    const [chat] = await tx
+      .update(chats)
+      .set({ responseStyle: style, updatedAt: sql`now()` })
+      .where(eq(chats.id, chatId))
+      .returning();
+    if (!chat) throw new Error("No se pudo cambiar el estilo del chat");
+    await this.notifyChanged(tx, chat);
     return chat;
   }
 

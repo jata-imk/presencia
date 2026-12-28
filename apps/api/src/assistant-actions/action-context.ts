@@ -115,9 +115,14 @@ export const shortActionId = (id: string) => id.slice(0, 8);
 export function appActionForModel(output: AppActionModelOutput): string {
   if (output.hoy && "accionId" in output) {
     const result = output.resultadoHoy ? ` ${clean(output.resultadoHoy)}` : "";
+    // El creator lo puede quitar después desde el menú, y la tarjeta sigue «hecha».
+    const style =
+      output.accion === "cambiar_estilo" && output.hoy === "done"
+        ? " Pudo cambiarlo después: vale el estilo que digan tus instrucciones, y si no dicen ninguno, contesta como siempre."
+        : "";
     return (
       `[Cambio en la app, tarjeta ${shortActionId(output.accionId)}: ${clean(output.resumen)}. ` +
-      `Estado hoy: ${TODAY[output.hoy]}.${result}]`
+      `Estado hoy: ${TODAY[output.hoy]}.${result}${style}]`
     );
   }
   if (output.pasada) return "[En ese mensaje quisiste cambiar algo en la app y no quedó tarjeta.]";

@@ -14,6 +14,7 @@ import {
 import {
   useEffect,
   useRef,
+  useState,
   type ChangeEvent,
   type ClipboardEvent,
   type ReactNode,
@@ -25,6 +26,7 @@ import {
   ATTACHMENT_TEXT_EXTENSIONS,
   MAX_MESSAGE_CHARS,
   quotaPercentLabel,
+  RESPONSE_STYLES,
 } from "@presencia/shared";
 import { pastedName, type PendingAttachment } from "../../lib/attachments/attachments.js";
 import { attachmentsState } from "../../lib/attachments/use-attachments.js";
@@ -36,6 +38,11 @@ import { Menu, MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "../ui/Menu.js";
 import { Tooltip } from "../ui/Tooltip.js";
 import { AttachmentChip } from "./AttachmentChip.js";
 import { MessageInput, type MessageInputHandle } from "./MessageInput.js";
+import {
+  ResponseStyleItem,
+  ResponseStyleOptions,
+  type ResponseStyleControl,
+} from "./ResponseStyleMenu.js";
 import { VoiceBar } from "./VoiceBar.js";
 
 /** El atajo de "Subir fotos y archivos", como se escribe en cada sistema. */
@@ -84,8 +91,8 @@ const COUNTER_FROM = Math.floor(MAX_MESSAGE_CHARS * 0.9);
 // (`large=true`, ver routes/chats.tsx), como en el mockup.
 //
 // El ＋ abre un menú: "Subir fotos y archivos" (F10.9, Claude Design "Chat
-// Adjuntos" §1; también con Ctrl/⌘+U) y, deshabilitado con "Pronto", Estilo
-// de respuesta, que no tiene backend todavía.
+// Adjuntos" §1; también con Ctrl/⌘+U), lo que se prende para un mensaje
+// (`ComposerExtras`) y «Estilo de respuesta», que se queda en el chat.
 //
 // El micrófono (2026-12-27) va junto a Enviar: al grabar, Enviar aparece casi
 // bajo el mismo dedo. Tocar y tocar: se transcribe y se manda, sin revisar.
@@ -110,6 +117,7 @@ export function Composer({
   webSearch,
   createImage,
   voice,
+  responseStyle,
 }: ComposerExtras & {
   value: string;
   onChange: (value: string) => void;
@@ -128,6 +136,8 @@ export function Composer({
   attachments?: ComposerAttachments;
   /** Sin esto no hay micrófono. */
   voice?: VoiceControl;
+  /** F12.9 PR4: cómo contesta el asistente en este chat. No se va al enviar. */
+  responseStyle?: ResponseStyleControl;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -229,8 +239,17 @@ export function Composer({
     return () => window.removeEventListener("keydown", onKey);
   }, [attachments, full]);
 
+  const style = responseStyle?.value ?? null;
   const chips = (
     <>
+      {responseStyle && style && (
+        <ExtraChip
+          icon={Palette}
+          label={RESPONSE_STYLES[style].name}
+          removeLabel={`Quitar el estilo ${RESPONSE_STYLES[style].name}`}
+          extra={{ on: true, onChange: () => responseStyle.onChange(null) }}
+        />
+      )}
       {webSearch?.on && <ExtraChip icon={Globe} label="Buscar en la web" extra={webSearch} />}
       {createImage?.on && (
         <>
@@ -324,7 +343,7 @@ export function Composer({
             aria-hidden
           />
         )}
-        {voiceActive && (webSearch?.on || createImage?.on) && (
+        {voiceActive && (webSearch?.on || createImage?.on || style) && (
           <div className="flex flex-wrap items-center gap-0.5 px-2.5 pb-1.5">{chips}</div>
         )}
         <div className="flex items-center gap-0.5 border-t border-line-subtle px-2.5 py-1.5">
@@ -335,9 +354,7 @@ export function Composer({
               {/* `flex-wrap`: en un teléfono angosto el selector baja de línea antes
               que empujar el botón de enviar fuera de la caja. */}
               <div className="flex min-w-0 flex-wrap items-center gap-0.5">
-                {/* El ＋ abre un menú y no el selector directo: hoy trae los
-                archivos y lo que viene "Pronto", y es donde F10.10 pone
-                "Buscar en la web" (QA de Jose, 2026-10-20). */}
+                {/* El ＋ abre un menú y no el selector directo (QA de Jose, 2026-10-20). */}
                 {/* Sin tooltip: se quedaba asomado detrás del menú abierto, y el
                 menú ya dice qué hay adentro. */}
                 <Menu placement="top-start">
@@ -348,47 +365,41 @@ export function Composer({
                     <Plus size={16} strokeWidth={1.75} />
                   </Menu.Trigger>
                   <Menu.Content className={`${MENU_CONTENT_CLASS} w-80`}>
-                    <Menu.Item
-                      className={`${MENU_ITEM_CLASS} items-start`}
-                      disabled={!attachments || full}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Paperclip size={14} className="mt-0.5" aria-hidden />
-                      <span className="flex flex-1 flex-col">
-                        Subir fotos y archivos
-                        {/* Lo único que dice que se puede soltar o pegar; con 10, el
+                    <AddMenu responseStyle={responseStyle}>
+                      <Menu.Item
+                        className={`${MENU_ITEM_CLASS} items-start`}
+                        disabled={!attachments || full}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Paperclip size={14} className="mt-0.5" aria-hidden />
+                        <span className="flex flex-1 flex-col">
+                          Subir fotos y archivos
+                          {/* Lo único que dice que se puede soltar o pegar; con 10, el
                         porqué de que esté apagado (un `title` en un botón
                         deshabilitado no se ve en casi ningún navegador). */}
-                        <span className="text-[11.5px] text-fg-muted">
-                          {full
-                            ? `Ya tienes ${String(ATTACHMENTS_PER_MESSAGE)}: es el límite por mensaje`
-                            : "También puedes arrastrarlos o pegarlos"}
+                          <span className="text-[11.5px] text-fg-muted">
+                            {full
+                              ? `Ya tienes ${String(ATTACHMENTS_PER_MESSAGE)}: es el límite por mensaje`
+                              : "También puedes arrastrarlos o pegarlos"}
+                          </span>
                         </span>
-                      </span>
-                      <kbd className="mt-0.5 font-display text-[11px] font-medium text-fg-muted">
-                        {UPLOAD_SHORTCUT}
-                      </kbd>
-                    </Menu.Item>
-                    {createImage && (
-                      <ExtraItem icon={ImagePlus} label="Crear una imagen" extra={createImage}>
-                        {createImage.percent === null
-                          ? "Se genera al enviar"
-                          : `Se genera al enviar · ${quotaPercentLabel(createImage.percent)}`}
-                      </ExtraItem>
-                    )}
-                    {webSearch && (
-                      <ExtraItem icon={Globe} label="Buscar en la web" extra={webSearch}>
-                        Para algo reciente: precios, horarios, noticias
-                      </ExtraItem>
-                    )}
-                    <div className="mx-1 my-1 border-t border-line-subtle" role="separator" />
-                    <Menu.Item className={MENU_ITEM_CLASS} disabled>
-                      <Palette size={14} aria-hidden />
-                      <span className="flex-1">Estilo de respuesta</span>
-                      <span className="rounded-full bg-secondary px-1.5 py-px text-[10.5px] font-medium text-fg-muted">
-                        Pronto
-                      </span>
-                    </Menu.Item>
+                        <kbd className="mt-0.5 font-display text-[11px] font-medium text-fg-muted">
+                          {UPLOAD_SHORTCUT}
+                        </kbd>
+                      </Menu.Item>
+                      {createImage && (
+                        <ExtraItem icon={ImagePlus} label="Crear una imagen" extra={createImage}>
+                          {createImage.percent === null
+                            ? "Se genera al enviar"
+                            : `Se genera al enviar · ${quotaPercentLabel(createImage.percent)}`}
+                        </ExtraItem>
+                      )}
+                      {webSearch && (
+                        <ExtraItem icon={Globe} label="Buscar en la web" extra={webSearch}>
+                          Para algo reciente: precios, horarios, noticias
+                        </ExtraItem>
+                      )}
+                    </AddMenu>
                   </Menu.Content>
                 </Menu>
                 {chips}
@@ -483,6 +494,37 @@ export function Composer({
 
 type Extra = { on: boolean; onChange: (on: boolean) => void };
 
+/**
+ * Lo de adentro del ＋: los items de siempre y, al tocar «Estilo de respuesta», sus
+ * opciones en el mismo lugar. Un submenú al lado no cabe en un teléfono. Vive dentro
+ * de `Menu.Content` para que cerrar el menú lo regrese al principio.
+ */
+function AddMenu({
+  responseStyle,
+  children,
+}: {
+  responseStyle?: ResponseStyleControl;
+  children: ReactNode;
+}) {
+  // `null`: todavía no entra a las opciones. Al volver de ellas, el item toma el foco.
+  const [choosing, setChoosing] = useState<boolean | null>(null);
+  if (!responseStyle) return children;
+  if (choosing) {
+    return <ResponseStyleOptions control={responseStyle} onBack={() => setChoosing(false)} />;
+  }
+  return (
+    <>
+      {children}
+      <div className="mx-1 my-1 border-t border-line-subtle" role="separator" />
+      <ResponseStyleItem
+        value={responseStyle.value}
+        autoFocus={choosing === false}
+        onOpen={() => setChoosing(true)}
+      />
+    </>
+  );
+}
+
 /** Su ítem del menú ＋. Al elegirlo se cierra el menú: lo que queda a la vista es el chip. */
 function ExtraItem({
   icon: Icon,
@@ -521,11 +563,13 @@ function ExtraChip({
   icon: Icon,
   label,
   short,
+  removeLabel = `Quitar ${label}`,
   extra,
 }: {
   icon: LucideIcon;
   label: string;
   short?: string;
+  removeLabel?: string;
   extra: Extra;
 }) {
   return (
@@ -546,7 +590,7 @@ function ExtraChip({
       )}
       <button
         type="button"
-        aria-label={`Quitar ${label}`}
+        aria-label={removeLabel}
         onClick={() => extra.onChange(false)}
         className="flex size-5 items-center justify-center rounded-full text-fg-muted transition-colors hover:text-fg"
       >

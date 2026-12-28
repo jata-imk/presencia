@@ -18,6 +18,7 @@ import {
   createChatBodySchema,
   moveChatBodySchema,
   renameChatBodySchema,
+  responseStyleBodySchema,
   type ChatSummary,
 } from "@presencia/shared";
 import type { Response } from "express";
@@ -37,10 +38,14 @@ export class ChatController {
     if (!parsed.success) {
       const field = parsed.error.issues[0]?.path[0];
       throw new BadRequestException(
-        field === "folderId" ? "El id de la carpeta no es válido." : "El título no es válido.",
+        field === "folderId"
+          ? "El id de la carpeta no es válido."
+          : field === "responseStyle"
+            ? "Ese estilo de respuesta no existe."
+            : "El título no es válido.",
       );
     }
-    return this.chatService.createChat(user.id, parsed.data.title, parsed.data.folderId);
+    return this.chatService.createChat(user.id, parsed.data);
   }
 
   @Get()
@@ -105,6 +110,21 @@ export class ChatController {
   @Post(":id/unpin")
   unpin(@CurrentUser() user: SessionUser, @Param("id") id: string): Promise<ChatSummary> {
     return this.chatService.unpinChat(user.id, this.parseChatId(id));
+  }
+
+  @Patch(":id/response-style")
+  setResponseStyle(
+    @CurrentUser() user: SessionUser,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ): Promise<ChatSummary> {
+    const parsed = responseStyleBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Ese estilo de respuesta no existe.");
+    return this.chatService.setResponseStyle(
+      user.id,
+      this.parseChatId(id),
+      parsed.data.responseStyle,
+    );
   }
 
   @Delete(":id")

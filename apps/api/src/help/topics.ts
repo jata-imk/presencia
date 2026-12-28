@@ -2,10 +2,12 @@ import {
   ASSET_UPLOAD_MAX_BYTES,
   ATTACHMENTS_PER_MESSAGE,
   ATTACHMENT_MAX_BYTES,
+  DEFAULT_RESPONSE_STYLE,
   FOLDER_FILES_MAX,
   IMAGE_STYLE_IDS,
   MAX_VOICE_SECONDS,
   MEMORY_HISTORY_DAYS,
+  RESPONSE_STYLES,
   TELEGRAM_LINK_TTL_MINUTES,
   type HelpTopic,
 } from "@presencia/shared";
@@ -79,6 +81,14 @@ Logo, colores de marca y plantillas visuales dicen «Próximamente»: todavía n
 - Por Telegram también se mandan notas de voz y audios, de hasta ${VOICE_MINUTES} minutos.
 El asistente contesta por escrito: no responde con voz.`,
 
+  estilo_de_respuesta: `Es cómo contesta el asistente en un chat: menú ＋ › «Estilo de respuesta».
+${Object.values(RESPONSE_STYLES)
+  .map(({ name, description }) => `- ${name}: ${description.toLowerCase()}.`)
+  .join("\n")}
+- ${DEFAULT_RESPONSE_STYLE.name}: como siempre.
+Se queda en ese chat hasta quitarlo (la ✕ junto al ＋, o elegir ${DEFAULT_RESPONSE_STYLE.name}); los demás chats no cambian. También se le puede pedir al asistente, en la web o por Telegram: «contéstame más breve en este chat». Para una sola respuesta basta con decirlo en el mensaje.
+No cambia las publicaciones ni los guiones: esos salen siempre con la ${VOICE}.`,
+
   carpetas: `Juntan los chats de un cliente o un proyecto, y les dan su propio contexto.
 - Crear: «Nueva carpeta» en la barra lateral, con nombre e ícono.
 - Meter un chat: menú ⋯ del chat › «Mover a carpeta», o abrir la carpeta y tocar «Nuevo chat en esta carpeta».
@@ -107,7 +117,7 @@ El asistente contesta por escrito: no responde con voz.`,
 - «Datos fijos de tu marca»: horario, dirección, WhatsApp, precios. Lo que el asistente nunca debe inventar.
 - «Ajustes finos»: formalidad, modismos permitidos y prohibidos, anglicismos, temas clave y CTAs.
 - «Escucha cómo suenas» escribe un ejemplo con la voz guardada.
-Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un cliente que suena distinto, su carpeta puede tener voz propia.`,
+Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un cliente que suena distinto, su carpeta puede tener voz propia. Cómo le contesta el asistente en un chat es otra cosa: «Estilo de respuesta», en el menú ＋.`,
 
   aprender_de_mis_ediciones: `Está en ${VOICE}. Cuando el creator edita borradores antes de programarlos, Presencia nota patrones (por ejemplo, que siempre quita los emojis) y propone agregarlos a «Así escribes».
 - Nada cambia sin que diga que sí: cada propuesta trae «Agregar», «No» y «Ver evidencia».
@@ -209,7 +219,7 @@ Solo guarda imágenes: no videos ni documentos.`,
 - Si se acaba, lo ya programado sale igual; lo que usa IA espera a la renovación.
 - Hay planes Creator, Pro y Agencia, pero todavía no se puede cambiar de plan, comprar más cuota ni pagar desde la app. No des precios.`,
 
-  permisos_del_asistente: `Si el creator se lo pide en un chat, el asistente puede cambiar el nombre de un chat, fijarlo, archivarlo o moverlo de carpeta (y crear la carpeta).
+  permisos_del_asistente: `Si el creator se lo pide en un chat, el asistente puede cambiar el nombre de un chat, fijarlo, archivarlo, moverlo de carpeta (y crear la carpeta) o cambiar su estilo de respuesta.
 - La primera vez deja una tarjeta para confirmar, con «No volver a preguntar».
 - En [Herramientas](/configuracion/herramientas) se elige para cada cosa: Siempre, Preguntar o Nunca.
 - Si en esa respuesta leyó una página o un archivo, pregunta aunque diga Siempre.
@@ -227,7 +237,7 @@ Todavía no se puede cambiar el correo ni eliminar la cuenta desde la app.`,
 - WhatsApp. Fuera de la web solo está Telegram. Tampoco hay app para el celular: se usa desde el navegador.
 - Cambiar de plan, pagar o ver facturas en la app.
 - Plantillas, logo y colores de marca.
-- «Estilo de respuesta» (el menú ＋ dice «Pronto») y exportar un chat.
+- Exportar un chat.
 - Compartir chats o carpetas, o trabajar en equipo en una cuenta.
 - Responder comentarios o mensajes de las redes, y pautar anuncios.
 - Conectar otras apps (Google Drive, Canva, Notion).

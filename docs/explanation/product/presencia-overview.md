@@ -280,10 +280,10 @@ producto, junto con Ritmo (las tendencias del nicho).
 
 El "Tono" **no es una feature ni un módulo aparte**: vive dentro
 de la Voz de marca como el registro base persistente. El
-selector de "Estilo de respuesta" ad-hoc por mensaje en Chat
-(Conciso, Explicativo, Creativo) es una capa distinta y
-complementaria —ajuste puntual de una respuesta, no del
-registro de marca—. Decisión cerrada: un solo lugar canónico
+selector de "Estilo de respuesta" por chat (Conciso,
+Explicativo, Creativo, Profesional) es una capa distinta y
+complementaria —cómo le contesta el asistente al creator, no
+cómo suenan sus publicaciones—. Decisión cerrada: un solo lugar canónico
 para el tono (Voz de marca), sin 6º módulo en el sidebar.
 
 ### Las redes sociales soportadas y la capa de publicación

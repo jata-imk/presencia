@@ -17,12 +17,15 @@ import {
   APP_ACTION_TOOL_NAME,
   MEMORY_TOOL_NAME,
   memorySearchInputSchema,
+  readResponseStyle,
   type CardContent,
   type ChatSummary,
+  type CreateChatBody,
   type CreateImageRequest,
   type ImageAspectRatio,
   type MemorySearchOutput,
   type MessageStatus,
+  type ResponseStyle,
 } from "@presencia/shared";
 import { randomUUID } from "node:crypto";
 import { AiUsageService } from "../ai/ai-usage.service.js";
@@ -241,11 +244,11 @@ export class ChatService {
     return turn;
   }
 
-  createChat(userId: string, title?: string, folderId?: string): Promise<ChatSummary> {
+  createChat(userId: string, input: CreateChatBody = {}): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       // F12.7: «Nuevo chat en esta carpeta». El FK no basta (ver moveToFolder).
-      if (folderId) await this.foldersService.assertOwnsFolder(tx, folderId);
-      const chat = await this.repo.createChat(tx, userId, title, folderId);
+      if (input.folderId) await this.foldersService.assertOwnsFolder(tx, input.folderId);
+      const chat = await this.repo.createChat(tx, userId, input);
       return toChatSummary({ ...chat, channels: [] });
     });
   }
@@ -340,6 +343,20 @@ export class ChatService {
         throw new ConflictException("No puedes fijar un chat archivado. Desarchívalo primero.");
       }
       const updated = await this.repo.setPinned(tx, chatId, pinned);
+      return toChatSummary({ ...updated, channels: chat.channels });
+    });
+  }
+
+  /** F12.9 PR4: cómo contesta aquí el asistente, desde el siguiente mensaje. */
+  setResponseStyle(
+    userId: string,
+    chatId: string,
+    style: ResponseStyle | null,
+  ): Promise<ChatSummary> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      if (!chat) throw new NotFoundException("Ese chat no existe.");
+      const updated = await this.repo.setResponseStyle(tx, chatId, style);
       return toChatSummary({ ...updated, channels: chat.channels });
     });
   }
@@ -451,7 +468,7 @@ export class ChatService {
       return;
     }
     try {
-      const { history, summary, retitle } = await this.dbService
+      const { history, summary, retitle, responseStyle } = await this.dbService
         .runWithTenant(userId, async (tx) => {
           const chat = await this.repo.getChat(tx, chatId);
           if (!chat) throw new NotFoundException("Ese chat no existe.");
@@ -529,6 +546,7 @@ export class ChatService {
             history: [...previous, saved].map((row) => toUIMessage(row)),
             summary: await this.repo.getSummary(tx, chatId),
             retitle,
+            responseStyle: readResponseStyle(chat.responseStyle),
           };
         })
         .catch((error: unknown) => {
@@ -545,7 +563,7 @@ export class ChatService {
         history,
         toHistorySummary(summary),
         sink,
-        layersPromise,
+        layersPromise.then((layers) => ({ ...layers, responseStyle })),
         turn,
         retitle,
         options.webSearch === true,
@@ -687,18 +705,22 @@ export class ChatService {
       return;
     }
     try {
-      const { history, summary } = await this.dbService.runWithTenant(userId, async (tx) => {
-        const chat = await this.repo.getChat(tx, chatId);
-        if (!chat) throw new NotFoundException("Ese chat no existe.");
-        const all = await this.repo.listMessages(tx, chatId);
-        const last = lastTurnOf(all, userMessageId);
-        if (!last) throw new NotFoundException("Ese mensaje no se puede reintentar.");
-        await this.dropStaleReply(tx, last.staleReply);
-        return {
-          history: all.slice(0, last.index + 1).map((row) => toUIMessage(row)),
-          summary: await this.repo.getSummary(tx, chatId),
-        };
-      });
+      const { history, summary, responseStyle } = await this.dbService.runWithTenant(
+        userId,
+        async (tx) => {
+          const chat = await this.repo.getChat(tx, chatId);
+          if (!chat) throw new NotFoundException("Ese chat no existe.");
+          const all = await this.repo.listMessages(tx, chatId);
+          const last = lastTurnOf(all, userMessageId);
+          if (!last) throw new NotFoundException("Ese mensaje no se puede reintentar.");
+          await this.dropStaleReply(tx, last.staleReply);
+          return {
+            history: all.slice(0, last.index + 1).map((row) => toUIMessage(row)),
+            summary: await this.repo.getSummary(tx, chatId),
+            responseStyle: readResponseStyle(chat.responseStyle),
+          };
+        },
+      );
 
       await this.runAgentTurn(
         userId,
@@ -706,7 +728,7 @@ export class ChatService {
         history,
         toHistorySummary(summary),
         sink,
-        layersPromise,
+        layersPromise.then((layers) => ({ ...layers, responseStyle })),
         turn,
         false,
         options.webSearch === true,

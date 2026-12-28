@@ -4,6 +4,7 @@ import {
   flip,
   offset,
   shift,
+  size,
   useClick,
   useDismiss,
   useFloating,
@@ -33,8 +34,22 @@ export function useMenu({ placement = "bottom-end" }: { placement?: Placement } 
     placement,
     // offset primero (separa del trigger), flip cuando no cabe en la
     // dirección preferida, shift para el eje cruzado — así se soluciona
-    // el corte contra bordes sin medir nada a mano.
-    middleware: useMemo(() => [offset(4), flip(), shift({ padding: 8 })], []),
+    // el corte contra bordes sin medir nada a mano. size al final: si ni así cabe
+    // (un teléfono acostado), el menú se queda en lo que hay y se desplaza por dentro.
+    middleware: useMemo(
+      () => [
+        offset(4),
+        flip(),
+        shift({ padding: 8 }),
+        size({
+          padding: 8,
+          apply: ({ availableHeight, elements }) => {
+            elements.floating.style.maxHeight = `${String(Math.max(0, availableHeight))}px`;
+          },
+        }),
+      ],
+      [],
+    ),
     whileElementsMounted: autoUpdate,
   });
 
@@ -42,8 +57,8 @@ export function useMenu({ placement = "bottom-end" }: { placement?: Placement } 
   // detecta pointerdown fuera de verdad (no depende de que lo clickeado
   // sea focuseable, a diferencia de blur) — la clase de bug que el click
   // intermitente del onBlurCapture original tenía.
-  // Menu.tsx's MenuItem.setRef solo agrega al array en el mount (no quita
-  // nada en el unmount — code review 2026-08-20). Como MenuContent
+  // Menu.tsx's MenuItem.setRef agrega al array en el mount, y en el unmount
+  // deja su lugar en null sin recorrer a los demás (code review 2026-08-20). Como MenuContent
   // desmonta TODOS los items de golpe al cerrar (`if (!open) return null`),
   // sin este reset listRef.current se queda con nodos ya desmontados; al
   // reabrir, los items nuevos calculan su índice como

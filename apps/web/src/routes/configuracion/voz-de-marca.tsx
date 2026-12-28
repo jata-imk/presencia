@@ -7,10 +7,10 @@ import { EncabezadoDePagina } from "../../components/configuracion/primitivas.js
 export function VozDeMarcaPage() {
   return (
     <div>
-      {/* Doc §1: dónde se ajusta el tono de UN mensaje, siempre a la vista. */}
+      {/* Doc §1: dónde se ajusta cómo contesta el asistente, siempre a la vista. */}
       <EncabezadoDePagina
         titulo="Voz de marca"
-        subtitulo="Así suena todo lo que escribimos por ti. Para ajustar un solo mensaje, usa «Estilo de respuesta» en el Chat."
+        subtitulo="Así suena todo lo que escribimos por ti. Para cambiar cómo te contesta el asistente en un solo chat, usa «Estilo de respuesta» en su menú ＋."
       />
       <EditorDeVoz destino={{ tipo: "default" }} />
     </div>

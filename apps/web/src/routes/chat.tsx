@@ -35,6 +35,7 @@ import {
 import { turnNotices, type TurnNotice, type TurnStatus } from "../lib/turn-status.js";
 import { useMessageExtras, type MessageExtras } from "../lib/use-message-extras.js";
 import { useQuota } from "../lib/use-quota.js";
+import { useResponseStyle } from "../lib/use-response-style.js";
 import { uuid } from "../lib/uuid.js";
 import { useVoiceNote } from "../lib/voice/use-voice-note.js";
 import { withSpoken, type VoiceMark } from "../lib/voice/voice-note.js";
@@ -92,6 +93,7 @@ function ChatView({
   const [input, setInput] = useState("");
   // «Buscar en la web» o «Crear una imagen» del menú ＋, solo para el próximo mensaje.
   const { composer: composerExtras, extras, clear: clearExtras } = useMessageExtras(chatId);
+  const responseStyle = useResponseStyle(chatId);
   // F10.8.2: los turnos que se quedaron sin respuesta completa. `localStatus`
   // es lo que pasó en esta sesión (la respuesta en pantalla de un turno en
   // vivo no trae metadata); al recargar manda lo que guardó el servidor.
@@ -865,6 +867,7 @@ function ChatView({
                 onRetry: attachments.retry,
               }}
               voice={voice}
+              responseStyle={responseStyle}
               {...composerExtras}
             />
           </div>

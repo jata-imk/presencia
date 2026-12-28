@@ -1,5 +1,12 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
-import { CHAT_TITLE_MAX, createFolderBodySchema, type ChatSummary } from "@presencia/shared";
+import {
+  CHAT_TITLE_MAX,
+  createFolderBodySchema,
+  DEFAULT_RESPONSE_STYLE,
+  RESPONSE_STYLES,
+  type ChatSummary,
+  type ResponseStyle,
+} from "@presencia/shared";
 import {
   ActionRegistry,
   type ActionContext,
@@ -12,8 +19,8 @@ import { safeName } from "./attachment-context.js";
 import { ChatService } from "./chat.service.js";
 
 // Lo que el asistente puede hacer con los chats y las carpetas (F12.9 PR1,
-// ADR-033): cambiar el nombre, fijar, archivar y mover. Cada acción corre los
-// mismos métodos que el menú del chat, así que las reglas son las de siempre (un
+// ADR-033): cambiar el nombre, fijar, archivar, mover y el estilo de respuesta. Cada
+// acción corre los mismos métodos que los menús del chat, así que las reglas son las de siempre (un
 // archivado no se fija, el tema de Telegram se renombra con su chat).
 
 /** Cuántas opciones se le dicen al modelo cuando un nombre no es claro. */
@@ -66,6 +73,7 @@ export class ChatActions implements OnModuleInit {
     this.registerPin();
     this.registerArchive();
     this.registerMove();
+    this.registerStyle();
   }
 
   private registerRename(): void {
@@ -222,6 +230,42 @@ export class ChatActions implements OnModuleInit {
             folderName === null
               ? `Saqué ${what} de su carpeta.`
               : `Moví ${what} a la carpeta «${folderName}».`,
+          chatIds: [chatId],
+        };
+      },
+    });
+  }
+
+  private registerStyle(): void {
+    this.registry.register<ChatData & { style: ResponseStyle | null }>("cambiar_estilo", {
+      prepare: async (context, input) => {
+        const style = input.quitar === true ? null : input.estilo;
+        if (style === undefined) return invalid("falta el estilo. Pregúntale cuál.");
+        const target = await this.findChat(context, input.chat);
+        if ("kind" in target) return target;
+        if (target.chat.responseStyle === style) {
+          return {
+            kind: "unchanged",
+            reason: style
+              ? `ya tiene el estilo «${RESPONSE_STYLES[style].name}».`
+              : "no tiene ningún estilo elegido.",
+          };
+        }
+        const what = nameOf(target);
+        return this.ready(
+          target,
+          { style },
+          style
+            ? `Contestar en ${what} con el estilo «${RESPONSE_STYLES[style].name}»`
+            : `Volver al estilo «${DEFAULT_RESPONSE_STYLE.name}» en ${what}`,
+        );
+      },
+      run: async ({ userId }, { chatId, here, style }) => {
+        const chat = await this.chats.setResponseStyle(userId, chatId, style);
+        const what = nameOf({ chat, here });
+        const { name } = style ? RESPONSE_STYLES[style] : DEFAULT_RESPONSE_STYLE;
+        return {
+          result: `Puse el estilo «${name}» en ${what}.`,
           chatIds: [chatId],
         };
       },

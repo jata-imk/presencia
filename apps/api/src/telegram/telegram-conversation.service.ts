@@ -816,7 +816,7 @@ export class TelegramConversationService {
         note && !note.implicit
           ? [...note.name.trim()].slice(0, CHAT_TITLE_MAX).join("").trim()
           : "";
-      const chat = await this.chats.createChat(tx, userId, named || undefined);
+      const chat = await this.chats.createChat(tx, userId, named ? { title: named } : {});
       const row = await this.threads.insert(tx, {
         userId,
         chatId: chat.id,

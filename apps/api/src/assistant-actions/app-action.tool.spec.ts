@@ -205,6 +205,19 @@ describe("lo que ve el modelo", () => {
     expect(seen(null)[0]).toContain("no se pudo consultar");
   });
 
+  it("un estilo que ya se puso pudo quitarse después: manda el que diga el prompt", () => {
+    const line = appActionForModel({
+      estado: "propuesta",
+      accionId: CARD,
+      accion: "cambiar_estilo",
+      resumen: "Contestar en este chat con el estilo «Conciso»",
+      hoy: "done",
+      resultadoHoy: "Puse el estilo «Conciso» en este chat.",
+    });
+    expect(line).toContain("Pudo cambiarlo después");
+    expect(seen(new Map([[CARD, { status: "done", result: null }]]))[0]).not.toContain("Pudo");
+  });
+
   it("un título no se sale de su línea", () => {
     const line = appActionForModel({
       ...proposal(),
