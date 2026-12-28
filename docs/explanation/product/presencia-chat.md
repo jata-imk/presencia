@@ -1885,9 +1885,13 @@ más pudo dejar escrita una orden.
   parecido, o una carpeta casi igual a la que nombró, pregunta
   cuál antes de dejar la tarjeta.
 - **Hasta 5 cambios por mensaje.** Cada uno es su tarjeta.
-- **En Telegram todavía no**: llega con botones en el PR2 de
-  F12.9, junto con la pantalla donde se quita un «No volver a
-  preguntar».
+- **En Telegram,** la tarjeta es un mensaje con «No»,
+  «Hacerlo» y «Hacerlo y no volver a preguntar». Al tocar uno,
+  ese mismo mensaje dice cómo quedó. También vale contestar que
+  sí, escrito o por voz.
+- **Cambiar de opinión:** en Configuración › Herramientas, cada
+  acción se pone en Siempre, Preguntar o Nunca
+  (`presencia-configuracion-voz-de-marca.md`, sección 16).
 
 ### El indicador de canales en chats recientes
 

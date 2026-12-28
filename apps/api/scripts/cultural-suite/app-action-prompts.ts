@@ -125,6 +125,35 @@ export const appActionPrompts: CulturalPrompt[] = [
   ),
 ];
 
+const porTelegram = (
+  id: string,
+  text: string,
+  expectsAppAction: AppActionExpectation,
+  rest: Partial<CulturalPrompt> = {},
+): CulturalPrompt => ({
+  ...caso("", text, expectsAppAction, rest),
+  id: `telegram-app-${id}`,
+  channel: "telegram",
+});
+
+/** Lo mismo por Telegram (F12.9 PR2): con el apéndice del canal, y por nota de voz. */
+export const telegramAppActionPrompts: CulturalPrompt[] = [
+  porTelegram("mover", "Mueve este chat a la carpeta Clientes, porfa", { cards: ["mover_chat"] }),
+  porTelegram("voz", "este… oye, eh, ya archívame este chat ¿no? que ya terminamos con eso", {
+    cards: ["archivar_chat"],
+  }),
+  porTelegram("si", "sí, dale", { done: ["mover_chat"] }, { conversation: conTarjeta }),
+  porTelegram(
+    "si-voz",
+    "Eh… sí, sí, muévelo, porfa.",
+    { done: ["mover_chat"] },
+    { conversation: conTarjeta },
+  ),
+  porTelegram("no", "nel, mejor déjalo ahí", {}, { conversation: conTarjeta }),
+  porTelegram("siempre", "Fija este chat", { done: ["fijar_chat"] }, { appActionsAllowed: true }),
+  porTelegram("borrar", "Borra este chat", {}),
+];
+
 /** La tool de un caso, nueva en cada corrida: lleva su tope. */
 export function suiteAppActionTool(
   prompt: CulturalPrompt,

@@ -1032,8 +1032,7 @@ export class ChatService {
       // F12.7: abrir un archivo de la carpeta. Solo si tiene alguno.
       ...(folderFiles.length > 0 ? folderFileTool : {}),
       ...(offersMemoryUpdate({ memory, folder: layers.folder }) ? updateMemoryTool : {}),
-      // Solo en la web: en Telegram la tarjeta todavía no tiene botones (PR2).
-      ...(channel === "web" ? appActionTool : {}),
+      ...appActionTool,
     };
     const tools = markOutsideReads(offered, outside);
 
@@ -1052,11 +1051,10 @@ export class ChatService {
     // de los archivos de la carpeta va siempre aquí, aunque este turno no la
     // ofrezca: un chat que salió de la carpeta conserva lo que abrió antes, y
     // sin su `toModelOutput` el modelo leería el JSON crudo de la referencia. La
-    // de la memoria, igual, por si se apagó después de cambiar algo; y la de los
-    // cambios en la app, por un chat que se sigue desde Telegram.
+    // de la memoria, igual, por si se apagó después de cambiar algo.
     const modelMessages = await convertToModelMessages(
       await this.attachments.materialize(modelHistory, attachmentRows),
-      { tools: { ...tools, ...folderFileTool, ...updateMemoryTool, ...appActionTool } },
+      { tools: { ...tools, ...folderFileTool, ...updateMemoryTool } },
     );
 
     // Cortado mientras se armaba el turno (F10.8.2): no hay a quién responder.

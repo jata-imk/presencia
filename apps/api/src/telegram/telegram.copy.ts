@@ -116,6 +116,21 @@ export const copy = {
   /** El chat ya tenía tema: el aviso va ahí, y el tema sube. */
   continuedHere: (title: string) => `Seguimos aquí con «${title}».`,
   cardTitle: (red: string) => `Borrador para ${red}`,
+  // --- Un cambio en la app (F12.9 PR2): las mismas palabras que la tarjeta de la web ---
+  actionYes: "Hacerlo",
+  actionNo: "No",
+  actionAlways: "Hacerlo y no volver a preguntar",
+  actionDone: (result: string) => `✓ ${result}`,
+  actionDeclined: (title: string) =>
+    `No se hizo: ${title.charAt(0).toLowerCase()}${title.slice(1)}`,
+  actionFailed: "No se pudo hacer el cambio.",
+  actionUnknown:
+    "Se cortó a la mitad y no sé si el cambio quedó. Revísalo antes de pedirlo otra vez.",
+  /** También es el globo de un segundo toque. */
+  actionRunning: "Ya se está haciendo…",
+  /** Globos: el chat se borró, y una falla nuestra. */
+  actionGone: "Ese cambio ya no existe en Presencia.",
+  actionRequestFailed: "No pude hacerlo. Inténtalo en un momento.",
   // --- La imagen propuesta (F12 PR11a-2b; diseño 2.4 de rd-telegram.jsx) ---
   imageProposalIntro: "Te propongo esta imagen:",
   /** Pulido post-F12.7: las mismas palabras que el bloque de la web. */

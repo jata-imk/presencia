@@ -120,6 +120,7 @@ import {
   appActionPrompts,
   appActionTable,
   appActionVerdict,
+  telegramAppActionPrompts,
   suiteAppActionTool,
   type AppActionVerdict,
 } from "./app-action-prompts.js";
@@ -1308,6 +1309,7 @@ async function main(): Promise<void> {
         ...memoryClashPrompts,
         ...hashtagPrompts,
         ...appActionPrompts,
+        ...telegramAppActionPrompts,
       ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");

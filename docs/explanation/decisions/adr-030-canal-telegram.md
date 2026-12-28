@@ -302,6 +302,15 @@ En el 11a, la imagen propuesta llegaba a Telegram como texto y se generaba en la
 - [Bot API, `InlineKeyboardButton`](https://core.telegram.org/bots/api#inlinekeyboardbutton): `callback_data` de 1 a 64 bytes.
 - [grammY, archivos](https://grammy.dev/guide/files): `InputFile` acepta un buffer en memoria. Se usa así, sin escribir a disco ni dar una URL pública del asset, porque R2 es privado.
 
+## Addendum (F12.9 PR2, 2026-12-27): los botones de un cambio en la app
+
+El porqué está en ADR-033. Aquí, cómo se entrega:
+
+- **Un mensaje por tarjeta** (`telegram/telegram-actions.ts`), con callbacks `act:<y|s|n>:<acción>` de 28 bytes. Solo llevan la acción: de quién es lo dice el Telegram que toca, y el RLS no deja tomar la de otro. La misma función arma el mensaje al mandarlo y al editarlo.
+- **Al tocar** (`TelegramConversationService.resolveAction`, fuera de la fila del tema), corre el mismo `confirm` o `decline` que la web y edita el mensaje con cómo quedó. Si Telegram no deja editarlo, manda uno nuevo.
+- **Un segundo toque con el cambio en curso** solo saca el globo «Ya se está haciendo…». Si editara, podría llegar después del primero y tapar el resultado.
+- **Detener con un cambio en curso:** el cambio termina de todos modos, pero su resultado no llega al stream. El sink lo lee de la respuesta ya guardada (`savedActions`), y dice que sí se hizo antes de «Detuviste la respuesta».
+
 ## Addendum (2026-12-21): el respaldo de transcripción pasa a `gpt-transcribe`
 
 - OpenAI apaga `gpt-4o-mini-transcribe` el 2027-02-26 y sugiere `gpt-transcribe` o `gpt-live-transcribe` ([deprecations](https://developers.openai.com/api/docs/deprecations)). No está en el grupo del 2027-01-14.

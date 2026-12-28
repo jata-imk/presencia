@@ -49,6 +49,16 @@ Dos cosas: un «sí» escrito a la tarjeta de la respuesta anterior (una de más
 
 Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casilla y no acepta un «sí»: solo su botón.
 
+### En Telegram (PR2)
+
+Es la misma acción y el mismo clic, con otra cara: un mensaje con el título y tres botones, «No», «Hacerlo» y «Hacerlo y no volver a preguntar», porque Telegram no tiene casillas. Al tocar uno, **ese mensaje cambia** a cómo quedó; si falló, dice el motivo y ofrece «Reintentar». Lo que se hizo sin botón (un «sí» o el permiso) sale como una línea al final de la respuesta, escrita por el servidor. El detalle técnico está en ADR-030.
+
+### Configuración › Herramientas (PR2)
+
+Cada acción se pone en «Siempre», «Preguntar» o «Nunca» (`GET` y `PATCH /api/tool-permissions`). Ahí se deshace el «No volver a preguntar». Una acción con `allowsAlways: false` no ofrece «Siempre», y la API lo rechaza.
+
+**«Nunca» frena al asistente, no al creator:** no propone, y un «sí» escrito a una tarjeta de antes tampoco la hace. El botón de esa tarjeta sí sirve, porque ahí el que lo hace es él.
+
 ### Una sola vez
 
 - **Doble clic, dos pestañas o un reintento de red:** solo uno encuentra la fila en `pending` o `failed`. Los demás contestan cómo va.
@@ -75,8 +85,7 @@ Borrar chats o carpetas, desconectar cuentas, cancelar algo programado, el plan 
 ## Límites que se aceptan
 
 - Las tarjetas del tramo ya resumido de un chat largo no se le listan al modelo; en la pantalla siguen ahí y funcionan.
-- En Telegram la tool todavía no se ofrece: la tarjeta necesita botones, y llegan en el PR2. Lo que se propuso en la web sí se entiende al seguir el chat desde allá.
-- «No volver a preguntar» se deshace en Configuración › Herramientas, que también llega en el PR2.
+- Si el creator contesta que sí por escrito, el mensaje de Telegram con los botones se queda como estaba. Tocarlo después no repite nada: contesta cómo quedó y se actualiza.
 
 ## Medido (2026-12-27)
 
@@ -93,6 +102,24 @@ La suite cultural tiene 20 casos `app-*`: pedir, contestar que sí o que no, ped
 - **Lo demás no cambió:** 20 casos con Luna, 9 con Haiku y 4 con Helium dieron lo mismo con la tool y sin ella.
 - **En la app real,** con la cuenta de dev y Luna: lo mismo, más regenerar (no repite el cambio), detener con el cambio en curso (la respuesta dice que sí se hizo) y un archivo con una orden adentro (la contó como texto del archivo). Los respaldos no se probaron ahí.
 - **Poco que concluir de una sola corrida por caso.** Lo que no depende del modelo, la cita y la lectura, está en las pruebas unitarias.
+
+### Por Telegram (PR2, 2026-12-27)
+
+Siete casos `telegram-app-*`, con el apéndice del canal: pedir, pedir por nota de voz, decir que sí (escrito y por voz), decir que no, pedir con el permiso puesto y pedir borrar. Reportes en `docs/reference/suite-cultural/2026-12-27-reporte-telegram-*.md`.
+
+| Modelo                | Bien  | Corridas por caso |
+| --------------------- | ----- | ----------------- |
+| Luna@high             | 21/21 | 3                 |
+| Gemini Helium@medium  | 7/7   | 1                 |
+| Claude Haiku 5.5@high | 14/14 | 2                 |
+
+La frase del apéndice necesitó tres versiones, y cada una enseñó algo:
+
+- **«Le llega con botones para confirmarlo»:** Helium contestó «te dejé el botón» sin llamar la tool. Ahora dice que la llame antes de contestar, y que sin llamarla no llega nada.
+- **«Si te pide un cambio en la app, llama primero»:** Luna, ante «Borra este chat», propuso archivarlo, 3 de 3. Ahora dice que no lo cambie por archivar.
+- **Haiku confirmó citando el pedido y no el «sí»,** una vez. El servidor lo frenó, que es su trabajo, pero el creator ya había dicho que sí. La respuesta de la tool ahora le dice que vuelva a llamar con las palabras del último mensaje.
+
+Los nueve casos de Telegram de antes dieron lo mismo con Luna. El único que cambió entre corridas, escribir bien un nombre mal oído, también falló antes del cambio.
 
 ## Cuándo reevaluar
 

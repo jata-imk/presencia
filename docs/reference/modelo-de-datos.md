@@ -123,7 +123,7 @@ Consumida por `chat/system-prompt.ts::buildSystemPrompt` (F4 PR 2/4) en cada tur
 - `id`, `user_id`, `chat_id` (cascade), `request_key` (hash del mensaje, la acción y sus datos: rehacer la respuesta cae en la misma fila; única con `chat_id`), `app` (null = Presencia; las externas llegan después), `action`, `data` (jsonb, lo que necesita para hacerse, con los ids ya resueltos), `title` (lo que dice la tarjeta), `status` (`pending` → `running` → `done` | `failed` | `unknown`, o `declined`; con check), `result`, `authorized_by` (`button` | `reply` | `always`, con check), `created_at`, `started_at`, `settled_at`.
 - Una sola vez: `running` se toma con `UPDATE … WHERE status IN ('pending', 'failed')`. Una en `running` de más de 2 minutos **se lee** como `unknown` y no se repite sola.
 
-**`tool_permissions`** (F12.9 PR1, migración `0086`): lo que el creator decidió por acción, con llave (`user_id`, `tool_key`) y `mode` (`always` | `ask` | `never`, con check). Sin fila, pregunta.
+**`tool_permissions`** (F12.9 PR1, migración `0086`): lo que el creator decidió por acción, con llave (`user_id`, `tool_key`) y `mode` (`always` | `ask` | `never`, con check). Sin fila, pregunta. Se edita en Configuración › Herramientas (`GET` y `PATCH /api/tool-permissions`).
 
 **`memory_entries`** (F12.7 PR6, migraciones `0079` a `0081`): el Resumen de memoria, lo que Presencia aprendió del creator, un hecho por fila (ADR-006, addendum F12.7 PR6). Lo anota el job `memory.distill` y viaja en cada turno del chat.
 

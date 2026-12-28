@@ -96,7 +96,12 @@ export function AssistantActionView({
                   onChange={(event) => setAlways(event.target.checked)}
                   className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary"
                 />
-                <span className="text-pretty">No volver a preguntar para {alwaysLabel}</span>
+                <span className="text-pretty">
+                  No volver a preguntar para {alwaysLabel}
+                  {always && (
+                    <span className="block">Lo cambias en Configuración › Herramientas.</span>
+                  )}
+                </span>
               </label>
             )}
             <div className="flex gap-2 sm:justify-end">

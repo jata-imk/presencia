@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { fn, userEvent, within } from "storybook/test";
 import { ACTION_RESULT, ACTION_TITLE } from "../../stories/fixtures/assistant-actions.js";
 import { AssistantActionView } from "./AssistantActionBlock.js";
 
@@ -25,6 +25,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const PorConfirmar: Story = { name: "Por confirmar" };
+
+/** Dice dónde se deshace. */
+export const SinVolverAPreguntar: Story = {
+  name: "Por confirmar, sin volver a preguntar",
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("checkbox"));
+  },
+};
 
 /** Las que siempre preguntan no ofrecen dejar de hacerlo. */
 export const SiemprePregunta: Story = {

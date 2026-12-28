@@ -14,6 +14,7 @@ import { ChatsPage } from "./routes/chats.js";
 import { AparienciaPage } from "./routes/configuracion/apariencia.js";
 import { CanalesDesconectadasPage } from "./routes/configuracion/canales-desconectadas.js";
 import { CanalesPage } from "./routes/configuracion/canales.js";
+import { HerramientasPage } from "./routes/configuracion/herramientas.js";
 import { ConfiguracionLayout } from "./routes/configuracion/layout.js";
 import { MemoriaEntradasPage, MemoriaPage } from "./routes/configuracion/memoria.js";
 import { MiPerfilPage } from "./routes/configuracion/mi-perfil.js";
@@ -92,6 +93,7 @@ const router = createBrowserRouter([
             path: "/configuracion/canales/desconectadas",
             element: <CanalesDesconectadasPage />,
           },
+          { path: "/configuracion/herramientas", element: <HerramientasPage /> },
           { path: "/configuracion/plantillas", element: <ProximamentePage /> },
           { path: "/configuracion/facturacion", element: <ProximamentePage /> },
         ],

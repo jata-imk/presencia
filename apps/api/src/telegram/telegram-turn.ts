@@ -1,5 +1,6 @@
 import type { UIMessageChunk } from "ai";
 import {
+  APP_ACTION_TOOL_NAME,
   CARD_ARCHETYPE_TOOLS,
   CREATE_IMAGE_TOOL_NAME,
   MEMORY_TOOL_NAME,
@@ -11,6 +12,7 @@ import {
   WEB_SEARCH_TOOL_NAME,
   domainOfUrl,
   normalizeAttachmentRef,
+  type AppActionOutput,
   type CardContent,
   type CreateImageOutput,
   type ImageAspectRatio,
@@ -88,6 +90,7 @@ export function stepLine(name: string, input: unknown): string {
   }
   if (name === MEMORY_TOOL_NAME) return "Buscando en tus otros chats…";
   if (name === UPDATE_MEMORY_TOOL_NAME) return "Actualizando tu memoria…";
+  if (name === APP_ACTION_TOOL_NAME) return "Preparando el cambio…";
   if (CARD_TOOLS.has(name)) {
     const network = field(input, "network") as SocialNetwork | undefined;
     const label = network ? NETWORK_LABELS[network] : undefined;
@@ -225,6 +228,22 @@ export class TurnProgress {
         },
       ];
     });
+  }
+
+  /** F12.9 PR2: lo que contestó cada cambio en la app que el turno pidió, en orden. */
+  get appActions(): AppActionOutput[] {
+    return this.appActionCalls.flatMap((t) =>
+      t.done && !t.failed && t.output ? [t.output as AppActionOutput] : [],
+    );
+  }
+
+  /** Quedó un cambio pedido sin respuesta: el turno se cortó, y pudo hacerse de todos modos. */
+  get appActionCut(): boolean {
+    return this.appActionCalls.some((t) => !t.done);
+  }
+
+  private get appActionCalls(): ToolState[] {
+    return [...this.tools.values()].filter((t) => t.name === APP_ACTION_TOOL_NAME);
   }
 
   /** F12.7 PR7b: lo que quedó en la memoria del creator, si la cambió en este turno. */

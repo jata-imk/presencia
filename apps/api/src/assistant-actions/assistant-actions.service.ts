@@ -1,11 +1,14 @@
 import { HttpException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   APP_ACTIONS,
+  APP_ACTION_NAMES,
   type AppActionInput,
   type AppActionName,
   type AppActionOutput,
   type AssistantActionAuthorization,
   type AssistantActionDto,
+  type ToolPermissionsDto,
+  type UpdateToolPermissionsBody,
 } from "@presencia/shared";
 import { DbService } from "../db/db.service.js";
 import { ActionRegistry } from "./action-registry.js";
@@ -100,8 +103,13 @@ export class AssistantActionsService {
 
   /** El creator contestó que sí a la tarjeta. Las que siempre preguntan solo se hacen con su botón. */
   async confirmByReply(userId: string, id: string): Promise<AppActionOutput> {
-    const row = await this.db.runWithTenant(userId, (tx) => this.repo.findById(tx, id));
+    const { row, permission } = await this.db.runWithTenant(userId, async (tx) => {
+      const found = await this.repo.findById(tx, id);
+      return { row: found, permission: found && (await this.repo.permission(tx, found.action)) };
+    });
     if (!row) return { estado: "sin_permiso" };
+    // La apagó después de esta tarjeta. Su botón sí sirve: ahí lo hace el creator.
+    if (permission === "never") return { estado: "apagada" };
     if (row.status === "declined") {
       return {
         estado: "no_se_puede",
@@ -130,6 +138,31 @@ export class AssistantActionsService {
     });
     if (!row) throw notFound();
     return toDto(row);
+  }
+
+  /** Configuración › Herramientas: el permiso de cada acción; sin guardar ninguno, se pregunta. */
+  async permissions(userId: string): Promise<ToolPermissionsDto> {
+    const saved = await this.db.runWithTenant(userId, (tx) => this.repo.permissions(tx));
+    const modes = new Map(saved.map(({ toolKey, mode }) => [toolKey, mode]));
+    return {
+      permissions: Object.fromEntries(
+        APP_ACTION_NAMES.map((name) => [name, modes.get(name) ?? "ask"]),
+      ) as ToolPermissionsDto["permissions"],
+    };
+  }
+
+  /** Cambia solo los que vienen. */
+  async updatePermissions(
+    userId: string,
+    { permissions }: UpdateToolPermissionsBody,
+  ): Promise<ToolPermissionsDto> {
+    await this.db.runWithTenant(userId, async (tx) => {
+      for (const name of APP_ACTION_NAMES) {
+        const mode = permissions[name];
+        if (mode) await this.repo.setPermission(tx, userId, name, mode);
+      }
+    });
+    return this.permissions(userId);
   }
 
   /**

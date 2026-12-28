@@ -172,6 +172,14 @@ export class AssistantActionsRepository {
     return (row?.mode as ToolPermissionMode | undefined) ?? "ask";
   }
 
+  /** Todos los que guardó. Uno de una acción que ya no existe también sale. */
+  async permissions(tx: Tx): Promise<{ toolKey: string; mode: ToolPermissionMode }[]> {
+    const rows = await tx
+      .select({ toolKey: toolPermissions.toolKey, mode: toolPermissions.mode })
+      .from(toolPermissions);
+    return rows.map(({ toolKey, mode }) => ({ toolKey, mode: mode as ToolPermissionMode }));
+  }
+
   async setPermission(
     tx: Tx,
     userId: string,

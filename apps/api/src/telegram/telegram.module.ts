@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AssetsModule } from "../assets/assets.module.js";
+import { AssistantActionsModule } from "../assistant-actions/assistant-actions.module.js";
 import { AttachmentsModule } from "../attachments/attachments.module.js";
 import { ChatModule } from "../chat/chat.module.js";
 import { ImagesModule } from "../images/images.module.js";
@@ -25,8 +26,10 @@ import { TelegramWebhookController } from "./telegram-webhook.controller.js";
   // F11 PR6: las notas de voz se transcriben (TranscriptionService).
   // F12 PR11b: "Generar" y la foto al terminar (ImageGenerationService, los
   // bytes del asset y el aviso en proceso de que el lote cambió).
+  // F12.9 PR2: los botones de un cambio en la app (AssistantActionsService).
   imports: [
     ChatModule,
+    AssistantActionsModule,
     ProfileModule,
     AttachmentsModule,
     TranscriptionModule,

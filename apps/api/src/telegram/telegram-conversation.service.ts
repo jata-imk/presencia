@@ -15,6 +15,8 @@ import {
   MAX_VOICE_SECONDS,
 } from "@presencia/shared";
 import { randomUUID } from "node:crypto";
+import { appActionOutputsIn } from "../assistant-actions/action-context.js";
+import { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import type { ChatTitled } from "../chat/chat-events.js";
 import { ChatRepository } from "../chat/chat.repository.js";
@@ -24,6 +26,8 @@ import { env } from "../env.js";
 import { ProfileRepository } from "../profile/profile.repository.js";
 import { TranscriptionService } from "../transcription/transcription.service.js";
 import { copy } from "./telegram.copy.js";
+import type { ActionChoice } from "./telegram-action-callback.js";
+import { actionMessage, type ActionMessage } from "./telegram-actions.js";
 import {
   TELEGRAM_DOWNLOAD_MAX_BYTES,
   TelegramFileTooBigError,
@@ -119,6 +123,13 @@ export interface TelegramIncomingVoice {
   caption: string | undefined;
 }
 
+/** Lo que pasó al tocar un botón de un cambio en la app: un globo, o el mensaje nuevo. */
+export interface ActionButtonOutcome {
+  toast?: string;
+  /** Cómo queda el mensaje. Sin él, se queda igual, con sus botones. */
+  message?: ActionMessage;
+}
+
 /** Un álbum que se está juntando. */
 interface Album {
   items: TelegramIncomingMedia[];
@@ -172,6 +183,7 @@ export class TelegramConversationService {
     @Inject(AttachmentsService) private readonly attachments: AttachmentsService,
     @Inject(TranscriptionService) private readonly transcription: TranscriptionService,
     @Inject(TelegramImagesService) private readonly images: TelegramImagesService,
+    @Inject(AssistantActionsService) private readonly actions: AssistantActionsService,
   ) {}
 
   /**
@@ -691,6 +703,36 @@ export class TelegramConversationService {
     return this.images.generateFromButton(userId, chatId, proposalId, place);
   }
 
+  /**
+   * F12.9 PR2 (ADR-033): un botón de un cambio en la app (callback `act:`). Es el
+   * mismo clic que en la web, así que un segundo toque no lo hace dos veces.
+   * Fuera de la fila del tema, como `generateImage`. Nunca lanza.
+   */
+  async resolveAction(
+    api: TelegramApi,
+    from: TelegramFrom,
+    place: TelegramPlace,
+    choice: ActionChoice,
+    actionId: string,
+  ): Promise<ActionButtonOutcome> {
+    const userId = await this.resolveOrSay(api, from, place);
+    if (!userId) return {};
+    try {
+      const action = await (choice === "decline"
+        ? this.actions.decline(userId, actionId)
+        : this.actions.confirm(userId, actionId, choice === "always"));
+      // Otro toque ya lo está haciendo, y ese es el que deja el mensaje como quedó.
+      if (action.status === "running") return { toast: copy.actionRunning };
+      return { message: actionMessage(action, env.WEB_URL, action.chatId) };
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return { message: { text: escapeHtml(copy.actionGone), keyboard: undefined } };
+      }
+      console.error("[telegram] No se pudo resolver un cambio en la app:", error);
+      return { toast: copy.actionRequestFailed };
+    }
+  }
+
   /** De quién es este Telegram; si no está conectado o la base falla, lo dice y da null. */
   private async resolveOrSay(
     api: TelegramApi,
@@ -809,6 +851,10 @@ export class TelegramConversationService {
         price: () => this.images.price(userId),
         expect: (proposalId) =>
           this.images.expect({ userId, chatId, requestId: proposalId, place }),
+      },
+      savedActions: async () => {
+        const reply = (await this.chat.getMessages(userId, chatId)).at(-1);
+        return reply?.role === "assistant" ? appActionOutputsIn(reply) : [];
       },
     });
     const key = draftKey(place.telegramChatId, draftId);

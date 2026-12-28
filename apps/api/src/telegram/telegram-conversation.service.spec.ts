@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus } from "@nestjs/common";
+import { HttpException, HttpStatus, NotFoundException } from "@nestjs/common";
 import { GrammyError } from "grammy";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TelegramConversationService as Conversation } from "./telegram-conversation.service.js";
@@ -59,6 +59,13 @@ function montar({
     price: vi.fn(() => Promise.resolve(2 as number | null)),
     expect: vi.fn(),
     generateFromButton: vi.fn(() => Promise.resolve({ toast: "Generando tu imagen…", done: true })),
+  };
+  // F12.9 PR2: el clic de un cambio en la app (lo prueba chat-actions.spec).
+  const actions = {
+    confirm: vi.fn<(...a: unknown[]) => Promise<unknown>>(() => Promise.resolve(accion("done"))),
+    decline: vi.fn<(...a: unknown[]) => Promise<unknown>>(() =>
+      Promise.resolve(accion("declined")),
+    ),
   };
   const filas: TelegramThreadRow[] = [];
   let chats = 0;
@@ -185,6 +192,7 @@ function montar({
     attachments as never,
     transcription as never,
     images as never,
+    actions as never,
   );
   const avisos = () => api.sendMessage.mock.calls.map((c) => c[1]);
   /** El id del mensaje del creator de cada turno, en orden. */
@@ -201,12 +209,26 @@ function montar({
     attachments,
     transcription,
     images,
+    actions,
     archivados,
     setArchived,
     /** F11 PR7b: cambia el Telegram conectado (null = desconectado). */
     conectarComo: (id: string | null) => {
       externalId = id;
     },
+  };
+}
+
+/** Una acción como la contesta AssistantActionsService. */
+function accion(status: string) {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    chatId: "chat-1",
+    action: "archivar_chat",
+    title: "Archivar este chat",
+    status,
+    result: status === "done" ? "Archivé este chat." : null,
+    createdAt: "2026-12-27T18:00:00.000Z",
   };
 }
 
@@ -1127,5 +1149,38 @@ describe("TelegramConversationService · notas de voz", () => {
     await flush();
     expect(t.avisos()).toEqual([copy.notLinked(webUrl)]);
     expect(t.transcription.transcribe).not.toHaveBeenCalled();
+  });
+});
+
+// F12.9 PR2 (ADR-033): los botones de un cambio en la app.
+describe("TelegramConversationService · un cambio en la app", () => {
+  const LUGAR = { telegramChatId: 5, threadId: 7 };
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const tocar = (m: ReturnType<typeof montar>, choice: "confirm" | "always" | "decline") =>
+    m.service.resolveAction(m.api, { id: 5 }, LUGAR, choice, ID);
+
+  it("cada botón es su clic de la web", async () => {
+    const m = montar();
+    expect((await tocar(m, "confirm")).message?.text).toContain("✓ Archivé este chat.");
+    await tocar(m, "always");
+    expect(m.actions.confirm.mock.calls).toEqual([
+      ["u1", ID, false],
+      ["u1", ID, true],
+    ]);
+    expect((await tocar(m, "decline")).message?.text).toContain("No se hizo: archivar este chat");
+    expect(m.actions.decline).toHaveBeenCalledWith("u1", ID);
+  });
+
+  it("en curso, ya no existe o falla: lo dice, y nunca lanza", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const m = montar();
+    m.actions.confirm.mockResolvedValueOnce(accion("running"));
+    expect(await tocar(m, "confirm")).toEqual({ toast: "Ya se está haciendo…" });
+    m.actions.confirm.mockRejectedValueOnce(new NotFoundException());
+    expect((await tocar(m, "confirm")).message?.text).toBe("Ese cambio ya no existe en Presencia.");
+    m.actions.confirm.mockRejectedValueOnce(new Error("sin base"));
+    expect(await tocar(m, "confirm")).toEqual({
+      toast: "No pude hacerlo. Inténtalo en un momento.",
+    });
   });
 });

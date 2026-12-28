@@ -95,6 +95,23 @@ export type AssistantActionAuthorization = (typeof ASSISTANT_ACTION_AUTHORIZATIO
 export const TOOL_PERMISSION_MODES = ["always", "ask", "never"] as const;
 export type ToolPermissionMode = (typeof TOOL_PERMISSION_MODES)[number];
 
+/** Configuración › Herramientas: el permiso de cada acción. */
+export interface ToolPermissionsDto {
+  permissions: Record<AppActionName, ToolPermissionMode>;
+}
+
+/** PATCH /tool-permissions: solo los que cambian. Una que siempre pregunta no acepta `always`. */
+export const updateToolPermissionsBodySchema = z.object({
+  permissions: z
+    .partialRecord(z.enum(APP_ACTION_NAMES), z.enum(TOOL_PERMISSION_MODES))
+    .refine((permissions) =>
+      Object.entries(permissions).every(
+        ([name, mode]) => mode !== "always" || APP_ACTIONS[name as AppActionName].allowsAlways,
+      ),
+    ),
+});
+export type UpdateToolPermissionsBody = z.infer<typeof updateToolPermissionsBodySchema>;
+
 /** Una acción como la pinta la tarjeta. */
 export interface AssistantActionDto {
   id: string;

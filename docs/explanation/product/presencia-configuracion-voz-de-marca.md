@@ -781,3 +781,19 @@ entonces era una sola columna, enterraba la lista de chats). Con las tabs
   análisis mezcla todas las cuentas, y no dice de qué cliente es cada hallazgo.
 - **Una voz que ya no existe no se edita en silencio:** si se quitó en otra
   pestaña, guardar contesta que ya no existe y nunca escribe en la del creator.
+
+---
+
+## 16. La sub-página hermana: Herramientas (F12.9 PR2)
+
+Qué puede cambiar el asistente en Presencia cuando se lo piden en un chat. Vive
+bajo CONTENIDO, después de Canales conectados. El porqué está en ADR-033.
+
+- **Tres opciones por acción:** «Siempre» lo hace en cuanto se lo piden,
+  «Preguntar» (de fábrica) deja la tarjeta y «Nunca» no lo hace. Marcar «No
+  volver a preguntar» en la tarjeta es lo mismo que elegir «Siempre» aquí.
+- **«Siempre» tiene una excepción, y la página la dice:** si en esa respuesta
+  leyó una página o un archivo, pregunta de todos modos.
+- **Se guarda sola,** con la marca de «Guardado» junto a cada acción.
+- **Lo que nunca hace** (borrar, desconectar cuentas, el plan) va en una línea al
+  final, sin controles: no es algo que se pueda prender.
