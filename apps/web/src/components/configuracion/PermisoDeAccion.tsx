@@ -54,6 +54,11 @@ export function PermisoDeAccion({
               name={id}
               checked={modo === opcion.modo}
               onChange={() => onCambiar(opcion.modo)}
+              // Si no se guardó, volver a tocar la misma lo reintenta: un radio ya
+              // marcado no dispara onChange.
+              onClick={() => {
+                if (modo === opcion.modo && estado?.tipo === "error") onCambiar(opcion.modo);
+              }}
               className="peer sr-only"
             />
             <span className="block rounded-full px-3.5 py-1.5 text-center font-display text-[13px] font-medium text-fg-secondary transition-colors peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-primary-fg peer-focus-visible:shadow-[0_0_0_1px_var(--color-card),0_0_0_3px_var(--color-line-focus)] hover:text-fg peer-checked:hover:text-primary-fg">

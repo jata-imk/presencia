@@ -273,7 +273,10 @@ export class TelegramBotService implements OnApplicationBootstrap, OnModuleDestr
       }
       // Los demás avisos de servicio, tampoco (telegram-message.ts).
       if (!isUserContent(message)) return;
-      const forwarded = message.forward_origin !== undefined;
+      // Un archivo de audio cuenta igual: compartido desde otra app (el audio de
+      // un cliente en WhatsApp) llega sin `forward_origin`. La nota de voz que se
+      // graba aquí es `message.voice`.
+      const forwarded = message.forward_origin !== undefined || message.audio !== undefined;
       if (message.text !== undefined) {
         // Sin esperar: el turno corre aparte, y el bot sigue atendiendo
         // (también el botón de detener).

@@ -407,6 +407,11 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
       forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
     });
     expect(t.conversation.text.mock.calls.map((c) => (c as unknown[])[4])).toEqual([false, true]);
+    await t.enviar({
+      voice: { file_id: "v", file_unique_id: "v", duration: 3 },
+      forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
+    });
+    expect((t.conversation.voice.mock.calls[0] as unknown[])[3]).toMatchObject({ forwarded: true });
   });
 
   it("nota de voz y audio suelto se transcriben, con duración y caption; en un álbum, el audio va con su aviso", async () => {
@@ -415,7 +420,6 @@ describe("TelegramBotService: a dónde va cada mensaje", () => {
     await t.enviar({
       audio: { file_id: "a", file_unique_id: "a", duration: 61, file_name: "cliente.m4a" },
       caption: "es de mi cliente",
-      forward_origin: { type: "hidden_user", sender_user_name: "Cliente", date: 1 },
     });
     await t.enviar({
       audio: { file_id: "b", file_unique_id: "b", duration: 5, file_name: "uno.mp3" },

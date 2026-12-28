@@ -53,7 +53,7 @@ Una acción con `allowsAlways: false` (programar, por ejemplo) no ofrece la casi
 
 Es la misma acción y el mismo clic, con otra cara: un mensaje con el título y tres botones, «No», «Hacerlo» y «Hacerlo y no volver a preguntar», porque Telegram no tiene casillas. Al tocar uno, **ese mensaje cambia** a cómo quedó; si falló, dice el motivo y ofrece «Reintentar». Lo que se hizo sin botón (un «sí» o el permiso) sale como una línea al final de la respuesta, escrita por el servidor. El detalle técnico está en ADR-030.
 
-**Un mensaje reenviado no autoriza nada:** quizá lo escribió un cliente, así que cuenta como lo leído de fuera y siempre queda la tarjeta. La marca va en la parte de texto del mensaje (`chat/forwarded.ts`), para que reintentarlo desde la web no la pierda.
+**Un mensaje reenviado no autoriza un cambio en la app:** quizá lo escribió un cliente, así que cuenta como lo leído de fuera y siempre queda la tarjeta. Un archivo de audio cuenta igual, porque el que se comparte desde otra app llega sin decir que es reenviado. La marca va en la parte de texto del mensaje (`chat/forwarded.ts`), para que reintentarlo desde la web no la pierda.
 
 ### Configuración › Herramientas (PR2)
 
@@ -88,6 +88,7 @@ Borrar chats o carpetas, desconectar cuentas, cancelar algo programado, el plan 
 
 - Las tarjetas del tramo ya resumido de un chat largo no se le listan al modelo; en la pantalla siguen ahí y funcionan.
 - Si el creator contesta que sí por escrito, el mensaje de Telegram con los botones se queda como estaba. Tocarlo después no repite nada: contesta cómo quedó y se actualiza. Si el botón es el de «no volver a preguntar», el permiso sí se guarda.
+- Un mensaje reenviado todavía cuenta como palabras del creator para cambiar la memoria y para generar una imagen sin clic. Ya era así antes de este PR.
 
 ## Medido (2026-12-27)
 
