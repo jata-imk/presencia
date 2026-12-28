@@ -232,3 +232,13 @@ La generación directa (addendum del 2026-12-03) depende de que el modelo entien
 ## Addendum (F12.9 PR1, 2026-12-27): los cambios en la app
 
 «Proponer no es ejecutar» deja de ser solo de las imágenes: es la regla de todo cambio que el asistente haga en la app, y tiene su propio ADR (ADR-033). Lo que comparten: la tool guarda una propuesta, el clic corre fuera del loop, y el modelo decide si el creator lo pidió, con su cita. Lo que cambia: si en esa respuesta el modelo leyó algo de fuera (una página, un archivo), la cita ya no alcanza y decide el botón, porque ese texto puede traer órdenes.
+
+## Addendum (F12.9, 2026-12-27): lo reenviado no son palabras del creator
+
+La cita comprueba que las palabras están en el último mensaje, no quién las escribió. Un mensaje que el creator reenvía a su bot de Telegram quizá es de un cliente, así que con la marca de `chat/forwarded.ts`:
+
+- **`actualizar_memoria`** contesta `sin_permiso`, y el asistente le pregunta. El «sí» del creator, ya escrito por él, vale.
+- **`crear_imagen`** deja la propuesta con su botón, sin cobrar. «Crear una imagen» del menú ＋ sigue valiendo: ese lo prende el creator.
+- **El Resumen de memoria** (ADR-006, addendum F12.7 PR6) no lee ese intercambio. Lo que un cliente cuente en un reenviado no se anota solo; si importa, el creator lo dice con sus palabras. La búsqueda entre chats sí lo encuentra, como parte de la conversación.
+
+Cuenta igual un archivo de audio, porque el que se comparte desde otra app llega sin decir que es reenviado. Una nota de voz grabada en el chat es del creator.

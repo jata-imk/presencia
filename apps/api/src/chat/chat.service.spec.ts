@@ -75,35 +75,39 @@ function modeloQueSeQueda() {
   });
 }
 
-/** Pide archivar el chat en cada paso, hasta el tope de pasos del turno. */
-const modeloQueArchiva = () =>
-  new MockLanguageModelV4({
+/** Llama esa tool en el primer paso y contesta «Listo.» en el segundo. */
+function modeloQueLlama(toolName: string, input: object): MockLanguageModelV4 {
+  let paso = 0;
+  return new MockLanguageModelV4({
     provider: "openai",
     modelId: "mock-chat",
-    doStream: () =>
-      Promise.resolve({
-        stream: new ReadableStream<LanguageModelV4StreamPart>({
-          start(controller) {
-            const parts: LanguageModelV4StreamPart[] = [
+    doStream: () => {
+      const parts: LanguageModelV4StreamPart[] =
+        paso++ > 0
+          ? textParts("Listo.")
+          : [
               { type: "stream-start", warnings: [] },
-              {
-                type: "tool-call",
-                toolCallId: "t",
-                toolName: "hacer_en_presencia",
-                input: JSON.stringify({ accion: "archivar_chat", pedido: "Archiva este chat" }),
-              },
+              { type: "tool-call", toolCallId: "t", toolName, input: JSON.stringify(input) },
               {
                 type: "finish",
                 finishReason: { unified: "tool-calls", raw: "tool_calls" },
                 usage: USAGE,
               },
             ];
+      return Promise.resolve({
+        stream: new ReadableStream<LanguageModelV4StreamPart>({
+          start(controller) {
             for (const part of parts) controller.enqueue(part);
             controller.close();
           },
         }),
-      }),
+      });
+    },
   });
+}
+
+const modeloQueArchiva = () =>
+  modeloQueLlama("hacer_en_presencia", { accion: "archivar_chat", pedido: "Archiva este chat" });
 
 /**
  * El sink de las pruebas: lee el turno como lo hará Telegram (con
@@ -440,37 +444,10 @@ describe("ChatService · el turno por un TurnSink", () => {
     { timeout: 20_000 },
     async () => {
       const pedido = "Cámbialo en tu memoria: abro a las 9";
-      let paso = 0;
-      const model = new MockLanguageModelV4({
-        provider: "openai",
-        modelId: "mock-chat",
-        doStream: () => {
-          const parts: LanguageModelV4StreamPart[] =
-            paso++ > 0
-              ? textParts("Listo.")
-              : [
-                  { type: "stream-start", warnings: [] },
-                  {
-                    type: "tool-call",
-                    toolCallId: "m1",
-                    toolName: "actualizar_memoria",
-                    input: JSON.stringify({ entrada: "a1b2c3d4", texto: "Abre a las 9", pedido }),
-                  },
-                  {
-                    type: "finish",
-                    finishReason: { unified: "tool-calls", raw: "tool_calls" },
-                    usage: USAGE,
-                  },
-                ];
-          return Promise.resolve({
-            stream: new ReadableStream<LanguageModelV4StreamPart>({
-              start(controller) {
-                for (const part of parts) controller.enqueue(part);
-                controller.close();
-              },
-            }),
-          });
-        },
+      const model = modeloQueLlama("actualizar_memoria", {
+        entrada: "a1b2c3d4",
+        texto: "Abre a las 9",
+        pedido,
       });
       const editFromChat = vi.fn(() =>
         Promise.resolve({ estado: "cambiada", ahora: "Abre a las 9" }),
@@ -486,6 +463,49 @@ describe("ChatService · el turno por un TurnSink", () => {
       expect(JSON.stringify((await filas())[1]!.parts)).toContain('"cambiada"');
       // Lo que el modelo lee de vuelta es lo que pasó, en palabras.
       expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain("La memoria cambió.");
+    },
+  );
+
+  it(
+    "un mensaje reenviado no cambia la memoria ni genera una imagen sin clic",
+    { timeout: 30_000 },
+    async () => {
+      const reenviar = async (model: MockLanguageModelV4, text: string, memoria?: object) => {
+        const mensaje = userMsg(text);
+        const antes = (await filas()).length;
+        await crear(model, undefined, memoria as MemoriaDePrueba | undefined).streamChat(
+          userId,
+          chatId,
+          { ...mensaje, parts: markForwarded(mensaje.parts) },
+          new SinkDePrueba(),
+        );
+        await hastaQueHaya(antes + 2);
+        return JSON.stringify((await filas()).at(-1)!.parts);
+      };
+      const pedido = "Cámbialo en tu memoria: abro a las 9";
+      const editFromChat = vi.fn(() => Promise.resolve({}));
+      const memoria = await reenviar(
+        modeloQueLlama("actualizar_memoria", {
+          entrada: "a1b2c3d4",
+          texto: "Abre a las 9",
+          pedido,
+        }),
+        pedido,
+        { enabled: true, summary: MEMORIA, editFromChat },
+      );
+      expect(memoria).toContain('"sin_permiso"');
+      expect(editFromChat).not.toHaveBeenCalled();
+
+      const imagen = await reenviar(
+        modeloQueLlama("crear_imagen", {
+          descripcion: "Una taza de café sobre una mesa",
+          proporcion: "1:1",
+          generarAhora: true,
+          pedido: "genera una imagen de una taza",
+        }),
+        "genera una imagen de una taza",
+      );
+      expect(imagen).toContain('"sinGenerar":"cita"');
     },
   );
 

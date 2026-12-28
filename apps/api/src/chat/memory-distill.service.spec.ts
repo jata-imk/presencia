@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
+import type { UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -14,6 +15,7 @@ import {
 import type { DbService as DbServiceType, Tx } from "../db/db.service.js";
 import type { FoldersService as FoldersServiceType } from "../folders/folders.service.js";
 import type { ChatRepository as ChatRepositoryType } from "./chat.repository.js";
+import { markForwarded } from "./forwarded.js";
 import type { MemoryDistillService as MemoryDistillServiceType } from "./memory-distill.service.js";
 import type { DistillOutput } from "./memory-entries.js";
 import type { MemoryService as MemoryServiceType } from "./memory.service.js";
@@ -175,15 +177,18 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
       skipped?: boolean;
       /** La de lo que dijo el creator (la pone el envío). */
       saidSkipped?: boolean;
+      /** Reenviado por Telegram: quizá lo escribió otra persona. */
+      forwarded?: boolean;
     } = {},
   ) => {
     const base = Date.now() - (options.hoursAgo ?? 2) * HOUR;
+    const said: UIMessage["parts"] = [{ type: "text", text }];
     return as(async (tx) => {
       await tx.insert(messages).values({
         chatId,
         userId,
         role: "user",
-        parts: [{ type: "text", text }],
+        parts: options.forwarded ? markForwarded(said) : said,
         memorySkipped: options.saidSkipped ?? false,
         createdAt: new Date(base),
       });
@@ -374,6 +379,18 @@ describe("MemoryDistillService", { timeout: 60_000 }, () => {
       expect(prompts[0]).not.toContain("Dicho en pausa");
       expect(prompts[0]).not.toContain("También en pausa");
       expect(prompts[0]).not.toContain("Se cortó");
+    });
+
+    it("lo reenviado no se anota como suyo", async () => {
+      const chatId = await newChat();
+      await talk(chatId, "Me llamo Rosa y abro a las 7", { hoursAgo: 5, forwarded: true });
+      await service.distill(userId, chatId);
+      expect(prompts).toHaveLength(0);
+
+      await talk(chatId, "Esto sí es mío", { hoursAgo: 4 });
+      await service.distill(userId, chatId);
+      expect(prompts[0]).toContain("Esto sí es mío");
+      expect(prompts[0]).not.toContain("Rosa");
     });
 
     it("«Borrar todo» borra las entradas y lo de antes no vuelve", async () => {
