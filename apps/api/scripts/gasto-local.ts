@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -33,6 +34,12 @@ export interface GastoLocal {
   searchQueries?: number;
   /** Segundos de audio transcritos (F11). */
   audioSeconds?: number;
+  /** De `inputTokens`, los que salieron de caché. */
+  cachedInputTokens?: number;
+  /** Los pasos de la llamada: con ellos `costOf` elige el tramo de prompt largo. */
+  stepsCount?: number;
+  /** La rama de git desde la que se gastó: así se suma lo de un PR (presupuesto.ts). */
+  rama?: string;
 }
 
 // Relativo al cwd: los scripts corren con `pnpm --filter @presencia/api`, que
@@ -53,9 +60,24 @@ export function splitModelId(modelEntry: string): { provider: string; model: str
     : { provider: modelId.slice(0, i), model: modelId.slice(i + 1) };
 }
 
+let rama: string | undefined;
+
+/** La rama de git de esta corrida; "sin-rama" si no hay una. */
+export function ramaActual(): string {
+  if (rama === undefined) {
+    try {
+      rama = execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim();
+    } catch {
+      rama = "";
+    }
+    rama ||= "sin-rama";
+  }
+  return rama;
+}
+
 /** Anota un uso. Nunca tumba al script: si no se puede escribir, lo avisa y sigue. */
-export async function registrarGasto(entry: Omit<GastoLocal, "at">): Promise<void> {
-  const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
+export async function registrarGasto(entry: Omit<GastoLocal, "at" | "rama">): Promise<void> {
+  const line = JSON.stringify({ at: new Date().toISOString(), rama: ramaActual(), ...entry });
   try {
     await appendFile(GASTO_LOCAL_FILE, `${line}\n`, "utf8");
   } catch (error) {

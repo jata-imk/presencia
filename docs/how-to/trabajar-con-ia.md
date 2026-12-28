@@ -44,11 +44,22 @@ Prompts en registro mexicano "de barrio" versionados en `apps/api/scripts/cultur
 
 **«Crear una imagen» (2026-12-26).** Los casos `chip-*` (`image-prompts.ts`) corren con el chip prendido (`chip: true`): los mismos pasos que en el chat (`images/force-image.ts`). La vara es una imagen por mensaje, ni cero ni dos, y ningún borrador.
 
+### Medir sin gastar de más (F12.9)
+
+- **Se ajusta solo con Luna.** Es el principal del chat y el más barato.
+- **Los respaldos, una vez y al final,** con el texto ya cerrado: Haiku con los casos nuevos, Helium con uno o dos. Un turno de Helium cuesta unas veinte veces uno de Luna.
+- **Se repite solo el caso que falló,** no la tanda.
+- **El «antes» es el reporte del PR anterior,** si el texto no cambió desde entonces.
+- **La suite se detiene sola** (`scripts/presupuesto.ts`). Antes de cada corrida suma lo gastado y para al llegar a **$0.25 por PR**, contado por la rama de git, o al tope de la fase (`FASE`, que se cambia al empezar otra). Escribe el reporte con lo que alcanzó a correr, marcado «Incompleta», y sale con error. Un modelo sin precio no arranca.
+- **Subir el tope lo decide Jose,** antes de gastar: `AI_SUITE_TOPE_PR=0.40` vale para esa corrida.
+- **Al cerrar, el gasto se lee del registro** (`pnpm --filter @presencia/api gasto`), no de los reportes: una corrida repetida o descartada también se pagó.
+
 Variables de entorno:
 
 - `AI_SUITE_PROMPTS="releer-*,abstener-*,trampa-*"`: solo esos casos (un `*` final es un prefijo).
 - `AI_SUITE_RUNS=3`: cada caso corre tres veces.
 - `AI_SUITE_CHAIN=1`: la cadena del chat (`AI_MODEL_CHAT`) en lugar de cada modelo suelto; combinada con `AI_FALLBACK_SIMULATE=openai` o `openai,google`, mide el respaldo forzado.
+- `AI_SUITE_TOPE_PR=0.40`: el tope de gasto del PR en esa corrida, en dólares (ver arriba).
 - `AI_SUITE_REPORT_SUFFIX=-releer`: el sufijo del nombre del reporte.
 - `AI_SUITE_MEMORY_FROM=dev@presencia.local`: los casos que no traen su memoria corren con la de esa cuenta (la capa del creator). Necesita la base (túnel o compose); sin la variable, la suite no la toca.
 

@@ -46,6 +46,9 @@
 // todos los casos, como en el chat; AI_SUITE_APP_ACTIONS=0 la quita, para el «antes».
 // F12.9 PR3: "saber-*" y "telegram-saber-*" son la ayuda y lo que se ve de la cuenta
 // (app-reads-prompts.ts). Igual: van en todos, y AI_SUITE_APP_READS=0 las quita.
+// F12.9 PR6: antes de cada corrida se revisa el tope de gasto (presupuesto.ts):
+// al llegar se detiene, escribe el reporte y sale con error. AI_SUITE_TOPE_PR
+// cambia el del PR, solo si Jose lo aprobó.
 // F12.9 PR4: "estilo-*" es el «Estilo de respuesta» del chat (response-style-prompts.ts).
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
@@ -164,6 +167,7 @@ import { suiteReadLinkTools } from "./web-pages.js";
 import { suiteWebSearchTools } from "./web-search.js";
 import { forcedImageStep } from "../../src/images/force-image.js";
 import { registrarGasto, splitModelId } from "../gasto-local.js";
+import { exigirPrecio, resumenDelPresupuesto, revisarPresupuesto } from "../presupuesto.js";
 import { findRepoRoot } from "../repo-root.js";
 
 // Los candidatos de F10.7 (ADR-004): Terra como referencia de lo que corre
@@ -378,6 +382,8 @@ async function lunaHistory(
     task: "chat",
     inputTokens: result.totalUsage.inputTokens ?? 0,
     outputTokens: result.totalUsage.outputTokens ?? 0,
+    cachedInputTokens: result.totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
+    stepsCount: result.steps.length,
   });
   // `responseMessages` y no `response.messages`: en ai@7 el segundo es solo el
   // último step, y el historial perdía la tool call (se encontró en el filtro).
@@ -461,6 +467,8 @@ async function runPrompt(
       task: "chat",
       inputTokens,
       outputTokens,
+      cachedInputTokens: totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
+      stepsCount: steps.length,
     });
     // Los intentos con input inválido no ejecutan la tool pero sí cuentan:
     // miden la disciplina de tool calling del proveedor (ADR-004). Se guarda
@@ -1277,6 +1285,9 @@ async function main(): Promise<void> {
   if (models.length === 0) {
     throw new Error("Ningún modelo configurado; revisa las API keys del .env");
   }
+  // El tope (presupuesto.ts) no puede contar un modelo sin precio.
+  exigirPrecio(models);
+  console.log(await resumenDelPresupuesto());
   if (chainMode) {
     // Un eslabón sin key tumbaría la cadena en vez de saltarse: que truene aquí.
     if (models.length !== requested.length) {
@@ -1458,7 +1469,10 @@ async function main(): Promise<void> {
   // 2026-12-26: los hashtags de cada borrador.
   const hashtagRuns: { model: string; verdict: HashtagVerdict }[] = [];
 
-  for (const prompt of prompts) {
+  // Al llegar al tope se deja de llamar a los modelos, y el reporte se escribe
+  // con lo que alcanzó a correr.
+  let budgetStop: string | null = null;
+  suite: for (const prompt of prompts) {
     console.log(`\n▶ ${prompt.id}`);
     lines.push(
       `## ${prompt.id}${prompt.channel ? " (Telegram)" : ""}${prompt.expectsTool ? " (espera tool call)" : ""}${
@@ -1548,6 +1562,8 @@ async function main(): Promise<void> {
           const key = voiceFixture?.id ?? "";
           let history = lunaHistories.get(key);
           if (!history) {
+            budgetStop = await revisarPresupuesto();
+            if (budgetStop) break suite;
             history = lunaHistory(lunaFirstTurn, prompt.text, system, caseTools, imageTool);
             lunaHistories.set(key, history);
           }
@@ -1562,6 +1578,8 @@ async function main(): Promise<void> {
           }
         }
         for (let run = 1; run <= runs; run++) {
+          budgetStop = await revisarPresupuesto();
+          if (budgetStop) break suite;
           const result = await runPrompt(
             modelId,
             passInput,
@@ -1674,6 +1692,11 @@ async function main(): Promise<void> {
     }
   }
 
+  if (budgetStop) {
+    console.warn(`\n⛔ ${budgetStop} La suite se detiene aquí.`);
+    lines.splice(2, 0, `**Incompleta.** ${budgetStop} Los últimos casos no corrieron.`, "");
+    process.exitCode = 1;
+  }
   lines.push(
     "---",
     "",
