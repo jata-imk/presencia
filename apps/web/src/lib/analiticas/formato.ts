@@ -1,13 +1,14 @@
 import {
   NETWORK_LABELS,
-  baseDeHallazgoDeVoz,
-  fraseDeHallazgoDeVoz,
+  NOMBRE_FORMATO,
+  baseDeHallazgo,
+  fraseDeHallazgo,
+  motivoNoReporta,
+  numero,
   textoDiferencia,
+  textoEngagement,
   type FraseDeHallazgo,
-  type AnaliticasHallazgoDto,
   type BaseDeCalculoDto,
-  type DiaDeLaSemana,
-  type FormatoPublicado,
   type HallazgoFormatoDto,
   type EstadoPublicacion,
   type MuestraDeRed,
@@ -26,30 +27,7 @@ import {
 const MENOS = "−";
 
 const entero = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
-const compacto = new Intl.NumberFormat("es-MX", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 const unDecimal = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 1 });
-
-/**
- * "2,140" hasta 9,999; de ahí "48.2K" o "1.3M". `Intl` en es-MX escribe
- * "48.2 k", y el diseño (y las redes) dicen "48.2K".
- */
-export function numero(n: number): string {
-  if (Math.abs(n) < 10_000) return entero.format(n);
-  return compacto.format(n).replace(/\s?k$/i, "K").replace(/\s?M$/, "M");
-}
-
-/** El engagement en su unidad: "5.2%" con tasa, "86" + "por publicación" sin alcance. */
-export function textoEngagement(
-  base: BaseDeCalculoDto,
-  valor: number,
-): { numero: string; unidad: string | null } {
-  return base === "tasa"
-    ? { numero: `${unDecimal.format(valor * 100)}%`, unidad: null }
-    : { numero: numero(Math.round(valor)), unidad: "por publicación" };
-}
 
 export type Direccion = "sube" | "baja" | "igual";
 
@@ -162,12 +140,6 @@ export function rangoDeTramo(tramo: Tramo, timeZone: string): string {
 
 // ---------------------------------------------------------------------------
 // El copy que la API no manda
-
-/** Por qué una red no da números. Nunca "sigue publicando": no se desbloquea. */
-export function motivoNoReporta(red: SocialNetwork): string {
-  if (red === "linkedin") return "LinkedIn no comparte estadísticas de perfiles personales";
-  return `${NETWORK_LABELS[red]} no comparte estadísticas de tus publicaciones`;
-}
 
 /** Por qué una red que sí reporta otras cosas no tiene alcance (TikTok, YouTube). */
 export function motivoSinAlcance(red: SocialNetwork): string {
@@ -293,114 +265,20 @@ export function avisarActualizacion(ultimaMedicion: string | null, ahora: Date):
 
 // ---------------------------------------------------------------------------
 // Hallazgos (PR 8b, lore doc §5)
-//
-// El motor decide QUÉ se vio (grupo ganador, perdedor, diferencia, base); aquí
-// solo se dice. En pasado, con su red y su base, y sin causa: "tuvieron", nunca
-// "funcionan mejor".
 
-/** Cómo se nombra cada formato publicado según dónde cae en la frase. */
-export const NOMBRE_FORMATO: Record<
-  FormatoPublicado,
-  {
-    /** "tus carruseles": como sujeto y como término de comparación. */
-    plural: string;
-    /** "8 carruseles" / "1 carrusel": la base entre paréntesis. */
-    conteo: (n: number) => string;
-    /** "un carrusel": lo que la propuesta pide hacer. */
-    propuesta: string;
-  }
-> = {
-  carrusel: {
-    plural: "tus carruseles",
-    conteo: (n) => `${String(n)} ${n === 1 ? "carrusel" : "carruseles"}`,
-    propuesta: "un carrusel",
-  },
-  imagen: {
-    plural: "tus publicaciones con una imagen",
-    conteo: (n) => `${String(n)} con una imagen`,
-    propuesta: "una publicación con imagen",
-  },
-  video: {
-    plural: "tus videos",
-    conteo: (n) => `${String(n)} ${n === 1 ? "video" : "videos"}`,
-    propuesta: "un video",
-  },
-  texto: {
-    plural: "tus publicaciones de solo texto",
-    conteo: (n) => `${String(n)} de solo texto`,
-    propuesta: "una publicación de solo texto",
-  },
+// Sus frases, los números y por qué una red no reporta viven en shared: también
+// los dice el asistente cuando le preguntan por sus resultados (F12.9 PR3), y
+// tienen que coincidir con la pantalla.
+export {
+  NOMBRE_FORMATO,
+  baseDeHallazgo,
+  fraseDeHallazgo,
+  motivoNoReporta,
+  numero,
+  textoDiferencia,
+  textoEngagement,
+  type FraseDeHallazgo,
 };
-
-// En plural: "lo que publicaste los martes", no "en martes" (lore doc de
-// Analíticas; review del PR 14).
-const LOS_DIAS: Record<DiaDeLaSemana, string> = {
-  0: "los lunes",
-  1: "los martes",
-  2: "los miércoles",
-  3: "los jueves",
-  4: "los viernes",
-  5: "los sábados",
-  6: "los domingos",
-};
-
-// `textoDiferencia` y la frase del hallazgo de voz viven en shared
-// (`frases-de-hallazgo.ts`): la API escribe con ellas el `mensaje` de la
-// propuesta de Configuración, y tienen que decir lo mismo que la tarjeta.
-export { textoDiferencia, type FraseDeHallazgo };
-
-export function fraseDeHallazgo(hallazgo: AnaliticasHallazgoDto): FraseDeHallazgo {
-  if (hallazgo.tipo === "voz") return fraseDeHallazgoDeVoz(hallazgo);
-  const red = NETWORK_LABELS[hallazgo.network];
-  const numero = `${textoDiferencia(hallazgo.diferenciaPct)} interacción`;
-  if (hallazgo.tipo === "formato") {
-    return {
-      antes: `En ${red}, ${NOMBRE_FORMATO[hallazgo.ganador].plural} tuvieron `,
-      numero,
-      despues: ` que ${NOMBRE_FORMATO[hallazgo.perdedor].plural}.`,
-    };
-  }
-  const { ganador } = hallazgo;
-  if (ganador === "fin_de_semana") {
-    return {
-      antes: `En ${red}, lo que publicaste en fin de semana tuvo `,
-      numero,
-      despues: " que lo de entre semana.",
-    };
-  }
-  if (ganador === "entre_semana") {
-    return {
-      antes: `En ${red}, lo que publicaste entre semana tuvo `,
-      numero,
-      despues: " que lo del fin de semana.",
-    };
-  }
-  return {
-    antes: `En ${red}, lo que publicaste ${LOS_DIAS[ganador.dia]} tuvo `,
-    numero,
-    despues: " que el resto de la semana.",
-  };
-}
-
-/** "Basado en 18 publicaciones de Instagram (8 carruseles, 10 de solo texto)". */
-export function baseDeHallazgo(hallazgo: AnaliticasHallazgoDto): string {
-  if (hallazgo.tipo === "voz") return baseDeHallazgoDeVoz(hallazgo);
-  const total = hallazgo.nGanador + hallazgo.nPerdedor;
-  const inicio = `Basado en ${String(total)} publicaciones de ${NETWORK_LABELS[hallazgo.network]}`;
-  if (hallazgo.tipo === "formato") {
-    const ganador = NOMBRE_FORMATO[hallazgo.ganador].conteo(hallazgo.nGanador);
-    const perdedor = NOMBRE_FORMATO[hallazgo.perdedor].conteo(hallazgo.nPerdedor);
-    return `${inicio} (${ganador}, ${perdedor})`;
-  }
-  const { ganador } = hallazgo;
-  const [nombreGanador, nombrePerdedor] =
-    ganador === "fin_de_semana"
-      ? ["en fin de semana", "entre semana"]
-      : ganador === "entre_semana"
-        ? ["entre semana", "en fin de semana"]
-        : [LOS_DIAS[ganador.dia], "el resto de la semana"];
-  return `${inicio} (${String(hallazgo.nGanador)} ${nombreGanador}, ${String(hallazgo.nPerdedor)} ${nombrePerdedor})`;
-}
 
 /**
  * Lo que "Crear en Chat" deja escrito en la caja de un chat nuevo, sin

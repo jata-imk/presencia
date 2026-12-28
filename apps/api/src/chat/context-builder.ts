@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import { withLiveActions, type LiveAction } from "../assistant-actions/action-context.js";
+import { dietAppReads } from "./app-reads-context.js";
 import {
   cardIdsIn,
   compressToolOutputsForModel,
@@ -44,8 +45,9 @@ import { summarizedImagesBlock, withLiveImages, type ImageForContext } from "./i
 // 3. Dieta: los adjuntos viejos viajan como su descripción (F10.9,
 //    attachment-context.ts), las páginas leídas fuera de la ventana como una
 //    línea (F10.10, web-read-context.ts), lo que se volvió a ver con
-//    ver_adjunto en turnos anteriores también (F10.11), y las cards viejas y
-//    los recuerdos de turnos pasados, cortos (context-diet.ts).
+//    ver_adjunto en turnos anteriores también (F10.11), lo que consultó de la
+//    cuenta o de la ayuda igual (F12.9 PR3, app-reads-context.ts), y las cards
+//    viejas y los recuerdos de turnos pasados, cortos (context-diet.ts).
 // 4. El techo mecánico, medido sobre lo que de verdad viaja. Los bytes de los
 //    adjuntos que sobreviven se cargan después (AttachmentsService.materialize).
 
@@ -121,14 +123,16 @@ export function assembleContext(
 ): ModelContext {
   // Después del resumen: un turno sin respuesta que ya quedó resumido no se
   // marca, y la marca no puede quedar pegada al acuse sintético del resumen.
-  const windowed = withLiveActions(
-    withLiveImages(
-      markUnansweredTurns(
-        applySummary(history, summary, live, summarizedImagesBlock(history, summary, images)),
+  const windowed = dietAppReads(
+    withLiveActions(
+      withLiveImages(
+        markUnansweredTurns(
+          applySummary(history, summary, live, summarizedImagesBlock(history, summary, images)),
+        ),
+        images,
       ),
-      images,
+      actions,
     ),
-    actions,
   );
   const full = fullAttachmentIds(windowed, attachments);
   const messages = capHistory(

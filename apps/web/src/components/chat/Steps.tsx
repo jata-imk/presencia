@@ -33,8 +33,8 @@ import {
 // La línea de pasos de una respuesta (F10.5, Chat Rediseño.html → Steps;
 // F10.10, Chat Web.html → WLine). Una sola lista con todo lo que la IA hizo en
 // el turno, en orden: buscar, leer, volver a ver un adjunto (F10.11), abrir un
-// archivo de la carpeta (F12.7), cambiar la memoria (F12.7 PR7b) y crear
-// borradores (Jose, 2026-10-28). Se
+// archivo de la carpeta (F12.7), consultar la ayuda o la cuenta (F12.9 PR3),
+// cambiar la memoria (F12.7 PR7b) y crear borradores (Jose, 2026-10-28). Se
 // deriva solo de los tool parts reales del mensaje (lib/turn-steps.ts): no se
 // inventan pasos que el backend no reporta.
 //
@@ -133,10 +133,11 @@ export function Steps({ parts, streaming }: { parts: StepPart[]; streaming: bool
 
 /**
  * Un paso va en una línea. El de la memoria (F12.7 PR7b) y el de un cambio en la
- * app (F12.9) no se cortan: dicen qué quedó, y en un teléfono no cabían.
+ * app (F12.9) no se cortan: dicen qué quedó, y en un teléfono no cabían. Los temas
+ * de ayuda, tampoco.
  */
 function stepWidth(step: TurnStep | undefined): string {
-  return step?.kind === "memory" || step?.kind === "action"
+  return step && ["memory", "action", "help"].includes(step.kind)
     ? "min-w-0 break-words"
     : "min-w-0 truncate";
 }

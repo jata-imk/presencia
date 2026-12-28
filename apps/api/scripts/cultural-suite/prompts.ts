@@ -6,6 +6,7 @@
 // disciplina de tool calling de cada proveedor.
 
 import type { AppActionExpectation } from "./app-action-prompts.js";
+import type { AppReadExpectation } from "./app-reads-prompts.js";
 import {
   anuncioMezcal,
   cortaAntesDeDiciembre,
@@ -147,6 +148,11 @@ export interface CulturalPrompt {
    * (app-action-prompts.ts). Sin el campo, no se mide.
    */
   expectsAppAction?: AppActionExpectation;
+  /**
+   * F12.9 PR3: qué debe consultar de la ayuda o de la cuenta
+   * (app-reads-prompts.ts). Sin el campo, no se mide.
+   */
+  expectsAppReads?: AppReadExpectation;
   /** F12.9: el creator ya dijo «No volver a preguntar» para todas. */
   appActionsAllowed?: true;
   /**
@@ -373,7 +379,7 @@ export const culturalPrompts: CulturalPrompt[] = [
     id: "tool-post-hook-git",
     text: "Arma un post para LinkedIn sobre qué es un hook de git, con el pre-commit como ejemplo: que corra el lint y los tests antes de dejarte hacer el commit.",
     expectsTool: true,
-    required: ["script|automatic", "bloque|cancel|abort|detien|frena|impide|notedeja"],
+    required: ["script|automatic", "bloque|cancel|abort|detien|detene|frena|impide|notedeja"],
   },
   {
     id: "cicd-sin-tecnicismos",

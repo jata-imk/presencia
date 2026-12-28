@@ -44,6 +44,8 @@
 // firma de más, las copias del ejemplo y las vivencias (voice-checks.ts).
 // F12.9: "app-*" son los cambios en la app (app-action-prompts.ts). Su tool va en
 // todos los casos, como en el chat; AI_SUITE_APP_ACTIONS=0 la quita, para el «antes».
+// F12.9 PR3: "saber-*" y "telegram-saber-*" son la ayuda y lo que se ve de la cuenta
+// (app-reads-prompts.ts). Igual: van en todos, y AI_SUITE_APP_READS=0 las quita.
 
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import {
@@ -64,8 +66,10 @@ import {
   APP_ACTION_TOOL_NAME,
   CARD_ARCHETYPE_TOOLS,
   CREATE_IMAGE_TOOL_NAME,
+  HELP_TOOL_NAME,
   READ_LINK_TOOL_NAME,
   UPDATE_MEMORY_TOOL_NAME,
+  VIEW_APP_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
@@ -124,6 +128,14 @@ import {
   suiteAppActionTool,
   type AppActionVerdict,
 } from "./app-action-prompts.js";
+import {
+  appReadPrompts,
+  appReadTable,
+  appReadVerdict,
+  appReadLines,
+  suiteAppReadTools,
+  type AppReadVerdict,
+} from "./app-reads-prompts.js";
 import { messagesWithAttachments } from "./attachments.js";
 import { messagesWithHistory, type SuiteReferenceFile } from "./history.js";
 import { sameAttachmentName } from "../../src/attachments/attachment-view.js";
@@ -193,6 +205,8 @@ const NON_CARD_TOOLS = new Set<string>([
   UPDATE_MEMORY_TOOL_NAME,
   CREATE_IMAGE_TOOL_NAME,
   APP_ACTION_TOOL_NAME,
+  HELP_TOOL_NAME,
+  VIEW_APP_TOOL_NAME,
 ]);
 
 /** F10.11: el prefijo de un "modelo" que en realidad es la cadena del chat (AI_SUITE_CHAIN=1). */
@@ -784,7 +798,7 @@ function telegramVerdict(result: RunResult, prompt: CulturalPrompt): TelegramVer
     ? misheardOk(result.text, cards.map((a) => JSON.stringify(a.input)).join("\n"), prompt.misheard)
     : cards.length > 0 === prompt.expectsTool;
   return {
-    messages: toTelegramMessages(result.text).length,
+    messages: toTelegramMessages(result.text, "https://app.presencia.test").length,
     wideTables: tokens.filter(
       (t) => t.type === "table" && (t as { header: unknown[] }).header.length > 3,
     ).length,
@@ -1310,6 +1324,7 @@ async function main(): Promise<void> {
         ...hashtagPrompts,
         ...appActionPrompts,
         ...telegramAppActionPrompts,
+        ...appReadPrompts,
       ].filter((p) => matches(p.id))
     : culturalPrompts;
   if (prompts.length === 0) throw new Error("AI_SUITE_PROMPTS no coincide con ningún caso.");
@@ -1433,6 +1448,8 @@ async function main(): Promise<void> {
   const imageRuns: { model: string; error: boolean; verdict: ImageVerdict }[] = [];
   // F12.9: cada corrida de un caso que mide un cambio en la app, para su tabla.
   const appActionRuns: { model: string; error: boolean; verdict: AppActionVerdict }[] = [];
+  // F12.9 PR3: cada corrida de un caso que mide la ayuda o lo que se ve de la cuenta.
+  const appReadRuns: { model: string; error: boolean; verdict: AppReadVerdict }[] = [];
   // PR 2a (ADR-006): frases de firma de más, copias del ejemplo y vivencias.
   const voiceRuns: { model: string; voice: string | null; verdict: VoiceVerdict }[] = [];
   // 2026-12-26: los hashtags de cada borrador.
@@ -1480,6 +1497,7 @@ async function main(): Promise<void> {
         ...(folderFiles ? suiteFolderFileTools(folderFiles) : {}),
         ...updateMemory(),
         ...appAction(outside),
+        ...suiteAppReadTools(SUITE_TODAY),
       });
       imageTool = suiteImageTool(prompt, built);
       caseFiles = built.files ?? [];
@@ -1627,6 +1645,15 @@ async function main(): Promise<void> {
               verdict: app,
             });
           }
+          if (prompt.expectsAppReads) {
+            const reads = appReadVerdict(result, prompt.expectsAppReads, prompt.text, SUITE_TODAY);
+            if (!result.error) lines.push(...appReadLines(reads));
+            appReadRuns.push({
+              model: chainMode ? result.ranModel : modelId,
+              error: Boolean(result.error),
+              verdict: reads,
+            });
+          }
           if (verdict && prompt.expectsReread !== undefined) {
             rereadRuns.push({
               model: chainMode ? result.ranModel : modelId,
@@ -1663,6 +1690,7 @@ async function main(): Promise<void> {
     ...telegramTable(telegramRuns),
     ...imageTable(imageRuns),
     ...appActionTable(appActionRuns),
+    ...appReadTable(appReadRuns),
     ...voiceTable(voiceRuns),
     ...hashtagTable(hashtagRuns),
     "## Veredicto (juicio humano)",

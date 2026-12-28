@@ -105,6 +105,15 @@ export class RitmoService {
     );
   }
 
+  /** Los horarios de todas las redes conectadas, con una sola lectura (F12.9 PR3). */
+  async horariosDeConectadas(userId: string): Promise<RitmoHorariosDto[]> {
+    const timezone = await this.timezoneDe(userId);
+    const ahora = new Date();
+    return this.dbService.runWithTenant(userId, async (tx) =>
+      this.motor.horariosDeVarias(tx, await this.repo.redesConectadas(tx), { timezone, ahora }),
+    );
+  }
+
   /**
    * Las mejores ventanas de un día, across todas las redes conectadas.
    *

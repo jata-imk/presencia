@@ -284,6 +284,8 @@ describe("ChatService · el turno por un TurnSink", () => {
         new ChatEvents(),
         // F12.9: los cambios propuestos en la app.
         { forContext: () => Promise.resolve(new Map()), request: pedirAccion } as never,
+        // F12.9 PR3: lo que se ve de la cuenta (app-views/).
+        {} as never,
       );
     };
   }, 30_000);

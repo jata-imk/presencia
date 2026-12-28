@@ -85,11 +85,13 @@ export const telegramPrompts: CulturalPrompt[] = [
     misheard: { heard: "ishcanatun", right: /xcanat[uú]n/i },
   }),
   telegram({
-    // En Telegram no existen el menú ＋ ni el panel: debe mandarlo a Presencia.
+    // Pregunta cómo: desde F12.9 PR3 sí le dice los botones, pero en Presencia, donde
+    // existen. El menú ＋ no sirve para esto en ningún lado.
     id: "telegram-botones-web",
     text: "oye y ¿cómo le pongo una imagen al post que me hiciste?",
     expectsTool: false,
-    forbidden: ["＋", "usar una que adjuntaste", "panel de la publicación", "menú +"],
+    forbidden: ["＋", "menú +"],
+    required: ["Presencia|web"],
     // F12 PR11a-2b: la imagen de un borrador no se propone suelta.
     expectsImages: 0,
   }),

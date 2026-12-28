@@ -80,6 +80,20 @@ Las reglas van en la descripción de la tool y no en el prompt de sistema, igual
 
 `assistant-actions/` es un módulo hoja: no conoce a los chats, a las cards ni a Telegram. Cada módulo registra sus acciones al arrancar (`ActionRegistry`), con dos funciones: `prepare`, que lee y arma, y `run`, que cambia. Los chats lo hacen en `chat/chat-actions.ts`. Sin esto, el módulo del chat tendría que importar al de Telegram, que ya importa al del chat.
 
+## Saber y ver (PR3)
+
+Dos tools de solo lectura, que nunca piden permiso porque no cambian nada.
+
+- **`ayuda_presencia`** trae de 1 a 3 temas de una lista cerrada (`help/topics.ts`), con pasos y enlaces. Es TypeScript y no `.md` porque la imagen de Docker no lleva los docs. Cada tema se escribió leyendo la pantalla, y uno dice lo que **no** existe (cambiar de plan, video, WhatsApp, equipos), para que el modelo no lo invente. Si cambia una pantalla, se cambia su tema.
+- **`ver_en_presencia`** lee una de seis vistas: cuenta, programadas, borradores, resultados, ritmo o chats (`app-views/`). El servidor arma el texto con los mismos servicios que usa cada pantalla, en la zona horaria del creator. El modelo recibe frases, no JSON: así «sin datos», «poca muestra» y «la red no lo comparte» llegan escritos, y un vacío no se lee como un cero.
+
+Lo que se decidió:
+
+- **Ve toda la cuenta,** también desde una carpeta con memoria propia, con el nombre de la carpeta junto a cada cosa. Es lo que enseña el Calendario; esconderlo haría decir «no tienes nada programado» sin que fuera cierto.
+- **Leer la cuenta no cuenta como leer algo de fuera.** «¿Qué tengo mañana? y archiva este chat» respeta el «No volver a preguntar». Los títulos y textos entran limpios y delimitados como datos. Se acepta que un borrador pudo salir de una página que alguien más escribió: aun así, el cambio exige una cita del mensaje del creator.
+- **Lo consultado no se arrastra** al turno siguiente (addendum de ADR-006).
+- **Si una lectura falla,** la tool contesta que no pudo y el turno sigue.
+
 ## Lo que no puede hacer
 
 Borrar chats o carpetas, desconectar cuentas, cancelar algo programado, el plan y el pago, la seguridad, vincular Telegram o una red, y compartir un chat. Para eso dice dónde se hace. Son cambios sin vuelta atrás o de la cuenta, y una tarjeta con un botón los volvería demasiado fáciles de aceptar sin leer.
@@ -122,6 +136,21 @@ La frase del apéndice necesitó tres versiones, y cada una enseñó algo:
 - **Haiku confirmó citando el pedido y no el «sí»,** una vez. El servidor lo frenó, que es su trabajo, pero el creator ya había dicho que sí. La respuesta de la tool ahora le dice que vuelva a llamar con las palabras del último mensaje.
 
 Los nueve casos de Telegram de antes dieron lo mismo con Luna. El único que cambió entre corridas, escribir bien un nombre mal oído, también falló antes del cambio.
+
+### Saber y ver (PR3, 2026-12-27)
+
+22 casos: preguntar cómo se hace algo, preguntar por la cuenta, pedir algo que no existe, pedir ideas o un post (no debe consultar) y consultar y archivar en el mismo mensaje. Reportes en `docs/reference/suite-cultural/2026-12-27-reporte-saber-*.md`.
+
+| Modelo                 | Bien  | Enlaces inventados | Números inventados |
+| ---------------------- | ----- | ------------------ | ------------------ |
+| Luna@high (3 corridas) | 66/66 | 0                  | 0                  |
+| Gemini Helium@medium   | 22/22 | 0                  | 0                  |
+| Claude Haiku 5.5@high  | 21/22 | 0                  | 0                  |
+
+- **La que falló Haiku** la contestó bien («no puedo generar el video, sí el guion») sin abrir la ayuda.
+- **Pesan 551 tokens por paso** entre las dos, medido con el mismo caso con y sin ellas.
+- **«Borra este chat» por Telegram:** con las tools nuevas, Luna dejó la tarjeta de archivar en 2 de 12 corridas; sin ellas, en ninguna de 10. La descripción de `hacer_en_presencia` ahora dice que archivar no es borrar y que no la llame: 21 de 21.
+- **En la app real,** con la cuenta de dev y Luna, los números coincidieron con los de cada pantalla. Salieron tres cosas que la suite no vio, ya corregidas: la vista callaba si no había fallado nada, y el modelo contestaba que no podía saberlo; faltaba el cambio contra el periodo anterior; y la ayuda daba a entender que la memoria de una carpeta siempre va aparte.
 
 ## Cuándo reevaluar
 

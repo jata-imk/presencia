@@ -3,13 +3,16 @@ import {
   APP_ACTION_TOOL_NAME,
   CARD_ARCHETYPE_TOOLS,
   CREATE_IMAGE_TOOL_NAME,
+  HELP_TOOL_NAME,
   MEMORY_TOOL_NAME,
   NETWORK_LABELS,
   READ_LINK_TOOL_NAME,
   UPDATE_MEMORY_TOOL_NAME,
+  VIEW_APP_TOOL_NAME,
   VIEW_ATTACHMENT_TOOL_NAME,
   VIEW_FOLDER_FILE_TOOL_NAME,
   WEB_SEARCH_TOOL_NAME,
+  appViewLabel,
   domainOfUrl,
   normalizeAttachmentRef,
   type AppActionOutput,
@@ -91,6 +94,8 @@ export function stepLine(name: string, input: unknown): string {
   if (name === MEMORY_TOOL_NAME) return "Buscando en tus otros chats…";
   if (name === UPDATE_MEMORY_TOOL_NAME) return "Actualizando tu memoria…";
   if (name === APP_ACTION_TOOL_NAME) return "Preparando el cambio…";
+  if (name === HELP_TOOL_NAME) return "Consultando la ayuda…";
+  if (name === VIEW_APP_TOOL_NAME) return `Revisando ${appViewLabel(field(input, "que"))}…`;
   if (CARD_TOOLS.has(name)) {
     const network = field(input, "network") as SocialNetwork | undefined;
     const label = network ? NETWORK_LABELS[network] : undefined;

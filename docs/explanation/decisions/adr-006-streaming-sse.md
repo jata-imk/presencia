@@ -594,3 +594,11 @@ Cada tarjeta de `hacer_en_presencia` (ADR-033) viaja con su estado de hoy: `with
 - Un chat sin ninguna no hace la consulta.
 - Las del tramo resumido no se listan (las imágenes sí): una tarjeta vieja se confirma en la pantalla, y el resultado de un cambio se ve en la app.
 - Los títulos de chats y carpetas son texto del creator: pasan por `safeName`, como los nombres de archivo.
+
+## Addendum (F12.9 PR3, 2026-12-27): lo consultado en Presencia, en la dieta
+
+Lo que traen `ver_en_presencia` y `ayuda_presencia` (ADR-033) llega completo solo en el turno en que se consultó. Después, `dietAppReads` (`chat/app-reads-context.ts`) lo cambia por una línea: qué se consultó y que lo vuelva a consultar si hace falta.
+
+- El plan era recortarlo. Un calendario de ayer, aunque sea corto, da datos falsos; volver a leerlo es una consulta a la base y no cuesta un modelo.
+- Lo que el asistente contestó sí sigue en la conversación: «¿y el segundo?» se responde sin consultar otra vez.
+- La pantalla no cambia: el paso guardado conserva lo que se leyó.

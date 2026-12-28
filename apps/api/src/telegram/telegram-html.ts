@@ -1,4 +1,5 @@
-import { Lexer, type Token, type Tokens } from "marked";
+import { internalPath } from "@presencia/shared";
+import { Lexer, walkTokens, type Token, type Tokens } from "marked";
 
 // El markdown del modelo vuelto el HTML que Telegram entiende (F11 PR4,
 // ADR-030). La respuesta final va como `sendMessage` con `parse_mode: HTML`,
@@ -205,9 +206,20 @@ function renderBlock(token: Token, depth = 0): string {
   }
 }
 
-/** El markdown vuelto bloques de HTML de Telegram, cada uno con sus etiquetas cerradas. */
-export function telegramBlocks(markdown: string): string[] {
-  return Lexer.lex(markdown)
+/**
+ * El markdown vuelto bloques de HTML de Telegram, cada uno con sus etiquetas
+ * cerradas. F12.9 PR3: el modelo enlaza pantallas de la app con su ruta
+ * («/ritmo»), y aquí se completan con `webUrl`; una que no existe queda como texto,
+ * porque `safeHref` no acepta rutas sueltas.
+ */
+export function telegramBlocks(markdown: string, webUrl: string): string[] {
+  const tokens = Lexer.lex(markdown);
+  void walkTokens(tokens, (token) => {
+    if (token.type !== "link") return;
+    const path = internalPath((token as Tokens.Link).href);
+    if (path) (token as Tokens.Link).href = `${webUrl}${path}`;
+  });
+  return tokens
     .filter((token) => token.type !== "space")
     .map((token) => renderBlock(token))
     .filter((html) => html.trim().length > 0);
@@ -256,10 +268,14 @@ function splitBlock(block: string, limit: number): string[] {
  * La respuesta en mensajes de Telegram: bloques juntos mientras quepan, y un
  * bloque demasiado largo en pedazos. Cada mensaje es HTML válido por sí solo.
  */
-export function toTelegramMessages(markdown: string, limit = TELEGRAM_MESSAGE_LIMIT): string[] {
+export function toTelegramMessages(
+  markdown: string,
+  webUrl: string,
+  limit = TELEGRAM_MESSAGE_LIMIT,
+): string[] {
   const messages: string[] = [];
   let current = "";
-  for (const block of telegramBlocks(markdown).flatMap((b) =>
+  for (const block of telegramBlocks(markdown, webUrl).flatMap((b) =>
     b.length > limit ? splitBlock(b, limit) : [b],
   )) {
     const joined = current ? `${current}\n\n${block}` : block;
@@ -278,8 +294,12 @@ export function toTelegramMessages(markdown: string, limit = TELEGRAM_MESSAGE_LI
  * El draft mientras llega la respuesta: el mismo HTML, y si ya no cabe en un
  * mensaje, el final del texto, plano (lo de antes se verá en el mensaje final).
  */
-export function toTelegramDraft(markdown: string, limit = TELEGRAM_MESSAGE_LIMIT): string {
-  const html = telegramBlocks(markdown).join("\n\n");
+export function toTelegramDraft(
+  markdown: string,
+  webUrl: string,
+  limit = TELEGRAM_MESSAGE_LIMIT,
+): string {
+  const html = telegramBlocks(markdown, webUrl).join("\n\n");
   if (html.length <= limit) return html;
   const plain = stripTags(html);
   const tail = plain.slice(plain.length - (limit - 200));

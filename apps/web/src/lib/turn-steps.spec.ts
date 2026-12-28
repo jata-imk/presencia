@@ -9,6 +9,7 @@ import type {
 import {
   hasUnsettledAction,
   type AppActionToolPart,
+  type AppReadToolPart,
   type CardToolPart,
   type ChatUIMessage,
   type MemoryUpdateToolPart,
@@ -622,5 +623,57 @@ describe("F12.9: un cambio en la app", () => {
     expect(hasUnsettledAction(message(action(undefined, "input-available")))).toBe(true);
     expect(hasUnsettledAction(message(action(undefined, "output-error")))).toBe(false);
     expect(turnSteps([action(undefined, "output-error")], false)[0]?.state).toBe("fail");
+  });
+});
+
+describe("la ayuda y la cuenta (F12.9 PR3)", () => {
+  const ver = (que: string, state = "output-available", estado = "ok") =>
+    ({
+      type: "tool-ver_en_presencia",
+      toolCallId: `v-${que}`,
+      state,
+      input: { que },
+      output: { estado, que, texto: "", consultadoEn: "" },
+    }) as unknown as AppReadToolPart;
+  const ayuda = (temas: string[], state = "output-available") =>
+    ({
+      type: "tool-ayuda_presencia",
+      toolCallId: "h",
+      state,
+      input: { temas },
+      output: { temas },
+    }) as unknown as AppReadToolPart;
+  const textOf = (part: AppReadToolPart, streaming = false) => turnSteps([part], streaming)[0]!;
+
+  it("dice qué revisó, en cada estado", () => {
+    expect(textOf(ver("programadas"))).toMatchObject({ state: "ok", text: "Revisé lo programado" });
+    expect(textOf(ver("cuenta", "input-available"), true).text).toBe("Revisando tu cuenta…");
+    expect(textOf(ver("ritmo", "input-available"))).toMatchObject({
+      state: "stop",
+      text: "Se detuvo mientras revisaba tu ritmo",
+    });
+    for (const part of [
+      ver("chats", "output-available", "no_disponible"),
+      ver("chats", "output-error"),
+    ]) {
+      expect(textOf(part)).toMatchObject({ state: "fail", text: "No pude revisar tus chats" });
+    }
+    // Una API más nueva con la pestaña vieja abierta.
+    expect(textOf(ver("equipos")).text).toBe("Revisé tu cuenta");
+  });
+
+  it("nombra los temas de ayuda que abrió", () => {
+    expect(textOf(ayuda(["conectar_redes", "programar", "tema_nuevo"])).text).toBe(
+      "Consulté la ayuda: Conectar redes, Programar",
+    );
+    expect(textOf(ayuda([], "input-streaming"), true).text).toBe("Consultando la ayuda…");
+  });
+
+  it("el resumen: una cosa por su nombre, varias como tu cuenta, y una repetida cuenta una vez", () => {
+    const label = (...parts: StepPart[]) => stepsHeader(turnSteps(parts, false))!.label;
+    expect(label(ver("borradores"), ver("borradores"))).toBe("Revisé tus borradores");
+    expect(label(ver("borradores"), ver("ritmo"), ayuda(["ritmo"]), card())).toBe(
+      "Revisé tu cuenta, consulté la ayuda y creé 1 borrador",
+    );
   });
 });

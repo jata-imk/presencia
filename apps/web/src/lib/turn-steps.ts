@@ -1,4 +1,7 @@
 import {
+  HELP_TOOL_NAME,
+  HELP_TOPICS,
+  appViewLabel,
   domainOfUrl,
   isSessionHost,
   normalizeAttachmentRef,
@@ -13,11 +16,13 @@ import {
 import { networkOfCardPart } from "./card-attempts.js";
 import {
   isAppActionPart,
+  isAppReadPart,
   isCardToolPart,
   isImageToolPart,
   isMemoryUpdateToolPart,
   isViewToolPart,
   type AppActionToolPart,
+  type AppReadToolPart,
   type CardToolPart,
   type ImageToolPart,
   type MemoryUpdateToolPart,
@@ -35,8 +40,12 @@ import { NETWORK_LABELS } from "./network-labels.js";
 // F12.7: abrir un archivo de la carpeta del chat, igual, con sus palabras: no
 // es "volver a ver", porque ese archivo nunca pasó por la conversación.
 
-/** `view`: un adjunto del chat; `file`: un archivo de su carpeta. */
-export type StepKind = "search" | "read" | "view" | "file" | "card" | "image" | "memory" | "action";
+/**
+ * `view`: un adjunto del chat; `file`: un archivo de su carpeta; `app`: algo de la
+ * cuenta del creator, y `help`, la ayuda de Presencia (F12.9 PR3).
+ */
+export type StepKind =
+  "search" | "read" | "view" | "file" | "card" | "image" | "memory" | "action" | "app" | "help";
 
 /**
  * - live: corriendo; ok: terminó bien; part: terminó a medias (página larga o
@@ -70,7 +79,7 @@ export interface TurnStep {
   /** Un dato al lado, más tenue: "8 resultados", "es muy larga". */
   meta?: string;
   reason?: StepReason;
-  /** El dominio o la consulta del paso, para el encabezado. */
+  /** El dominio, la consulta o lo que se revisó, para el encabezado. */
   target?: string;
 }
 
@@ -93,7 +102,8 @@ export type StepPart =
   | ViewToolPart
   | ImageToolPart
   | MemoryUpdateToolPart
-  | AppActionToolPart;
+  | AppActionToolPart
+  | AppReadToolPart;
 
 // F11: vive en shared (las fuentes lo usan, también las de Telegram).
 export { domainOfUrl };
@@ -472,6 +482,37 @@ function actionStep(part: AppActionToolPart, streaming: boolean): TurnStep {
       { kind: "action", state: "stop", text: "Se detuvo mientras preparaba el cambio" };
 }
 
+/** F12.9 PR3. Telegram dice lo mismo mientras corre (telegram-turn.ts, `stepLine`). */
+function appReadStep(part: AppReadToolPart, streaming: boolean): TurnStep {
+  if (part.type === `tool-${HELP_TOOL_NAME}`) {
+    if (part.state === "output-available") {
+      // Un tema que esta versión no conoce no se nombra.
+      const names = part.output.temas.flatMap((topic) => HELP_TOPICS[topic] ?? []);
+      return {
+        kind: "help",
+        state: "ok",
+        text: `Consulté la ayuda${names.length > 0 ? `: ${names.join(", ")}` : ""}`,
+      };
+    }
+    if (part.state === "output-error") {
+      return { kind: "help", state: "fail", text: "No pude consultar la ayuda" };
+    }
+    return streaming
+      ? { kind: "help", state: "live", text: "Consultando la ayuda…" }
+      : { kind: "help", state: "stop", text: "Se detuvo mientras consultaba la ayuda" };
+  }
+  const target = appViewLabel(inputOf<{ que: string }>(part).que);
+  if (part.state === "output-available" && part.output.estado === "ok") {
+    return { kind: "app", state: "ok", text: `Revisé ${target}`, target };
+  }
+  if (part.state === "output-available" || part.state === "output-error") {
+    return { kind: "app", state: "fail", text: `No pude revisar ${target}` };
+  }
+  return streaming
+    ? { kind: "app", state: "live", text: `Revisando ${target}…` }
+    : { kind: "app", state: "stop", text: `Se detuvo mientras revisaba ${target}` };
+}
+
 /** Los pasos de una respuesta en su orden. Un tool sin output solo sigue en curso mientras el turno llega. */
 export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnStep[] {
   return withoutRepeatedViews(parts).map((part) =>
@@ -483,11 +524,13 @@ export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnS
           ? memoryStep(part, streaming)
           : isAppActionPart(part)
             ? actionStep(part, streaming)
-            : isViewToolPart(part)
-              ? viewStep(part, streaming)
-              : part.type === `tool-${READ_LINK_TOOL_NAME}`
-                ? readStep(part, streaming)
-                : searchStep(part, streaming),
+            : isAppReadPart(part)
+              ? appReadStep(part, streaming)
+              : isViewToolPart(part)
+                ? viewStep(part, streaming)
+                : part.type === `tool-${READ_LINK_TOOL_NAME}`
+                  ? readStep(part, streaming)
+                  : searchStep(part, streaming),
   );
 }
 
@@ -510,6 +553,10 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
   const files = steps.filter(
     (s) => s.kind === "file" && (s.state === "ok" || s.state === "part"),
   ).length;
+  const reviewed = [
+    ...new Set(steps.flatMap((s) => (s.kind === "app" && s.state === "ok" ? [s.target] : []))),
+  ];
+  const help = steps.some((s) => s.kind === "help" && s.state === "ok");
   const cards = steps.filter((s) => s.kind === "card" && s.state === "ok").length;
   const images = steps.filter((s) => s.kind === "image" && s.state === "ok").length;
   const memory = steps.some((s) => s.kind === "memory" && s.state === "ok");
@@ -519,6 +566,9 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
     reads > 0 ? `leí ${String(reads)} ${plural(reads, "página", "páginas")}` : null,
     views > 0 ? `volví a ver ${String(views)} ${plural(views, "adjunto", "adjuntos")}` : null,
     files > 0 ? `abrí ${String(files)} ${plural(files, "archivo", "archivos")}` : null,
+    // Varias cosas de la cuenta son «tu cuenta»: la lista dice cuáles.
+    reviewed.length > 0 ? `revisé ${reviewed.length === 1 ? reviewed[0]! : "tu cuenta"}` : null,
+    help ? "consulté la ayuda" : null,
     cards > 0 ? `creé ${String(cards)} ${plural(cards, "borrador", "borradores")}` : null,
     images > 0 ? `pedí ${String(images)} ${plural(images, "imagen", "imágenes")}` : null,
     memory ? "actualicé tu memoria" : null,

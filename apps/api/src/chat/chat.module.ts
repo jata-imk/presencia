@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AiModule } from "../ai/ai.module.js";
+import { AppViewsModule } from "../app-views/app-views.module.js";
 import { AssistantActionsModule } from "../assistant-actions/assistant-actions.module.js";
 import { AttachmentsModule } from "../attachments/attachments.module.js";
 import { BrandVoiceModule } from "../brand-voice/brand-voice.module.js";
@@ -31,6 +32,8 @@ import { MemoryService } from "./memory.service.js";
     // F12.9 (ADR-033): los permisos del asistente. No importa a ChatModule: sus
     // acciones las registra ChatActions al arrancar.
     AssistantActionsModule,
+    // F12.9 PR3: lo que el asistente ve de la cuenta. No importa a ChatModule.
+    AppViewsModule,
     AttachmentsModule,
     CardsModule,
     BrandVoiceModule,
