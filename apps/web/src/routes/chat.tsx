@@ -24,6 +24,9 @@ import { fetchCardVersions } from "../lib/cards-api.js";
 import { parseApiErrorMessage, parseQuotaExhaustedError } from "../lib/chat-error.js";
 import { fetchChatMessages } from "../lib/chat-messages.js";
 import {
+  appActionCardOf,
+  hasUnsettledAction,
+  isAppActionPart,
   isCardToolPart,
   messageFiles,
   messageText,
@@ -36,6 +39,7 @@ import { uuid } from "../lib/uuid.js";
 import { useVoiceNote } from "../lib/voice/use-voice-note.js";
 import { withSpoken, type VoiceMark } from "../lib/voice/voice-note.js";
 import { useCardsStore } from "../stores/cards-store.js";
+import { useAssistantActionsStore } from "../stores/assistant-actions-store.js";
 import { useChatImageStore } from "../stores/chat-image-store.js";
 import { useChatsStore } from "../stores/chats-store.js";
 import { useToastStore } from "../stores/toast-store.js";
@@ -270,6 +274,18 @@ function ChatView({
   useEffect(() => {
     if (!chats) void refreshChats();
   }, [refreshChats, chats]);
+  // F12.9: cómo van los cambios que el asistente propuso aquí. Un chat sin
+  // ninguno, que es casi cualquiera, no los pide.
+  const hasActions = messages.some((m) =>
+    m.parts.some((p) => isAppActionPart(p) && appActionCardOf(p) !== null),
+  );
+  useEffect(() => {
+    if (!hasActions) return;
+    void useAssistantActionsStore.getState().load(chatId);
+    return () => {
+      useAssistantActionsStore.getState().unload(chatId);
+    };
+  }, [chatId, hasActions]);
   // Las imágenes, solo al terminar un turno: al abrir el chat `status` ya es
   // "ready" y el efecto de arriba ya las pidió (eran dos GET, review del PR 14).
   const prevStatus = useRef(status);
@@ -279,7 +295,10 @@ function ChatView({
     if (status === "ready") {
       refreshQuota();
       void loadChatCards(chatId);
-      if (was !== "ready") void useChatImageStore.getState().load(chatId);
+      if (was !== "ready") {
+        void useChatImageStore.getState().load(chatId);
+        void useAssistantActionsStore.getState().revalidate(chatId);
+      }
     }
   }, [status, chatId, refreshQuota, loadChatCards]);
   // El contenido crece por muchos lados (texto en streaming, cards que
@@ -449,7 +468,8 @@ function ChatView({
   // un turno en curso aquí, relee los mensajes. Es una comparación de estado,
   // no de eventos: un aviso que llega mientras aquí se responde se atiende al
   // quedar libre. El aviso de un turno propio trae un id que ya está (F10.8.2)
-  // y no relee nada.
+  // y no relee nada, salvo que se haya detenido con un cambio en la app a medias
+  // (F12.9): ese aviso llega cuando ya se guardó cómo terminó.
   const remoteLastId = useChatsStore((s) => s.lastMessageIdByChat[chatId] ?? null);
   // El último id por el que ya se releyó: un aviso se atiende una vez.
   const syncedFor = useRef<string | null>(null);
@@ -459,7 +479,7 @@ function ChatView({
   useEffect(() => {
     if (!remoteLastId || !idle) return;
     if (syncedFor.current === remoteLastId) return;
-    if (chat.messages.some((m) => m.id === remoteLastId)) return;
+    if (chat.messages.some((m) => m.id === remoteLastId && !hasUnsettledAction(m))) return;
     syncedFor.current = remoteLastId;
     fetchChatMessages(chatId)
       .then((saved) => {
@@ -473,7 +493,7 @@ function ChatView({
         // llegar entre el mensaje del creator y su respuesta): se espera a la
         // respuesta, que avisa de nuevo. Pintarlo ahora sería "sin respuesta".
         if (saved.at(-1)?.role !== "assistant") return;
-        const known = new Set(chat.messages.map((m) => m.id));
+        const known = new Set(chat.messages.filter((m) => !hasUnsettledAction(m)).map((m) => m.id));
         if (!saved.some((m) => !known.has(m.id))) return;
         // Con un error aquí, un mensaje que falló antes de guardarse (sin
         // cuota, la red) solo existe en esta pestaña: releer lo borraría, con

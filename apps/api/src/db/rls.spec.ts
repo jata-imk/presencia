@@ -5,6 +5,7 @@ import {
   aiRunSteps,
   aiUsageEvents,
   assets,
+  assistantActions,
   brandVoices,
   cardAssetPicks,
   channelLinks,
@@ -25,6 +26,7 @@ import {
   ritmoNarrations,
   socialAccounts,
   socialConnectIntents,
+  toolPermissions,
   users,
   webReads,
 } from "./schema.js";
@@ -1250,6 +1252,46 @@ describe("RLS tenant_isolation", () => {
       await expect(
         dbService.runWithTenant(userA, (tx) => tx.insert(memorySummaries).values(row())),
       ).rejects.toThrow();
+    });
+  });
+
+  // F12.9: lo que el asistente propuso hacer y sus permisos.
+  describe("assistant_actions y tool_permissions", () => {
+    const action = (requestKey: string) => ({
+      userId: userA,
+      chatId: chatA,
+      requestKey,
+      action: "archivar_chat",
+      data: {},
+      title: "Archivar este chat",
+    });
+    const permission = () => ({ userId: userA, toolKey: "archivar_chat", mode: "always" });
+
+    it("solo el dueño los ve, los escribe y los cambia", { timeout: 15_000 }, async () => {
+      await dbService.runWithTenant(userA, async (tx) => {
+        await tx.insert(assistantActions).values(action("uno"));
+        await tx.insert(toolPermissions).values(permission());
+      });
+      const read = (userId: string) =>
+        dbService.runWithTenant(userId, async (tx) => [
+          ...(await tx.select().from(assistantActions)),
+          ...(await tx.select().from(toolPermissions)),
+        ]);
+      expect(await read(userA)).toHaveLength(2);
+      expect(await read(userB)).toHaveLength(0);
+      await expect(
+        dbService.runWithTenant(userB, (tx) => tx.insert(assistantActions).values(action("dos"))),
+      ).rejects.toThrow();
+      await expect(
+        dbService.runWithTenant(userB, (tx) =>
+          tx.insert(toolPermissions).values({ ...permission(), toolKey: "fijar_chat" }),
+        ),
+      ).rejects.toThrow();
+      const changed = await dbService.runWithTenant(userB, async (tx) => [
+        ...(await tx.update(assistantActions).set({ status: "done" }).returning()),
+        ...(await tx.update(toolPermissions).set({ mode: "never" }).returning()),
+      ]);
+      expect(changed).toHaveLength(0);
     });
   });
 

@@ -14,6 +14,7 @@ import {
   type UIMessage,
 } from "ai";
 import {
+  APP_ACTION_TOOL_NAME,
   MEMORY_TOOL_NAME,
   memorySearchInputSchema,
   type CardContent,
@@ -27,6 +28,9 @@ import { randomUUID } from "node:crypto";
 import { AiUsageService } from "../ai/ai-usage.service.js";
 import { RunTrace } from "../ai/run-trace.js";
 import { AiService } from "../ai/ai.service.js";
+import { actionIdsIn, proposedInLastReply } from "../assistant-actions/action-context.js";
+import { buildAppActionTool, markOutsideReads } from "../assistant-actions/app-action.tool.js";
+import { AssistantActionsService } from "../assistant-actions/assistant-actions.service.js";
 import { AttachmentDigestService } from "../attachments/attachment-digest.service.js";
 import { digestDue } from "../attachments/attachment-digest.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
@@ -66,7 +70,7 @@ import {
   representativeOf,
   type ImageForContext,
 } from "./image-context.js";
-import { attachmentIdsToDescribe } from "./attachment-context.js";
+import { attachmentIdsIn, attachmentIdsToDescribe } from "./attachment-context.js";
 import {
   assembleContext,
   attachmentIdsForContext,
@@ -75,7 +79,7 @@ import {
 } from "./context-builder.js";
 import { ChatRepository, type ChatSummaryRow, type MessageRow } from "./chat.repository.js";
 import { cardIdsIn, type CompressedCardOutput, type LiveCard } from "./context-diet.js";
-import { sanitizeInterruptedParts } from "./interrupted-turn.js";
+import { sanitizeInterruptedParts, withLateOutputs, type LateCall } from "./interrupted-turn.js";
 import { lastTurnOf, storableMessageId } from "./last-user-message.js";
 import { readPromptLayers, type ChatLayers } from "./prompt-layers.js";
 import { assembleSystemPrompt, offersMemoryUpdate } from "./system-prompt.js";
@@ -106,6 +110,12 @@ import type { MessageChannel } from "./chat.repository.js";
 const MAX_AGENT_STEPS = 7;
 /** Cuánto espera la traza de un turno cortado a que termine la tool en curso. */
 const ABORTED_TRACE_GRACE_MS = 3_000;
+/**
+ * Cuánto espera un turno cortado a que termine un cambio en la app que ya corría
+ * (F12.9). Más que la traza, porque vencer aquí deja un cambio hecho que el chat
+ * no cuenta; y menos que TURN_WAIT_MS, para que el turno siguiente ya lo vea.
+ */
+const APP_ACTION_GRACE_MS = 8_000;
 /**
  * Cuánto espera un turno a que se termine de guardar el anterior del mismo
  * chat (F10.8.2). Guardar uno cortado tarda milisegundos; el tope es para no
@@ -161,6 +171,7 @@ export class ChatService {
     @Inject(FolderFilesService) private readonly folderFiles: FolderFilesService,
     @Inject(FolderFileDigestService) private readonly folderFileDigests: FolderFileDigestService,
     @Inject(ChatEvents) private readonly events: ChatEvents,
+    @Inject(AssistantActionsService) private readonly actions: AssistantActionsService,
   ) {}
 
   /**
@@ -328,15 +339,39 @@ export class ChatService {
     });
   }
 
-  moveToFolder(userId: string, chatId: string, folderId: string | null): Promise<ChatSummary> {
+  moveToFolder(
+    userId: string,
+    chatId: string,
+    folderId: string | null,
+    /** Solo si sigue en esta: una tarjeta que decía «sacar de Clientes» no lo saca de otra. */
+    fromId?: string,
+  ): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const chat = await this.repo.getChatWithChannels(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
+      if (fromId && chat.folderId !== fromId) {
+        throw new ConflictException("El chat ya no está en esa carpeta.");
+      }
       // Confirma que folderId es una carpeta del tenant actual, dentro de
       // la MISMA transacción (mismo RLS) — un FK por sí solo no basta,
       // valida existencia física de la fila, no visibilidad por tenant
       // (ADR-003). Ver FoldersService.assertOwnsFolder.
       if (folderId) await this.foldersService.assertOwnsFolder(tx, folderId);
+      const updated = await this.repo.moveToFolder(tx, chatId, folderId);
+      return toChatSummary({ ...updated, channels: chat.channels });
+    });
+  }
+
+  /**
+   * Como `moveToFolder`, a una carpeta por su nombre; si no existe, la crea
+   * (F12.9, la tarjeta del asistente). En una sola transacción: si el chat ya no
+   * está, tampoco queda una carpeta vacía.
+   */
+  moveToFolderNamed(userId: string, chatId: string, name: string): Promise<ChatSummary> {
+    return this.dbService.runWithTenant(userId, async (tx) => {
+      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      if (!chat) throw new NotFoundException("Ese chat no existe.");
+      const folderId = await this.foldersService.findOrCreate(tx, userId, name);
       const updated = await this.repo.moveToFolder(tx, chatId, folderId);
       return toChatSummary({ ...updated, channels: chat.channels });
     });
@@ -746,7 +781,7 @@ export class ChatService {
     // del resumen y las de la ventana se leen de una sola vez. `history` no
     // se toca: la UI y lo que se persiste siguen siendo la conversación
     // completa.
-    const [liveCards, attachmentRows, webReadRows, imageGenerations, folderFiles] =
+    const [liveCards, attachmentRows, webReadRows, imageGenerations, folderFiles, liveActions] =
       await Promise.all([
         this.loadLiveCardsByIds(userId, cardIdsForContext(history, summary)),
         // F10.9: las filas de los adjuntos de la ventana (sin bytes todavía).
@@ -761,6 +796,8 @@ export class ChatService {
           : Promise.resolve(new Map<string, ImageForContext>()),
         // F12.7: el índice de los archivos de la carpeta del chat, si está en una.
         this.folderFiles.indexForChat(userId, chatId),
+        // F12.9: cómo van los cambios que propuso en la app. Sin ninguno, no lee.
+        this.actions.forContext(userId, actionIdsIn(history)),
       ]);
     const context = assembleContext(
       history,
@@ -770,6 +807,7 @@ export class ChatService {
       attachmentRows,
       webReadRows,
       imageGenerations,
+      liveActions,
     );
     // F10.9: la descripción de los adjuntos de la ventana que no la tienen, en
     // segundo plano (el mensaje ya está guardado). Para cuando un adjunto deje
@@ -842,6 +880,24 @@ export class ChatService {
       previousReply: previousReplyText(history),
       apply: (entrada, texto) => this.memorySummary.editFromChat(userId, chatId, entrada, texto),
     });
+    // F12.9 (ADR-033): hacer un cambio en la app. La tool revisa las palabras del
+    // creator; el servicio, el permiso, y casi siempre deja una tarjeta.
+    const asked = lastUserMessage(history);
+    const appActionCalls: LateCall[] = [];
+    const outside = {
+      read: attachmentIdsIn(history.filter(({ id }) => id === asked?.id)).length > 0,
+    };
+    const appActionTool = buildAppActionTool({
+      userMessage: asked?.text ?? null,
+      outside,
+      proposed: proposedInLastReply(history),
+      actions: {
+        request: (input, words) =>
+          this.actions.request(userId, chatId, input, { ...words, messageId: asked?.id ?? "" }),
+        confirm: (actionId) => this.actions.confirmByReply(userId, actionId),
+      },
+      onStarted: (call) => appActionCalls.push({ ...call, toolName: APP_ACTION_TOOL_NAME }),
+    });
     // Las imágenes de este chat de las que puede partir otra, o de las que un
     // borrador puede tomar el estilo: las que propuso y ya se generaron, y los
     // adjuntos. Las mismas para crear_imagen y para las tools de borrador.
@@ -881,7 +937,7 @@ export class ChatService {
       // Solo los enviados en este chat: un id de otro chat no se encuentra.
       findAttachment: (ref) => this.attachments.findForReference(userId, chatId, ref),
     };
-    const tools: ToolSet = {
+    const offered: ToolSet = {
       ...buildPublicationCardTools({
         userId,
         chatId,
@@ -976,7 +1032,10 @@ export class ChatService {
       // F12.7: abrir un archivo de la carpeta. Solo si tiene alguno.
       ...(folderFiles.length > 0 ? folderFileTool : {}),
       ...(offersMemoryUpdate({ memory, folder: layers.folder }) ? updateMemoryTool : {}),
+      // Solo en la web: en Telegram la tarjeta todavía no tiene botones (PR2).
+      ...(channel === "web" ? appActionTool : {}),
     };
+    const tools = markOutsideReads(offered, outside);
 
     // F10.10: la fecha de hoy va al final (today.ts dice por qué). F11: el
     // apéndice del canal va antes de ella; F12.7: la carpeta, antes del canal
@@ -993,10 +1052,11 @@ export class ChatService {
     // de los archivos de la carpeta va siempre aquí, aunque este turno no la
     // ofrezca: un chat que salió de la carpeta conserva lo que abrió antes, y
     // sin su `toModelOutput` el modelo leería el JSON crudo de la referencia. La
-    // de la memoria, igual, por si se apagó después de cambiar algo.
+    // de la memoria, igual, por si se apagó después de cambiar algo; y la de los
+    // cambios en la app, por un chat que se sigue desde Telegram.
     const modelMessages = await convertToModelMessages(
       await this.attachments.materialize(modelHistory, attachmentRows),
-      { tools: { ...tools, ...folderFileTool, ...updateMemoryTool } },
+      { tools: { ...tools, ...folderFileTool, ...updateMemoryTool, ...appActionTool } },
     );
 
     // Cortado mientras se armaba el turno (F10.8.2): no hay a quién responder.
@@ -1083,7 +1143,12 @@ export class ChatService {
     // puede terminar y crear su card después: el creator nunca la vio (en lo
     // guardado su tool quedó a medias), así que al vencer la misma gracia de
     // la traza se borra en vez de quedar huérfana.
-    const saveInterrupted = async (responseMessage: UIMessage, status: "stopped" | "failed") => {
+    const saveInterrupted = async (reply: UIMessage, status: "stopped" | "failed") => {
+      // F12.9: un cambio en la app que ya corría sí se hizo, y tiene que verse.
+      const responseMessage = {
+        ...reply,
+        parts: await withLateOutputs(reply.parts, appActionCalls, APP_ACTION_GRACE_MS),
+      };
       // Se ligan solo las cards que la respuesta guardada muestra: una cuya
       // tool quedó a medias (el saneado la quita) no se ve en el chat, aunque
       // la card ya exista. Esas, y las que terminen de crearse después, se

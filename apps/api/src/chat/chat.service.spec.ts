@@ -117,6 +117,8 @@ let crear: (
   model: MockLanguageModelV4,
   folderFiles?: object,
   memoria?: MemoriaDePrueba,
+  /** F12.9: lo que contesta el servicio de acciones a la tool. */
+  pedirAccion?: () => Promise<object>,
 ) => ChatServiceType;
 /** F12.7 PR7b: la memoria del turno; sin ella, prendida y sin leer. */
 interface MemoriaDePrueba {
@@ -177,7 +179,12 @@ describe("ChatService · el turno por un TurnSink", () => {
     const aiUsage = new AiUsageService(dbService, new AiUsageRepository());
     const credits = new CreditsService(dbService, new CreditsRepository());
 
-    crear = (model, folderFiles = { indexForChat: () => Promise.resolve([]) }, memoria) => {
+    crear = (
+      model,
+      folderFiles = { indexForChat: () => Promise.resolve([]) },
+      memoria,
+      pedirAccion,
+    ) => {
       let llamadas = 0;
       const contado = new MockLanguageModelV4({
         provider: model.provider,
@@ -240,6 +247,8 @@ describe("ChatService · el turno por un TurnSink", () => {
         folderFiles as never,
         { enqueue: noop } as never,
         new ChatEvents(),
+        // F12.9: los cambios propuestos en la app.
+        { forContext: () => Promise.resolve(new Map()), request: pedirAccion } as never,
       );
     };
   }, 30_000);
@@ -676,6 +685,53 @@ describe("ChatService · el turno por un TurnSink", () => {
       // Un turno cortado no se cobra (ADR-012): se espera la gracia de la traza.
       await new Promise((r) => setTimeout(r, 500));
       expect(await cobros()).toHaveLength(0);
+    },
+  );
+
+  it(
+    "si se detiene mientras corre un cambio en la app, se guarda cómo terminó",
+    { timeout: 20_000 },
+    async () => {
+      const sink = new SinkDePrueba();
+      const hecha = { estado: "hecha", accionId: randomUUID(), accion: "archivar_chat" };
+      const pide = new MockLanguageModelV4({
+        provider: "openai",
+        modelId: "mock-chat",
+        doStream: () =>
+          Promise.resolve({
+            stream: new ReadableStream<LanguageModelV4StreamPart>({
+              start(controller) {
+                const parts: LanguageModelV4StreamPart[] = [
+                  { type: "stream-start", warnings: [] },
+                  {
+                    type: "tool-call",
+                    toolCallId: "t",
+                    toolName: "hacer_en_presencia",
+                    input: JSON.stringify({ accion: "archivar_chat", pedido: "Archiva este chat" }),
+                  },
+                  {
+                    type: "finish",
+                    finishReason: { unified: "tool-calls", raw: "tool_calls" },
+                    usage: USAGE,
+                  },
+                ];
+                for (const part of parts) controller.enqueue(part);
+                controller.close();
+              },
+            }),
+          }),
+      });
+      await crear(pide, undefined, undefined, async () => {
+        sink.irse();
+        await new Promise((r) => setTimeout(r, 300));
+        return hecha;
+      }).streamChat(userId, chatId, userMsg("Archiva este chat"), sink);
+      await hastaQueHaya(2);
+      const [, reply] = await filas();
+      expect(reply).toMatchObject({ role: "assistant", status: "stopped" });
+      expect(reply!.parts).toContainEqual(
+        expect.objectContaining({ toolCallId: "t", state: "output-available", output: hecha }),
+      );
     },
   );
 

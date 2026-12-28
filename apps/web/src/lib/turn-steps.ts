@@ -12,10 +12,12 @@ import {
 } from "@presencia/shared";
 import { networkOfCardPart } from "./card-attempts.js";
 import {
+  isAppActionPart,
   isCardToolPart,
   isImageToolPart,
   isMemoryUpdateToolPart,
   isViewToolPart,
+  type AppActionToolPart,
   type CardToolPart,
   type ImageToolPart,
   type MemoryUpdateToolPart,
@@ -34,7 +36,7 @@ import { NETWORK_LABELS } from "./network-labels.js";
 // es "volver a ver", porque ese archivo nunca pasó por la conversación.
 
 /** `view`: un adjunto del chat; `file`: un archivo de su carpeta. */
-export type StepKind = "search" | "read" | "view" | "file" | "card" | "image" | "memory";
+export type StepKind = "search" | "read" | "view" | "file" | "card" | "image" | "memory" | "action";
 
 /**
  * - live: corriendo; ok: terminó bien; part: terminó a medias (página larga o
@@ -82,10 +84,16 @@ export interface StepsHeader {
  * Un `crear_imagen` solo es paso cuando no es su propio bloque: mientras
  * corre, si falló, o si generó una propuesta anterior (`generaPropuesta`,
  * cuyo bloque es el de esa propuesta). Antes no se veía nada (review del PR 14).
- * Un `actualizar_memoria` lo es si `memoryUpdateVisible`.
+ * Un `actualizar_memoria` lo es si `memoryUpdateVisible`, y un
+ * `hacer_en_presencia`, si `appActionStepVisible` (F12.9).
  */
 export type StepPart =
-  CardToolPart | WebToolPart | ViewToolPart | ImageToolPart | MemoryUpdateToolPart;
+  | CardToolPart
+  | WebToolPart
+  | ViewToolPart
+  | ImageToolPart
+  | MemoryUpdateToolPart
+  | AppActionToolPart;
 
 // F11: vive en shared (las fuentes lo usan, también las de Telegram).
 export { domainOfUrl };
@@ -445,6 +453,25 @@ function memoryStep(part: MemoryUpdateToolPart, streaming: boolean): TurnStep {
       { kind: "memory", state: "stop", text: "Se detuvo mientras actualizaba tu memoria" };
 }
 
+/** F12.9: con output solo llega aquí el cambio que el creator confirmó con un «sí». */
+function actionStep(part: AppActionToolPart, streaming: boolean): TurnStep {
+  if (part.state === "output-available") {
+    const out = part.output;
+    // El resultado es una frase con su punto; un paso va sin él.
+    const text = "resultado" in out ? out.resultado.replace(/\.$/, "") : "";
+    if (out.estado === "hecha") return { kind: "action", state: "ok", text };
+    if (out.estado === "fallo") return { kind: "action", state: "fail", text };
+    return { kind: "action", state: "fail", text: "No sé si el cambio quedó" };
+  }
+  if (part.state === "output-error") {
+    return { kind: "action", state: "fail", text: "No pude preparar el cambio" };
+  }
+  return streaming
+    ? { kind: "action", state: "live", text: "Preparando el cambio…" }
+    : // No dice que no se hizo: al detener, el cambio pudo alcanzar a terminar.
+      { kind: "action", state: "stop", text: "Se detuvo mientras preparaba el cambio" };
+}
+
 /** Los pasos de una respuesta en su orden. Un tool sin output solo sigue en curso mientras el turno llega. */
 export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnStep[] {
   return withoutRepeatedViews(parts).map((part) =>
@@ -454,11 +481,13 @@ export function turnSteps(parts: readonly StepPart[], streaming: boolean): TurnS
         ? imageStep(part, streaming)
         : isMemoryUpdateToolPart(part)
           ? memoryStep(part, streaming)
-          : isViewToolPart(part)
-            ? viewStep(part, streaming)
-            : part.type === `tool-${READ_LINK_TOOL_NAME}`
-              ? readStep(part, streaming)
-              : searchStep(part, streaming),
+          : isAppActionPart(part)
+            ? actionStep(part, streaming)
+            : isViewToolPart(part)
+              ? viewStep(part, streaming)
+              : part.type === `tool-${READ_LINK_TOOL_NAME}`
+                ? readStep(part, streaming)
+                : searchStep(part, streaming),
   );
 }
 
@@ -484,6 +513,7 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
   const cards = steps.filter((s) => s.kind === "card" && s.state === "ok").length;
   const images = steps.filter((s) => s.kind === "image" && s.state === "ok").length;
   const memory = steps.some((s) => s.kind === "memory" && s.state === "ok");
+  const actions = steps.filter((s) => s.kind === "action" && s.state === "ok").length;
   const pieces = [
     searches > 0 ? `busqué ${String(searches)} ${plural(searches, "vez", "veces")}` : null,
     reads > 0 ? `leí ${String(reads)} ${plural(reads, "página", "páginas")}` : null,
@@ -492,10 +522,14 @@ function doneLabel(steps: readonly TurnStep[]): string | null {
     cards > 0 ? `creé ${String(cards)} ${plural(cards, "borrador", "borradores")}` : null,
     images > 0 ? `pedí ${String(images)} ${plural(images, "imagen", "imágenes")}` : null,
     memory ? "actualicé tu memoria" : null,
+    actions > 0 ? `hice ${String(actions)} ${plural(actions, "cambio", "cambios")}` : null,
   ].filter((p): p is string => p !== null);
   if (pieces.length === 0) return null;
   const text =
-    pieces.length === 1 ? pieces[0]! : `${pieces.slice(0, -1).join(", ")} y ${pieces.at(-1)!}`;
+    pieces.length === 1
+      ? pieces[0]!
+      : // «e hice 1 cambio».
+        `${pieces.slice(0, -1).join(", ")} ${actions > 0 ? "e" : "y"} ${pieces.at(-1)!}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

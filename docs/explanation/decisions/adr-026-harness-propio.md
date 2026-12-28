@@ -228,3 +228,7 @@ La generación directa (addendum del 2026-12-03) depende de que el modelo entien
 - **Se comparó con forzar la imagen desde el primer paso.** En los 6 casos sin archivo empatan, 18 de 18 cada una. Con archivo esa variante no se midió: no puede abrirlo.
 - **Lo que falla en Haiku** es que a veces contesta con texto, porque recibe la tool en `auto`. El turno sale, sin imagen.
 - El reporte de Luna queda en `docs/reference/suite-cultural/2026-12-26-reporte-crear-imagen.md`. Los casos `imagen-*`, sin chip, corrieron como regresión: 19 de 19.
+
+## Addendum (F12.9 PR1, 2026-12-27): los cambios en la app
+
+«Proponer no es ejecutar» deja de ser solo de las imágenes: es la regla de todo cambio que el asistente haga en la app, y tiene su propio ADR (ADR-033). Lo que comparten: la tool guarda una propuesta, el clic corre fuera del loop, y el modelo decide si el creator lo pidió, con su cita. Lo que cambia: si en esa respuesta el modelo leyó algo de fuera (una página, un archivo), la cita ya no alcanza y decide el botón, porque ese texto puede traer órdenes.

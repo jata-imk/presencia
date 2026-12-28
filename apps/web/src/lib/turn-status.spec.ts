@@ -171,6 +171,22 @@ describe("replyContent", () => {
     ).toBe("tools");
   });
 
+  it("la tarjeta de un cambio en la app cuenta; lo que no dejó tarjeta, no (F12.9)", () => {
+    const accion = (state: string, output?: unknown) =>
+      conPartes([{ type: "tool-hacer_en_presencia", toolCallId: "h", state, input: {}, output }]);
+    const tarjeta = { accionId: "x", accion: "fijar_chat", resumen: "Fijar este chat" };
+    expect(replyContent(accion("output-available", { ...tarjeta, estado: "propuesta" }))).toBe(
+      "tools",
+    );
+    expect(
+      replyContent(accion("output-available", { ...tarjeta, estado: "hecha", confirmada: true })),
+    ).toBe("tools");
+    expect(replyContent(accion("input-available"))).toBe("tools");
+    expect(replyContent(accion("output-available", { estado: "igual", motivo: "ya está" }))).toBe(
+      "none",
+    );
+  });
+
   it("texto en cuanto hay algo escrito", () => {
     expect(replyContent(msg("a0", "assistant", "Aquí va"))).toBe("text");
   });

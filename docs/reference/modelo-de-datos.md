@@ -118,6 +118,13 @@ Consumida por `chat/system-prompt.ts::buildSystemPrompt` (F4 PR 2/4) en cada tur
 - **Del chat actual** solo entra lo anterior al mensaje más viejo que el modelo ve completo (F10.8.1, `oldestVisibleMessageId` del ContextBuilder): la parte que ya solo ve resumida. Sin esa frontera, el chat actual queda fuera entero. Cada resultado dice si es del mismo chat (`mismoChat`).
 - **Deuda (review de cierre de F10.8):** el índice HNSW es uno para todos los usuarios y RLS filtra después. El scan iterativo se detiene en `hnsw.max_scan_tuples` (20 000 por defecto): cuando la tabla sea grande y un creator tenga una fracción mínima de ella, podría recibir "sin coincidencias" aunque tenga recuerdos relevantes. En V1 no alcanza a pasar. Cuando la tabla pase de ~100k filas: búsqueda exacta (sin índice) para usuarios con pocos fragmentos, o subir `max_scan_tuples` midiendo la latencia.
 
+**`assistant_actions`** (F12.9 PR1, migración `0086`): lo que el asistente propuso cambiar en la app, una fila por tarjeta (ADR-033). La parte del mensaje guarda cómo nació; el estado de hoy es el de aquí.
+
+- `id`, `user_id`, `chat_id` (cascade), `request_key` (hash del mensaje, la acción y sus datos: rehacer la respuesta cae en la misma fila; única con `chat_id`), `app` (null = Presencia; las externas llegan después), `action`, `data` (jsonb, lo que necesita para hacerse, con los ids ya resueltos), `title` (lo que dice la tarjeta), `status` (`pending` → `running` → `done` | `failed` | `unknown`, o `declined`; con check), `result`, `authorized_by` (`button` | `reply` | `always`, con check), `created_at`, `started_at`, `settled_at`.
+- Una sola vez: `running` se toma con `UPDATE … WHERE status IN ('pending', 'failed')`. Una en `running` de más de 2 minutos **se lee** como `unknown` y no se repite sola.
+
+**`tool_permissions`** (F12.9 PR1, migración `0086`): lo que el creator decidió por acción, con llave (`user_id`, `tool_key`) y `mode` (`always` | `ask` | `never`, con check). Sin fila, pregunta.
+
 **`memory_entries`** (F12.7 PR6, migraciones `0079` a `0081`): el Resumen de memoria, lo que Presencia aprendió del creator, un hecho por fila (ADR-006, addendum F12.7 PR6). Lo anota el job `memory.distill` y viaja en cada turno del chat.
 
 - `id`, `user_id` (RLS, cascade), `folder_id` (FK `SET NULL`: la carpeta donde se aprendió, también si es compartida), `section` (≤40: «Panorama», el nombre de un negocio, «Personal»), `text` (≤200), `source` (`inferred` | `creator`), `status` (`active` | `superseded` | `removed`), `source_chat_id` (FK `SET NULL`: borrar el chat no borra lo aprendido), `replaced_by` (la que la reemplazó), `created_at` (la fecha de la conversación, no la del job), `noted_at` (`0081`: cuándo se anotó; de ahí salen «Se actualizó hace X» y el historial) y `ended_at`. Los topes los aplica el código.
@@ -446,7 +453,7 @@ Existe por tres razones, y ninguna es "guardar historial":
 
 **Se cobra solo adelantar tendencias que el usuario ya tiene.** Sin tanda, con la tanda vencida o con una vacía —lo que deja una búsqueda que no encontró nada citable— el refresco es gratis: cobrar por la primera entrega, o por reintentar lo que no dio resultados, es cobrar por lo que no se recibió. La regla vive sola en `apps/api/src/trends/cobro.ts` y tiene su propio spec.
 
-RLS activo en: `brand_voices`, `folders`, `folder_files`, `chats`, `messages`, `memory_entries`, `memory_summaries`, `message_attachments`, `web_reads`, `publication_cards`, `assets`, `channel_links`, `telegram_threads`, `social_accounts`, `social_connect_intents`, `credit_ledger`, `ai_usage_events`, `post_metrics`, `cadence_targets`, `ritmo_narrations`, `user_trends`, `trend_sources`, `trend_refreshes`, `image_generations`, `card_versions`, `ops_alerts` (sin tenant, ver arriba). **Ya no hay excepciones**: `niche_trends` era la única tabla del dominio sin `user_id` —una caché compartida por `(vertical, país, macro-región)`, justificada en ADR-023— y se eliminó en F9.6 al pasar las tendencias a ser por usuario (ADR-024). `user_trends` lleva además una policy de worker acotada a `SELECT` y al centinela del barrido, con el mismo patrón que `worker_metrics_scan`: el barrido necesita preguntar cross-tenant a quién le toca refresco, y sin esa policy devolvería cero filas y las tendencias no se refrescarían nunca, sin un solo error. Las tablas de Better Auth se administran con su propio contrato (la librería filtra por sesión); evaluar RLS ahí como capa extra en F13 (hardening).
+RLS activo en: `brand_voices`, `folders`, `folder_files`, `chats`, `messages`, `memory_entries`, `memory_summaries`, `assistant_actions`, `tool_permissions`, `message_attachments`, `web_reads`, `publication_cards`, `assets`, `channel_links`, `telegram_threads`, `social_accounts`, `social_connect_intents`, `credit_ledger`, `ai_usage_events`, `post_metrics`, `cadence_targets`, `ritmo_narrations`, `user_trends`, `trend_sources`, `trend_refreshes`, `image_generations`, `card_versions`, `ops_alerts` (sin tenant, ver arriba). **Ya no hay excepciones**: `niche_trends` era la única tabla del dominio sin `user_id` —una caché compartida por `(vertical, país, macro-región)`, justificada en ADR-023— y se eliminó en F9.6 al pasar las tendencias a ser por usuario (ADR-024). `user_trends` lleva además una policy de worker acotada a `SELECT` y al centinela del barrido, con el mismo patrón que `worker_metrics_scan`: el barrido necesita preguntar cross-tenant a quién le toca refresco, y sin esa policy devolvería cero filas y las tendencias no se refrescarían nunca, sin un solo error. Las tablas de Better Auth se administran con su propio contrato (la librería filtra por sesión); evaluar RLS ahí como capa extra en F13 (hardening).
 
 ### `ops_alerts`: estado de operación, sin tenant (F12.8)
 
@@ -489,6 +496,8 @@ erDiagram
     users ||--o{ memory_summaries : "se lee en"
     folders |o--o| memory_summaries : "resumen de"
     chats |o--o{ memory_entries : "sale de"
+    chats ||--o{ assistant_actions : "propuso"
+    users ||--o{ tool_permissions : "decide"
     chats ||--o{ message_attachments : "adjunta en"
     messages |o--o{ message_attachments : lleva
     chats ||--o{ web_reads : "lee en"

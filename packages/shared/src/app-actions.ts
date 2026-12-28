@@ -1,0 +1,119 @@
+import { z } from "zod";
+
+// Lo que el asistente puede hacer dentro de Presencia (F12.9 PR1, ADR-033): una
+// sola tool, `hacer_en_presencia`, con una acción por valor. Por defecto no
+// ejecuta: guarda la acción y deja una tarjeta en el chat; quien la hace es el
+// clic del creator (o su «sí»), fuera del loop del modelo.
+//
+// Vive aquí porque la usan los dos lados: la API la declara y ejecuta, y la web
+// pinta la tarjeta y dice qué se deja de preguntar.
+
+export const APP_ACTION_TOOL_NAME = "hacer_en_presencia";
+
+/**
+ * Las acciones, por su nombre: es el que lee el modelo y la llave de su permiso.
+ * `label` completa «No volver a preguntar para …». `allowsAlways` en false: esa
+ * siempre pregunta, y solo se confirma con el botón.
+ */
+export const APP_ACTIONS = {
+  renombrar_chat: { label: "cambiar el nombre de un chat", allowsAlways: true },
+  fijar_chat: { label: "fijar chats", allowsAlways: true },
+  archivar_chat: { label: "archivar chats", allowsAlways: true },
+  mover_chat: { label: "mover chats de carpeta", allowsAlways: true },
+} as const satisfies Record<string, { label: string; allowsAlways: boolean }>;
+
+export type AppActionName = keyof typeof APP_ACTIONS;
+export const APP_ACTION_NAMES = Object.keys(APP_ACTIONS) as [AppActionName, ...AppActionName[]];
+
+/** Cuántos cambios puede pedir el asistente en un mensaje. */
+export const APP_ACTIONS_PER_TURN = 5;
+
+/** Sin tope de largo útil aquí: lo que no cabe lo dice la acción, para que el modelo lo corrija. */
+const field = z.string().trim().max(500).optional();
+
+export const appActionInputSchema = z.object({
+  accion: z.enum(APP_ACTION_NAMES),
+  /** Las palabras del creator con que lo pidió, o con que contestó a la tarjeta. */
+  pedido: z.string().trim().max(500),
+  /** El título (o el id corto) de otro chat; sin él, el de la conversación. */
+  chat: field,
+  nombre: field,
+  carpeta: field,
+  /** Crear la carpeta aunque exista otra parecida. */
+  carpetaNueva: z.boolean().optional(),
+  /** Lo contrario: quitar de fijados, desarchivar, sacar de su carpeta. */
+  quitar: z.boolean().optional(),
+  /** El id corto de la tarjeta a la que el creator contestó que sí. */
+  confirmar: field,
+});
+export type AppActionInput = z.infer<typeof appActionInputSchema>;
+
+/**
+ * Lo que guarda la parte del mensaje. En español, como el resto del contrato de
+ * la tool: es lo que lee el modelo. Con `accionId` hay una fila en
+ * `assistant_actions`, y su estado de hoy manda sobre esto.
+ * - `propuesta`: la tarjeta que espera el clic.
+ * - `hecha`, `fallo`, `en_duda`: se ejecutó en el turno (permiso «siempre», o el
+ *   creator contestó que sí: `confirmada`). `en_duda`: se cortó a la mitad.
+ * - `igual`: ya estaba así. `no_se_puede`: falta un dato o no existe; `motivo`
+ *   se lo dice al modelo.
+ * - `sin_permiso`: quiso confirmar una tarjeta y las palabras del creator no lo respaldan.
+ * - `apagada`: el creator la tiene en «nunca».
+ */
+export type AppActionOutput =
+  | { estado: "propuesta"; accionId: string; accion: AppActionName; resumen: string }
+  | {
+      estado: "hecha" | "fallo" | "en_duda";
+      accionId: string;
+      accion: AppActionName;
+      resumen: string;
+      resultado: string;
+      confirmada?: true;
+    }
+  | { estado: "igual" | "no_se_puede"; motivo: string }
+  | { estado: "sin_permiso" | "apagada" | "limite" };
+
+/**
+ * Cómo va una acción. `pending`: espera al creator. `running`: se está haciendo.
+ * `unknown`: se cortó a la mitad y no se sabe si quedó; nunca se repite sola.
+ */
+export const ASSISTANT_ACTION_STATUSES = [
+  "pending",
+  "running",
+  "done",
+  "failed",
+  "unknown",
+  "declined",
+] as const;
+export type AssistantActionStatus = (typeof ASSISTANT_ACTION_STATUSES)[number];
+
+/** Con qué se autorizó: el botón, un «sí» en el chat, o el permiso «siempre». */
+export const ASSISTANT_ACTION_AUTHORIZATIONS = ["button", "reply", "always"] as const;
+export type AssistantActionAuthorization = (typeof ASSISTANT_ACTION_AUTHORIZATIONS)[number];
+
+/** El permiso de una acción. Sin guardar ninguno, `ask`. */
+export const TOOL_PERMISSION_MODES = ["always", "ask", "never"] as const;
+export type ToolPermissionMode = (typeof TOOL_PERMISSION_MODES)[number];
+
+/** Una acción como la pinta la tarjeta. */
+export interface AssistantActionDto {
+  id: string;
+  chatId: string;
+  action: string;
+  /** Lo que va a pasar, escrito por el servidor: «Mover este chat a la carpeta «Clientes»». */
+  title: string;
+  status: AssistantActionStatus;
+  /** Lo que pasó, o por qué no se pudo. */
+  result: string | null;
+  createdAt: string;
+}
+
+export interface AssistantActionsDto {
+  actions: AssistantActionDto[];
+}
+
+export const assistantActionIdParamSchema = z.object({ id: z.uuid() });
+
+/** POST /assistant-actions/:id/confirm. `always`: además, no volver a preguntar por esta acción. */
+export const confirmAssistantActionBodySchema = z.object({ always: z.boolean().optional() });
+export type ConfirmAssistantActionBody = z.infer<typeof confirmAssistantActionBodySchema>;

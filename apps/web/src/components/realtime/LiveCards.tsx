@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { ChatSummary, LibraryGenerationDto, PublicationCardDto } from "@presencia/shared";
+import { useAssistantActionsStore } from "../../stores/assistant-actions-store.js";
 import { useCardsStore } from "../../stores/cards-store.js";
 import { useChatImageStore } from "../../stores/chat-image-store.js";
 import { useChatsStore } from "../../stores/chats-store.js";
@@ -43,6 +44,9 @@ const STALE_MS = 50_000;
  * F12 PR11a-2: las del chat (`origin: "chat"`) van además a
  * `chat-image-store`, por propuesta, y revalidar vuelve a pedir las del chat
  * abierto: un `done` perdido dejaría su bloque en "Generando tu imagen…".
+ *
+ * F12.9: un `chat` también avisa que una de sus acciones cambió (se confirmó en
+ * otra pestaña): si es el abierto y tiene tarjetas, se vuelven a pedir.
  */
 export function LiveCards(): null {
   const apply = useCardsStore((s) => s.apply);
@@ -61,6 +65,7 @@ export function LiveCards(): null {
         revalidateCards(),
         useLibraryGenerationStore.getState().load(),
         useChatImageStore.getState().revalidate(),
+        useAssistantActionsStore.getState().revalidate(),
         withChats && chats ? refreshChats() : Promise.resolve(),
         withChats && archivedChats ? refreshArchived() : Promise.resolve(),
       ]);
@@ -129,7 +134,9 @@ export function LiveCards(): null {
       });
       es.addEventListener("chat", (event) => {
         seen();
-        applyChat(JSON.parse((event as MessageEvent<string>).data) as ChatSummary);
+        const chat = JSON.parse((event as MessageEvent<string>).data) as ChatSummary;
+        applyChat(chat);
+        void useAssistantActionsStore.getState().revalidate(chat.id);
       });
       es.addEventListener("image-batch", (event) => {
         seen();
