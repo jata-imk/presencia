@@ -24,7 +24,7 @@ export interface AskedBy {
   messageId: string;
   /** El pedido es suyo, sin nada de fuera de por medio: con permiso «siempre», se hace. */
   ordered: boolean;
-  /** Las tarjetas a las que su último mensaje contestó que sí. */
+  /** Las tarjetas de la respuesta anterior, si su último mensaje puede confirmarlas. */
   accepted: readonly string[];
 }
 
@@ -90,7 +90,7 @@ export class AssistantActionsService {
           title,
         })),
     );
-    // Contestó que sí a la tarjeta y el modelo volvió a pedir lo mismo en vez de confirmarla.
+    // El modelo volvió a pedir lo que ya estaba en la tarjeta, en vez de confirmarla: es un sí.
     if (asked.accepted.includes(row.id)) return this.confirmByReply(userId, row.id);
     if (permission === "always" && asked.ordered && APP_ACTIONS[input.accion].allowsAlways) {
       return toOutput(await this.execute(userId, row.id, "always"));
