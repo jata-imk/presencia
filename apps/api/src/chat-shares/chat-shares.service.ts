@@ -39,6 +39,8 @@ const toDto = ({ chatId, title, token, updatedAt }: ChatShareLink): ChatShareDto
   updatedAt: updatedAt.toISOString(),
 });
 
+const CHANGED = "El chat cambió mientras lo revisabas. Revisa cómo quedó antes de compartirlo.";
+
 // Compartir un chat por enlace (F12.9 PR7, ADR-034). Dos mitades que no se
 // mezclan: su dueño lee el chat y guarda una copia; quien abre el enlace lee
 // solo esa copia, en una transacción que no alcanza nada más.
@@ -80,11 +82,7 @@ export class ChatSharesService {
   /** Crea el enlace o lo actualiza, solo con la copia que su dueño acaba de revisar. */
   async share(userId: string, chatId: string, fingerprint: string): Promise<ChatShareDto> {
     const copy = await this.copyOf(userId, chatId);
-    if (fingerprintOf(copy) !== fingerprint) {
-      throw new ConflictException(
-        "El chat cambió mientras lo revisabas. Revisa cómo quedó antes de compartirlo.",
-      );
-    }
+    if (fingerprintOf(copy) !== fingerprint) throw new ConflictException(CHANGED);
     if (copy.content.messages.length === 0) {
       throw new ConflictException("Este chat todavía no tiene nada que compartir.");
     }
@@ -92,6 +90,10 @@ export class ChatSharesService {
       // Con la fila bloqueada: si el chat se está borrando, espera y ya no lo encuentra.
       const chat = await this.chats.getChatForDelete(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
+      // Las imágenes también: una que se borró después de armar la copia ya no
+      // la encontró en `files` para quitarla (`AssetsRepository.deleteByIds`).
+      const images = await this.assets.findManyForUse(tx, copy.assetIds);
+      if (images.length < copy.assetIds.length) throw new ConflictException(CHANGED);
       const saved = await this.shares.save(tx, {
         chatId,
         userId,

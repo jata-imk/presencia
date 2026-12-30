@@ -59,6 +59,8 @@ export interface SharedFileRef {
 export interface SharedCopy {
   content: SharedChatContent;
   files: Record<string, SharedFileRef>;
+  /** Las imágenes de Biblioteca que entraron, por si se borran antes de guardar la copia. */
+  assetIds: string[];
   /** De dónde ve cada archivo su dueño, en la vista previa. */
   fileUrls: Record<string, string>;
 }
@@ -89,6 +91,7 @@ const record = (value: unknown): Record<string, unknown> =>
 export function buildSharedChat(source: ShareSource): SharedCopy {
   const files: Record<string, SharedFileRef> = {};
   const fileUrls: Record<string, string> = {};
+  const assetIds = new Set<string>();
 
   function addFile(file: StoredFile, name: string, ownerUrl: string): string {
     const id = fileIdOf(file.storageKey);
@@ -99,7 +102,9 @@ export function buildSharedChat(source: ShareSource): SharedCopy {
 
   function addAsset(assetId: string): string | null {
     const asset = source.assets.get(assetId);
-    return asset ? addFile(asset, "imagen", assetContentUrl(asset.id)) : null;
+    if (!asset) return null;
+    assetIds.add(asset.id);
+    return addFile(asset, "imagen", assetContentUrl(asset.id));
   }
 
   function userPart(part: Record<string, unknown>): SharedPart | null {
@@ -171,6 +176,7 @@ export function buildSharedChat(source: ShareSource): SharedCopy {
   return {
     content: sharedChatContentSchema.parse({ title: source.title, messages }),
     files,
+    assetIds: [...assetIds],
     fileUrls,
   };
 }

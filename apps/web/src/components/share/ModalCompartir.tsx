@@ -82,12 +82,18 @@ export function ModalCompartir({
     }
   }
 
+  // Guardando ya no hay vuelta atrás: cerrar aquí se vería como cancelar, y el
+  // enlace se crearía igual. Se espera a que diga cómo quedó.
+  const close = () => {
+    if (!saving) onClose();
+  };
+
   if (link) return <LinkReady link={link} mode={mode} onClose={onClose} />;
 
   const empty = preview?.content.messages.length === 0;
   return (
     <Modal
-      onClose={onClose}
+      onClose={close}
       labelledBy="compartir-titulo"
       maxWidth="max-w-[720px]"
       panelClassName="flex flex-col overflow-hidden sm:max-h-[86vh]"
@@ -101,7 +107,8 @@ export function ModalCompartir({
               ? "Enlace del chat"
               : "Compartir este chat"
         }
-        onClose={onClose}
+        onClose={close}
+        closeDisabled={saving}
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {saveError && (
@@ -136,7 +143,12 @@ export function ModalCompartir({
       </div>
       {mode !== "view" && (
         <div className="flex gap-2 border-t border-line px-5 py-3.5 sm:justify-end">
-          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
+          <Button
+            variant="secondary"
+            onClick={close}
+            disabled={saving}
+            className="flex-1 sm:flex-none"
+          >
             Cancelar
           </Button>
           <Button
@@ -243,7 +255,15 @@ function LinkReady({
   );
 }
 
-function Header({ title, onClose }: { title: string; onClose: () => void }) {
+function Header({
+  title,
+  onClose,
+  closeDisabled = false,
+}: {
+  title: string;
+  onClose: () => void;
+  closeDisabled?: boolean;
+}) {
   return (
     <div className="flex items-center gap-2 border-b border-line py-3 pr-3 pl-5">
       <h2
@@ -255,8 +275,9 @@ function Header({ title, onClose }: { title: string; onClose: () => void }) {
       <button
         type="button"
         onClick={onClose}
+        disabled={closeDisabled}
         aria-label="Cerrar"
-        className="flex size-8 items-center justify-center rounded-md text-fg-secondary hover:bg-surface hover:text-fg"
+        className="flex size-8 items-center justify-center rounded-md text-fg-secondary hover:bg-surface hover:text-fg disabled:opacity-50"
       >
         <X size={16} aria-hidden />
       </button>

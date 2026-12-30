@@ -56,6 +56,15 @@ export const NoCargo: Story = {
   parameters: { api: { [REVISAR]: { status: 500, body: { message: "Algo falló." } } } },
 };
 
+/** Ya no se cancela: el enlace se está creando. */
+export const Creando: Story = {
+  name: "Creando el enlace",
+  parameters: {
+    api: { [REVISAR]: { body: VISTA_PREVIA }, [RUTA]: { pending: true, body: null } },
+  },
+  play: tocar("Crear enlace"),
+};
+
 export const EnlaceListo: Story = {
   name: "Enlace listo",
   parameters: { api: { [REVISAR]: { body: VISTA_PREVIA }, [RUTA]: { body: ENLACE } } },

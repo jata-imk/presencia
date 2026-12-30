@@ -1,5 +1,7 @@
 import type { Nodes, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 
 /** `https:`, `mailto:`… Sin esquema es una ruta de la app: `/chats/<id>`. */
 const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -11,7 +13,11 @@ const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
  * Lo que no es un enlace de esos queda tal cual lo escribió el asistente.
  */
 export function withoutAppLinks(text: string): string {
-  const tree = fromMarkdown(text);
+  // GFM, como lo pinta el chat: sin él, una nota al pie parece una referencia.
+  const tree = fromMarkdown(text, {
+    extensions: [gfm()],
+    mdastExtensions: [gfmFromMarkdown()],
+  });
   const internalRefs = definitionsOf(tree);
   const cuts: { from: number; to: number; put: string }[] = [];
 

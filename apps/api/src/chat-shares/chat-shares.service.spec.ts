@@ -405,6 +405,27 @@ describe.concurrent("compartir un chat", () => {
     expect((await get(url + (file?.type === "file" ? file.id : ""))).status).toBe(200);
   });
 
+  it("una imagen borrada justo al crear el enlace no entra a la copia", T, async () => {
+    const { chatId, assetId } = await chatWithEverything();
+    const { fingerprint } = await shares.preview(userA, chatId);
+    const { AssetsRepository } = await import("../assets/assets.repository.js");
+    // El borrado cae entre armar la copia y guardarla.
+    const chats = shares["chats"];
+    const racing = Object.create(shares) as typeof shares;
+    Object.assign(racing, {
+      chats: Object.assign(Object.create(chats) as typeof chats, {
+        getChatForDelete: async (...args: Parameters<typeof chats.getChatForDelete>) => {
+          await dbService.runWithTenant(userA, (tx) =>
+            new AssetsRepository().deleteByIds(tx, [assetId]),
+          );
+          return chats.getChatForDelete(...args);
+        },
+      }),
+    });
+    await expect(racing.share(userA, chatId, fingerprint)).rejects.toMatchObject({ status: 409 });
+    expect(await shares.find(userA, chatId)).toBeNull();
+  });
+
   it("un archivo sin bytes en el bucket no abre, y la página sí", T, async () => {
     const { chatId, assetId } = await chatWithEverything();
     const { token } = await share(chatId);

@@ -27,6 +27,9 @@ const SERVED_AS_IS: ReadonlySet<string> = new Set([
   "application/pdf",
 ]);
 
+/** Sin avanzar en este tiempo, la descarga se corta. */
+const STALLED_MS = 30_000;
+
 /**
  * Un chat compartido, sin sesión (F12.9 PR7, ADR-034). Es de lo poco público de
  * la API: solo sabe leer la copia. `no-store` en todo, para que dejar de
@@ -64,6 +67,8 @@ export class SharedChatController {
       res.setHeader("Content-Disposition", attachmentDisposition(file.name));
     }
     res.type(SERVED_AS_IS.has(file.mimeType) ? file.mimeType : "text/plain; charset=utf-8");
+    // Quien deja de leer no se queda con una conexión del bucket.
+    res.setTimeout(STALLED_MS, () => res.destroy());
     // Se cortó a medias (el visitante cerró la pestaña, o el bucket falló): la
     // respuesta ya empezó y `pipeline` ya la cerró, no hay a quién contestarle.
     await pipeline(file.data, res).catch((error: unknown) => {

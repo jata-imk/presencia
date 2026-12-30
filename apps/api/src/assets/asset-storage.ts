@@ -55,16 +55,24 @@ const SIGNED_URL_SECONDS = 10 * 60;
 
 export class R2AssetStorage implements AssetStorage {
   private readonly client: S3Client;
+  /**
+   * F12.9 PR7: aparte, para lo que sale en stream. Dura lo que tarde quien
+   * descarga, y las conexiones de un cliente son contadas: en el mismo, muchas
+   * descargas lentas de un enlace público frenarían subir y generar imágenes.
+   */
+  private readonly streamClient: S3Client;
 
   constructor(
     private readonly bucket: string,
     config: { endpoint: string; region: string; accessKeyId: string; secretAccessKey: string },
   ) {
-    this.client = new S3Client({
+    const options = {
       endpoint: config.endpoint,
       region: config.region,
       credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
-    });
+    };
+    this.client = new S3Client(options);
+    this.streamClient = new S3Client(options);
   }
 
   async put(key: string, data: Uint8Array, mimeType: string): Promise<void> {
@@ -80,7 +88,9 @@ export class R2AssetStorage implements AssetStorage {
   }
 
   async stream(key: string): Promise<Readable> {
-    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    const result = await this.streamClient.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
     if (!result.Body) throw new Error(`El bucket devolvió ${key} sin contenido`);
     // En Node el SDK siempre entrega un Readable; el tipo cubre también el navegador.
     return result.Body as Readable;

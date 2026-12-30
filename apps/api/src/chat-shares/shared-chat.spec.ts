@@ -261,6 +261,9 @@ describe("withoutAppLinks", () => {
     [`Va en [el chat][1].\n\n[1]: /chats/${id(1)}`, "Va en el chat.\n\n"],
     [`Va en [clientes].\n\n[clientes]: /carpetas/${id(1)}`, "Va en clientes.\n\n"],
     [`[![foto](/api/assets/${id(1)}/content)](/biblioteca)`, "foto"],
+    ["Crece 8%[^1] al año.\n\n[^1]: INEGI", "Crece 8%[^1] al año.\n\n[^1]: INEGI"],
+    [`Va[^1].\n\n[^1]: [chat](/chats/${id(1)})`, "Va[^1].\n\n[^1]: chat"],
+    [`| a |\n| - |\n| [x](/chats/${id(1)}) |`, "| a |\n| - |\n| x |"],
     [`- uno\n- [dos](chats/${id(1)})`, "- uno\n- dos"],
   ])("%s", (before, after) => {
     expect(withoutAppLinks(before)).toBe(after);
