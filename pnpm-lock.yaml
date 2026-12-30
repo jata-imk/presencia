@@ -128,9 +128,18 @@ importers:
       marked:
         specifier: 18.1.1
         version: 18.1.1
+      mdast-util-from-markdown:
+        specifier: ^2.0.3
+        version: 2.0.3
+      mdast-util-gfm:
+        specifier: ^3.1.0
+        version: 3.1.0
       mediabunny:
         specifier: ^1.66.8
         version: 1.66.8
+      micromark-extension-gfm:
+        specifier: ^3.0.0
+        version: 3.0.0
       pg:
         specifier: 8.22.0
         version: 8.22.0
@@ -156,6 +165,9 @@ importers:
       '@types/express':
         specifier: ^5.0.1
         version: 5.0.6
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.1

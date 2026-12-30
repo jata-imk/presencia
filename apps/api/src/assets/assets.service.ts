@@ -128,6 +128,11 @@ export class AssetsService {
     return this.repo.findById(tx, id);
   }
 
+  /** Varios por id, en la transacción del llamador. Los borrados no vienen. */
+  findMany(tx: Tx, ids: readonly string[]): Promise<AssetRow[]> {
+    return this.repo.findByIds(tx, ids);
+  }
+
   /** Un asset que se va a poner en una card, bloqueado contra un borrado a la vez. */
   findForUse(tx: Tx, id: string): Promise<AssetRow | undefined> {
     return this.repo.findForUse(tx, id);

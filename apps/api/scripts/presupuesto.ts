@@ -12,7 +12,7 @@ import { leerGastoLocal, ramaActual, splitModelId, type GastoLocal } from "./gas
 export const FASE = {
   nombre: "F12.9",
   desde: new Date("2026-12-27T14:00:00Z"),
-  topeUsd: 4,
+  topeUsd: 6,
 } as const;
 
 /** El tope de cada PR. `AI_SUITE_TOPE_PR` lo cambia en una corrida: solo si Jose lo aprobó. */

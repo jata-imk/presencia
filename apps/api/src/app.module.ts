@@ -4,6 +4,7 @@ import { AnaliticasModule } from "./analiticas/analiticas.module.js";
 import { AuthGuard } from "./auth/auth.guard.js";
 import { BrandVoiceModule } from "./brand-voice/brand-voice.module.js";
 import { ChannelsModule } from "./channels/channels.module.js";
+import { ChatSharesModule } from "./chat-shares/chat-shares.module.js";
 import { ChatModule } from "./chat/chat.module.js";
 import { CreditsModule } from "./credits/credits.module.js";
 import { DbModule } from "./db/db.module.js";
@@ -23,6 +24,8 @@ import { SearchModule } from "./search/search.module.js";
   imports: [
     DbModule,
     ChatModule,
+    // F12.9 PR7 (ADR-034): el enlace público de un chat.
+    ChatSharesModule,
     BrandVoiceModule,
     ProfileModule,
     CreditsModule,

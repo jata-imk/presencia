@@ -89,7 +89,12 @@ import {
   cardIdsForContext,
   webReadIdsForContext,
 } from "./context-builder.js";
-import { ChatRepository, type ChatSummaryRow, type MessageRow } from "./chat.repository.js";
+import {
+  ChatRepository,
+  extrasOf,
+  type ChatSummaryRow,
+  type MessageRow,
+} from "./chat.repository.js";
 import { cardIdsIn, type CompressedCardOutput, type LiveCard } from "./context-diet.js";
 import { sanitizeInterruptedParts, withLateOutputs, type LateCall } from "./interrupted-turn.js";
 import { lastTurnOf, storableMessageId } from "./last-user-message.js";
@@ -259,7 +264,7 @@ export class ChatService {
       // F12.7: «Nuevo chat en esta carpeta». El FK no basta (ver moveToFolder).
       if (input.folderId) await this.foldersService.assertOwnsFolder(tx, input.folderId);
       const chat = await this.repo.createChat(tx, userId, input);
-      return toChatSummary({ ...chat, channels: [] });
+      return toChatSummary({ ...chat, channels: [], shared: false });
     });
   }
 
@@ -268,7 +273,7 @@ export class ChatService {
     return this.dbService.runWithTenant(userId, async (tx) => {
       const folderId = await this.foldersService.findOrCreate(tx, userId, name);
       const chat = await this.repo.createChat(tx, userId, { title, folderId });
-      return toChatSummary({ ...chat, channels: [] });
+      return toChatSummary({ ...chat, channels: [], shared: false });
     });
   }
 
@@ -355,10 +360,10 @@ export class ChatService {
     const summary = await this.dbService.runWithTenant(userId, async (tx) => {
       // F11 PR7b: con sus canales. La web reemplaza la fila entera con lo que
       // vuelve: sin ellos, el ícono de Telegram se iría al renombrar.
-      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      const chat = await this.repo.getChatWithExtras(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
       const updated = await this.repo.renameChat(tx, chatId, title);
-      return toChatSummary({ ...updated, channels: chat.channels });
+      return toChatSummary({ ...updated, ...extrasOf(chat) });
     });
     // F11: ya guardado, a los canales (el tema de Telegram se renombra).
     this.events.titled({ userId, chatId, title: summary.title, source: "user" });
@@ -382,10 +387,10 @@ export class ChatService {
 
   private setArchived(userId: string, chatId: string, archived: boolean): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      const chat = await this.repo.getChatWithExtras(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
       const updated = await this.repo.setArchived(tx, chatId, archived);
-      return toChatSummary({ ...updated, channels: chat.channels });
+      return toChatSummary({ ...updated, ...extrasOf(chat) });
     });
   }
 
@@ -401,13 +406,13 @@ export class ChatService {
   // igual, pero como error 500 opaco en vez de un 409 que explique.
   private setPinned(userId: string, chatId: string, pinned: boolean): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      const chat = await this.repo.getChatWithExtras(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
       if (pinned && chat.archivedAt) {
         throw new ConflictException("No puedes fijar un chat archivado. Desarchívalo primero.");
       }
       const updated = await this.repo.setPinned(tx, chatId, pinned);
-      return toChatSummary({ ...updated, channels: chat.channels });
+      return toChatSummary({ ...updated, ...extrasOf(chat) });
     });
   }
 
@@ -418,10 +423,10 @@ export class ChatService {
     style: ResponseStyle | null,
   ): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      const chat = await this.repo.getChatWithExtras(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
       const updated = await this.repo.setResponseStyle(tx, chatId, style);
-      return toChatSummary({ ...updated, channels: chat.channels });
+      return toChatSummary({ ...updated, ...extrasOf(chat) });
     });
   }
 
@@ -433,7 +438,7 @@ export class ChatService {
     fromId?: string,
   ): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      const chat = await this.repo.getChatWithExtras(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
       if (fromId && chat.folderId !== fromId) {
         throw new ConflictException("El chat ya no está en esa carpeta.");
@@ -444,7 +449,7 @@ export class ChatService {
       // (ADR-003). Ver FoldersService.assertOwnsFolder.
       if (folderId) await this.foldersService.assertOwnsFolder(tx, folderId);
       const updated = await this.repo.moveToFolder(tx, chatId, folderId);
-      return toChatSummary({ ...updated, channels: chat.channels });
+      return toChatSummary({ ...updated, ...extrasOf(chat) });
     });
   }
 
@@ -455,11 +460,11 @@ export class ChatService {
    */
   moveToFolderNamed(userId: string, chatId: string, name: string): Promise<ChatSummary> {
     return this.dbService.runWithTenant(userId, async (tx) => {
-      const chat = await this.repo.getChatWithChannels(tx, chatId);
+      const chat = await this.repo.getChatWithExtras(tx, chatId);
       if (!chat) throw new NotFoundException("Ese chat no existe.");
       const folderId = await this.foldersService.findOrCreate(tx, userId, name);
       const updated = await this.repo.moveToFolder(tx, chatId, folderId);
-      return toChatSummary({ ...updated, channels: chat.channels });
+      return toChatSummary({ ...updated, ...extrasOf(chat) });
     });
   }
 

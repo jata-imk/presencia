@@ -5,14 +5,14 @@ import {
   type ChatSummary,
   type MessageStatus,
 } from "@presencia/shared";
-import type { ChatWithChannels, MessageRow } from "./chat.repository.js";
+import type { ChatWithExtras, MessageRow } from "./chat.repository.js";
 
 /**
  * La fila de `chats` como la ve el navegador. Una sola traducción para
  * `GET /api/chats` y para el evento `chat` del stream (F10.8), así las dos no
  * pueden desalinearse.
  */
-export function toChatSummary(chat: ChatWithChannels): ChatSummary {
+export function toChatSummary(chat: ChatWithExtras): ChatSummary {
   return {
     id: chat.id,
     title: chat.title,
@@ -23,6 +23,7 @@ export function toChatSummary(chat: ChatWithChannels): ChatSummary {
     createdAt: chat.createdAt.toISOString(),
     responseStyle: readResponseStyle(chat.responseStyle),
     channels: chat.channels,
+    shared: chat.shared,
   };
 }
 

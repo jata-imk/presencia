@@ -8,12 +8,14 @@ import { CalendarioPage } from "./routes/calendario.js";
 import { CarpetaPage } from "./routes/carpeta.js";
 import { CarpetaMemoriaPage } from "./routes/carpeta-memoria.js";
 import { CarpetaVozPage } from "./routes/carpeta-voz.js";
+import { CompartidoPage } from "./routes/compartido.js";
 import { RitmoPage } from "./routes/ritmo.js";
 import { ChatPage } from "./routes/chat.js";
 import { ChatsPage } from "./routes/chats.js";
 import { AparienciaPage } from "./routes/configuracion/apariencia.js";
 import { CanalesDesconectadasPage } from "./routes/configuracion/canales-desconectadas.js";
 import { CanalesPage } from "./routes/configuracion/canales.js";
+import { EnlacesCompartidosPage } from "./routes/configuracion/enlaces-compartidos.js";
 import { HerramientasPage } from "./routes/configuracion/herramientas.js";
 import { ConfiguracionLayout } from "./routes/configuracion/layout.js";
 import { MemoriaEntradasPage, MemoriaPage } from "./routes/configuracion/memoria.js";
@@ -37,6 +39,8 @@ const router = createBrowserRouter([
   { path: "/signup", element: <SignupPage /> },
   { path: "/verify-email", element: <VerifyEmailPage /> },
   { path: "/recuperar", element: <RecuperarPage /> },
+  // Sin sesión (F12.9 PR7, ADR-034): la copia de un chat compartido.
+  { path: "/compartido/:token", element: <CompartidoPage /> },
   {
     element: <ProtectedLayout />,
     children: [
@@ -87,6 +91,7 @@ const router = createBrowserRouter([
           { path: "/configuracion/estilo-visual", element: <EstiloVisualPage /> },
           { path: "/configuracion/mi-perfil", element: <MiPerfilPage /> },
           { path: "/configuracion/apariencia", element: <AparienciaPage /> },
+          { path: "/configuracion/enlaces-compartidos", element: <EnlacesCompartidosPage /> },
           { path: "/configuracion/plan", element: <PlanPage /> },
           { path: "/configuracion/canales", element: <CanalesPage /> },
           {

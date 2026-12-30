@@ -111,6 +111,12 @@ export function serveSpa(app: express.Express): void {
     // El index apunta a los assets con hash del deploy actual: si el navegador
     // lo cachea, tras un deploy pide assets que ya no existen.
     res.setHeader("Cache-Control", "no-store");
+    // Un chat compartido (ADR-034): su token va en la URL. Que no lo guarden los
+    // buscadores ni se lo lleve como referrer un enlace que alguien abra ahí.
+    if (req.path.toLowerCase().startsWith("/compartido/")) {
+      res.setHeader("X-Robots-Tag", "noindex");
+      res.setHeader("Referrer-Policy", "no-referrer");
+    }
     res.sendFile(INDEX_HTML, (error) => {
       if (!error) return;
       // El cliente que se va a media transferencia (navegar fuera, una pestaña

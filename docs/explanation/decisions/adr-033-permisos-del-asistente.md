@@ -121,7 +121,7 @@ Tres acciones: `programar_borrador`, `generar_imagenes` y `poner_imagen`.
 
 ## Lo que no puede hacer
 
-Borrar chats o carpetas, desconectar cuentas, cancelar algo programado, el plan y el pago, la seguridad, vincular Telegram o una red, y compartir un chat. Para eso dice dónde se hace. Son cambios sin vuelta atrás o de la cuenta, y una tarjeta con un botón los volvería demasiado fáciles de aceptar sin leer.
+Borrar chats o carpetas, desconectar cuentas, cancelar algo programado, el plan y el pago, la seguridad, vincular Telegram o una red, y compartir un chat (ADR-034). Para eso dice dónde se hace. Son cambios sin vuelta atrás o de la cuenta, y una tarjeta con un botón los volvería demasiado fáciles de aceptar sin leer.
 
 ## Límites que se aceptan
 

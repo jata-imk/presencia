@@ -22,6 +22,7 @@ const chat = (over: Partial<ChatSummary> = {}): ChatSummary => ({
   lastMessageAt: "2026-11-04T18:00:00.000Z",
   createdAt: "2026-11-04T17:00:00.000Z",
   channels: ["telegram"],
+  shared: false,
   ...over,
 });
 

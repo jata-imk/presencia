@@ -45,8 +45,17 @@ export type MessageRow = typeof messages.$inferSelect;
 export type ChatSummaryRow = typeof chatSummaries.$inferSelect;
 /** F11: por dónde entró o salió un mensaje (`messages.channel`). */
 export type MessageChannel = MessageRow["channel"];
-/** F11 PR7b: el chat con los canales por los que pasó, como lo pinta Recientes. */
-export type ChatWithChannels = ChatRow & { channels: ExternalChannel[] };
+/** El chat con lo que la web pinta y no está en su fila. */
+export interface ChatExtras {
+  /** F11 PR7b: los canales por los que pasó, como los pinta Recientes. */
+  channels: ExternalChannel[];
+  /** F12.9 PR7: si tiene un enlace público. */
+  shared: boolean;
+}
+export type ChatWithExtras = ChatRow & ChatExtras;
+
+/** Lo que se le vuelve a pegar a la fila que devuelve un UPDATE. */
+export const extrasOf = ({ channels, shared }: ChatExtras): ChatExtras => ({ channels, shared });
 
 /**
  * F11 PR7b: los canales que no son la web por los que pasó el chat, sin
@@ -63,7 +72,14 @@ const externalChannels = sql<ExternalChannel[]>`array(
   where m.chat_id = "chats"."id" and m.channel <> 'web'
   order by 1
 )`;
-const chatWithChannels = { ...getTableColumns(chats), channels: externalChannels };
+const isShared = sql<boolean>`exists(
+  select 1 from chat_shares s where s.chat_id = "chats"."id"
+)`;
+const chatWithExtras = {
+  ...getTableColumns(chats),
+  channels: externalChannels,
+  shared: isShared,
+};
 
 @Injectable()
 export class ChatRepository {
@@ -90,9 +106,9 @@ export class ChatRepository {
   // Archivados no salen en "Recientes" (F6 PR8) — tienen su propia lista
   // (listArchivedChats), como en el mockup (ArchivedView es una pantalla
   // aparte, no un filtro dentro de la misma).
-  listChats(tx: Tx): Promise<ChatWithChannels[]> {
+  listChats(tx: Tx): Promise<ChatWithExtras[]> {
     return tx
-      .select(chatWithChannels)
+      .select(chatWithExtras)
       .from(chats)
       .where(isNull(chats.archivedAt))
       .orderBy(
@@ -105,9 +121,9 @@ export class ChatRepository {
       );
   }
 
-  listArchivedChats(tx: Tx): Promise<ChatWithChannels[]> {
+  listArchivedChats(tx: Tx): Promise<ChatWithExtras[]> {
     return tx
-      .select(chatWithChannels)
+      .select(chatWithExtras)
       .from(chats)
       .where(isNotNull(chats.archivedAt))
       .orderBy(desc(chats.archivedAt));
@@ -118,8 +134,8 @@ export class ChatRepository {
    * (renombrar, fijar, el evento en vivo). El turno usa `getChat`: no los
    * necesita.
    */
-  async getChatWithChannels(tx: Tx, chatId: string): Promise<ChatWithChannels | undefined> {
-    const [chat] = await tx.select(chatWithChannels).from(chats).where(eq(chats.id, chatId));
+  async getChatWithExtras(tx: Tx, chatId: string): Promise<ChatWithExtras | undefined> {
+    const [chat] = await tx.select(chatWithExtras).from(chats).where(eq(chats.id, chatId));
     return chat;
   }
 

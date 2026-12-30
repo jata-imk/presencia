@@ -124,6 +124,11 @@ Consumida por `chat/system-prompt.ts::buildSystemPrompt` (F4 PR 2/4) en cada tur
 - `id`, `user_id`, `chat_id` (cascade), `request_key` (hash del mensaje, la acción y sus datos: rehacer la respuesta cae en la misma fila; única con `chat_id`), `app` (null = Presencia; las externas llegan después), `action`, `data` (jsonb, lo que necesita para hacerse, con los ids ya resueltos), `title` (lo que dice la tarjeta), `status` (`pending` → `running` → `done` | `failed` | `unknown`, o `declined`; con check), `result`, `link` (nullable, F12.9 PR5, migración `0088`: a dónde llevó el cambio, una ruta de la app o una URL), `authorized_by` (`button` | `reply` | `always`, con check), `created_at`, `started_at`, `settled_at`.
 - Una sola vez: `running` se toma con `UPDATE … WHERE status IN ('pending', 'failed')`. Una en `running` de más de 2 minutos **se lee** como `unknown` y no se repite sola.
 
+**`chat_shares`** (F12.9 PR7, migración `0089`): el enlace público de un chat, con su copia (ADR-034). Una fila por chat compartido; dejar de compartir la borra.
+
+- `chat_id` (PK, cascade: borrar el chat borra el enlace), `user_id` (cascade), `token` (único, 43 caracteres base64url, con check), `content` (jsonb: exactamente lo que ve quien abre el enlace, `sharedChatContentSchema`), `files` (jsonb: por cada archivo de la copia, su llave en el bucket, su tipo y su nombre; nunca se responde), `created_at`, `updated_at` (la fecha de la copia).
+- RLS con dos políticas: `tenant_isolation` y `public_link`, solo `SELECT`, que enseña la fila cuyo token está en `app.share_token` (`DbService.runWithShareToken`). Sin `worker_scan`.
+
 **`tool_permissions`** (F12.9 PR1, migración `0086`): lo que el creator decidió por acción, con llave (`user_id`, `tool_key`) y `mode` (`always` | `ask` | `never`, con check). Sin fila, pregunta. Se edita en Configuración › Herramientas (`GET` y `PATCH /api/tool-permissions`).
 
 **`memory_entries`** (F12.7 PR6, migraciones `0079` a `0081`): el Resumen de memoria, lo que Presencia aprendió del creator, un hecho por fila (ADR-006, addendum F12.7 PR6). Lo anota el job `memory.distill` y viaja en cada turno del chat.
@@ -454,7 +459,7 @@ Existe por tres razones, y ninguna es "guardar historial":
 
 **Se cobra solo adelantar tendencias que el usuario ya tiene.** Sin tanda, con la tanda vencida o con una vacía —lo que deja una búsqueda que no encontró nada citable— el refresco es gratis: cobrar por la primera entrega, o por reintentar lo que no dio resultados, es cobrar por lo que no se recibió. La regla vive sola en `apps/api/src/trends/cobro.ts` y tiene su propio spec.
 
-RLS activo en: `brand_voices`, `folders`, `folder_files`, `chats`, `messages`, `memory_entries`, `memory_summaries`, `assistant_actions`, `tool_permissions`, `message_attachments`, `web_reads`, `publication_cards`, `assets`, `channel_links`, `telegram_threads`, `social_accounts`, `social_connect_intents`, `credit_ledger`, `ai_usage_events`, `post_metrics`, `cadence_targets`, `ritmo_narrations`, `user_trends`, `trend_sources`, `trend_refreshes`, `image_generations`, `card_versions`, `ops_alerts` (sin tenant, ver arriba). **Ya no hay excepciones**: `niche_trends` era la única tabla del dominio sin `user_id` —una caché compartida por `(vertical, país, macro-región)`, justificada en ADR-023— y se eliminó en F9.6 al pasar las tendencias a ser por usuario (ADR-024). `user_trends` lleva además una policy de worker acotada a `SELECT` y al centinela del barrido, con el mismo patrón que `worker_metrics_scan`: el barrido necesita preguntar cross-tenant a quién le toca refresco, y sin esa policy devolvería cero filas y las tendencias no se refrescarían nunca, sin un solo error. Las tablas de Better Auth se administran con su propio contrato (la librería filtra por sesión); evaluar RLS ahí como capa extra en F13 (hardening).
+RLS activo en: `brand_voices`, `folders`, `folder_files`, `chats`, `messages`, `memory_entries`, `memory_summaries`, `assistant_actions`, `chat_shares`, `tool_permissions`, `message_attachments`, `web_reads`, `publication_cards`, `assets`, `channel_links`, `telegram_threads`, `social_accounts`, `social_connect_intents`, `credit_ledger`, `ai_usage_events`, `post_metrics`, `cadence_targets`, `ritmo_narrations`, `user_trends`, `trend_sources`, `trend_refreshes`, `image_generations`, `card_versions`, `ops_alerts` (sin tenant, ver arriba). **Ya no hay excepciones**: `niche_trends` era la única tabla del dominio sin `user_id` —una caché compartida por `(vertical, país, macro-región)`, justificada en ADR-023— y se eliminó en F9.6 al pasar las tendencias a ser por usuario (ADR-024). `user_trends` lleva además una policy de worker acotada a `SELECT` y al centinela del barrido, con el mismo patrón que `worker_metrics_scan`: el barrido necesita preguntar cross-tenant a quién le toca refresco, y sin esa policy devolvería cero filas y las tendencias no se refrescarían nunca, sin un solo error. Las tablas de Better Auth se administran con su propio contrato (la librería filtra por sesión); evaluar RLS ahí como capa extra en F13 (hardening).
 
 ### `ops_alerts`: estado de operación, sin tenant (F12.8)
 
@@ -498,6 +503,7 @@ erDiagram
     folders |o--o| memory_summaries : "resumen de"
     chats |o--o{ memory_entries : "sale de"
     chats ||--o{ assistant_actions : "propuso"
+    chats ||--o| chat_shares : "se comparte en"
     users ||--o{ tool_permissions : "decide"
     chats ||--o{ message_attachments : "adjunta en"
     messages |o--o{ message_attachments : lleva

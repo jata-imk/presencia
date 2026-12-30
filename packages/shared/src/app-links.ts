@@ -25,6 +25,7 @@ export const APP_PATHS = [
   "/configuracion/tendencias",
   "/configuracion/estilo-visual",
   "/configuracion/mi-perfil",
+  "/configuracion/enlaces-compartidos",
   "/configuracion/apariencia",
   "/configuracion/plan",
   "/configuracion/canales",

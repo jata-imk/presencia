@@ -11,6 +11,9 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  */
 const WORKER_SCAN_TENANT = "00000000-0000-0000-0000-000000000000";
 
+/** El "tenant" de quien abre un enlace sin sesión: no es de nadie ni abre ninguna policy. */
+const NO_TENANT = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+
 @Injectable()
 export class DbService implements OnModuleDestroy {
   readonly db: Db = db;
@@ -58,6 +61,26 @@ export class DbService implements OnModuleDestroy {
       await tx.execute(sql`select set_config('app.user_id', ${WORKER_SCAN_TENANT}, true)`);
       return fn(tx);
     });
+  }
+
+  /**
+   * Transacción de la página pública de un chat compartido (ADR-034): solo ve
+   * la fila de `chat_shares` con ese token (policy `public_link`, 0089), y no
+   * puede escribir.
+   *
+   * El tenant es uno que no existe, y no el nil del barrido: con ese, las
+   * policies `worker_*` abrirían filas de otras tablas.
+   */
+  runWithShareToken<T>(token: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction(
+      async (tx) => {
+        await tx.execute(
+          sql`select set_config('app.user_id', ${NO_TENANT}, true), set_config('app.share_token', ${token}, true)`,
+        );
+        return fn(tx);
+      },
+      { accessMode: "read only" },
+    );
   }
 
   async onModuleDestroy(): Promise<void> {

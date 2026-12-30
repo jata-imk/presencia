@@ -158,7 +158,7 @@ export class CardListener implements OnModuleInit, OnModuleDestroy {
     // si le falta algo (un turno que llegó por Telegram), y (PR7b) sus canales:
     // el ícono de Telegram aparece en Recientes con la primera respuesta.
     const found = await this.db.runWithTenant(userId, async (tx) => {
-      const chat = await this.chats.getChatWithChannels(tx, chatId);
+      const chat = await this.chats.getChatWithExtras(tx, chatId);
       return chat ? { chat, lastMessageId: await this.chats.lastMessageId(tx, chatId) } : null;
     });
     if (found) {

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { APP_PATHS, internalPath } from "@presencia/shared";
 import { describe, expect, it } from "vitest";
 
-// Las rutas de App.tsx que el asistente no enlaza: las de entrar, y las que no
-// tienen nada que ver todavía («Próximamente»).
+// Las rutas de App.tsx que el asistente no enlaza: las de entrar, la pública de un
+// chat compartido, y las que no tienen nada que ver todavía («Próximamente»).
 const NOT_LINKED = [
   "/",
   "/login",
@@ -11,6 +11,7 @@ const NOT_LINKED = [
   "/verify-email",
   "/recuperar",
   "/onboarding",
+  "/compartido/:token",
   "/configuracion/plantillas",
   "/configuracion/facturacion",
 ];

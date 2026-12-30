@@ -2463,12 +2463,39 @@ quieren "limpiar" su lista sin perder historia. Archivar
 es el punto medio: desaparece del flujo principal pero
 sigue accesible desde la vista "Archivados".
 
+### Por qué compartir es una copia (F12.9 PR7)
+
+En el menú del chat, «Compartir» crea un enlace que abre sin
+cuenta. Primero se ve la conversación tal como saldrá, con la
+lista de adjuntos; si algo no debe salir, se cancela. Ya
+compartido, el menú ofrece «Ver enlace», «Actualizar enlace» y
+«Dejar de compartir».
+
+- **Es una copia fija.** Lo que se escribe después no aparece
+  hasta actualizar, y actualizar pasa por la misma revisión.
+- **Sale:** los mensajes (las notas de voz, como texto), los
+  adjuntos, el contenido de las publicaciones y las imágenes
+  elegidas.
+- **No sale:** la Voz de marca, la memoria, los pasos del
+  asistente, las instrucciones y archivos de la carpeta, el
+  nombre del creator, ni el estado, la fecha o la cuenta de una
+  publicación.
+- **El aviso importa:** el asistente a veces menciona en su
+  respuesta algo que recuerda del creator, y eso sí se lee.
+- **Eliminar el chat apaga su enlace;** archivarlo, no. Los
+  abiertos se ven en Configuración › Enlaces compartidos.
+- **El asistente no comparte por su cuenta:** explica cómo.
+
+El porqué está en ADR-034.
+
 ---
 
 ## 6. Lo que conscientemente NO incluye el Chat
 
-- **Compartir conversaciones por URL.** Útil para
-  colaboración pero no core. V2.
+- **Colaborar en un chat compartido.** El enlace (sección 5,
+  «Por qué compartir es una copia») es de solo lectura: sin
+  comentarios, contraseña, caducidad ni contador de visitas. Las
+  carpetas no se comparten.
 - **Tools explícitas como botones.** La IA invoca tools
   internamente y muestra steps. No exponemos tools como
   features que el usuario selecciona. Lo que sí tiene botón

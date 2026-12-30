@@ -1,5 +1,5 @@
 import { ConfirmDeleteModal } from "../ui/ConfirmDeleteModal.js";
-import { useChatsStore } from "../../stores/chats-store.js";
+import { isShared, useChatsStore } from "../../stores/chats-store.js";
 
 // Portado de ModalDelete (Chat Part 3.html) — el aviso azul del mockup dice
 // "las publicaciones programadas y los posts en biblioteca se mantendrán".
@@ -18,6 +18,7 @@ export function ModalDeleteChat({
   onDeleted: () => void;
 }) {
   const remove = useChatsStore((s) => s.remove);
+  const shared = useChatsStore((s) => isShared(s, chatId));
 
   return (
     <ConfirmDeleteModal
@@ -28,6 +29,7 @@ export function ModalDeleteChat({
         <>
           Si tiene publicaciones <strong>programadas</strong>, no se podrá eliminar hasta que las
           canceles o se publiquen. Los borradores y publicaciones ya hechas se mantienen.
+          {shared && " Su enlace compartido deja de abrir."}
         </>
       }
       errorFallback="No se pudo eliminar la conversación."
