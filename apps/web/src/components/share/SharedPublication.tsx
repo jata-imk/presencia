@@ -86,10 +86,11 @@ export function SharedImages({ images }: { images: SharedImage[] }) {
   return (
     <>
       <div className={alone ? "max-w-sm" : "grid grid-cols-2 gap-2 sm:grid-cols-3"}>
-        {images.map((image) =>
+        {/* Con la posición: la misma imagen puede ir en dos slides. */}
+        {images.map((image, i) =>
           gone.has(image.src) ? (
             <div
-              key={image.id}
+              key={i}
               className={`flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-line bg-surface p-3 text-center text-xs text-fg-muted ${
                 alone ? "h-40" : "aspect-square"
               }`}
@@ -99,7 +100,7 @@ export function SharedImages({ images }: { images: SharedImage[] }) {
             </div>
           ) : (
             <button
-              key={image.id}
+              key={i}
               type="button"
               aria-label={`Ver en grande: ${image.alt}`}
               onClick={() => setViewing(available.indexOf(image))}
@@ -121,7 +122,6 @@ export function SharedImages({ images }: { images: SharedImage[] }) {
       {viewing !== null && (
         <ImageViewer
           items={available.map((image, i) => ({
-            // Con la posición: la misma imagen puede ir en dos slides.
             assetId: `${image.id}-${String(i)}`,
             src: image.src,
             alt: image.alt,

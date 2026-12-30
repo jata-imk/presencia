@@ -1,5 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { Readable } from "node:stream";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -24,6 +25,11 @@ export interface AssetStorage {
   put(key: string, data: Uint8Array, mimeType: string): Promise<void>;
   /** Los bytes tal cual: para editar una imagen o subirla a un proveedor. */
   get(key: string): Promise<Uint8Array>;
+  /**
+   * F12.9 PR7: los bytes conforme llegan, para que la API sirva un archivo sin
+   * tenerlo entero en memoria. Si no existe falla aquí, antes del primer byte.
+   */
+  stream(key: string): Promise<Readable>;
   /**
    * F10.9: con `downloadName`, para guardar y no para mostrar: la URL firmada
    * lleva su Content-Disposition (el atributo `download` de un enlace no sirve
@@ -71,6 +77,13 @@ export class R2AssetStorage implements AssetStorage {
     const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     if (!result.Body) throw new Error(`El bucket devolvió ${key} sin contenido`);
     return result.Body.transformToByteArray();
+  }
+
+  async stream(key: string): Promise<Readable> {
+    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!result.Body) throw new Error(`El bucket devolvió ${key} sin contenido`);
+    // En Node el SDK siempre entrega un Readable; el tipo cubre también el navegador.
+    return result.Body as Readable;
   }
 
   async deliver(key: string, _mimeType?: string, downloadName?: string): Promise<AssetDelivery> {
@@ -123,6 +136,10 @@ export class LocalAssetStorage implements AssetStorage {
 
   async get(key: string): Promise<Uint8Array> {
     return new Uint8Array(await readFile(this.pathFor(key)));
+  }
+
+  async stream(key: string): Promise<Readable> {
+    return (await open(this.pathFor(key))).createReadStream();
   }
 
   async deliver(key: string): Promise<AssetDelivery> {

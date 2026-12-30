@@ -1,4 +1,5 @@
 import {
+  ATTACHMENT_TEXT_MAX_CHARS,
   attachmentIdFromUrl,
   sharedChatPath,
   type ChatShareDto,
@@ -48,4 +49,26 @@ export function sharedFiles(content: SharedChatContent): SharedFile[] {
 export function attachmentTextUrl(url: string): string | null {
   const id = attachmentIdFromUrl(url);
   return id ? `/api/attachments/${id}/text` : null;
+}
+
+/**
+ * El texto de un documento leído del archivo mismo, con el tope que ya trae el
+ * de su dueño. Deja de descargar al llegar: el visor pinta una fila por línea, y
+ * un .csv de 25 MB congelaría la pestaña.
+ */
+export async function fetchFileText(url: string): Promise<{ text: string; truncated: boolean }> {
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error("No se pudo leer el archivo");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    text += decoder.decode(value, { stream: !done });
+    if (text.length > ATTACHMENT_TEXT_MAX_CHARS) {
+      void reader.cancel();
+      return { text: text.slice(0, ATTACHMENT_TEXT_MAX_CHARS), truncated: true };
+    }
+    if (done) return { text, truncated: false };
+  }
 }

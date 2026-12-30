@@ -1,6 +1,7 @@
 import { Copy, Download, ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/api.js";
+import { fetchFileText } from "../../lib/chat-shares.js";
 import { Modal } from "../ui/Modal.js";
 import { FileTile } from "./FileTile.js";
 
@@ -32,12 +33,6 @@ export interface ViewableDoc {
   origin: string;
 }
 
-async function readFile(url: string): Promise<{ text: string; truncated: boolean }> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("No se pudo leer el archivo");
-  return { text: await res.text(), truncated: false };
-}
-
 export function AttachmentDocViewer({ doc, onClose }: { doc: ViewableDoc; onClose: () => void }) {
   const { name, url, textUrl } = doc;
   const pdf = doc.mediaType === "application/pdf";
@@ -56,7 +51,7 @@ export function AttachmentDocViewer({ doc, onClose }: { doc: ViewableDoc; onClos
   useEffect(() => {
     if (pdf) return;
     let alive = true;
-    (textUrl ? apiFetch<{ text: string; truncated: boolean }>(textUrl) : readFile(url))
+    (textUrl ? apiFetch<{ text: string; truncated: boolean }>(textUrl) : fetchFileText(url))
       .then((body) => {
         if (!alive) return;
         setText(body.text);

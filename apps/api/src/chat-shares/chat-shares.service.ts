@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { Readable } from "node:stream";
 import {
   ConflictException,
   Inject,
@@ -160,23 +161,24 @@ export class ChatSharesService {
   }
 
   /**
-   * Un archivo de la copia. Se leen los bytes y no se redirige al bucket: una
-   * URL firmada seguiría abriendo minutos después de dejar de compartir.
+   * Un archivo de la copia. Pasa por la API y no redirige al bucket: una URL
+   * firmada seguiría abriendo minutos después de dejar de compartir. En stream,
+   * porque cualquiera con el enlace puede pedir muchos a la vez.
    */
   async openFile(
     token: string,
     fileId: string,
-  ): Promise<{ data: Uint8Array; mimeType: string; name: string } | null> {
+  ): Promise<{ data: Readable; mimeType: string; name: string } | null> {
     if (!SHARE_TOKEN.test(token) || !sharedFileIdSchema.safeParse(fileId).success) return null;
     const file = (await this.dbService.runWithShareToken(token, (tx) =>
       this.shares.findPublicFile(tx, token, fileId),
     )) as SharedFileRef | null;
     if (!file) return null;
     try {
-      const data = await this.storage.get(file.storageKey);
+      const data = await this.storage.stream(file.storageKey);
       return { data, mimeType: file.mimeType, name: file.name };
     } catch (error) {
-      // Se borró de Biblioteca después de compartir.
+      // La fila sigue y los bytes no: para quien mira es un archivo que ya no está.
       if (isMissingObject(error)) return null;
       throw error;
     }

@@ -29,7 +29,7 @@ Tomamos de los dos la copia fija y de ChatGPT la lista en Configuración. **Los 
 4. **La base también lo impide.** Quien abre el enlace lee en una transacción propia, de solo lectura (`DbService.runWithShareToken`), con un tenant centinela que no es de nadie ni es el del barrido. Ahí las tablas de contenido dan cero filas, y `chat_shares` enseña solo la fila del token pedido (addendum de ADR-003). La tabla `users` no tiene RLS, así que de ella protege que ese camino nunca la consulta.
 5. **Los archivos salen por la API, sin URL firmada** (addendum de ADR-011), y solo si están en esa copia.
 6. **Lo que se revisó es lo que se publica.** La vista previa trae una huella; si el chat cambió antes del clic, contesta 409 y se vuelve a revisar.
-7. **Ningún id interno.** Cada archivo se nombra con un hash de su llave, y los enlaces a pantallas de la app quedan como texto.
+7. **Ningún id interno.** Cada archivo se nombra con un hash de su llave, y los enlaces a pantallas de la app quedan como texto (con un parser de markdown: a una expresión regular se le escapaban los títulos con corchetes y los enlaces por referencia).
 
 El token son 32 bytes al azar. Uno inventado, mal escrito o apagado contesta el mismo 404. La página va con `no-store`, `noindex` y `no-referrer`.
 
@@ -38,7 +38,7 @@ El token son 32 bytes al azar. Uno inventado, mal escrito o apagado contesta el 
 - **«Actualizar enlace»** pasa por la misma vista previa, porque lo nuevo también puede citar la memoria, y conserva el enlace.
 - **«Dejar de compartir»** borra la fila. Página y archivos dejan de abrir en ese momento, y compartir otra vez da un enlace nuevo.
 - **Borrar el chat borra el enlace** (cascade). Archivarlo no: sigue en la lista de Configuración.
-- **Una imagen que se borra de Biblioteca** deja de abrir también en la copia: «Esta imagen ya no está».
+- **Una imagen que se borra de Biblioteca** deja de abrir también en la copia: «Esta imagen ya no está». Se quita de `files` en la misma transacción que la borra; no depende de que el bucket la haya borrado, porque eso pasa después y puede fallar.
 - **Una respuesta cortada** sale con lo que alcanzó a decir. Las fuentes al pie de una búsqueda no salen, porque vienen de los pasos; los enlaces escritos en el texto, sí.
 
 ## Límites que se aceptan

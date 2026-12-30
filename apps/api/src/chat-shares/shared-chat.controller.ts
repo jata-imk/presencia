@@ -9,6 +9,7 @@ import {
   Res,
 } from "@nestjs/common";
 import type { Response } from "express";
+import { pipeline } from "node:stream/promises";
 import type { SharedChatDto } from "@presencia/shared";
 import { attachmentDisposition } from "../assets/asset-storage.js";
 import { Public } from "../auth/public.decorator.js";
@@ -62,8 +63,13 @@ export class SharedChatController {
     if (download === "1") {
       res.setHeader("Content-Disposition", attachmentDisposition(file.name));
     }
-    res
-      .type(SERVED_AS_IS.has(file.mimeType) ? file.mimeType : "text/plain; charset=utf-8")
-      .send(Buffer.from(file.data));
+    res.type(SERVED_AS_IS.has(file.mimeType) ? file.mimeType : "text/plain; charset=utf-8");
+    // Se cortó a medias (el visitante cerró la pestaña, o el bucket falló): la
+    // respuesta ya empezó y `pipeline` ya la cerró, no hay a quién contestarle.
+    await pipeline(file.data, res).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== "ERR_STREAM_PREMATURE_CLOSE") {
+        console.error("[compartido] No se pudo terminar de servir un archivo:", error);
+      }
+    });
   }
 }

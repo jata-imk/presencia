@@ -13,9 +13,9 @@ import {
   assetIdsToShare,
   buildSharedChat,
   fingerprintOf,
-  withoutAppLinks,
   type ShareSource,
 } from "./shared-chat.js";
+import { withoutAppLinks } from "./app-links.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -257,12 +257,18 @@ describe("withoutAppLinks", () => {
     [`[**tu chat**](/chats/${id(1)} "Abrir") ya`, "**tu chat** ya"],
     [`![foto](/api/assets/${id(1)}/content)`, "foto"],
     [`[a \\[b\\]](</chats/${id(1)}>)`, "a \\[b\\]"],
+    [`[Campaña [enero]](/chats/${id(1)}) lista`, "Campaña [enero] lista"],
+    [`Va en [el chat][1].\n\n[1]: /chats/${id(1)}`, "Va en el chat.\n\n"],
+    [`Va en [clientes].\n\n[clientes]: /carpetas/${id(1)}`, "Va en clientes.\n\n"],
+    [`[![foto](/api/assets/${id(1)}/content)](/biblioteca)`, "foto"],
+    [`- uno\n- [dos](chats/${id(1)})`, "- uno\n- dos"],
   ])("%s", (before, after) => {
     expect(withoutAppLinks(before)).toBe(after);
   });
 
   it("deja los enlaces de internet", () => {
-    const text = "Mira [la nota](https://ejemplo.com/a) y https://ejemplo.com/b";
+    const text =
+      "Mira [la nota](https://ejemplo.com/a), [otra][2] y https://ejemplo.com/b\n\n[2]: https://ejemplo.com/c";
     expect(withoutAppLinks(text)).toBe(text);
   });
 });

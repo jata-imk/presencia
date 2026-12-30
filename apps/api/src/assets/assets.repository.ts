@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { FIRST_SLIDE_ID } from "@presencia/shared";
-import { assets, cardAssetPicks, imageGenerations } from "../db/schema.js";
+import { fileIdOf } from "../chat-shares/file-id.js";
+import { assets, cardAssetPicks, chatShares, imageGenerations } from "../db/schema.js";
 import type { Tx } from "../db/db.service.js";
 
 // Todo acceso a `assets` vive aquí. Sin filtro por user_id: el RLS de la
@@ -117,7 +118,17 @@ export class AssetsRepository {
 
   async deleteByIds(tx: Tx, ids: readonly string[]): Promise<void> {
     if (ids.length === 0) return;
-    await tx.delete(assets).where(inArray(assets.id, [...ids]));
+    const gone = await tx
+      .delete(assets)
+      .where(inArray(assets.id, [...ids]))
+      .returning({ storageKey: assets.storageKey });
+    // También de los chats compartidos (ADR-034), que guardan dónde está cada
+    // archivo. No basta con borrar los bytes: eso pasa después y puede fallar.
+    const fileIds = sql.param(gone.map(({ storageKey }) => fileIdOf(storageKey)));
+    await tx
+      .update(chatShares)
+      .set({ files: sql`${chatShares.files} - ${fileIds}::text[]` })
+      .where(sql`${chatShares.files} ?| ${fileIds}::text[]`);
   }
 
   /**

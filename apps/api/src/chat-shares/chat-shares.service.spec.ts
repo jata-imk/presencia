@@ -391,7 +391,21 @@ describe.concurrent("compartir un chat", () => {
     expect(body).not.toContain("SECRETO");
   });
 
-  it("una imagen borrada de Biblioteca ya no abre, y la página sí", T, async () => {
+  it("una imagen borrada de Biblioteca deja de abrir aunque sus bytes sigan ahí", T, async () => {
+    const { chatId, assetId } = await chatWithEverything();
+    const { token } = await share(chatId);
+    const chat = await open(token);
+    const url = `compartido/${token}/archivos/`;
+    expect((await get(url + imageOf(chat))).status).toBe(200);
+    const { AssetsRepository } = await import("../assets/assets.repository.js");
+    await dbService.runWithTenant(userA, (tx) => new AssetsRepository().deleteByIds(tx, [assetId]));
+    expect((await get(url + imageOf(chat))).status).toBe(404);
+    // Lo demás de la copia sigue igual.
+    const file = chat.messages.flatMap((m) => m.parts).find((part) => part.type === "file");
+    expect((await get(url + (file?.type === "file" ? file.id : ""))).status).toBe(200);
+  });
+
+  it("un archivo sin bytes en el bucket no abre, y la página sí", T, async () => {
     const { chatId, assetId } = await chatWithEverything();
     const { token } = await share(chatId);
     const image = imageOf(await open(token));

@@ -14,6 +14,8 @@ import {
   type SharedPart,
   type SocialNetwork,
 } from "@presencia/shared";
+import { withoutAppLinks } from "./app-links.js";
+import { fileIdOf } from "./file-id.js";
 
 // Arma la copia pública de un chat (F12.9 PR7, ADR-034). Función pura.
 //
@@ -65,16 +67,6 @@ const CARD_TOOL_TYPES: ReadonlySet<string> = new Set(
   CARD_ARCHETYPE_TOOLS.map((tool) => `tool-${tool.toolName}`),
 );
 const IMAGE_TOOL_TYPE = `tool-${CREATE_IMAGE_TOOL_NAME}`;
-
-/** El mismo archivo da el mismo id en cada copia, y de él no se saca nada. */
-const fileIdOf = (storageKey: string): string =>
-  createHash("sha256").update(storageKey).digest("hex").slice(0, 32);
-
-/** Un enlace de markdown a una ruta de la app, con o sin título, imágenes incluidas. */
-const APP_LINK = /!?\[((?:\\.|[^[\]\\])*)\]\(\s*<?\/[^)\s]*>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
-
-/** Los enlaces a pantallas de la app llevan ids y a un visitante no le abren: queda su texto. */
-export const withoutAppLinks = (text: string): string => text.replace(APP_LINK, "$1");
 
 /** Los assets que hacen falta para la copia: lo que se lee de la base antes de armarla. */
 export function assetIdsToShare(
