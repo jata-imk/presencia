@@ -37,6 +37,15 @@ export const HELP_TEXTS: Record<HelpTopic, string> = {
 - Buscar en chats, mensajes, carpetas y publicaciones: «Buscar…» arriba, o Ctrl K.
 - El último mensaje que mandó el creator se puede cambiar con «Editar»; los anteriores, no.`,
 
+  compartir_chats: `Un chat se comparte con un enlace que cualquiera abre sin cuenta. Lo hace el creator en la web; tú no puedes hacerlo por él.
+- Menú ⋯ del chat › «Compartir»: se ve lo que va a salir, con la lista de adjuntos, y luego «Crear enlace» y «Copiar».
+- Sale el chat completo: mensajes, publicaciones, imágenes y adjuntos. No se pueden quitar mensajes sueltos.
+- No salen la Voz de marca, la memoria, los pasos del asistente ni las instrucciones y archivos de la carpeta. Pero si una respuesta menciona algo personal, eso sí se lee: para eso es la vista previa.
+- Es una copia fija: lo que se escribe después no aparece hasta «Actualizar enlace», en el mismo menú.
+- «Dejar de compartir» apaga el enlace en ese momento. Eliminar el chat también; archivarlo, no.
+- Los que siguen abiertos: [Enlaces compartidos](/configuracion/enlaces-compartidos).
+- No tiene contraseña ni vencimiento, y quien lo abre solo lee.`,
+
   borradores: `Un borrador nace en el chat, al pedir una publicación para una red. Llega como tarjeta: al abrirla se ve en el panel como quedaría en la red.
 - Cambiar el texto: pestaña «Editar» del panel (Ctrl+E), o «Pide un cambio a este borrador…» para que lo haga la IA.
 - Ninguna versión se pierde: están junto al texto (v1, v2…), con «Comparar» y «Restaurar».
@@ -240,7 +249,7 @@ Todavía no se puede cambiar el correo ni eliminar la cuenta desde la app.`,
 - Cambiar de plan, pagar o ver facturas en la app.
 - Plantillas, logo y colores de marca.
 - Exportar un chat.
-- Compartir chats o carpetas, o trabajar en equipo en una cuenta.
+- Compartir una carpeta (sí un chat), o trabajar en equipo en una cuenta.
 - Responder comentarios o mensajes de las redes, y pautar anuncios.
 - Conectar otras apps (Google Drive, Canva, Notion).
 - Ver seguidores o datos de otras cuentas, ni de lo publicado fuera de Presencia.`,

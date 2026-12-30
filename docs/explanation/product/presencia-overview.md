@@ -714,8 +714,9 @@ scope manejable y el producto enfocado.
   no sub-cuentas. Multi-usuario llega en V2.
 - **API pública / Webhooks.** No exponemos integraciones
   para developers en V1. Llega en V2.
-- **Compartir conversaciones por URL.** Útil para colaboración
-  pero no esencial. V2.
+- **Colaborar en un chat compartido.** Un chat se puede mandar
+  con un enlace de solo lectura (F12.9), pero sin comentarios ni
+  edición de otros, y las carpetas no se comparten.
 - **Modo voz interactivo.** En V1 solo transcribimos audio a
   texto. Conversación de ida y vuelta por voz queda para V2.
 - **Apps nativas iOS/Android.** En V1 somos web + canales de

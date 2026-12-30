@@ -40,6 +40,7 @@ const conStores: Decorator = (Story, { parameters }) => {
         lastMessageAt: CARPETA.createdAt,
         createdAt: CARPETA.createdAt,
         channels: [],
+        shared: false,
       },
     ],
     error: null,

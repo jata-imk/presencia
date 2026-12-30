@@ -9,6 +9,7 @@ export * from "./card-versions.js";
 export * from "./carousel.js";
 export * from "./channels.js";
 export * from "./chat-image-versions.js";
+export * from "./chat-shares.js";
 export * from "./chat.js";
 export * from "./credits.js";
 export * from "./folder-files.js";

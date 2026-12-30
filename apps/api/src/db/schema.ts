@@ -1737,3 +1737,36 @@ export const toolPermissions = pgTable(
     check("tool_permissions_mode", sql`${t.mode} IN ('always', 'ask', 'never')`),
   ],
 );
+
+// --- Compartir un chat por enlace (F12.9 PR7, ADR-034) ---
+//
+// La copia fija que ve quien abre el enlace. Una por chat: «Actualizar» la
+// reescribe con el mismo token, «Dejar de compartir» borra la fila, y borrar el
+// chat también. La página pública solo lee esta tabla, y solo la fila de su
+// token (policy `public_link`, 0089).
+export const chatShares = pgTable(
+  "chat_shares",
+  {
+    chatId: uuid("chat_id")
+      .primaryKey()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    // SharedChatContent (shared): exactamente lo que se responde.
+    content: jsonb("content").notNull(),
+    // Dónde están los bytes de cada archivo de la copia. Nunca se responde.
+    files: jsonb("files").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("chat_shares_token").on(t.token),
+    // También impide el token vacío, que es lo que vale la variable de la policy
+    // cuando nadie la fijó.
+    check("chat_shares_token_format", sql`${t.token} ~ '^[A-Za-z0-9_-]{43}$'`),
+    // La lista de Configuración.
+    index("chat_shares_by_user").on(t.userId, t.updatedAt),
+  ],
+);

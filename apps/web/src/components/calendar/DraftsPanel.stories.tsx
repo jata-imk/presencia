@@ -23,6 +23,7 @@ const chat = (id: string, title: string, over: Partial<ChatSummary> = {}): ChatS
   lastMessageAt: "2026-12-24T18:00:00.000Z",
   createdAt: "2026-12-24T17:00:00.000Z",
   channels: [],
+  shared: false,
   ...over,
 });
 

@@ -48,6 +48,7 @@ const chat = (id: string, title: string, lastMessageAt: string): ChatSummary => 
   lastMessageAt,
   createdAt: lastMessageAt,
   channels: [],
+  shared: false,
 });
 
 const CHATS = [

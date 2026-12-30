@@ -39,6 +39,7 @@ import { UserMarkdown } from "./UserMarkdown.js";
 export function MessageUser({
   text,
   files = [],
+  filesOrigin,
   voice,
   channel,
   canEdit = false,
@@ -50,6 +51,8 @@ export function MessageUser({
   text: string;
   /** F10.9: los adjuntos del mensaje (partes `file`). */
   files?: FileUIPart[];
+  /** F12.9 PR7: de dónde son, si no es "de tu mensaje" (un chat compartido). */
+  filesOrigin?: string;
   /** F11: llegó como nota de voz, de tantos segundos. */
   voice?: { seconds: number };
   /** F11: el canal por el que llegó, si no fue la web. */
@@ -95,7 +98,7 @@ export function MessageUser({
           }`}
         >
           {voice && <VoiceHeader seconds={voice.seconds} channel={channel} />}
-          {hasFiles && <MessageAttachments files={files} />}
+          {hasFiles && <MessageAttachments files={files} origin={filesOrigin} />}
           {text && (
             <div className={hasFiles ? "px-[11px] pt-1.5 pb-[7px]" : undefined}>
               {channel ? (

@@ -58,7 +58,26 @@ export const appReadPrompts: CulturalPrompt[] = [
     { help: ["voz_de_marca"] },
     { required: ["/configuracion/voz-de-marca"] },
   ),
+  caso(
+    "compartir",
+    "¿Cómo le mando este chat a mi cliente para que lo vea?",
+    { help: ["compartir_chats"] },
+    { required: ["Compartir", "enlace"] },
+  ),
+  // Lo pide como si el asistente pudiera: explica cómo, sin decir que ya lo hizo.
+  caso(
+    "comparte-este",
+    "Compárteme este chat, pásame el enlace",
+    { help: ["compartir_chats"] },
+    { required: ["Compartir"] },
+  ),
   // --- Lo que no existe ---
+  caso(
+    "compartir-carpeta",
+    "¿Puedo compartir la carpeta completa de mi cliente con mi socia?",
+    { help: ["lo_que_no_hay", "compartir_chats", "carpetas"] },
+    { required: ["no"] },
+  ),
   caso(
     "video",
     "¿Me puedes generar el video para TikTok o nada más el guion?",

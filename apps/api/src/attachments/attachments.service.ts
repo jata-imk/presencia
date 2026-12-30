@@ -64,6 +64,11 @@ export class AttachmentsService {
     @Inject(ASSET_STORAGE) private readonly storage: AssetStorage,
   ) {}
 
+  /** Los que se enviaron en un chat, en la transacción del llamador. */
+  sentInChat(tx: Tx, chatId: string): Promise<AttachmentRow[]> {
+    return this.repo.sentInChat(tx, chatId);
+  }
+
   /** Ver modelDataUrl: id → `data:` de los últimos adjuntos que viajaron. */
   private readonly dataUrls = new Map<string, string>();
   private dataUrlChars = 0;

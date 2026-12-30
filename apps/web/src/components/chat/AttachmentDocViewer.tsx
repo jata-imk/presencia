@@ -23,10 +23,19 @@ export interface ViewableDoc {
   mediaType: string;
   /** El archivo; con `?download=1` se guarda. */
   url: string;
-  /** Su texto extraído. Null si no se sabe de dónde leerlo; en un PDF no se usa. */
+  /**
+   * Su texto extraído. Null: se lee el archivo mismo (un chat compartido, donde
+   * la API lo sirve sin redirigir y ya como texto). En un PDF no se usa.
+   */
   textUrl: string | null;
   /** De dónde es: "de tu mensaje", "de esta carpeta". */
   origin: string;
+}
+
+async function readFile(url: string): Promise<{ text: string; truncated: boolean }> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("No se pudo leer el archivo");
+  return { text: await res.text(), truncated: false };
 }
 
 export function AttachmentDocViewer({ doc, onClose }: { doc: ViewableDoc; onClose: () => void }) {
@@ -46,12 +55,8 @@ export function AttachmentDocViewer({ doc, onClose }: { doc: ViewableDoc; onClos
 
   useEffect(() => {
     if (pdf) return;
-    if (!textUrl) {
-      setFailed(true);
-      return;
-    }
     let alive = true;
-    apiFetch<{ text: string; truncated: boolean }>(textUrl)
+    (textUrl ? apiFetch<{ text: string; truncated: boolean }>(textUrl) : readFile(url))
       .then((body) => {
         if (!alive) return;
         setText(body.text);
@@ -63,7 +68,7 @@ export function AttachmentDocViewer({ doc, onClose }: { doc: ViewableDoc; onClos
     return () => {
       alive = false;
     };
-  }, [textUrl, pdf]);
+  }, [textUrl, url, pdf]);
 
   function copy() {
     if (text === null) return;

@@ -18,6 +18,7 @@ export const VIEW_APP_TOOL_NAME = "ver_en_presencia";
  */
 export const HELP_TOPICS = {
   chats: "Chats",
+  compartir_chats: "Compartir un chat",
   borradores: "Borradores",
   imagenes: "Imágenes",
   carruseles: "Carruseles",

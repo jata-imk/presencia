@@ -9,6 +9,7 @@ import {
   brandVoices,
   cardAssetPicks,
   channelLinks,
+  chatShares,
   chatSummaries,
   chats,
   folderFiles,
@@ -1649,6 +1650,75 @@ describe("RLS tenant_isolation", () => {
           (e: unknown) => e,
         );
       expect(String((error as Error).cause)).toMatch(/row-level security/);
+    });
+  });
+
+  // F12.9 PR7 (ADR-034): la única tabla que se lee sin sesión.
+  describe("chat_shares", () => {
+    const token = randomUUID().replaceAll("-", "").padEnd(43, "_");
+    const content = { title: "Compartido", messages: [] };
+    const row = () => ({ chatId: chatA, userId: userA, token, content, files: {} });
+    const failure = (promise: Promise<unknown>) =>
+      promise.then(
+        () => null,
+        (e: unknown) => String((e as Error).cause),
+      );
+
+    beforeAll(async () => {
+      await dbService.runWithTenant(userA, (tx) => tx.insert(chatShares).values(row()));
+    }, 15_000);
+
+    it("el dueño lo ve; otro tenant ni lo ve ni lo toca", { timeout: 15_000 }, async () => {
+      const read = (user: string) =>
+        dbService.runWithTenant(user, (tx) =>
+          tx.select().from(chatShares).where(eq(chatShares.token, token)),
+        );
+      expect(await read(userA)).toHaveLength(1);
+      expect(await read(userB)).toHaveLength(0);
+      const touched = await dbService.runWithTenant(userB, async (tx) => [
+        ...(await tx.update(chatShares).set({ content: {} }).returning()),
+        ...(await tx.delete(chatShares).returning()),
+      ]);
+      expect(touched).toHaveLength(0);
+      expect(
+        await failure(
+          dbService.runWithTenant(userB, (tx) =>
+            tx.insert(chatShares).values({ ...row(), token: "x".repeat(43) }),
+          ),
+        ),
+      ).toMatch(/row-level security/);
+    });
+
+    it("con el token se ve esa fila, y nada de la cuenta", { timeout: 15_000 }, async () => {
+      const seen = await dbService.runWithShareToken(token, async (tx) => ({
+        shares: await tx.select().from(chatShares),
+        chats: await tx.select().from(chats),
+        messages: await tx.select().from(messages),
+        cards: await tx.select().from(publicationCards),
+        assets: await tx.select().from(assets),
+        attachments: await tx.select().from(messageAttachments),
+        memory: await tx.select().from(memoryEntries),
+        voices: await tx.select().from(brandVoices),
+        folders: await tx.select().from(folders),
+      }));
+      expect(seen.shares.map((r) => r.token)).toEqual([token]);
+      for (const [table, rows] of Object.entries({ ...seen, shares: [] }))
+        expect(rows, table).toHaveLength(0);
+    });
+
+    it("sin un token que exista no se ve ninguna", { timeout: 15_000 }, async () => {
+      for (const other of ["", "y".repeat(43)]) {
+        const rows = await dbService.runWithShareToken(other, (tx) => tx.select().from(chatShares));
+        expect(rows, other).toHaveLength(0);
+      }
+      const scanned = await dbService.runWorkerScan((tx) => tx.select().from(chatShares));
+      expect(scanned).toHaveLength(0);
+    });
+
+    it("quien abre el enlace no puede escribir", { timeout: 15_000 }, async () => {
+      expect(
+        await failure(dbService.runWithShareToken(token, (tx) => tx.delete(chatShares))),
+      ).toMatch(/read-only transaction/);
     });
   });
 });

@@ -4,6 +4,7 @@ import {
   CreditCard,
   FileText,
   Images,
+  Link2,
   Mic,
   Palette,
   Plug,
@@ -50,6 +51,8 @@ const GROUPS: NavGroup[] = [
     items: [
       { label: "Mi perfil", to: "/configuracion/mi-perfil", icon: User },
       { label: "Apariencia", to: "/configuracion/apariencia", icon: Palette },
+      // F12.9 PR7: los chats que cualquiera con el enlace puede ver.
+      { label: "Enlaces compartidos", to: "/configuracion/enlaces-compartidos", icon: Link2 },
     ],
   },
   {
@@ -170,7 +173,7 @@ export function ConfiguracionLayout() {
         <nav
           ref={pestanas}
           aria-label="Secciones de configuración"
-          className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-line bg-card px-3 py-2 md:hidden"
+          className="relative flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-line bg-card px-3 py-2 md:hidden"
         >
           {ITEMS.map((item) => (
             <ItemDeNav

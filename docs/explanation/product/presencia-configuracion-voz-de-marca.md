@@ -808,3 +808,16 @@ bajo CONTENIDO, después de Canales conectados. El porqué está en ADR-033.
 - **Se guarda sola,** con la marca de «Guardado» junto a cada acción.
 - **Lo que nunca hace** (cancelar una programada, borrar, desconectar cuentas, el plan) va en una línea al
   final, sin controles: no es algo que se pueda prender.
+
+---
+
+## 17. La sub-página hermana: Enlaces compartidos (F12.9 PR7)
+
+Los chats que cualquiera con el enlace puede ver, para que ninguno se quede
+abierto por olvido. Vive bajo CUENTA. El porqué está en ADR-034.
+
+- **Por chat:** su título (lleva al chat), la fecha de la copia, «Copiar», «Ver»
+  y «Dejar de compartir», que se confirma.
+- **Incluye los archivados,** porque archivar un chat no apaga su enlace.
+- **Aquí no se comparte ni se actualiza:** eso pide ver la conversación, y se
+  hace desde el menú del chat.

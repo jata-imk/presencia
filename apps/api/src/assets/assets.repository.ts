@@ -69,6 +69,11 @@ export class AssetsRepository {
     return row;
   }
 
+  findByIds(tx: Tx, ids: readonly string[]): Promise<AssetRow[]> {
+    if (ids.length === 0) return Promise.resolve([]);
+    return tx.select().from(assets).where(inArray(assets.id, ids));
+  }
+
   /**
    * Un asset que se va a PONER en una card (F12): lo lee con `for key share`,
    * el lock más débil que choca con eliminarlo. Si Biblioteca lo está

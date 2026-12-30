@@ -1,22 +1,27 @@
 import {
   Archive,
+  Download,
   FolderInput,
+  Link2,
   MoreHorizontal,
   Pencil,
   Pin,
   PinOff,
+  RefreshCw,
   Send,
-  Share2,
   Trash2,
+  Unlink,
 } from "lucide-react";
 import type { Placement } from "@floating-ui/react";
 import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { ModalCompartir, type ShareMode } from "../share/ModalCompartir.js";
+import { ModalDejarDeCompartir } from "../share/ModalDejarDeCompartir.js";
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS, Menu } from "../ui/Menu.js";
 import { ModalDeleteChat } from "./ModalDeleteChat.js";
 import { ModalMoveToFolder } from "./ModalMoveToFolder.js";
 import { ApiError } from "../../lib/api.js";
-import { useChatsStore } from "../../stores/chats-store.js";
+import { isShared, useChatsStore } from "../../stores/chats-store.js";
 import { useTelegramLinkStore } from "../../stores/telegram-link-store.js";
 import { showToast } from "../../stores/toast-store.js";
 
@@ -63,6 +68,10 @@ export function ChatOptionsMenu({
   const setPinned = useChatsStore((s) => s.setPinned);
   const [showMove, setShowMove] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
+  // F12.9 PR7: el enlace público (ADR-034).
+  const shared = useChatsStore((s) => isShared(s, chatId));
+  const [sharing, setSharing] = useState<ShareMode | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [pinning, setPinning] = useState(false);
@@ -183,8 +192,29 @@ export function ChatOptionsMenu({
               </span>
             </Menu.Item>
           )}
+          {shared ? (
+            <>
+              <Menu.Item onClick={() => setSharing("view")} className={ITEM_CLASS}>
+                <Link2 size={13} strokeWidth={1.75} />
+                Ver enlace
+              </Menu.Item>
+              <Menu.Item onClick={() => setSharing("update")} className={ITEM_CLASS}>
+                <RefreshCw size={13} strokeWidth={1.75} />
+                Actualizar enlace
+              </Menu.Item>
+              <Menu.Item onClick={() => setStopping(true)} className={ITEM_CLASS}>
+                <Unlink size={13} strokeWidth={1.75} />
+                Dejar de compartir
+              </Menu.Item>
+            </>
+          ) : (
+            <Menu.Item onClick={() => setSharing("share")} className={ITEM_CLASS}>
+              <Link2 size={13} strokeWidth={1.75} />
+              Compartir
+            </Menu.Item>
+          )}
           <Menu.Item disabled title="Próximamente" className={`${ITEM_CLASS} text-fg-muted`}>
-            <Share2 size={13} strokeWidth={1.75} />
+            <Download size={13} strokeWidth={1.75} />
             Exportar
           </Menu.Item>
           <Menu.Item
@@ -214,6 +244,16 @@ export function ChatOptionsMenu({
           currentFolderId={folderId}
           onClose={() => setShowMove(false)}
           onMoved={() => setShowMove(false)}
+        />
+      )}
+      {sharing && (
+        <ModalCompartir chatId={chatId} mode={sharing} onClose={() => setSharing(null)} />
+      )}
+      {stopping && (
+        <ModalDejarDeCompartir
+          chatId={chatId}
+          onClose={() => setStopping(false)}
+          onStopped={() => setStopping(false)}
         />
       )}
       {showDelete && (

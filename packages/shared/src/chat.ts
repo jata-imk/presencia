@@ -46,6 +46,8 @@ export interface ChatSummary {
    * un ícono; un chat solo de la web trae `[]`.
    */
   channels: ExternalChannel[];
+  /** F12.9 PR7: tiene un enlace público abierto (ADR-034). */
+  shared: boolean;
   /**
    * F11: el id del último mensaje guardado. Solo lo trae el evento en vivo
    * (`event: chat` del stream, ADR-006): la pestaña con el chat abierto lo

@@ -3,6 +3,7 @@ import type { FileUIPart } from "ai";
 import { useState } from "react";
 import { middleEllipsis } from "../../lib/attachments/attachments.js";
 import { ImageViewer } from "../ui/ImageViewer.js";
+import { attachmentTextUrl } from "../../lib/chat-shares.js";
 import { AttachmentDocViewer, type ViewableDoc } from "./AttachmentDocViewer.js";
 import { FileTile } from "./FileTile.js";
 
@@ -21,14 +22,13 @@ export function kindOfPart(part: FileUIPart): AttachmentKind {
 }
 
 /** El archivo de un mensaje, como lo abre el visor. */
-function docOfPart(part: FileUIPart): ViewableDoc {
-  const id = attachmentIdFromUrl(part.url);
+function docOfPart(part: FileUIPart, origin: string): ViewableDoc {
   return {
     name: part.filename ?? "archivo",
     mediaType: part.mediaType,
     url: part.url,
-    textUrl: id ? `/api/attachments/${id}/text` : null,
-    origin: "de tu mensaje",
+    textUrl: attachmentTextUrl(part.url),
+    origin,
   };
 }
 
@@ -38,7 +38,14 @@ const TYPE_LABEL: Record<AttachmentKind, string> = {
   text: "Archivo de texto",
 };
 
-export function MessageAttachments({ files }: { files: FileUIPart[] }) {
+export function MessageAttachments({
+  files,
+  origin = "de tu mensaje",
+}: {
+  files: FileUIPart[];
+  /** De dónde son, en el visor. En un chat compartido no son de quien mira. */
+  origin?: string;
+}) {
   const images = files.filter((part) => kindOfPart(part) === "image");
   const docs = files.filter((part) => kindOfPart(part) !== "image");
   const [viewing, setViewing] = useState<number | null>(null);
@@ -80,12 +87,12 @@ export function MessageAttachments({ files }: { files: FileUIPart[] }) {
             label: part.filename,
           }))}
           startIndex={viewing}
-          subtitle="De tu mensaje"
+          subtitle={origin.charAt(0).toUpperCase() + origin.slice(1)}
           downloadable
           onClose={() => setViewing(null)}
         />
       )}
-      {doc && <AttachmentDocViewer doc={docOfPart(doc)} onClose={() => setDoc(null)} />}
+      {doc && <AttachmentDocViewer doc={docOfPart(doc, origin)} onClose={() => setDoc(null)} />}
     </>
   );
 }

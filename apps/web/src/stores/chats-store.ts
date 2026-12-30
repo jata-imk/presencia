@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { ChatSummary, CreateChatBody, ResponseStyle } from "@presencia/shared";
+import type { ChatShareDto, ChatSummary, CreateChatBody, ResponseStyle } from "@presencia/shared";
 import { apiFetch } from "../lib/api.js";
+import { deleteShare, saveShare } from "../lib/chat-shares.js";
 import { forgetImagesConfig } from "../lib/use-images-config.js";
 import { useFoldersStore } from "./folders-store.js";
 
@@ -98,6 +99,12 @@ interface ChatsState {
   unarchive: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   /**
+   * F12.9 PR7: crea o actualiza el enlace público, con la huella de lo que se
+   * revisó. Lanza un 409 si el chat cambió mientras tanto.
+   */
+  share: (id: string, fingerprint: string) => Promise<ChatShareDto>;
+  stopSharing: (id: string) => Promise<void>;
+  /**
    * F10.8: un chat cuyo título cambió en el servidor (el automático, o un
    * renombre en otra pestaña) y llegó por el stream de eventos. Es la fila
    * completa, así que se acomoda según `archivedAt`: si se archivó en otra
@@ -113,6 +120,16 @@ interface ChatsState {
    */
   lastMessageIdByChat: Readonly<Record<string, string>>;
 }
+
+/** Si el chat tiene un enlace público, esté en Recientes o archivado. */
+export const isShared = (
+  { chats, archivedChats }: Pick<ChatsState, "chats" | "archivedChats">,
+  id: string,
+): boolean =>
+  [...(chats ?? []), ...(archivedChats ?? [])].find((c) => c.id === id)?.shared ?? false;
+
+const withShared = (rows: ChatSummary[] | null, id: string, shared: boolean) =>
+  rows?.map((c) => (c.id === id ? { ...c, shared } : c)) ?? null;
 
 export const useChatsStore = create<ChatsState>()(
   devtools(
@@ -350,6 +367,29 @@ export const useChatsStore = create<ChatsState>()(
           "chats/remove",
         );
         refreshFolderCounts();
+      },
+      share: async (id, fingerprint) => {
+        const link = await saveShare(id, fingerprint);
+        set(
+          (state) => ({
+            chats: withShared(state.chats, id, true),
+            archivedChats: withShared(state.archivedChats, id, true),
+          }),
+          false,
+          "chats/share",
+        );
+        return link;
+      },
+      stopSharing: async (id) => {
+        await deleteShare(id);
+        set(
+          (state) => ({
+            chats: withShared(state.chats, id, false),
+            archivedChats: withShared(state.archivedChats, id, false),
+          }),
+          false,
+          "chats/stopSharing",
+        );
       },
     }),
     { name: "chats", enabled: import.meta.env.DEV },
