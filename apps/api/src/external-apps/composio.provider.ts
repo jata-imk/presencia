@@ -3,6 +3,7 @@ import { ExternalAppsRejectedError, ExternalAppsUnavailableError } from "./error
 import type {
   ExternalAccount,
   ExternalAppsProvider,
+  ReleaseOptions,
   ReleaseOutcome,
 } from "./external-apps.provider.js";
 
@@ -90,7 +91,7 @@ const NOTHING_GRANTED = new Set(["INITIALIZING", "INITIATED", "FAILED", "REVOKED
  */
 const nothingGranted = ({ status, status_reason }: z.infer<typeof accountSchema>): boolean =>
   NOTHING_GRANTED.has(status) ||
-  (status === "EXPIRED" && /before authorization/i.test(status_reason ?? ""));
+  (status === "EXPIRED" && /before authorization|not completed/i.test(status_reason ?? ""));
 
 const accountPath = (ref: string) => `/connected_accounts/${encodeURIComponent(ref)}`;
 
@@ -141,7 +142,14 @@ export class ComposioProvider implements ExternalAppsProvider {
    * app no lo permite; 404, no existe o se borró su configuración en el panel; 409,
    * no está activa, y una vencida sí tuvo permiso; 500, no pudo.
    */
-  async release(ref: string, { force = false } = {}): Promise<ReleaseOutcome> {
+  async release(
+    ref: string,
+    { force = false, revoke = true }: ReleaseOptions = {},
+  ): Promise<ReleaseOutcome> {
+    if (!revoke) {
+      await this.statusOf("DELETE", accountPath(ref), [404]);
+      return "released";
+    }
     let revoked: number;
     try {
       revoked = await this.statusOf("POST", `${accountPath(ref)}/revoke`, [400, 404, 409]);

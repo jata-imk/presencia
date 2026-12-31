@@ -149,6 +149,23 @@ export const Desconectar: Story = {
   },
 };
 
+/** Google retira juntos los permisos de varias apps: se avisa antes. */
+export const DesconectarUnaDeGoogle: Story = {
+  name: "Desconectar una de Google con otras conectadas",
+  parameters: {
+    api: con(
+      { ...DRIVE, status: "active" },
+      { ...DRIVE, id: `${ID}7`, app: "googledocs", status: "active" },
+      { ...DRIVE, id: `${ID}8`, app: "gmail", status: "active" },
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Desconectar Google Drive" }),
+    );
+  },
+};
+
 /** Se desconectó, pero la lista ya no se pudo volver a cargar: no la enseña como conectada. */
 export const NoRecargo: Story = {
   name: "Desconectar sin poder recargar la lista",

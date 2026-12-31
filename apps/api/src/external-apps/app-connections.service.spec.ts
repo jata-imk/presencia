@@ -11,6 +11,7 @@ import { ExternalAppsRejectedError, ExternalAppsUnavailableError } from "./error
 import type {
   ExternalAccount,
   ExternalAppsProvider,
+  ReleaseOptions,
   ReleaseOutcome,
 } from "./external-apps.provider.js";
 
@@ -25,6 +26,8 @@ class StubProvider implements ExternalAppsProvider {
   /** Código de regreso → conexión y quién la empezó, como el verificador de Composio. */
   sessions = new Map<string, { ref: string; ownerId: string }>();
   released: string[] = [];
+  /** Las que se borraron sin tocar el permiso en la app. */
+  notRevoked: string[] = [];
   outcome: ReleaseOutcome = "released";
   down = false;
   /** Cuántas lecturas fallan antes de contestar. */
@@ -69,11 +72,15 @@ class StubProvider implements ExternalAppsProvider {
     const accounts = [...this.accounts.values()].filter((a) => a.ownerId === ownerId);
     return { accounts, complete: this.listComplete };
   }
-  async release(ref: string, { force = false } = {}): Promise<ReleaseOutcome> {
+  async release(
+    ref: string,
+    { force = false, revoke = true }: ReleaseOptions = {},
+  ): Promise<ReleaseOutcome> {
     await Promise.resolve(this.check());
     if (this.revokeFails && !force) throw new ExternalAppsUnavailableError("no se pudo retirar");
     this.accounts.delete(ref);
     this.released.push(ref);
+    if (!revoke) this.notRevoked.push(ref);
     return this.revokeFails ? "unconfirmed" : this.outcome;
   }
   /** El creator dio permiso en la página de la app. */
@@ -249,6 +256,17 @@ describe("conectar", () => {
     const done = await service.confirm(userA, { connectionId: pending.id });
     expect(done).toEqual({ result: "missing_permission", app: "googledrive" });
     expect(provider.released).toEqual([pending.providerRef]);
+    expect(provider.notRevoked).toEqual([]);
+  });
+
+  it("olvidar la casilla en una de Google no corta las otras de Google", T, async () => {
+    await connect("googledrive");
+    const pending = await start("googledocs");
+    provider.grant(pending.providerRef, { missingPermission: true });
+    const done = await service.confirm(userA, { connectionId: pending.id });
+    expect(done.result).toBe("missing_permission");
+    expect(provider.notRevoked).toEqual([pending.providerRef]);
+    expect((await rows()).map((r) => [r.app, r.status])).toEqual([["googledrive", "active"]]);
   });
 
   it.each([
@@ -423,7 +441,19 @@ describe("desconectar", () => {
       expect((await row()).status).toBe("check_app");
     });
 
-    it("se va cuando la nueva se conecta", T, async () => {
+    it.each([
+      ["otra cuenta", "Notion de Beto"],
+      ["una cuenta que la app no dice", null],
+    ])("vuelve al desconectar si se reconectó con %s", T, async (_, label) => {
+      const again = await start();
+      provider.grant(again.providerRef, { label });
+      await service.confirm(userA, { connectionId: again.id });
+      expect(await service.disconnect(userA, again.id, "active")).toEqual({
+        result: "check_app",
+      });
+    });
+
+    it("se va cuando la nueva se conecta con la misma cuenta", T, async () => {
       const again = await connect();
       expect(await service.disconnect(userA, again.id, "active")).toEqual({
         result: "disconnected",

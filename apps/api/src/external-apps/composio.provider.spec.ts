@@ -189,6 +189,12 @@ describe("release", () => {
     expect(calls().at(-1)?.call).toBe(`DELETE /connected_accounts/${REF}`);
   });
 
+  it("sin revocar, solo borra la conexión", async () => {
+    answer(ok());
+    expect(await provider.release(REF, { revoke: false })).toBe("released");
+    expect(calls().map(({ call }) => call)).toEqual([`DELETE /connected_accounts/${REF}`]);
+  });
+
   it("con force y Composio caído, sigue en duda", async () => {
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
     await expect(provider.release(REF, { force: true })).rejects.toThrow(
@@ -205,16 +211,14 @@ describe("release", () => {
     expect(await provider.release(REF)).toBe(outcome);
   });
 
-  it("un enlace que nadie terminó también vence, y no deja nada que quitar", async () => {
+  // Los dos textos son de Composio, medidos el 2026-12-30.
+  it.each([
+    "Connection expired before authorization was started",
+    "Authorization was started but not completed within 10 minutes",
+  ])("un enlace que nadie terminó vence sin dejar nada que quitar (%s)", async (status_reason) => {
     answer(
       fail(409, "ConnectedAccount_NonRevokableState"),
-      json(
-        200,
-        account({
-          status: "EXPIRED",
-          status_reason: "Connection expired before authorization was started",
-        }),
-      ),
+      json(200, account({ status: "EXPIRED", status_reason })),
       ok(),
     );
     expect(await provider.release(REF)).toBe("released");

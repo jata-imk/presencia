@@ -25,6 +25,11 @@ export interface ExternalAccount {
  */
 export type ReleaseOutcome = "released" | "unconfirmed";
 
+export interface ReleaseOptions {
+  force?: boolean;
+  revoke?: boolean;
+}
+
 export interface ExternalAppsProvider {
   /** Una conexión nueva, sin permiso todavía, y la página donde se da. */
   createLink(input: {
@@ -51,6 +56,9 @@ export interface ExternalAppsProvider {
    *
    * Con `force`, si la app sigue sin contestar al retirar el permiso, la conexión
    * se borra de todos modos y cuenta como `unconfirmed`.
+   *
+   * Con `revoke: false` solo se borra la conexión: para una que no recibió nada y
+   * comparte permiso con otra que sí se usa.
    */
-  release(ref: string, options?: { force?: boolean }): Promise<ReleaseOutcome>;
+  release(ref: string, options?: ReleaseOptions): Promise<ReleaseOutcome>;
 }

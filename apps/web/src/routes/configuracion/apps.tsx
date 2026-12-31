@@ -223,6 +223,7 @@ export function AppsConectadasPage() {
           titleId="desconectar-app-titulo"
           title={`¿Desconectar ${appName(disconnecting.app)}?`}
           description={`Presencia deja de tener acceso a tu cuenta. Lo que tienes en ${appName(disconnecting.app)} no se borra.`}
+          warning={googleWarning(data.connections, disconnecting)}
           icon={Unplug}
           confirmLabel="Desconectar"
           confirmingLabel="Desconectando…"
@@ -234,6 +235,19 @@ export function AppsConectadasPage() {
       )}
     </div>
   );
+}
+
+/** Google retira juntos los permisos de varias de sus apps: se dice antes de cortar. */
+function googleWarning(connections: AppConnectionDto[], leaving: AppConnectionDto) {
+  if (!externalApp(leaving.app)?.google) return undefined;
+  const others = connections
+    .filter((c) => c.id !== leaving.id && c.status === "active" && externalApp(c.app)?.google)
+    .map((c) => appName(c.app));
+  if (others.length === 0) return undefined;
+  const names = new Intl.ListFormat("es-MX").format(others);
+  return others.length === 1
+    ? `Google puede cortar también ${names}. Si deja de funcionar, conéctala otra vez.`
+    : `Google puede cortar también ${names}. Si dejan de funcionar, conéctalas otra vez.`;
 }
 
 const STATUS_TEXT: Record<Exclude<AppConnectionStatus, "active">, (name: string) => string> = {

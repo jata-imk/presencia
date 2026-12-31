@@ -846,4 +846,6 @@ ADR-035.
   «Reintentar» (también se reintenta solo). Si no consta que la app retiró el permiso
   (no lo permite desde fuera, o la conexión ya había vencido), explica dónde quitarlo, y
   se queda en la lista hasta que toque «Ya lo quité».
+- **Con las de Google,** desconectar una puede cortar también las otras, porque Google
+  retira juntos sus permisos. La confirmación dice cuáles.
 - **Una cuenta por app.** Para cambiarla se desconecta y se conecta otra vez.

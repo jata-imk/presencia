@@ -180,7 +180,7 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 1. En «Conectar una app», elegirla o buscarla. «Ver todas» trae la lista completa.
 2. «Continuar» abre la página de la app para dar el permiso. Ahí aparece el nombre «Composio»: es el servicio que guarda ese permiso. Presencia nunca ve la contraseña.
 3. Google trae la casilla del permiso sin marcar: hay que marcarla, o no se conecta. Google Drive pide acceso a todo el Drive.
-- «Desconectar» corta el acceso; lo que hay en la app no se borra. Si la app no deja retirar el permiso desde fuera, la pantalla lo dice y se quita también en los ajustes de esa app.
+- «Desconectar» corta el acceso; lo que hay en la app no se borra. Con una de Google, Google puede cortar también las otras suyas: se conectan otra vez. Si la app no deja retirar el permiso desde fuera, la pantalla lo dice y se quita también en los ajustes de esa app.
 - Una cuenta por app: para cambiarla, desconectar y conectar otra vez.
 - El asistente no puede conectarlas ni desconectarlas: lo hace el creator en esa pantalla. Las redes donde se publica van aparte, en ${CHANNELS}.`,
 

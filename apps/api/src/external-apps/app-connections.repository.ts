@@ -38,12 +38,19 @@ export class AppConnectionsRepository {
 
   async insertPending(
     tx: Tx,
-    input: Pick<AppConnectionRow, "id" | "userId" | "app" | "providerRef" | "leftoverPermission">,
+    input: Pick<
+      AppConnectionRow,
+      "id" | "userId" | "app" | "providerRef" | "leftoverPermission" | "accountLabel"
+    >,
   ): Promise<void> {
     await tx.insert(appConnections).values(input);
   }
 
-  /** Da por buena una que esperaba el permiso. El nuevo reemplaza al que hubiera quedado allá. */
+  /**
+   * Da por buena una que esperaba el permiso. Si una anterior dejó el suyo, este lo
+   * reemplaza solo si es la misma cuenta; con otra, o si la app no lo dice, sigue
+   * pendiente avisar.
+   */
   async activate(
     tx: Tx,
     id: string,
@@ -54,7 +61,7 @@ export class AppConnectionsRepository {
       .set({
         status: "active",
         accountLabel,
-        leftoverPermission: false,
+        leftoverPermission: sql`${appConnections.leftoverPermission} and (${appConnections.accountLabel} = ${accountLabel}::text) is not true`,
         connectedAt: sql`now()`,
         updatedAt: sql`now()`,
       })

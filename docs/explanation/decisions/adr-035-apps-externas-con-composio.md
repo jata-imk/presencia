@@ -62,7 +62,8 @@ Borrar con `revoke_on_delete=true` haría todo en una llamada, pero revoca en se
 
 - **Si algo queda en duda,** la fila se queda, la pantalla dice que falta confirmar y ofrece «Reintentar», y el job `apps.release` lo repite cinco veces, cada vez más espaciadas. Si se agotan, avisa la alerta de operación (ADR-031).
 - **Solo cuenta como retirado lo que consta:** la app dijo que sí, o Composio dice que nunca hubo permiso. En cualquier otro caso la fila pasa a `check_app`, que explica cómo quitarlo en la app y ahí sigue hasta que el creator lo lea, también si la terminó el job. Pasa cuando la app no deja retirarlo desde fuera, con una conexión vencida (Composio solo revoca las activas) y cuando un intento anterior la borró y se perdió su respuesta.
-- **Conectar otra vez no pierde ese aviso:** la fila nueva lo guarda en `leftover_permission`. Si no se llega a conectar, regresa; si se conecta, el permiso nuevo reemplaza al viejo.
+- **Conectar otra vez no pierde ese aviso:** la fila nueva lo guarda en `leftover_permission`. Si no se llega a conectar, regresa. Si se conecta con la misma cuenta, el permiso nuevo reemplaza al viejo; con otra, o si la app no dice cuál es, sale al desconectarla.
+- **Las apps de Google comparten permiso.** Google retira juntos [todos los que una cuenta le dio a un proyecto](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke), y Composio usa el mismo para Drive, Docs y Gmail (Calendar va aparte; visto el 2026-12-30). Desconectar una corta de verdad, así que puede tumbar las otras: la confirmación lo dice. La que se retira por no traer la casilla no se revoca si hay otra de Google en uso.
 - **Si la app nunca contesta al revocar,** a los 20 minutos se borra de todos modos en Composio, que es donde alguien podría usarlo, y queda en `check_app`. Sin esto, una app que falla siempre no se podría quitar ni volver a conectar.
 - **Una que nadie terminó** se retira sola a los 30 minutos. Si no se puede programar esa limpieza, no se entrega el enlace.
 - **Conectar otra vez** retira primero la anterior. Si no se puede, no se empieza la nueva: quedaría una viva sin fila que la nombre.
@@ -76,7 +77,7 @@ Los logos también están en el repo: pedírselos a Composio le diría quién ab
 ## Lo que encontró la sonda (2026-12-30)
 
 - Una conexión sin terminar no se puede revocar (409), solo borrar. Repetir el borrado contesta 404.
-- A los 10 minutos, un enlace que nadie terminó queda `EXPIRED`, igual que una conexión que venció. Solo `status_reason` los distingue («expired before authorization…»), y de eso depende no avisar de más.
+- A los 10 minutos, un enlace que nadie terminó queda `EXPIRED`, igual que una conexión que venció. Solo `status_reason` los distingue («…before authorization was started», «…started but not completed…»), y de eso depende no avisar de más.
 - Google trae la casilla del permiso **sin marcar**, y así la conexión queda activa y no sirve. El aviso antes de salir lo dice. Se compara lo pedido con lo dado, y si no hay ninguno de los permisos que la app necesita, se retira y se dice.
 - Google Drive pide permiso sobre todo el Drive. La aplicación de Composio no ofrece uno más chico.
 - Notion dice con qué cuenta se conectó. Google Drive no.

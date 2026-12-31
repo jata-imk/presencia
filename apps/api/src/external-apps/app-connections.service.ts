@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import {
   APP_CONNECTIONS_PATH,
+  externalApp,
   type AppConnectionDto,
   type AppConnectionStatus,
   type AppConnectionsDto,
@@ -23,7 +24,11 @@ import { env } from "../env.js";
 import { BossService } from "../jobs/boss.service.js";
 import { AppConnectionsRepository, type AppConnectionRow } from "./app-connections.repository.js";
 import { ExternalAppsRejectedError } from "./errors.js";
-import { EXTERNAL_APPS_PROVIDER, type ExternalAppsProvider } from "./external-apps.provider.js";
+import {
+  EXTERNAL_APPS_PROVIDER,
+  type ExternalAppsProvider,
+  type ReleaseOptions,
+} from "./external-apps.provider.js";
 
 // Conectar y desconectar apps externas (F12.9 PR8, ADR-035).
 //
@@ -110,6 +115,8 @@ export class AppConnectionsService {
           app,
           providerRef: link.ref,
           leftoverPermission,
+          // De qué cuenta era el permiso que quedó, para comparar al conectar.
+          accountLabel: leftoverPermission ? existing.accountLabel : null,
         });
       });
     } catch (error) {
@@ -222,8 +229,11 @@ export class AppConnectionsService {
     if (row?.status !== "pending") return { result: "rejected", app: row?.app ?? null };
 
     const account = await this.fromProvider(() => this.read(provider, row.providerRef, attempts));
-    const refuse = async (result: "cancelled" | "missing_permission" | "rejected") => {
-      await this.release(userId, row.id, ["pending"]);
+    const refuse = async (
+      result: "cancelled" | "missing_permission" | "rejected",
+      options?: ReleaseOptions,
+    ) => {
+      await this.release(userId, row.id, ["pending"], options);
       return { result, app: row.app };
     };
     if (account?.status !== "active") return refuse("cancelled");
@@ -234,7 +244,16 @@ export class AppConnectionsService {
       );
       return refuse("rejected");
     }
-    if (account.missingPermission) return refuse("missing_permission");
+    if (account.missingPermission) {
+      // Google retira juntos todos los permisos que la cuenta le dio a un proyecto, y
+      // varias apps comparten el de Composio: revocar esta, que no recibió nada,
+      // cortaría las que sí están en uso.
+      const rows = await this.dbService.runWithTenant(userId, (tx) => this.repo.list(tx));
+      const shared = rows.some(
+        ({ app, status }) => status === "active" && externalApp(app)?.google,
+      );
+      return refuse("missing_permission", { revoke: !shared });
+    }
 
     const active = await this.dbService.runWithTenant(userId, (tx) =>
       this.repo.activate(tx, row.id, account.label),
@@ -263,6 +282,7 @@ export class AppConnectionsService {
     userId: string,
     id: string,
     from: readonly AppConnectionStatus[],
+    options?: ReleaseOptions,
   ): Promise<DisconnectAppDto["result"] | null> {
     const provider = this.requireProvider();
     const row = await this.dbService.runWithTenant(userId, (tx) =>
@@ -270,7 +290,7 @@ export class AppConnectionsService {
     );
     if (!row) return null;
     try {
-      return await this.releaseRow(provider, row);
+      return await this.releaseRow(provider, row, options);
     } catch (error) {
       console.error(`[apps] ${row.app} no terminó de desconectarse:`, reason(error));
       await this.enqueueRelease(userId, row.id, `release:${row.id}`, RETRY_AFTER_SECONDS);
@@ -282,9 +302,10 @@ export class AppConnectionsService {
   private async releaseRow(
     provider: ExternalAppsProvider,
     { id, userId, providerRef, updatedAt, leftoverPermission }: AppConnectionRow,
+    options?: ReleaseOptions,
   ): Promise<"disconnected" | "check_app"> {
     const force = Date.now() - updatedAt.getTime() > FORCE_RELEASE_AFTER_MS;
-    const outcome = await provider.release(providerRef, { force });
+    const outcome = await provider.release(providerRef, { force, ...options });
     return this.dbService.runWithTenant(userId, async (tx) => {
       // Dos pueden retirarla a la vez (la cola y «Reintentar»): la que tuvo el sí de
       // la app manda sobre la que ya no la encontró.
