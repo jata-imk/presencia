@@ -205,6 +205,21 @@ describe("release", () => {
     expect(await provider.release(REF)).toBe(outcome);
   });
 
+  it("un enlace que nadie terminó también vence, y no deja nada que quitar", async () => {
+    answer(
+      fail(409, "ConnectedAccount_NonRevokableState"),
+      json(
+        200,
+        account({
+          status: "EXPIRED",
+          status_reason: "Connection expired before authorization was started",
+        }),
+      ),
+      ok(),
+    );
+    expect(await provider.release(REF)).toBe("released");
+  });
+
   it("si ya no existe, no da por hecho que la app retiró el permiso", async () => {
     answer(fail(404, "x"), fail(404, "x"), fail(404, "x"));
     expect(await provider.release(REF)).toBe("unconfirmed");

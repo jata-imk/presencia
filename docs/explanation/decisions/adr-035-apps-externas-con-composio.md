@@ -76,6 +76,7 @@ Los logos también están en el repo: pedírselos a Composio le diría quién ab
 ## Lo que encontró la sonda (2026-12-30)
 
 - Una conexión sin terminar no se puede revocar (409), solo borrar. Repetir el borrado contesta 404.
+- A los 10 minutos, un enlace que nadie terminó queda `EXPIRED`, igual que una conexión que venció. Solo `status_reason` los distingue («expired before authorization…»), y de eso depende no avisar de más.
 - Google trae la casilla del permiso **sin marcar**, y así la conexión queda activa y no sirve. El aviso antes de salir lo dice. Se compara lo pedido con lo dado, y si no hay ninguno de los permisos que la app necesita, se retira y se dice.
 - Google Drive pide permiso sobre todo el Drive. La aplicación de Composio no ofrece uno más chico.
 - Notion dice con qué cuenta se conectó. Google Drive no.

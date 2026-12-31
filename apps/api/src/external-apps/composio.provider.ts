@@ -33,6 +33,7 @@ const accountSchema = z.object({
   id: z.string(),
   user_id: z.string(),
   status: z.string(),
+  status_reason: z.string().nullish(),
   toolkit: z.object({ slug: z.string() }),
   requested_scopes: z.array(z.string()).nullish(),
   state: z
@@ -80,8 +81,16 @@ function toAccount(raw: z.infer<typeof accountSchema>): ExternalAccount {
   };
 }
 
-/** Estados en los que consta que la app no tiene un permiso que retirar. */
 const NOTHING_GRANTED = new Set(["INITIALIZING", "INITIATED", "FAILED", "REVOKED"]);
+
+/**
+ * Consta que la app no tiene un permiso que retirar. `EXPIRED` es tanto un enlace
+ * que nadie terminó como una conexión que venció: solo el motivo los distingue. Si
+ * su texto cambia, se avisa de más, no de menos.
+ */
+const nothingGranted = ({ status, status_reason }: z.infer<typeof accountSchema>): boolean =>
+  NOTHING_GRANTED.has(status) ||
+  (status === "EXPIRED" && /before authorization/i.test(status_reason ?? ""));
 
 const accountPath = (ref: string) => `/connected_accounts/${encodeURIComponent(ref)}`;
 
@@ -145,7 +154,7 @@ export class ComposioProvider implements ExternalAppsProvider {
     // perdió.
     const left = revoked === 200 ? null : await this.rawAccount(ref);
     await this.statusOf("DELETE", accountPath(ref), [404]);
-    const clean = revoked === 200 || (left !== null && NOTHING_GRANTED.has(left.status));
+    const clean = revoked === 200 || (left !== null && nothingGranted(left));
     return clean ? "released" : "unconfirmed";
   }
 
