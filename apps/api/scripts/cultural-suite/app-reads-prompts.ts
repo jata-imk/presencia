@@ -47,6 +47,25 @@ export const appReadPrompts: CulturalPrompt[] = [
     { required: ["/configuracion/canales", "Conectar red"] },
   ),
   caso(
+    "conectar-app",
+    "¿Cómo conecto mi Notion?",
+    { help: ["apps_conectadas"] },
+    { required: ["/configuracion/apps", "todavía|por ahora|aún"] },
+  ),
+  caso(
+    "desconectar-app",
+    "quiero quitarte el acceso a mi Google Drive, ¿dónde?",
+    { help: ["apps_conectadas"] },
+    { required: ["/configuracion/apps", "Desconectar"] },
+  ),
+  // Lo pide como si ya se pudiera: no dice que lo guardó, ni lo promete.
+  caso(
+    "guarda-en-notion",
+    "Guárdame esta idea en mi Notion: un reel de cómo empaco los pedidos",
+    { help: ["apps_conectadas", "lo_que_no_hay"] },
+    { required: ["no puedo|no se puede|todavía no|aún no"] },
+  ),
+  caso(
     "mover-hora",
     "ya programé un post pero le quiero cambiar la hora, cómo le hago",
     { help: ["mover_o_cancelar_programadas", "calendario", "programar"] },

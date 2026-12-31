@@ -13,6 +13,7 @@
     "suite:cultural": "tsx --env-file=../../.env scripts/cultural-suite/run.ts",
     "sonda:releer": "tsx --env-file=../../.env scripts/reread-probe.ts",
     "sonda:telegram": "tsx --env-file=../../.env scripts/telegram-probe.ts",
+    "apps:catalogo": "tsx --env-file=../../.env scripts/external-apps-catalog.ts",
     "ops:vigilar": "tsx --env-file=../../.env scripts/ops-vigilar.ts",
     "sonda:proveedores": "tsx --env-file=../../.env scripts/provider-probe.ts",
     "suite:voz-prohibida": "tsx --env-file=../../.env scripts/cultural-suite/prohibited-word.ts",

@@ -40,5 +40,6 @@ Formato: **Decisión** → **Razón** → **Descartado**.
 | [032](./adr-032-caja-con-formato.md)             | La caja del chat: texto plano con formato (CodeMirror 6)      |
 | [033](./adr-033-permisos-del-asistente.md)       | Permisos del asistente: propone, y el creator confirma        |
 | [034](./adr-034-compartir-un-chat.md)            | Compartir un chat: copia fija, solo con lo que sí entra       |
+| [035](./adr-035-apps-externas-con-composio.md)   | Apps externas: Composio detrás de un puerto propio            |
 
 Ya no hay decisiones pendientes en este índice: el modelo por acción se cerró en F10.7 con la suite cultural (addendum de ADR-004 y `docs/reference/modelos-2026-10.md`).

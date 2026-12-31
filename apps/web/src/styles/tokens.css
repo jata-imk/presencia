@@ -234,6 +234,10 @@
      leen todas las cámaras. */
   --qr-bg: #ffffff;
   --qr-fg: #1c1520;
+  /* F12.9 PR8: el cuadro del logo de una app externa. Igual en los dos temas:
+     son logos ajenos hechos para fondo claro, y los negros (GitHub, Intercom)
+     desaparecían en oscuro. */
+  --app-logo-bg: #ffffff;
 
   /* Color de las sombras. Ver la nota en @theme §Sombras: viven acá y no
      inline en --shadow-* porque un var() es lo único que sobrevive al
@@ -653,6 +657,7 @@
   --color-telegram: var(--brand-telegram);
   --color-on-telegram: var(--brand-telegram-fg);
   --color-qr-bg: var(--qr-bg);
+  --color-app-logo: var(--app-logo-bg);
   --color-qr-fg: var(--qr-fg);
   --color-accent-cta: var(--interactive-accent);
   --color-accent-cta-hover: var(--interactive-accent-hover);

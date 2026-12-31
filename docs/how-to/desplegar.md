@@ -125,6 +125,9 @@ TELEGRAM_BOT_TOKEN=...
 TELEGRAM_MODE=webhook
 TELEGRAM_WEBHOOK_SECRET=<openssl rand -hex 32>
 GROQ_API_KEY=...
+
+# Apps externas (F12.9): ver "4e. Apps externas"
+COMPOSIO_API_KEY=...
 ```
 
 Cada modelo de una cadena (F10.7, ADR-004) necesita la key de su proveedor: un respaldo sin key no truena
@@ -269,6 +272,27 @@ adentro (ADR-031).
 
 Para probar el vigilante: `docker compose -p presencia-prod stop worker` → Healthchecks avisa en ≤15
 min, una vez; `start worker` → avisa que volvió.
+
+### 4e. Apps externas (F12.9, ADR-035)
+
+Sin `COMPOSIO_API_KEY` la API arranca igual y Configuración › Apps conectadas dice que no está
+disponible. Para encenderlas:
+
+1. **Un proyecto de Composio solo para prod**, aparte del de dev, en su [panel](https://dashboard.composio.dev/).
+2. **La llave, limitada** a lo que usa: _Auth configs_ y _Connected accounts_
+   en leer y escribir; _Toolkits_ y _Tools_ en leer; _Session management_ y _Session tool execution_ para
+   usarlas desde el chat (PR9). Va en `COMPOSIO_API_KEY`.
+3. **El verificador**, en _Settings › General › Configuration_ del proyecto:
+   `https://<dominio>/configuracion/apps`. **Sin él, en producción toda conexión se rechaza y se retira**:
+   es lo que impide que alguien ligue la cuenta de otra persona. El log lo dice con
+   `falta el verificador en el panel de Composio`.
+4. Aplicar las migraciones (`0090`) antes de reiniciar.
+
+Para comprobarlo: conectar Notion, ver el nombre de la cuenta en la lista, desconectarla y revisar en
+los ajustes de Notion que «Composio» ya no aparece.
+
+**Si Composio tiene un incidente:** quitar la llave del `.env` y reiniciar, revocar las conexiones y la
+llave en su panel, y avisar a los creators (ADR-035).
 
 ### 5. El vhost de CloudPanel
 

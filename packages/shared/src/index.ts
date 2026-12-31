@@ -12,6 +12,7 @@ export * from "./chat-image-versions.js";
 export * from "./chat-shares.js";
 export * from "./chat.js";
 export * from "./credits.js";
+export * from "./external-apps.js";
 export * from "./folder-files.js";
 export * from "./folders.js";
 export * from "./frases-de-hallazgo.js";

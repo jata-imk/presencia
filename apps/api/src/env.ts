@@ -139,6 +139,15 @@ const envSchema = z
     // sin ninguna key no truena el boot.
     WEB_SEARCH_PROVIDER: z.enum(["fake", "brave"]).default("fake"),
     BRAVE_SEARCH_API_KEY: z.string().min(1).optional(),
+    // Apps externas del creator (F12.9 PR8, ADR-035). Sin la llave quedan
+    // apagadas, y Configuración lo dice. "fake" conecta de mentira, sin red.
+    EXTERNAL_APPS_PROVIDER: z.enum(["composio", "fake"]).default("composio"),
+    // Vacía cuenta como sin poner: quitarla en un incidente borrando solo el valor
+    // no puede tumbar la API.
+    COMPOSIO_API_KEY: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().optional(),
+    ),
     // --- Canal Telegram (F11, ADR-030) ---
     // Opcional: sin token, el canal queda apagado (Configuración lo dice) y la
     // API arranca igual. En dev, un bot APARTE del de prod: un bot no puede
@@ -395,6 +404,14 @@ const envSchema = z
         path: ["WEB_SEARCH_PROVIDER"],
         message:
           'WEB_SEARCH_PROVIDER="fake" no se permite en producción: usa "brave" con BRAVE_SEARCH_API_KEY',
+      });
+    }
+    // Mostraría como conectadas apps que nadie conectó.
+    if (value.EXTERNAL_APPS_PROVIDER === "fake" && value.NODE_ENV === "production") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EXTERNAL_APPS_PROVIDER"],
+        message: 'EXTERNAL_APPS_PROVIDER="fake" no se permite en producción',
       });
     }
     if (transcriptionOn(value)) {

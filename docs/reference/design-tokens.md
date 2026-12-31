@@ -169,6 +169,8 @@ En oscuro se aclara y el ícono va oscuro, como el CTA primario.
 
 **El QR** para conectar Telegram (`--qr-bg` `#FFFFFF`, `--qr-fg` `#1C1520`; `bg-qr-bg`, `text-qr-fg`) es **igual en los dos temas**: un lector de QR necesita módulos oscuros sobre fondo claro, y uno invertido no lo leen todas las cámaras. Mismo criterio que el visor de imágenes.
 
+**El cuadro del logo de una app externa** (`--app-logo-bg` `#FFFFFF`; `bg-app-logo`; F12.9 PR8) también es igual en los dos temas: son logos ajenos hechos para fondo claro, y los negros (GitHub, Intercom) desaparecían en oscuro. Solo lo usa `AppLogo`.
+
 **Texto secundario sobre la burbuja del creator** (la cabecera "Nota de voz · 0:42"): `--interactive-primary-fg-muted` (`text-primary-fg-muted`, 75%) y `--interactive-primary-divider` (`border-primary-divider`, 20%). Son `color-mix` de `--interactive-primary-fg`, así voltean solos con el tema y no hay que escribir un `/NN` sobre un token (la trampa de arriba).
 
 Los usa también el texto con formato de sus mensajes (`.markdown-on-primary`), que suma `--interactive-primary-tint` (14%): el fondo del código dentro de un renglón.

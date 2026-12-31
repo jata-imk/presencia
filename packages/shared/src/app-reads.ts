@@ -36,6 +36,7 @@ export const HELP_TOPICS = {
   mover_o_cancelar_programadas: "Mover o cancelar una programada",
   publicacion_fallida: "Si una publicación falla",
   conectar_redes: "Conectar redes",
+  apps_conectadas: "Apps conectadas",
   telegram: "Telegram",
   ritmo: "Ritmo",
   metas_y_horarios: "Metas y horarios",

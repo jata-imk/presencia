@@ -25,6 +25,7 @@ const mb = (bytes: number) => `${String(bytes / 1024 / 1024)} MB`;
 const VOICE_MINUTES = String(MAX_VOICE_SECONDS / 60);
 
 const CHANNELS = "[Canales conectados](/configuracion/canales)";
+const APPS = "[Apps conectadas](/configuracion/apps)";
 const VOICE = "[Voz de marca](/configuracion/voz-de-marca)";
 const CALENDAR = "[Calendario](/calendario)";
 
@@ -174,6 +175,15 @@ Los cambios se guardan solos y aplican desde el siguiente mensaje. Para un clien
 - «Desconectar» la quita sin borrarla: queda en [Cuentas desconectadas](/configuracion/canales/desconectadas), donde se puede «Reconectar» o eliminar para siempre.
 - El asistente no puede conectar ni desconectar cuentas: lo hace el creator en esa pantalla.`,
 
+  apps_conectadas: `Notion, Google Drive, Canva, Google Calendar, Dropbox, Trello y otras apps se conectan en ${APPS}.
+- **Por ahora solo se conectan. Todavía no puedes leer lo que hay en ellas ni guardarles nada**: no lo ofrezcas ni digas que ya quedó. Para usar algo de ahí hoy, que lo adjunte en el chat o pegue un enlace público.
+1. En «Conectar una app», elegirla o buscarla. «Ver todas» trae la lista completa.
+2. «Continuar» abre la página de la app para dar el permiso. Ahí aparece el nombre «Composio»: es el servicio que guarda ese permiso. Presencia nunca ve la contraseña.
+3. Google trae la casilla del permiso sin marcar: hay que marcarla, o no se conecta. Google Drive pide acceso a todo el Drive.
+- «Desconectar» corta el acceso; lo que hay en la app no se borra. Si la app no deja retirar el permiso desde fuera, la pantalla lo dice y se quita también en los ajustes de esa app.
+- Una cuenta por app: para cambiarla, desconectar y conectar otra vez.
+- El asistente no puede conectarlas ni desconectarlas: lo hace el creator en esa pantalla. Las redes donde se publica van aparte, en ${CHANNELS}.`,
+
   telegram: `Se puede hablar con el mismo asistente desde Telegram.
 1. En ${CHANNELS}, sección «Chatear desde», tocar «Conectar Telegram».
 2. Se abre el bot: tocar «Iniciar». El enlace dura ${String(TELEGRAM_LINK_TTL_MINUTES)} minutos. Si Telegram está en otro dispositivo, ahí mismo hay un QR.
@@ -251,6 +261,6 @@ Todavía no se puede cambiar el correo ni eliminar la cuenta desde la app.`,
 - Exportar un chat.
 - Compartir una carpeta (sí un chat), o trabajar en equipo en una cuenta.
 - Responder comentarios o mensajes de las redes, y pautar anuncios.
-- Conectar otras apps (Google Drive, Canva, Notion).
+- Leer o guardar cosas en Notion, Google Drive, Canva u otras apps desde el chat. Ya se pueden conectar (apps_conectadas), pero todavía no se usan.
 - Ver seguidores o datos de otras cuentas, ni de lo publicado fuera de Presencia.`,
 };

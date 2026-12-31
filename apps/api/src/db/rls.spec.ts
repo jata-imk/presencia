@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   aiRunSteps,
   aiUsageEvents,
+  appConnections,
   assets,
   assistantActions,
   brandVoices,
@@ -1651,6 +1652,50 @@ describe("RLS tenant_isolation", () => {
         );
       expect(String((error as Error).cause)).toMatch(/row-level security/);
     });
+  });
+
+  // F12.9 PR8 (ADR-035): qué apps conectó cada quien.
+  describe("app_connections", () => {
+    const row = (userId: string) => ({ userId, app: "notion", providerRef: `ca_${randomUUID()}` });
+
+    it(
+      "otro tenant ni la ve, ni la toca, ni la crea a nombre ajeno",
+      { timeout: 15_000 },
+      async () => {
+        const mine = row(userA);
+        await dbService.runWithTenant(userA, (tx) => tx.insert(appConnections).values(mine));
+        const seen = (user: string) =>
+          dbService.runWithTenant(user, (tx) => tx.select().from(appConnections));
+        expect((await seen(userA)).map((r) => r.providerRef)).toEqual([mine.providerRef]);
+        expect(await seen(userB)).toHaveLength(0);
+        expect(await dbService.runWorkerScan((tx) => tx.select().from(appConnections))).toEqual([]);
+
+        const touched = await dbService.runWithTenant(userB, async (tx) => [
+          ...(await tx.update(appConnections).set({ status: "active" }).returning()),
+          ...(await tx.delete(appConnections).returning()),
+        ]);
+        expect(touched).toHaveLength(0);
+
+        const cause = (promise: Promise<unknown>) =>
+          promise.then(
+            () => null,
+            (e: unknown) => String((e as Error).cause),
+          );
+        expect(
+          await cause(
+            dbService.runWithTenant(userB, (tx) => tx.insert(appConnections).values(row(userA))),
+          ),
+        ).toMatch(/row-level security/);
+        // La misma conexión del proveedor no puede ser de dos.
+        expect(
+          await cause(
+            dbService.runWithTenant(userB, (tx) =>
+              tx.insert(appConnections).values({ ...mine, userId: userB }),
+            ),
+          ),
+        ).toMatch(/app_connections_provider_ref/);
+      },
+    );
   });
 
   // F12.9 PR7 (ADR-034): la única tabla que se lee sin sesión.

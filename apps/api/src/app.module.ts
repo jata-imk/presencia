@@ -9,6 +9,7 @@ import { ChatModule } from "./chat/chat.module.js";
 import { CreditsModule } from "./credits/credits.module.js";
 import { DbModule } from "./db/db.module.js";
 import { env } from "./env.js";
+import { ExternalAppsModule } from "./external-apps/external-apps.module.js";
 import { FoldersModule } from "./folders/folders.module.js";
 import { HealthController } from "./health.controller.js";
 import { ImagesModule } from "./images/images.module.js";
@@ -26,6 +27,8 @@ import { SearchModule } from "./search/search.module.js";
     ChatModule,
     // F12.9 PR7 (ADR-034): el enlace público de un chat.
     ChatSharesModule,
+    // F12.9 PR8 (ADR-035): las apps que conecta el creator.
+    ExternalAppsModule,
     BrandVoiceModule,
     ProfileModule,
     CreditsModule,

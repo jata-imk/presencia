@@ -20,6 +20,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import {
+  APP_CONNECTION_STATUSES,
   MESSAGE_CHANNELS,
   MESSAGE_STATUSES,
   MODOS_ESTRATEGIA,
@@ -1768,5 +1769,41 @@ export const chatShares = pgTable(
     check("chat_shares_token_format", sql`${t.token} ~ '^[A-Za-z0-9_-]{43}$'`),
     // La lista de Configuración.
     index("chat_shares_by_user").on(t.userId, t.updatedAt),
+  ],
+);
+
+// --- Apps externas conectadas (F12.9 PR8, ADR-035) ---
+//
+// Qué apps conectó cada creator. Las llaves de la app las guarda el proveedor
+// (Composio) y no están aquí: `provider_ref` solo dice cuál es la conexión allá,
+// y no sale de la API ni se escribe en un log. Una por app. La fila se borra
+// cuando se confirma que la conexión ya no existe del otro lado.
+export const appConnections = pgTable(
+  "app_connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // El slug del catálogo (shared/external-apps.ts).
+    app: text("app").notNull(),
+    providerRef: text("provider_ref").notNull(),
+    status: text("status", { enum: APP_CONNECTION_STATUSES }).notNull().default("pending"),
+    accountLabel: text("account_label"),
+    // Una conexión anterior de esta app pudo dejar su permiso allá, y todavía hay
+    // que decirlo si esta no llega a conectarse.
+    leftoverPermission: boolean("leftover_permission").notNull().default(false),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("app_connections_one_per_app").on(t.userId, t.app),
+    // Global: la misma conexión no puede ser de dos usuarios.
+    uniqueIndex("app_connections_provider_ref").on(t.providerRef),
+    check(
+      "app_connections_status",
+      sql`${t.status} in ('pending', 'active', 'expired', 'disconnecting', 'check_app')`,
+    ),
   ],
 );
