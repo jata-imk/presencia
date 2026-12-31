@@ -30,6 +30,8 @@ const TOUCHED = [
   "BACKUP_DATABASE_URL",
   "WEB_SEARCH_PROVIDER",
   "BRAVE_SEARCH_API_KEY",
+  "EXTERNAL_APPS_PROVIDER",
+  "COMPOSIO_API_KEY",
   "OPS_ALERT_EMAIL",
 ];
 const ORIGINAL = Object.fromEntries(TOUCHED.map((key) => [key, process.env[key]]));
@@ -106,5 +108,24 @@ describe("buscador web (F10.10)", () => {
   it("en dev el default es el de mentira", async () => {
     const { env } = await loadEnv({ NODE_ENV: "development" });
     expect(env.WEB_SEARCH_PROVIDER).toBe("fake");
+  });
+});
+
+describe("apps externas (F12.9 PR8)", () => {
+  it("sin la llave arranca, apagadas", async () => {
+    const { env } = await loadEnv({});
+    expect(env.EXTERNAL_APPS_PROVIDER).toBe("composio");
+    expect(env.COMPOSIO_API_KEY).toBeUndefined();
+  });
+
+  it("borrar solo el valor también las apaga, sin tumbar la API", async () => {
+    const { env } = await loadEnv({ COMPOSIO_API_KEY: "" });
+    expect(env.COMPOSIO_API_KEY).toBeUndefined();
+  });
+
+  it("las de mentira no se permiten en producción", async () => {
+    await expect(
+      loadEnv({ NODE_ENV: "production", EXTERNAL_APPS_PROVIDER: "fake" }),
+    ).rejects.toThrow(/EXTERNAL_APPS_PROVIDER/);
   });
 });

@@ -253,10 +253,12 @@ Configuración se accede desde:
   pantalla)
   Y se divide en 3 grupos:
 
-**CUENTA:** Mi perfil, Apariencia
-**CONTENIDO:** Voz de marca, Plantillas, Canales conectados
-(con dos partes: "Chatear desde", para conectar Telegram, y
-"Redes para publicar", las cuentas donde Presencia publica)
+**CUENTA:** Mi perfil, Apariencia, Enlaces compartidos
+**CONTENIDO:** Voz de marca, Tendencias, Estilo visual,
+Plantillas, Canales conectados (con dos partes: "Chatear
+desde", para conectar Telegram, y "Redes para publicar", las
+cuentas donde Presencia publica), Apps conectadas (Notion,
+Drive y las demás del creator) y Herramientas
 **PLAN:** Créditos y plan, Facturación
 
 La sub-sección más importante es **Voz de marca**. Es donde el
@@ -714,6 +716,9 @@ scope manejable y el producto enfocado.
   no sub-cuentas. Multi-usuario llega en V2.
 - **API pública / Webhooks.** No exponemos integraciones
   para developers en V1. Llega en V2.
+- **Publicar por una app conectada.** Notion, Drive y las demás
+  (F12.9) son para guardar y traer cosas. Las redes se publican
+  desde Canales, por el Calendario.
 - **Colaborar en un chat compartido.** Un chat se puede mandar
   con un enlace de solo lectura (F12.9), pero sin comentarios ni
   edición de otros, y las carpetas no se comparten.

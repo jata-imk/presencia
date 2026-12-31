@@ -51,6 +51,15 @@ corta o llega de golpe al final.
 
 Configurarlo y verificarlo: `docs/how-to/desplegar.md`, "Bot de Telegram".
 
+## Apps externas: Composio (F12.9, ADR-035)
+
+- **Un proyecto de Composio por entorno**, cada uno con su llave: una de dev no ve ni toca las conexiones de prod.
+- **Variables** (`.env.example`): `COMPOSIO_API_KEY` (sin ella la API arranca y Configuración dice que no está disponible) y `EXTERNAL_APPS_PROVIDER` (`composio`, o `fake` fuera de producción).
+- **El verificador** se pone en el panel del proyecto de prod y apunta a `/configuracion/apps`. Sin él, en producción ninguna conexión se da por buena.
+- **Sale por HTTPS a `backend.composio.dev`** desde `app` y `worker`: el job `apps.release` termina las desconexiones que quedaron a medias. El navegador solo va a `connect.composio.dev` cuando el creator da el permiso.
+
+Configurarlo: `docs/how-to/desplegar.md`, "Apps externas".
+
 ## Cómo llega el código
 
 CI construye la imagen y `release.yml` la publica en **GHCR** (`ghcr.io/jata-imk/presencia`) cuando CI

@@ -30,6 +30,7 @@ export const APP_PATHS = [
   "/configuracion/plan",
   "/configuracion/canales",
   "/configuracion/canales/desconectadas",
+  "/configuracion/apps",
   "/configuracion/herramientas",
 ] as const;
 

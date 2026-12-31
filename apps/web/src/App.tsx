@@ -13,6 +13,7 @@ import { RitmoPage } from "./routes/ritmo.js";
 import { ChatPage } from "./routes/chat.js";
 import { ChatsPage } from "./routes/chats.js";
 import { AparienciaPage } from "./routes/configuracion/apariencia.js";
+import { AppsConectadasPage } from "./routes/configuracion/apps.js";
 import { CanalesDesconectadasPage } from "./routes/configuracion/canales-desconectadas.js";
 import { CanalesPage } from "./routes/configuracion/canales.js";
 import { EnlacesCompartidosPage } from "./routes/configuracion/enlaces-compartidos.js";
@@ -94,6 +95,7 @@ const router = createBrowserRouter([
           { path: "/configuracion/enlaces-compartidos", element: <EnlacesCompartidosPage /> },
           { path: "/configuracion/plan", element: <PlanPage /> },
           { path: "/configuracion/canales", element: <CanalesPage /> },
+          { path: "/configuracion/apps", element: <AppsConectadasPage /> },
           {
             path: "/configuracion/canales/desconectadas",
             element: <CanalesDesconectadasPage />,

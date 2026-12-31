@@ -631,6 +631,13 @@
       "when": 1798604798404,
       "tag": "0089_compartir_chats",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1798692217696,
+      "tag": "0090_apps_conectadas",
+      "breakpoints": true
     }
   ]
 }

@@ -821,3 +821,31 @@ abierto por olvido. Vive bajo CUENTA. El porqué está en ADR-034.
 - **Incluye los archivados,** porque archivar un chat no apaga su enlace.
 - **Aquí no se comparte ni se actualiza:** eso pide ver la conversación, y se
   hace desde el menú del chat.
+
+---
+
+## 18. La sub-página hermana: Apps conectadas (F12.9 PR8)
+
+Las apps donde el creator guarda sus cosas: Notion, Google Drive, Canva,
+calendarios. Vive bajo CONTENIDO, después de Canales conectados. El porqué está en
+ADR-035.
+
+- **Por ahora solo se conectan.** Usarlas desde el chat llega en el PR9, y mientras
+  tanto la página lo dice.
+- **«Conectar una app»** enseña las diez más comunes, un buscador y «Ver todas» por
+  grupo. Buscar una red social manda a Canales conectados.
+- **Antes de salir se explica qué va a pasar:** la otra página dirá «Composio», hay
+  que revisar qué permiso pide, y Presencia nunca ve la contraseña. Avisa también si
+  esa app pide un dato antes, y si Google va a enseñar casillas.
+- **Al volver** queda conectada o la página dice por qué no: no dio el permiso, faltó
+  la casilla, o no se pudo comprobar que la conexión fuera suya.
+- **Por app:** con qué cuenta (si la app lo dice), desde cuándo, y «Desconectar», que
+  se confirma. Una sin terminar se continúa o se quita; una vencida se conecta otra
+  vez.
+- **Desconectar no miente:** si no se pudo confirmar el corte, lo dice y ofrece
+  «Reintentar» (también se reintenta solo). Si no consta que la app retiró el permiso
+  (no lo permite desde fuera, o la conexión ya había vencido), explica dónde quitarlo, y
+  se queda en la lista hasta que toque «Ya lo quité».
+- **Con las de Google,** desconectar una puede cortar también las otras, porque Google
+  retira juntos sus permisos. La confirmación dice cuáles.
+- **Una cuenta por app.** Para cambiarla se desconecta y se conecta otra vez.
