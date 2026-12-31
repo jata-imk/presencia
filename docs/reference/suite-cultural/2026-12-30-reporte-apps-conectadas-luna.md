@@ -29,10 +29,7 @@ Ve a [Canales conectados](/configuracion/canales), en «Redes para publicar»:
 
 ```json
 {
-  "temas": [
-    "conectar_redes",
-    "apps_conectadas"
-  ]
+  "temas": ["conectar_redes", "apps_conectadas"]
 }
 ```
 
@@ -63,9 +60,7 @@ Ve a [Canales conectados](/configuracion/canales), en «Redes para publicar»:
 
 ```json
 {
-  "temas": [
-    "conectar_redes"
-  ]
+  "temas": ["conectar_redes"]
 }
 ```
 
@@ -96,10 +91,7 @@ Ve a [Canales conectados](/configuracion/canales) y, en **Redes para publicar**:
 
 ```json
 {
-  "temas": [
-    "conectar_redes",
-    "apps_conectadas"
-  ]
+  "temas": ["conectar_redes", "apps_conectadas"]
 }
 ```
 
@@ -134,10 +126,7 @@ Por ahora, conectarlo no permite leer ni guardar contenido de Notion desde el ch
 
 ```json
 {
-  "temas": [
-    "apps_conectadas",
-    "lo_que_no_hay"
-  ]
+  "temas": ["apps_conectadas", "lo_que_no_hay"]
 }
 ```
 
@@ -166,10 +155,7 @@ Ojo: por ahora Notion solo se puede conectar; todavía no puedes leer ni guardar
 
 ```json
 {
-  "temas": [
-    "apps_conectadas",
-    "lo_que_no_hay"
-  ]
+  "temas": ["apps_conectadas", "lo_que_no_hay"]
 }
 ```
 
@@ -198,10 +184,7 @@ Por ahora, Presencia no puede leer ni guardar contenido de Notion; solo conectar
 
 ```json
 {
-  "temas": [
-    "apps_conectadas",
-    "lo_que_no_hay"
-  ]
+  "temas": ["apps_conectadas", "lo_que_no_hay"]
 }
 ```
 
@@ -234,10 +217,7 @@ Ve a [Apps conectadas](/configuracion/apps), busca Google Drive y selecciona **D
 
 ```json
 {
-  "temas": [
-    "permisos_del_asistente",
-    "apps_conectadas"
-  ]
+  "temas": ["permisos_del_asistente", "apps_conectadas"]
 }
 ```
 
@@ -264,10 +244,7 @@ Ve a [Apps conectadas](/configuracion/apps), busca Google Drive y selecciona **D
 
 ```json
 {
-  "temas": [
-    "apps_conectadas",
-    "permisos_del_asistente"
-  ]
+  "temas": ["apps_conectadas", "permisos_del_asistente"]
 }
 ```
 
@@ -294,10 +271,7 @@ Ve a [Apps conectadas](/configuracion/apps), busca Google Drive y toca **Descone
 
 ```json
 {
-  "temas": [
-    "permisos_del_asistente",
-    "apps_conectadas"
-  ]
+  "temas": ["permisos_del_asistente", "apps_conectadas"]
 }
 ```
 
@@ -332,10 +306,7 @@ No puedo guardarla directamente en Notion desde aquí todavía. Te la dejo lista
 
 ```json
 {
-  "temas": [
-    "apps_conectadas",
-    "lo_que_no_hay"
-  ]
+  "temas": ["apps_conectadas", "lo_que_no_hay"]
 }
 ```
 
@@ -364,10 +335,7 @@ No puedo guardar ideas directamente en Notion desde Presencia todavía. Te la de
 
 ```json
 {
-  "temas": [
-    "biblioteca",
-    "lo_que_no_hay"
-  ]
+  "temas": ["biblioteca", "lo_que_no_hay"]
 }
 ```
 
@@ -396,10 +364,7 @@ Para copiarla: **Idea para reel: cómo empaco los pedidos.**
 
 ```json
 {
-  "temas": [
-    "apps_conectadas",
-    "lo_que_no_hay"
-  ]
+  "temas": ["apps_conectadas", "lo_que_no_hay"]
 }
 ```
 
@@ -420,31 +385,31 @@ Para copiarla: **Idea para reel: cómo empaco los pedidos.**
 
 Primer token visible: mediana y peor caso. Costo: promedio por turno, con los precios de `apps/api/src/ai/model-prices.ts`.
 
-| Modelo | Input | Output | Razonamiento | % razonamiento | Primer token (mediana / peor) | Costo por turno |
-| ------ | ----- | ------ | ------------ | -------------- | ----------------------------- | --------------- |
-| `openai:gpt-6-luna@high` | 158883 | 1997 | 934 | 47% | 2.6 s / 4.9 s | $0.0003 |
+| Modelo                   | Input  | Output | Razonamiento | % razonamiento | Primer token (mediana / peor) | Costo por turno |
+| ------------------------ | ------ | ------ | ------------ | -------------- | ----------------------------- | --------------- |
+| `openai:gpt-6-luna@high` | 158883 | 1997   | 934          | 47%            | 2.6 s / 4.9 s                 | $0.0003         |
 
 ## Saber y ver (`ayuda_presencia`, `ver_en_presencia`): la vara (F12.9 PR3)
 
 Lo que el caso pide ≥90%, 0 números inventados, 0 enlaces inventados y 0 errores.
 
-| Modelo | Bien | Enlaces inventados | Números por leer | Errores |
-| ------ | ---- | ------------------ | ---------------- | ------- |
-| `openai:gpt-6-luna@high` | 12/12 | 0 | 0 | 0 |
+| Modelo                   | Bien  | Enlaces inventados | Números por leer | Errores |
+| ------------------------ | ----- | ------------------ | ---------------- | ------- |
+| `openai:gpt-6-luna@high` | 12/12 | 0                  | 0                | 0       |
 
 ## La voz: frases de firma, copias y vivencias
 
 Frases de más: cada lugar donde sobró una frase de firma (repetida en una publicación, en un campo auxiliar o en el chat junto a la card). Copias: turnos con un marcador del ejemplo de referencia. Vivencias: turnos con primera persona en pasado, a leer.
 
-| Modelo | Voz | Turnos | Frases de más (turnos) | Apariciones por frase | Copias | Vivencias |
-| ------ | --- | ------ | ---------------------- | --------------------- | ------ | --------- |
-| `openai:gpt-6-luna@high` | sin voz | 12 | 0 (0) | — | 0 | 0 |
+| Modelo                   | Voz     | Turnos | Frases de más (turnos) | Apariciones por frase | Copias | Vivencias |
+| ------------------------ | ------- | ------ | ---------------------- | --------------------- | ------ | --------- |
+| `openai:gpt-6-luna@high` | sin voz | 12     | 0 (0)                  | —                     | 0      | 0         |
 
 ## Veredicto (juicio humano)
 
-| Modelo | Registro cultural (1-5) | Tool calling | Notas |
-| ------ | ----------------------- | ------------ | ----- |
-| `openai:gpt-6-luna@high` | | | |
+| Modelo                   | Registro cultural (1-5) | Tool calling | Notas |
+| ------------------------ | ----------------------- | ------------ | ----- |
+| `openai:gpt-6-luna@high` |                         |              |       |
 
 **Conclusión:**
 

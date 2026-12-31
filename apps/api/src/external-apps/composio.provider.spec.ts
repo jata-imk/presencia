@@ -5,7 +5,7 @@ import { ExternalAppsRejectedError, ExternalAppsUnavailableError } from "./error
 // Las respuestas son las que dio Composio en la sonda del 2026-12-30.
 
 const OWNER = "11111111-2222-4333-8444-555555555555";
-const REF = "ca_L2WS5Aaw2hm-";
+const REF = "ca_de-prueba-1";
 const DRIVE = "https://www.googleapis.com/auth/drive";
 const EMAIL = "https://www.googleapis.com/auth/userinfo.email";
 
